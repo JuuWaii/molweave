@@ -11,6 +11,7 @@ from .. import chemistry, ensemble
 from ..compute import XTB_MASSES_AMU
 from ..compute._common import EH_KJ, ELEMENTS
 
+ALPB = "xtb-alpb"
 _LEVELS = {
     "xtb-gfn2": ("GFN2-xTB", "内置参数化原子轨道"),
     "hf-sto3g": ("HF", "STO-3G"),
@@ -21,6 +22,12 @@ _INVALID = "结果字段缺失、数值无效或与当前方案、体系不一�
 _FIXED = "气相固定几何单点，未进行几何优化、频率或热力学校正。不能据此认定平衡结构或自由能。"
 _XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
 _RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
+_ALPB_LIMITS = (
+    "两项单点的构型、总电荷和自旋多重度相同。差值方向为 ALPB 单点总能减气相单点总能，保留正负号。",
+    "采用 gsolv 约定，介质效应已计入 ALPB 总能。未在介质中优化构型或进行振动分析。",
+    "两次计算保持同一取向。模型可能存在取向依赖，不应把末位差异解释为物理效应。",
+    "此模型差值不能直接给出实验溶剂化自由能、溶解度、结合能或反应机理。",
+)
 _DISTANCE_LIMITS = (
     "气相刚性距离采样，沿固定方向平移，保持各自的内部几何与相对取向。各点独立计算，未松弛。",
     "相对电子能以本批最低采样能为零。跨度是最高与最低采样能之差。端点标记包括并列。",
@@ -712,25 +719,116 @@ def frequency_payload(force, counts, *, source_precision="standard", from_distan
     return out
 
 
+def _alpb_point(point, medium, n, charge):
+    """Recheck the local comparison table. The host also replays the two raw calculations."""
+    _check(
+        point["status"] == "success"
+        and point.get("medium", medium) == medium
+        and point.get("converged", True) is True
+        and "atomic_charges" not in point
+    )
+    charges = point["atomic_charges_e"]
+    forces = point["force_vectors_au"]
+    _check(
+        isinstance(charges, list)
+        and isinstance(forces, list)
+        and len(charges) == len(forces) == n
+        and abs(math.fsum(map(_number, charges)) - charge) <= 1e-5
+    )
+    norms = []
+    for force in forces:
+        _check(isinstance(force, list) and len(force) == 3)
+        norms.append(math.hypot(*map(_number, force)))
+    peak = max(norms)
+    _check(
+        _integer(point["max_force_atom"], 1, n) == norms.index(peak) + 1
+        and math.isclose(
+            _number(point["max_force_eh_bohr"], minimum=0), peak, rel_tol=1e-11, abs_tol=1e-14
+        )
+    )
+    return _number(point["energy_eh"])
+
+
+def _alpb(project, plan, row):
+    canonical = chemistry.alpb_xtb_plan(project)
+    solvent = canonical["solvent"]
+    _check(
+        plan == canonical
+        and row["complete"] is True
+        and row.get("calculation_plan_id", ALPB) == ALPB
+        and "medium" not in row
+        and row["solvent"] == solvent
+        and plan["solvent_zh"] == row["solvent_zh"] == chemistry.alpb_solvents()[solvent]
+        and plan["convention"] == row["convention"] == "gsolv"
+        and "solvent" not in row["gas"]
+        and "convention" not in row["gas"]
+        and row["alpb"].get("solvent", solvent) == solvent
+        and row["alpb"].get("convention", "gsolv") == "gsolv"
+    )
+    paths = [
+        "input/snapshot.json",
+        "input/geometry.xyz",
+        "records/points.json",
+        "records/comparison.json",
+    ]
+    for medium in ("gas", "alpb"):
+        paths.extend(
+            f"output/s1-xtb-{medium}{suffix}"
+            for suffix in ("-job.json", ".out", "-raw.json", "-result.json")
+        )
+    files = _artifacts(project, row, paths)
+    _check(
+        files["input/geometry.xyz"]
+        == row["geometry_sha256"]
+        == hashlib.sha256(project["structures"][0]["xyz"].encode()).hexdigest()
+        and row["source_sha256"] == hashlib.sha256(project["systems"][0]["text"].encode()).hexdigest()
+    )
+    gas = _alpb_point(row["gas"], "gas", row["atom_count"], row["charge"])
+    solution = _alpb_point(row["alpb"], "alpb", row["atom_count"], row["charge"])
+    delta = solution - gas
+    _check(_number(row["delta_eh"]) == delta and _number(row["delta_kj_mol"]) == delta * EH_KJ)
+    return alpb_payload(solvent, delta * EH_KJ)
+
+
+def alpb_payload(solvent, delta):
+    """The signed difference is the only measurement permitted on the wire."""
+    _check(isinstance(solvent, str) and solvent in chemistry.alpb_solvents())
+    return {
+        "engine": ALPB,
+        "method": _LEVELS["xtb-gfn2"][0],
+        "basis": _LEVELS["xtb-gfn2"][1],
+        "status": "success",
+        "complete": True,
+        "geometry": "fixed",
+        "solvent": solvent,
+        "convention": "gsolv",
+        "delta_kj_mol": _number(delta),
+        "units": {"delta_kj_mol": "kJ/mol"},
+        "limitations": list(_ALPB_LIMITS),
+    }
+
+
 def _summary(project, plan, run_id):
     row = _one(project, run_id)
     engine = row["engine"]
-    if engine not in ("xtb", "xtb-batch", "xtb-relax", FREQUENCIES, "pyscf"):
-        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整批次、达标局部松弛、谐振频率和 PySCF 单点。")
+    if engine not in ("xtb", "xtb-batch", "xtb-relax", FREQUENCIES, ALPB, "pyscf"):
+        raise _Ineligible("仅支持本机 xTB 单点、完整批次、ALPB 配对、达标松弛、谐振频率和 PySCF 单点。")
     if row.get("status") != "success":
         raise _Ineligible("仅支持完整成功的计算，不能解读失败、未收敛或部分完成的任务。")
     pid = project["selected_plan_id"]
     _check(
         plan["id"] == pid
         and plan["ready"] is True
-        and (plan["method"], plan["basis"]) == _LEVELS[pid]
+        and (plan["method"], plan["basis"]) == _LEVELS["xtb-gfn2" if engine == ALPB else pid]
         and plan["system_ids"] == ["s1"]
         and row.get("converged", True) is True
-        and row.get("medium", "gas") == "gas"
-        and not plan.get("solvent_model")
     )
     xtb = engine != "pyscf"
-    if xtb:
+    if engine != ALPB:
+        _check(row.get("medium", "gas") == "gas" and not plan.get("solvent_model"))
+    if engine == ALPB:
+        _check(pid == ALPB)
+    elif xtb:
         _check(
             pid == "xtb-gfn2"
             or (engine in ("xtb-batch", "xtb-relax", FREQUENCIES) and pid == "rdkit-conformers")
@@ -758,6 +856,8 @@ def _summary(project, plan, run_id):
             _integer(row[key], expected, expected)
     if xtb or "atom_count" in row:
         _integer(row["atom_count"], n, n)
+    if engine == ALPB:
+        return _alpb(project, plan, row)
     if engine == FREQUENCIES:
         return _frequencies(project, plan, row, n)
     if engine == "xtb-relax":
@@ -796,6 +896,12 @@ def summarize(project, plan, run_id):
 def readout(summary):
     """Write numbers from the validated record locally, never from generated text."""
     name = summary["method"]
+    if summary["engine"] == ALPB:
+        solvent = chemistry.alpb_solvents()[summary["solvent"]]
+        return (
+            f"本机记录 · {name} 固定几何配对单点。{solvent}（ALPB，gsolv）减气相的模型能差为 "
+            f"{summary['delta_kj_mol']:+.4g} kJ/mol。不能直接据此报告实验溶剂化自由能。"
+        )
     if summary["engine"] == FREQUENCIES:
         origin = ""
         if summary.get("source_precision") == "tight":

@@ -5,7 +5,9 @@ from __future__ import annotations
 from . import _transport
 from ._protocol import decode, encode, instruction, messages, parse_response
 from ._results import (
+    ALPB,
     FREQUENCIES,
+    alpb_payload,
     distance_payload,
     frequency_payload,
     relaxation_payload,
@@ -92,7 +94,9 @@ def _body(view, target):
             summary = view["result_summary"]
             # Restricted tasks permit only the exact canonical summary and empty evidence.
             allowed = None
-            if summary.get("batch_source") == "distance" or "lowest_at_boundary" in summary:
+            if summary["engine"] == ALPB or "convention" in summary or "solvent" in summary:
+                allowed = alpb_payload(summary["solvent"], summary["delta_kj_mol"])
+            elif summary.get("batch_source") == "distance" or "lowest_at_boundary" in summary:
                 allowed = distance_payload(summary)
             elif summary["engine"] == FREQUENCIES:
                 allowed = frequency_payload(
