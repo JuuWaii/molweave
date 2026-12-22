@@ -374,3 +374,41 @@ def test_real_scc_failure(monkeypatch, tmp_path):
     r = run(sample("glyme"), tmp_path)
     assert r["status"] == "failed" and r["termination"] == "electronic_failure"
     assert not r["electronic_converged"] and r["evaluations"] == 1 and not r["trajectory"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["valid", "start", "truncated", "reordered", "vector", "energy", "status", "summary", "hash"],
+)
+def test_recheck_successful_04_trajectory_from_files(tmp_path, monkeypatch, case):
+    def replay(engine, exe, work, deadline):
+        return recorded(".out"), b"", ""
+
+    monkeypatch.setenv("MOLWEAVE_XTB_PYTHON", sys.executable)
+    monkeypatch.setattr(_optimize, "execute", replay)
+    p, plan, xyz = sample()
+    r = run((p, plan, xyz), tmp_path)
+    job = recorded("-job.json").decode()
+    log = recorded(".out").decode()
+    monkeypatch.setattr(_optimize, "executable", lambda *_: pytest.fail("replay launched an engine"))
+    if case == "start":
+        xyz = xyz.replace("Li 0.0", "Li 0.1")
+    elif case == "truncated":
+        log = log[:-10]
+    elif case == "reordered":
+        r["trajectory"][1:3] = reversed(r["trajectory"][1:3])
+    elif case == "vector":
+        r["trajectory"][1]["force_vectors_au"][0][1] *= -1
+    elif case == "energy":
+        r["trajectory"][2]["energy_eh"] += 1e-7
+    elif case == "status":
+        r["geometry_converged"] = False
+    elif case == "summary":
+        r["summary"] = "0.4 归档说明"
+    elif case == "hash":
+        r["input_sha256"] = "0" * 64
+    if case in ("valid", "summary"):
+        assert compute.verify_xtb_relaxation(p, plan, xyz=xyz, result=r, job=job, log=log) is None
+    else:
+        with pytest.raises(ValueError):
+            compute.verify_xtb_relaxation(p, plan, xyz=xyz, result=r, job=job, log=log)

@@ -1,0 +1,155 @@
+"""Trusted, standalone tblite driver for a two-step Cartesian gradient stencil."""
+
+import hashlib
+import json
+import math
+import os
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+
+BOHR = 0.529177210544
+STEPS = (0.005, 0.010)  # angstrom
+ACCURACY = 0.0001
+FORCE_LIMIT = 0.0005
+MIN_DISTANCE = 0.50
+
+
+def stencil(size):
+    """Zero-based flattened xyz components, in atom-major order."""
+    yield -1, 0.0
+    for h in STEPS:
+        for index in range(3 * size):
+            yield index, h
+            yield index, -h
+
+
+def geometry_ok(x):
+    return all(math.isfinite(v) and abs(v) < 1e5 for row in x for v in row) and all(
+        math.dist(a, b) >= MIN_DISTANCE for i, a in enumerate(x) for b in x[:i]
+    )
+
+
+def emit(**event):
+    print(json.dumps(event, allow_nan=False, separators=(",", ":")), flush=True)
+
+
+def calculate():
+    import numpy as np
+    from tblite import library
+    from tblite.exceptions import TBLiteRuntimeError
+    from tblite.interface import Calculator
+
+    version = ".".join(map(str, library.get_version()))
+    if version != "0.8.0":
+        raise SystemExit("TBLITE_VERSION_MISMATCH")
+    payload = Path("job.json").read_bytes()
+    job = json.loads(payload)
+    n = len(job["numbers"])
+    if (
+        job["task"] != "frequencies"
+        or job["method"] != "GFN2-xTB"
+        or job["tblite"] != version
+        or job["medium"] != "gas"
+        or job["multiplicity"] != 1
+        or job["uhf"] != 0
+        or type(job["charge"]) is not int
+        or abs(job["charge"]) > 6
+        or not 2 <= n <= 32
+        or job["max_evaluations"] != 12 * n + 1
+        or tuple(job["steps_angstrom"]) != STEPS
+        or job["bohr_angstrom"] != BOHR
+        or job["force_threshold_eh_bohr"] != FORCE_LIMIT
+        or job["accuracy"] != ACCURACY
+        or not 1 <= job["max_iter"] <= 250
+        or job["electronic_kbt_eh"] != 300 * 1.380649e-23 / 4.3597447222060e-18
+        or job["valence_electrons"] % 2
+        or not 0 < job["valence_electrons"] <= 2 * job["spatial_orbitals"]
+    ):
+        raise SystemExit("INVALID_XTB_JOB")
+    numbers = np.asarray(job["numbers"], dtype=np.int32)
+    center = np.asarray(job["positions_angstrom"], dtype=np.float64)
+    if (
+        numbers.shape != (n,)
+        or center.shape != (n, 3)
+        or not geometry_ok(center)
+        or not np.isin(
+            numbers,
+            [1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 20, 31, 32, 33, 34, 35, 53],
+        ).all()
+    ):
+        raise SystemExit("INVALID_XTB_GEOMETRY")
+    emit(
+        event="start",
+        input_sha256=hashlib.sha256(payload).hexdigest(),
+        versions={"tblite": version, "numpy": np.__version__, "python": sys.version.split()[0]},
+    )
+    evaluations = 0
+    for index, h in stencil(n):
+        x = center.copy()
+        if index >= 0:
+            x.flat[index] += h
+        if not geometry_ok(x):
+            emit(event="end", reason="geometry", evaluations=evaluations)
+            return
+        evaluations += 1
+        emit(event="evaluate", evaluation=evaluations, coordinate=index, offset_angstrom=h)
+        try:
+            # Never recycle a displaced density or reuse symmetry-equivalent sites.
+            calc = Calculator(
+                "GFN2-xTB", numbers, x / BOHR, charge=float(job["charge"]), uhf=0, color=False
+            )
+            calc.set("accuracy", ACCURACY)
+            calc.set("max-iter", job["max_iter"])
+            calc.set("temperature", job["electronic_kbt_eh"])
+            calc.set("verbosity", 0)
+            result = calc.singlepoint()
+            e = float(result.get("energy"))
+            g = result.get("gradient")
+            charges = result.get("charges")
+            occ = result.get("orbital-occupations")
+        except TBLiteRuntimeError as exc:
+            reason = "scc" if "not converged" in str(exc).lower() else "electronic"
+            emit(event="end", reason=reason, evaluations=evaluations)
+            return
+        if (
+            not math.isfinite(e)
+            or abs(e) >= 1e8
+            or g.shape != (n, 3)
+            or not np.isfinite(g).all()
+            or np.max(np.abs(g)) >= 1e8
+            or charges.shape != (n,)
+            or not np.isfinite(charges).all()
+            or abs(math.fsum(charges) - job["charge"]) > 1e-5
+            or occ.shape != (job["spatial_orbitals"],)
+            or not np.isfinite(occ).all()
+            or np.any((occ < -1e-8) | (occ > 2 + 1e-8))
+            or abs(math.fsum(occ) - job["valence_electrons"]) > 1e-5
+        ):
+            emit(event="end", reason="electronic", evaluations=evaluations)
+            return
+        emit(
+            event="gradient",
+            evaluation=evaluations,
+            converged=True,
+            positions_angstrom=x.tolist(),
+            energy_eh=e,
+            gradient_eh_bohr=g.tolist(),
+            atomic_charges_e=charges.tolist(),
+            orbital_occupations_e=occ.tolist(),
+        )
+        if index == -1 and max(math.hypot(*v) for v in g) > FORCE_LIMIT:
+            emit(event="end", reason="force_limit", evaluations=evaluations)
+            return
+    emit(event="end", reason="completed", evaluations=evaluations)
+
+
+if __name__ == "__main__":
+    dlls = Path(sys.prefix) / "Library" / "bin"
+    try:
+        with os.add_dll_directory(dlls) if os.name == "nt" and dlls.is_dir() else nullcontext():
+            calculate()
+    except (ImportError, OSError):
+        raise SystemExit("TBLITE_INSTALLATION_ERROR") from None
+    except (ValueError, KeyError, TypeError, RuntimeError, ArithmeticError):
+        raise SystemExit("TBLITE_CALCULATION_ERROR") from None

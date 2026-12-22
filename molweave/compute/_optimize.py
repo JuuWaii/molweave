@@ -321,3 +321,46 @@ def run_xtb_relaxation(
         save("-stderr.txt", diag, "txt", "GFN2-xTB 松弛诊断")
     raw = _result(job, payload, log, failure)
     return {"results": [raw], "files": files, "warnings": raw["warnings"].copy()}
+
+
+def verify_xtb_relaxation(
+    project: dict, plan: dict, *, xyz: str, result: dict, job: str, log: str
+) -> None:
+    """Replay a completed 0.4+ relaxation from its original start, job and JSON Lines log."""
+    from ._common import MAX_LOG
+
+    try:
+        _require(all(isinstance(s, str) and 0 < len(s) <= MAX_LOG for s in (job, log)))
+        _require(isinstance(result, dict) and result["status"] == "success")
+        params = _job(
+            project,
+            plan,
+            xyz,
+            result["max_steps"],
+            result["max_evaluations"],
+            json.loads(job)["timeout_s"],
+        )
+        payload = _run._json(params)
+        _require(job.encode() == payload)
+        checked = _result(params, payload, log.encode(), "")
+        _require(checked["status"] == "success")
+        # Ignore changes to explanatory prose. Recompute every accepted point and
+        # require the recorded vectors to be the negatives of the actual gradients.
+        for key in checked.keys() - {"summary", "warnings", "trajectory"}:
+            _require(type(result[key]) is type(checked[key]) and result[key] == checked[key])
+        _require(isinstance(result["trajectory"], list))
+        for saved, point in zip(result["trajectory"], checked["trajectory"], strict=True):
+            _require(
+                type(saved["step"]) is int
+                and saved["step"] == point["step"]
+                and saved["xyz"] == point["xyz"]
+                and _xtb._numeric(saved["energy_eh"])
+                and saved["energy_eh"] == point["energy_eh"]
+                and _xtb._numeric(saved["max_force_eh_bohr"])
+                and math.isclose(
+                    saved["max_force_eh_bohr"], point["max_force_eh_bohr"], rel_tol=1e-12, abs_tol=1e-14
+                )
+                and _run._json(saved["force_vectors_au"]) == _run._json(point["force_vectors_au"])
+            )
+    except (ValueError, KeyError, IndexError, TypeError, ArithmeticError, RecursionError) as exc:
+        raise ValueError("归档的松弛输入、梯度或接受轨迹未通过复核。") from exc

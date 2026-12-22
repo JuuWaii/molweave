@@ -6,6 +6,8 @@
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
 - `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。
 - `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600)` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
+- `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
+- `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
 - `parse_gaussian_log(text, *, system_id="s1")` 只读日志文本。工作台上限 10 MiB，模块上限 16 MiB、64 步。多步日志以 steps 分开记录，顶层仅汇总末步。evidence_lines 从 1 起算。success 表示已识别记录通过检查，外部导入仍需核对体系、方法、基组和物理意义。
 
@@ -30,7 +32,7 @@ $env:MOLWEAVE_XTB_PYTHON = (Get-Command python.exe).Source
 conda deactivate
 ```
 
-从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py` 和 `_opt_worker.py` 两份独立脚本。用户每次授权后，工作台调用对应的计算接口，单点为 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`。所有计算在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
+从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py`、`_opt_worker.py` 和 `_freq_worker.py` 三份独立脚本。用户每次授权后，工作台调用对应的计算接口，单点为 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`。所有计算在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
 
 ### PySCF 和 Gaussian
 
@@ -56,7 +58,7 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 本地模板接受单个非周期分子、封端有限链或已组装的簇。使用 XYZ、PDB 或已生成三维初猜的单组分 SMILES。总电荷 −6 至 +6，闭壳层单重态，2–256 个原子，允许 H、Li、Be、B、C、N、O、F、Na、Mg、Al、Si、P、S、Cl、K、Ca、Ga、Ge、As、Se、Br、I。SMILES 建模另有规模和元素限制。电荷与电子数检查无法确认真实基态，请核对质子化、反离子、端基和几何。
 
-采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 精度参数 0.1，最多 250 轮，电子占据温度 300 K。允许坐标中显式给出的溶剂分子，不启用连续介质。单点和批次保持气相几何固定，另有实验性局部松弛。均未计算频率、周期边界或过渡态。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
+采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 最多 250 轮，电子占据温度 300 K。单点、批次和局部松弛的精度参数为 0.1，独立频率核验为 0.0001。允许坐标中显式给出的溶剂分子，不启用连续介质。单点和批次保持气相几何固定。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
 
 - `-job.json` 与导出的复算输入一致。`.out` 保存引擎版本和迭代表。超时或未收敛时保留已有日志，结果标为失败，不采纳最后一轮能量。
 - `-raw.json` 保存能量、梯度、部分电荷和轨道占据。`-result.json` 记录校验值、能量 `energy_eh`（Eh）、梯度 `gradient_eh_bohr` 与力 `force_vectors_au`（均为 N×3，Eh/bohr，F = −∇E）、`atomic_charges_e`（e）和最大受力原子。收敛表可核对时附 `scf_history_eh`。
@@ -80,6 +82,17 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 - `s1-xtb-relax-job.json` 含起点坐标、起点摘要、电子参数、优化器和预算。`s1-xtb-relax-readme.txt` 提供复算方法。手工复算时在空目录将输入原样复制为 `job.json`，使用单线程独立解释器加 `-I -B -u` 和可信 `_opt_worker.py` 的绝对路径，另行执行输入中的总时限。
 - `s1-xtb-relax.out` 为逐行 JSON 原始记录。`start` 包含程序版本和输入摘要，`evaluate` 计数，`step` 保存初始点和每个接受点的坐标、能量、梯度、电荷和占据，`end` 给出终止原因。进程退出异常、日志缺失或数值校验失败均不能报告收敛。
 - 工作台保存完整的 `records/relaxation.json`，并将其交给 `ensemble.summarize_relaxation`。只有成功才生成 `analysis/relaxed.xyz`。超时、电子失败、超限或无法下降时仅保留可核对的已接受轨迹供诊断，详情见 `termination` 和 `stop_reason`。
+
+### 双步长谐振频率核验
+
+从成功的 `xtb-relax` 记录取核准的末点 XYZ，使用 `chemistry.frequency_xtb_plan(project)`。仅限 2–32 个原子。每次在新空目录运行，预算固定为 `12 * atom_count + 1`，最多 385 次，限时 1–600 秒。中心重新求力一次，最大原子力模长超过 0.0005 Eh/bohr 即停止。每个笛卡尔分量分别位移 ±0.005 Å 和 ±0.010 Å，独立求解电子结构。任何位移原子间距小于 0.50 Å、电子失败、超时、日志损坏或数值检查异常均不提供残缺的模式表。
+
+1. 参考 [xTB 谐振计算说明](https://xtb-docs.readthedocs.io/en/latest/hessian.html)，用两侧解析梯度之差除以两倍步长（bohr）构造完整 Hessian 列，单位 Eh/bohr²。两组分别检验。项目采用的拒绝阈值为 `max|H−Hᵀ| > 0.001` Eh/bohr² 或 `‖H−Hᵀ‖F/‖H‖F > 0.005`，通过后取对称平均。
+2. `XTB_MASSES_AMU` 采用 [CIAAW 2024 标准原子量简表](https://ciaaw.org/abridged-atomic-weights.htm)，不作同位素替换。由质心及质量加权平移、转动向量构造正交补。转动矩阵最小与最大奇异值之比 ≤10⁻⁷ 按线性处理，保留 3N−5 个模式，≥10⁻³ 按非线性处理，保留 3N−6 个。中间区域停止并提示复核几何。内部零模和负曲率保留。
+3. 在振动子空间对角化质量加权 Hessian。按 [NIST CODATA 2022](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) 换算，若 λ 的单位为 Eh/(bohr²·u)，带符号波数为 `sign(λ) × √|λ| × 5140.48714361` cm⁻¹。负数表示虚频。质量反加权后将最大单原子位移模长归一为 1。相位可翻转，简并子空间的向量可旋转。
+4. 主波数 f 和对照 g 各自按有符号升序排列，同名次作比较。任一绝对值小于 100 cm⁻¹、f×g ≤ 0 或差值超过 `max(5, 0.01 × |f|)` cm⁻¹ 时标记待复核。简并或交叉时名次未必对应同一振型，差值不能当作置信区间。局部曲率初筛不能确证极小值或过渡态，未计算红外、拉曼强度及热力学修正。
+
+计算输出前缀为 `s1-xtb-frequencies`。`-job.json` 含完整参数和质量，`.out` 按行保存每次电子计算的坐标、能量、解析梯度、电荷及占据，`-hessian.json` 保存两组原始及对称化矩阵、刚体基底、物理常数、本征值和质量归一振型。`-readme.txt` 给出隔离复算方法。工作台将完整结果存为 `records/frequencies.json`。离线复核会重建两组矩阵，核对归档振型的质量正交、刚体分量和本征方程。
 
 ## PySCF 和 Gaussian 计算范围和产物
 

@@ -1,15 +1,25 @@
 """MolWeave local compute API. Importing the package never starts an engine."""
 
+from types import MappingProxyType
+
+from ._frequencies import run_xtb_frequencies, verify_xtb_frequencies
 from ._gaussian import parse_gaussian_log
-from ._optimize import run_xtb_relaxation
+from ._harmonic import MASS
+from ._optimize import run_xtb_relaxation, verify_xtb_relaxation
 from ._process import capabilities
 from ._run import run_calculation, run_xtb_batch, write_xtb_inputs
 
+XTB_MASSES_AMU = MappingProxyType(MASS)
+
 __all__ = [
+    "XTB_MASSES_AMU",
     "capabilities",
     "parse_gaussian_log",
     "run_calculation",
     "run_xtb_batch",
+    "run_xtb_frequencies",
     "run_xtb_relaxation",
+    "verify_xtb_frequencies",
+    "verify_xtb_relaxation",
     "write_xtb_inputs",
 ]
