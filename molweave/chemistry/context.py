@@ -90,6 +90,7 @@ class Context:
     legacy: bool = False
     pre_v04: bool = False
     pre_v05: bool = False
+    pre_v07: bool = False
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -290,4 +291,7 @@ def context(project: dict) -> Context:
     version = str(project.get("version", "")).split(".")[:2]
     pre_v04 = legacy or version in (["0", "2"], ["0", "3"])
     pre_v05 = pre_v04 or version == ["0", "4"]
-    return Context(systems, query, text, solvent, elements, blocks, notes, legacy, pre_v04, pre_v05)
+    pre_v07 = pre_v05 or version in (["0", "1"], ["0", "5"], ["0", "6"])
+    return Context(
+        systems, query, text, solvent, elements, blocks, notes, legacy, pre_v04, pre_v05, pre_v07
+    )

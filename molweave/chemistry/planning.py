@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from .complexes import CHAIN, METAL_ION, cluster, finite, ion_mismatch, ion_target, ionic, neighbors
 from .context import METALS, Context, context
+from .distance import distance_options, distance_requested
 from .molecular import (
     electronic,
     geometry,
@@ -403,7 +404,8 @@ def plans(c: Context):
         return dynamics(c, "ion")
     if c.has(r"径向分布|液体结构|radial distribution|\brdf\b"):
         return dynamics(c, "liquid")
-    request_xtb = not c.legacy and c.has(XTB)
+    distance = not c.pre_v07 and distance_requested(c)
+    request_xtb = not c.legacy and (c.has(XTB) or distance)
     if c.has(
         r"轨迹分析|回转半径|构象波动|\b(?:rmsd|rmsf)\b|radius of gyration|trajectory analysis"
     ) or (c.has("多帧") and (c.pre_v04 or not request_xtb)):
@@ -498,6 +500,8 @@ def plans(c: Context):
             and (goals := _complex_goal(c, request_xtb=request_xtb))
         ):
             return goals
+        if distance:
+            return distance_options(c)
         if ion and (
             request_xtb
             or not c.has(
