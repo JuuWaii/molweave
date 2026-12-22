@@ -17,7 +17,27 @@ def check_commit(expected, actual):
         raise ValueError("所选 Git 提交和已验收的完整 SHA 不一致")
 
 
-def collect(folder, commit):
+def receipt(commit, target, name, digest):
+    """Canonical bytes shared by the native test and the final cross-platform check."""
+    return bundle.encoded({"commit": commit, "target": target, "name": name, "sha256": digest})
+
+
+def check_tested(directory, commit, assets):
+    expected = {
+        directory / (row["target"] + ".json"): receipt(
+            commit, row["target"], row["name"], row["sha256"]
+        )
+        for row in assets
+        if row["target"] != "source"
+    }
+    if not directory.is_dir() or directory.is_symlink() or set(directory.iterdir()) != set(expected):
+        raise ValueError("原生实测记录不齐或混入其他文件")
+    for path, data in expected.items():
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
+            raise ValueError(f"原生实测记录与提交、平台或 ZIP 校验值不符 {path.name}")
+
+
+def collect(folder, commit, *, tested=None):
     development = {}
     actual, app = bundle.snapshot(development=development)
     check_commit(commit, actual)
@@ -45,6 +65,8 @@ def collect(folder, commit):
         rows.append(
             {"target": target, "name": path.name, "bytes": path.stat().st_size, "sha256": digest}
         )
+    if tested is not None:
+        check_tested(tested, commit, rows)
     report = {
         "version": version,
         "commit": commit,
@@ -65,8 +87,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="Accepted 40-character SHA of this checkout")
     parser.add_argument("--collect", type=Path, help="Dedicated empty-of-other-files bundle directory")
+    parser.add_argument("--tested", type=Path, help="Require matching native test receipts")
     args = parser.parse_args()
+    if args.tested and not args.collect:
+        parser.error("--tested requires --collect")
     if args.collect:
-        collect(args.collect, args.commit)
+        collect(args.collect, args.commit, tested=args.tested)
     else:
         check_commit(args.commit, bundle.git("rev-parse", "--verify", "HEAD").decode().strip())

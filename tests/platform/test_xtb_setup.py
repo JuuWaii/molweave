@@ -17,6 +17,35 @@ import bundle
 import xtb_setup as setup
 
 
+@pytest.mark.parametrize(
+    ("host", "abi", "bits", "build", "valid"),
+    [
+        ("", "win-amd64", 64, "windows-x64", True),
+        ("AMD64", "win-amd64", 64, "windows-x64", True),
+        ("x86_64", "win-amd64", 64, "windows-x64", True),
+        ("ARM64", "win-amd64", 64, "windows-x64", False),
+        ("", "win-arm64", 64, "windows-x64", False),
+        ("AMD64", "win32", 32, "windows-x64", False),
+        ("AMD64", "win-amd64", 32, "windows-x64", False),
+        ("AMD64", "win-arm64", 64, "windows-x64", False),
+        ("", "win-amd64", 64, "linux-x86_64", False),
+    ],
+)
+def test_windows_interpreter_and_build_must_match(tmp_path, monkeypatch, host, abi, bits, build, valid):
+    for key in ("PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(setup, "ROOT", tmp_path)
+    monkeypatch.setattr(setup, "sys", SimpleNamespace(platform="win32", maxsize=2 ** (bits - 1) - 1))
+    monkeypatch.setattr(setup.platform, "machine", lambda: host)
+    monkeypatch.setattr(setup.sysconfig, "get_platform", lambda: abi)
+    (tmp_path / "BUILD.json").write_text(json.dumps({"target": build}))
+    if valid:
+        assert setup.target() == "windows-x64"
+    else:
+        with pytest.raises(ValueError):
+            setup.target()
+
+
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
     root = tmp_path / "机理谱 测试"
@@ -106,15 +135,46 @@ def test_manifest_drift_stops_before_network(isolated, monkeypatch):
     assert not setup.STORE.exists()
 
 
-def test_repair_is_transactional_and_activation_is_separate(isolated, monkeypatch):
-    def provision(prefix, work, system, locked):
-        assert system == "macos-arm64" and len(locked) == 4
-        exe = setup.python_path(prefix)
-        exe.parent.mkdir(exist_ok=True)
-        exe.write_bytes(b"test-only")
-        exe.chmod(0o700)
+def fake_provision(prefix, work, system, locked):
+    assert system == "macos-arm64" and len(locked) == 4
+    exe = setup.python_path(prefix)
+    exe.parent.mkdir(exist_ok=True)
+    exe.write_bytes(b"test-only")
+    exe.chmod(0o700)
+    module = prefix / ("Lib" if os.name == "nt" else "lib/python3.11") / "site-packages/tblite"
+    module.mkdir(parents=True)
+    binary = "_libtblite.pyd" if os.name == "nt" else "_libtblite.so"
+    for name in ("__init__.py", "interface.py", "library.py", binary):
+        (module / name).write_bytes(b"fixture")
 
-    monkeypatch.setattr(setup, "provision", provision)
+
+@pytest.mark.parametrize("damage", ["changed", "missing", "legacy"])
+def test_offline_status_ignores_broken_binding_and_allows_recovery(isolated, monkeypatch, damage):
+    monkeypatch.setattr(setup, "provision", fake_provision)
+    assert invoke(monkeypatch, "--install", "INSTALL", "ENABLE") == 0
+    state = setup.read_state()
+    prefix = setup.STORE / state["active"]
+    path = next(prefix.rglob("interface.py"))
+    if damage == "legacy":
+        receipt = prefix / "molweave-install.json"
+        record = json.loads(receipt.read_bytes())
+        del record["bindings"]
+        receipt.write_text(json.dumps(record))
+        assert invoke(monkeypatch, "--python") == 0
+    if damage == "changed":
+        path.write_bytes(b"corrupt")
+    else:
+        path.unlink()
+    setup.activate()
+    assert setup.ENV not in os.environ
+    assert invoke(monkeypatch, "--python") == 1
+    assert setup.read_state() == state
+    path.write_bytes(b"fixture")
+    assert invoke(monkeypatch, "--python") == 0
+
+
+def test_repair_is_transactional_and_activation_is_separate(isolated, monkeypatch):
+    monkeypatch.setattr(setup, "provision", fake_provision)
     assert invoke(monkeypatch, "--install", "INSTALL", "") == 0
     assert set(setup.read_state()) == {"latest"}
     setup.activate()
@@ -141,7 +201,7 @@ def test_repair_is_transactional_and_activation_is_separate(isolated, monkeypatc
         invoke(monkeypatch, "--repair", "REPAIR")
     assert before.read_bytes() == b"test-only" and state == setup.STATE.read_bytes()
     assert len(list(setup.STORE.glob("env-*"))) == 1
-    monkeypatch.setattr(setup, "provision", provision)
+    monkeypatch.setattr(setup, "provision", fake_provision)
     assert invoke(monkeypatch, "--repair", "REPAIR", "") == 0
     assert setup.installed(setup.read_state(), "active") == before
     assert setup.installed(setup.read_state(), "latest") != before
@@ -189,8 +249,18 @@ def test_environment_drops_online_settings_and_keys(isolated, monkeypatch):
     assert setup.clean_env(isolated)["HOME"] == str(isolated)
 
 
-@pytest.mark.parametrize("target", ["windows-x64", "linux-arm64"])
-def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(isolated, monkeypatch, target):
+@pytest.mark.parametrize(
+    ("target", "failure"),
+    [
+        ("windows-x64", "fetch"),
+        ("windows-x64", "bad-link"),
+        ("windows-x64", "bad-meta"),
+        ("linux-arm64", "bad-meta"),
+    ],
+)
+def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(
+    isolated, monkeypatch, target, failure
+):
     import tarfile
 
     subdir, member, checksum = setup.MAMBA[target]
@@ -221,15 +291,31 @@ def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(isolated, monk
             "--always-copy",
         } <= set(command)
         assert command[0].parent == work and kwargs["env"]["HOME"] == str(work)
-        assert command[-1].read_text().splitlines() == ["@EXPLICIT", package.as_uri() + "#" + expected]
+        lock = command[command.index("--file") + 1].read_text().splitlines()
+        if target == "windows-x64":
+            cache = Path(kwargs["env"]["CONDA_PKGS_DIRS"])
+            assert cache == work / "p" and setup.digest(cache / package.name) == expected
+            assert lock == ["@EXPLICIT", setup.CONDA + subdir + "/test.conda#" + expected]
+            if "--dry-run" in command:
+                assert "--json" in command
+                link = {"fn": "test.conda", "sha256": "bad" if failure == "bad-link" else expected}
+                actions = {"LINK": [link], "FETCH": [link] if failure == "fetch" else []}
+                return SimpleNamespace(
+                    stdout=json.dumps({"success": True, "actions": actions}).encode()
+                )
+            assert failure == "bad-meta"
+        else:
+            assert "CONDA_PKGS_DIRS" not in kwargs["env"]
+            assert lock == ["@EXPLICIT", package.as_uri() + "#" + expected]
         meta = prefix / "conda-meta"
         meta.mkdir(parents=True)
         (meta / "test.json").write_text(json.dumps({"fn": "test.conda", "sha256": "bad"}))
 
     monkeypatch.setattr(setup, "fetch", fake_fetch)
     monkeypatch.setattr(setup.subprocess, "run", fake_mamba)
-    with pytest.raises(ValueError, match="conda"):
+    with pytest.raises(ValueError, match="conda" if failure == "bad-meta" else "离线"):
         setup.install_conda(target, prefix, work, [(package, expected)])
+    assert prefix.exists() is (failure == "bad-meta")
 
 
 def test_untrusted_windows_tool_digest_fails_before_extraction(isolated, monkeypatch):
@@ -254,3 +340,23 @@ def test_no_symlink_into_existing_directory(isolated):
     with pytest.raises(ValueError, match="链接"):
         setup.read_state()
     assert not list(target.iterdir())
+
+
+def test_short_windows_scratch_preserves_unicode_prefix_and_cleans_failure(isolated, monkeypatch):
+    scratch = isolated.parent / "mw 安装 临时"
+    scratch.mkdir()
+    monkeypatch.setattr(setup.tempfile, "tempdir", str(scratch))
+    monkeypatch.setattr(setup, "target", lambda: "windows-x64")
+    setup.LOCK.write_bytes((ROOT / "tests/ci/xtb-windows-x64.txt").read_bytes())
+    (isolated / "MANIFEST.json").write_text(json.dumps({setup.LOCK.name: setup.digest(setup.LOCK)}))
+
+    def fail(prefix, work, system, locked):
+        assert prefix.parent == setup.STORE and "机理谱 测试" in str(prefix)
+        assert work.parent == scratch.resolve() and not work.is_relative_to(setup.STORE)
+        (work / "test.conda").write_bytes(b"fixture")
+        raise ValueError("simulated")
+
+    monkeypatch.setattr(setup, "provision", fail)
+    with pytest.raises(ValueError, match="simulated"):
+        setup.install()
+    assert not list(scratch.iterdir()) and not list(setup.STORE.iterdir())

@@ -1,0 +1,98 @@
+"""Offline fixtures for the link between native runs and the collected ZIPs."""
+
+import json
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xtb
+
+
+def fixture_zip(folder, target, body=b"fixture"):
+    name = f"MolWeave-0.4.0-{'1' * 12}-{target}.zip"
+    path = folder / name
+    path.write_bytes(body)
+    digest = sha256(body).hexdigest()
+    path.with_suffix(".zip.sha256").write_bytes(f"{digest}  {name}\n".encode())
+    return {"name": name, "target": target, "sha256": digest}
+
+
+def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch):
+    commit = "1" * 40
+    folder = tmp_path / "原生 实测"
+    assets = []
+    exercised = []
+    monkeypatch.setattr(xtb, "exercise", lambda *args: exercised.append(args))
+    for target in xtb.bundle.TARGETS:
+        row = fixture_zip(tmp_path, target, target.encode())
+        assets.append(row)
+        if target == "source":
+            continue
+        monkeypatch.setattr(xtb.native, "native_target", lambda t=target: t)
+        ui = target == "linux-x86_64"
+        xtb.run(tmp_path, commit, ui=ui, receipts=folder)
+        assert exercised[-1] == (tmp_path / row["name"], commit, ui)
+        doc = folder / f"{target}.json"
+        assert json.loads(doc.read_bytes()) == {**row, "commit": commit}
+    assert len(exercised) == 4
+    xtb.release.check_tested(folder, commit, assets)
+    doc = folder / "windows-x64.json"
+    original = doc.read_bytes()
+    for key in ("commit", "target", "name", "sha256"):
+        doc.write_bytes(xtb.bundle.encoded({**json.loads(original), key: "stale"}))
+        with pytest.raises(ValueError, match="windows-x64"):
+            xtb.release.check_tested(folder, commit, assets)
+    doc.unlink()
+    with pytest.raises(ValueError, match="不齐"):
+        xtb.release.check_tested(folder, commit, assets)
+    doc.write_bytes(original)
+    (folder / "extra").touch()
+    with pytest.raises(ValueError, match="混入"):
+        xtb.release.check_tested(folder, commit, assets)
+
+
+@pytest.mark.parametrize("failure", ["failed", "changed", "ambiguous", "sidecar"])
+def test_dont_issue_receipts_on_failure(tmp_path, monkeypatch, failure):
+    target = "linux-x86_64"
+    monkeypatch.setattr(xtb.native, "native_target", lambda: target)
+    row = fixture_zip(tmp_path, target)
+    folder = tmp_path / "tested"
+
+    def exercise(*args):
+        if failure == "failed":
+            raise RuntimeError("simulated test failure")
+        assert failure == "changed"
+        fixture_zip(tmp_path, target, b"replaced with a new sidecar too")
+
+    monkeypatch.setattr(xtb, "exercise", exercise)
+    if failure == "ambiguous":
+        (tmp_path / f"MolWeave-other-{target}.zip").touch()
+    if failure == "sidecar":
+        (tmp_path / row["name"]).write_bytes(b"corrupted")
+    with pytest.raises((RuntimeError, ValueError)):
+        xtb.run(tmp_path, "1" * 40, receipts=folder)
+    assert not folder.exists()
+
+
+def test_browser_checks_cover_original_and_advanced_workflows(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(xtb.native, "native_target", lambda: "linux-x86_64")
+    monkeypatch.setattr(xtb.native, "install", lambda *args: None)
+
+    def capture(command, *, env, cwd, check, timeout):
+        assert check and timeout > 0 and command[1].is_file()
+        assert (cwd / "web/tests/advanced.cjs").is_file()
+        assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
+        calls.append((command[1].name, env.get("MW_WEB_FIXTURE"), env.get("MW_WEB_ADVANCED")))
+
+    monkeypatch.setattr(xtb.subprocess, "run", capture)
+    xtb.browser_checks(tmp_path / "临时 UI", tmp_path, "1" * 40, tmp_path / "interpreter")
+    assert calls == [
+        ("referrer.cjs", "1", None),
+        ("browser.cjs", None, None),
+        ("workflows.cjs", None, None),
+        ("workflows.cjs", None, "1"),
+    ]

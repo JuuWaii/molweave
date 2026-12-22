@@ -344,6 +344,14 @@ def test_resources_require_review(module):
         bundle.check_resources([base + "data/cookie.sqlite"])
 
 
+def test_curation_does_not_package_personal_bibliographies():
+    for name in ("library.bib", "data/export.json", "records.csv", "authors.sqlite"):
+        path = "molweave/curation/" + name
+        assert not bundle.selected(path)
+        with pytest.raises(ValueError, match=name):
+            bundle.check_resources([path])
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -432,6 +440,9 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
     with pytest.raises(ValueError, match="应用文件"):
         release.collect(tmp_path, sha)
     app["README.md"] = doc
+    with pytest.raises(ValueError, match="原生实测记录"):
+        release.collect(tmp_path, sha, tested=tmp_path / "absent")
+    assert not (tmp_path / "SHA256SUMS").exists() and not (tmp_path / "RELEASE.json").exists()
     report = release.collect(tmp_path, sha)
     assert report["commit"] == sha and report["assets"][0]["sha256"] == digest
     assert report["license"] == bundle.LICENSE_ID and report["source"] == bundle.PROJECT_URL
@@ -447,15 +458,29 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/assistant/_results.py",
         "molweave/batches.py",
         "molweave/chemistry/batch.py",
+        "molweave/library.py",
+        "molweave/relaxation.py",
+        "molweave/chemistry/relaxation.py",
+        "molweave/compute/_opt_worker.py",
+        "molweave/compute/_optimize.py",
+        "molweave/curation/__init__.py",
+        "molweave/curation/README.md",
+        "molweave/curation/_fields.py",
+        "molweave/curation/requirements.txt",
         "molweave/ensemble/_batch.py",
+        "molweave/ensemble/_relax_plots.py",
+        "molweave/ensemble/_relaxation.py",
         "molweave/ensemble/_comparison.py",
         "molweave/literature/doi.py",
         "molweave/cnjournals/_crossref.py",
         "web/assets/batch.js",
+        "web/assets/curation.js",
+        "web/assets/library.js",
+        "web/assets/relax.js",
         "web/assets/result-ai.js",
     ],
 )
-def test_batch_and_doi_paths_mandatory(app, path):
+def test_workflow_paths_mandatory(app, path):
     del app[path]
     with pytest.raises(ValueError, match=path):
         bundle.validate_app(app)
@@ -464,9 +489,14 @@ def test_batch_and_doi_paths_mandatory(app, path):
 def test_source_checks_are_separate_from_the_portable_application(app, tmp_path):
     dev = {
         "tests/release/xtb_batch.py": b"# test",
+        "tests/release/xtb_relax.py": b"# test",
+        "tests/release/curation.py": b"# test",
         "tests/ci/xtb-linux-arm64.txt": b"@EXPLICIT",
         "web/tests/workflows.cjs": b"// test",
+        "web/tests/advanced.cjs": b"// test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
+        "tests/compute/evidence/xtb-relax/s1-xtb-relax.out": b"fixture",
+        "tests/compute/evidence/xtb-relax/s1-xtb-relax-job.json": b"{}",
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }

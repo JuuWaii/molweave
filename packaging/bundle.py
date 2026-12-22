@@ -29,6 +29,7 @@ MODULES = (
     "assistant",
     "cnjournals",
     "bibliography",
+    "curation",
 )
 PROJECT_URL = "https://github.com/JuuWaii/molweave"
 LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
@@ -44,21 +45,33 @@ REQUIRED = {
     "molweave/bibliography/_normalize.py",
     "molweave/bibliography/_tagged.py",
     "molweave/chemistry/tight_binding.py",
+    "molweave/chemistry/relaxation.py",
+    "molweave/curation/_fields.py",
+    "molweave/curation/requirements.txt",
     "molweave/cnjournals/_catalog.py",
     "molweave/cnjournals/_online.py",
     "molweave/cnjournals/_query.py",
     "molweave/literature/records.py",
     "molweave/compute/_xtb.py",
     "molweave/compute/_xtb_worker.py",
+    "molweave/compute/_opt_worker.py",
+    "molweave/compute/_optimize.py",
     "molweave/compute/requirements-xtb.txt",
     "molweave/literature/query.py",
     "molweave/examples.py",
     "molweave/batches.py",
+    "molweave/library.py",
+    "molweave/relaxation.py",
     "molweave/ensemble/_batch.py",
+    "molweave/ensemble/_relax_plots.py",
+    "molweave/ensemble/_relaxation.py",
     "molweave/chemistry/batch.py",
     "molweave/cnjournals/_crossref.py",
     "molweave/ensemble/_comparison.py",
     "web/assets/batch.js",
+    "web/assets/curation.js",
+    "web/assets/library.js",
+    "web/assets/relax.js",
     "web/assets/result-ai.js",
     "molweave/literature/doi.py",
     "molweave/attribution.py",
@@ -145,7 +158,7 @@ def check_resources(names):
     for name in names:
         p = PurePosixPath(name)
         if (
-            name.startswith(("molweave/cnjournals/", "molweave/bibliography/"))
+            name.startswith(("molweave/cnjournals/", "molweave/bibliography/", "molweave/curation/"))
             and not selected(name)
             and "__pycache__" not in p.parts
             and not any(part.startswith(".") for part in p.parts)

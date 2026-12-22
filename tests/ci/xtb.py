@@ -11,12 +11,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "release"))
+sys.path.insert(0, str(HERE.parents[1] / "packaging"))
+import bundle
 import native
+import release
 
 
 def install(root, bundles, commit):
     """Use the shipping assistant itself, including both independent consent steps."""
-    native.install(bundles, root, native.native_target(), commit)
+    build = native.install(bundles, root, native.native_target(), commit)
     app = root / "MolWeave"
     command = ["cmd.exe", "/d", "/c", "Setup-xTB.cmd"] if os.name == "nt" else ["sh", "setup-xtb.sh"]
 
@@ -50,6 +53,22 @@ def install(root, bundles, commit):
     call("python", expect=1)
     call("enable", "ENABLE\n")
     assert Path(call("python")) == exe
+    if not build["version"].startswith(("0.1.", "0.2.", "0.3.")):
+        # Only touch this job's disposable prefix. The launcher must still work offline.
+        prefix = exe.parent if os.name == "nt" else exe.parent.parent
+        lib = "Lib" if os.name == "nt" else "lib/python3.11"
+        binding = prefix / lib / "site-packages/tblite/interface.py"
+        saved = binding.with_suffix(".bak")
+        binding.rename(saved)
+        try:
+            assert not json.loads(call("status"))["enabled"]
+            call("python", expect=1)
+            with native.service(root, "damaged-setup") as client:
+                assert not client.state["capabilities"]["xtb"]["available"]
+        finally:
+            saved.rename(binding)
+        assert Path(call("python")) == exe
+        print("PASS: offline launcher ignored a damaged binding and recovered", flush=True)
     with native.service(root, "confirmed-setup") as client:
         assert client.state["capabilities"]["xtb"]["available"]
     print(
@@ -78,15 +97,60 @@ def browser_checks(root, bundles, commit, interpreter):
     fixture = Path("tests/solid/crystal-a-pbe.txt")
     (app / fixture.parent).mkdir(parents=True)
     shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
-    shutil.copyfile(HERE.parents[1] / "web/tests/offline_service.py", tests / "offline_service.py")
-    for script, options in (
-        ("referrer.cjs", ["chromium"]),
-        ("browser.cjs", []),
-        ("workflows.cjs", ["chromium"]),
+    scripts = HERE.parents[1] / "web/tests"
+    for name in ("offline_service.py", "advanced.cjs", "referrer.cjs", "browser.cjs", "workflows.cjs"):
+        shutil.copyfile(scripts / name, tests / name)
+    # The advanced workflow returns early. Run the original workflow separately.
+    for script, options, flags in (
+        ("referrer.cjs", ["chromium"], {"MW_WEB_FIXTURE": "1"}),
+        ("browser.cjs", [], {}),
+        ("workflows.cjs", ["chromium"], {}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_ADVANCED": "1"}),
     ):
-        env["MW_WEB_FIXTURE"] = "1" if script == "referrer.cjs" else "0"
-        shutil.copyfile(HERE.parents[1] / "web/tests" / script, tests / script)
-        subprocess.run(["node", tests / script, *options], env=env, cwd=app, check=True, timeout=360)
+        subprocess.run(
+            ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360
+        )
+
+
+def exercise(path, commit, ui):
+    with tempfile.TemporaryDirectory(prefix="mw 安装 ") as tmp:
+        interpreter = install(Path(tmp).resolve(), path, commit)
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                Path(native.__file__),
+                path,
+                "--commit",
+                commit,
+                "--xtb-python",
+                interpreter,
+            ],
+            check=True,
+            timeout=600,
+        )
+        if ui:
+            browser_checks(Path(tmp).resolve() / "ui", path, commit, interpreter)
+
+
+def run(bundles, commit, *, ui=False, receipts=None):
+    if not __debug__:
+        raise RuntimeError("Native verification requires Python assertions")
+    target = native.native_target()
+    if bundles.is_dir():
+        matches = list(bundles.glob(f"MolWeave-*-{target}.zip"))
+        if len(matches) != 1:
+            raise ValueError(f"Expected one {target} ZIP, found {len(matches)}")
+        bundles = matches[0]
+    digest = bundle.check_digest(bundles)
+    exercise(bundles, commit, ui)
+    if bundle.check_digest(bundles) != digest:
+        raise ValueError("ZIP changed during native verification")
+    if receipts is not None:
+        receipts.mkdir(parents=True, exist_ok=True)
+        with (receipts / f"{target}.json").open("xb") as out:
+            out.write(release.receipt(commit, target, bundles.name, digest))
 
 
 if __name__ == "__main__":
@@ -94,23 +158,6 @@ if __name__ == "__main__":
     parser.add_argument("bundles", type=Path)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--ui", action="store_true", help="Also run the packaged UI in headless Chrome")
+    parser.add_argument("--receipt", type=Path, help="Write a native test receipt here after success")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="mw 安装 ") as tmp:
-        interpreter = install(Path(tmp).resolve(), args.bundles, args.commit)
-        subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-B",
-                Path(native.__file__),
-                args.bundles,
-                "--commit",
-                args.commit,
-                "--xtb-python",
-                interpreter,
-            ],
-            check=True,
-            timeout=600,
-        )
-        if args.ui:
-            browser_checks(Path(tmp).resolve() / "ui", args.bundles, args.commit, interpreter)
+    run(args.bundles, args.commit, ui=args.ui, receipts=args.receipt)

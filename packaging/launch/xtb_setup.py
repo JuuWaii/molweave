@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import time
@@ -70,7 +71,14 @@ def target():
         ("win32", "amd64"): "windows-x64",
         ("win32", "x86_64"): "windows-x64",
     }
-    value = platforms.get((sys.platform, platform.machine().lower()))
+    machine = platform.machine().lower()
+    if sys.platform == "win32":
+        # CPython 3.11 reads PROCESSOR_* for machine(). A clean launcher can
+        # omit both variables. Independently require the interpreter's actual ABI.
+        if sys.maxsize <= 2**32 or sysconfig.get_platform() != "win-amd64":
+            raise ValueError("Windows 便携包需要 x64 Python。")
+        machine = machine or "amd64"
+    value = platforms.get((sys.platform, machine))
     if not value or json.loads((ROOT / "BUILD.json").read_bytes())["target"] != value:
         raise ValueError("请使用与本机架构相符的便携包。")
     if value == "macos-arm64" and int(platform.mac_ver()[0].split(".")[0]) < 15:
@@ -157,37 +165,57 @@ def install_conda(system, prefix, work, archives):
             raise ValueError("安装工具格式错误。")
         tool.write_bytes(tar.extractfile(entry).read())
     tool.chmod(0o700)
-    # All packages have already been verified. The explicit local lock also
-    # lets micromamba check the exact SHA-256 a second time before extraction.
+    env = clean_env(work)
     lock = work / "explicit.txt"
-    lock.write_bytes(
-        ("@EXPLICIT\n" + "".join(f"{p.as_uri()}#{h}\n" for p, h in archives)).encode("ascii")
-    )
-    subprocess.run(
-        [
-            tool,
-            "--no-rc",
-            "-r",
-            work / "mamba",
-            "create",
-            "--offline",
-            "--no-pyc",
-            "--skip-run-link-scripts",
-            "--no-shortcuts",
-            "--always-copy",
-            "-y",
-            "--prefix",
-            prefix,
-            "--file",
-            lock,
-        ],
-        cwd=work,
-        env=clean_env(work),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        check=True,
-        timeout=600,
-    )
+    if system == "windows-x64":
+        # micromamba 2.10 expands every URL into its cache path. A file URI
+        # repeats the entire staging path, including percent-encoded Unicode.
+        # Seed its supported flat archive cache and preserve the locked upstream
+        # URLs as identities. Require a zero-download plan before linking.
+        cache = work / "p"
+        cache.mkdir()
+        env["CONDA_PKGS_DIRS"] = str(cache)
+        entries = []
+        for path, checksum in archives:
+            url = CONDA + path.parent.name + "/" + path.name
+            entries.append(f"{url}#{checksum}\n")
+            path.rename(cache / path.name)
+    else:
+        entries = [f"{p.as_uri()}#{h}\n" for p, h in archives]
+    lock.write_bytes(("@EXPLICIT\n" + "".join(entries)).encode("ascii"))
+    command = [
+        tool,
+        "--no-rc",
+        "-r",
+        work / "mamba",
+        "create",
+        "--offline",
+        "--no-pyc",
+        "--skip-run-link-scripts",
+        "--no-shortcuts",
+        "--always-copy",
+        "-y",
+        "--prefix",
+        prefix,
+        "--file",
+        lock,
+    ]
+    options = {"cwd": work, "env": env, "stdin": subprocess.DEVNULL, "timeout": 600}
+    if system == "windows-x64":
+        plan = subprocess.run(
+            [*command, "--dry-run", "--json"], stdout=subprocess.PIPE, check=True, **options
+        )
+        report = json.loads(plan.stdout)
+        actions = report.get("actions", {})
+        links = actions.get("LINK", [])
+        if (
+            report.get("success") is not True
+            or actions.get("FETCH")
+            or len(links) != len(archives)
+            or {r["fn"]: r["sha256"] for r in links} != {p.name: h for p, h in archives}
+        ):
+            raise ValueError("离线依赖缓存不完整，已停止安装。")
+    subprocess.run(command, stdout=subprocess.DEVNULL, check=True, **options)
     records = [json.loads(p.read_bytes()) for p in (prefix / "conda-meta").glob("*.json")]
     if {r["fn"]: r["sha256"] for r in records} != {p.name: h for p, h in archives}:
         raise ValueError("已安装的 conda 依赖清单不符。")
@@ -221,6 +249,18 @@ def unpack_wheel(path, site):
 def python_path(prefix):
     # Keep the final symlink: resolving it would skip the private venv.
     return prefix / ("python.exe" if os.name == "nt" else "bin/python")
+
+
+def binding_hashes(prefix):
+    """Check the locked Python binding without importing it or launching a process."""
+    lib = "Lib" if os.name == "nt" else "lib/python3.11"
+    module = prefix / lib / "site-packages/tblite"
+    binaries = list(module.glob("_libtblite*.pyd" if os.name == "nt" else "_libtblite*.so"))
+    files = [module / name for name in ("__init__.py", "interface.py", "library.py")]
+    files.extend(binaries)
+    if len(binaries) != 1 or any(not p.is_file() or p.resolve() != p for p in files):
+        raise ValueError("tblite 文件不完整，请运行 Setup-xTB 修复环境。")
+    return {p.name: digest(p) for p in files}
 
 
 def provision(prefix, work, system, locked):
@@ -294,13 +334,17 @@ def installed(state, key):
         or not os.access(exe, os.X_OK)
         or not receipt.is_file()
         or receipt.is_symlink()
+        or receipt.stat().st_size > 65536
     ):
         return None
     try:
         record = json.loads(receipt.read_bytes())
-        if record != {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(exe)}:
+        expected = {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(exe)}
+        bindings = binding_hashes(prefix)
+        # v0.3 receipts have no binding hashes. Still require the files to be present.
+        if record != expected and record != {**expected, "bindings": bindings}:
             return None
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):
         return None
     return exe
 
@@ -316,7 +360,7 @@ def activate():
             os.environ[ENV] = str(exe)
         elif "active" in state:
             print("xTB 未启用，请运行 Setup-xTB 修复环境。", file=sys.stderr)
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):
         print("已忽略异常的 xTB 配置。", file=sys.stderr)
 
 
@@ -334,11 +378,15 @@ def install():
     # unique path, then publish only the small state file after a successful probe.
     prefix = Path(tempfile.mkdtemp(prefix="env-", dir=STORE))
     try:
-        with tempfile.TemporaryDirectory(dir=STORE) as tmp:
-            provision(prefix, Path(tmp), system, locked)
+        # The final prefix stays under STORE. Keep Windows package archives
+        # and scratch files in a shorter, private, disposable directory.
+        scratch = None if system == "windows-x64" else STORE
+        with tempfile.TemporaryDirectory(prefix="m", dir=scratch) as tmp:
+            provision(prefix, Path(tmp).resolve(), system, locked)
         if digest(LOCK) != manifest[LOCK.name]:
             raise ValueError("安装期间清单发生更改。")
         record = {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(python_path(prefix))}
+        record["bindings"] = binding_hashes(prefix)
         (prefix / "molweave-install.json").write_bytes(json.dumps(record).encode("ascii"))
         return prefix.name
     except BaseException:
@@ -361,7 +409,7 @@ def main():
     args = parser.parse_args()
     state = read_state()
     current = installed(state, "latest")
-    active = installed(state, "active")
+    active = current if state.get("active") == state.get("latest") else installed(state, "active")
     if args.action == "STATUS":
         print(
             json.dumps(
