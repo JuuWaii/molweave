@@ -18,7 +18,8 @@ def check_commit(expected, actual):
 
 
 def collect(folder, commit):
-    actual, app = bundle.snapshot()
+    development = {}
+    actual, app = bundle.snapshot(development=development)
     check_commit(commit, actual)
     version = bundle.validate_app(app)
     paths = {t: folder / f"MolWeave-{version}-{commit[:12]}-{t}.zip" for t in bundle.TARGETS}
@@ -37,6 +38,10 @@ def collect(folder, commit):
             manifest = json.loads(archive.read("MolWeave/MANIFEST.json"))
             if {n: v for n, v in manifest.items() if bundle.selected(n)} != application:
                 raise ValueError(f"ZIP 应用文件与已验收提交不一致 {path.name}")
+            if target == "source" and {
+                n: v for n, v in manifest.items() if bundle.developer_file(n)
+            } != {n: sha256(data).hexdigest() for n, data in development.items()}:
+                raise ValueError("源码测试或构建工具与验收提交不一致")
         rows.append(
             {"target": target, "name": path.name, "bytes": path.stat().st_size, "sha256": digest}
         )

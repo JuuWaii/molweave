@@ -1,0 +1,445 @@
+"""Opt-in local installer for an immutable, hash-locked tblite environment.
+
+No import-time downloads, package discovery or execution. Never called from HTTP.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import venv
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+from zipfile import BadZipFile, ZipFile
+
+ROOT = Path(__file__).resolve().parent
+STORE = ROOT / ".molweave-xtb"
+LOCK = ROOT / "XTB-LOCK.txt"
+STATE = STORE / "state.json"
+ENV = "MOLWEAVE_XTB_PYTHON"
+MAMBA = {
+    "linux-arm64": (
+        "linux-aarch64",
+        "bin/micromamba",
+        "e36cb66243374ea21d98a635e5ed697f270e0b0d4007972512bab2a10bad2174",
+    ),
+    "windows-x64": (
+        "win-64",
+        "Library/bin/micromamba.exe",
+        "5f16d17c6f363188752199f35792427e5cd3fb273490858213468969091064c9",
+    ),
+}
+CONDA = "https://conda.anaconda.org/conda-forge/"
+PYPI = "https://files.pythonhosted.org/packages/"
+PROBE = """
+import os, sys
+from importlib.metadata import version
+from pathlib import Path
+if sys.version_info[:2] != (3, 11) or Path(sys.prefix) != Path(sys.argv[1]):
+    raise RuntimeError("Unexpected interpreter")
+if sys.platform == "win32":
+    dlls = os.add_dll_directory(str(Path(sys.prefix)/"Library"/"bin"))
+from tblite.interface import Calculator
+if version("tblite") != "0.8.0":
+    raise RuntimeError("Unexpected tblite version")
+"""
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def target():
+    platforms = {
+        ("linux", "x86_64"): "linux-x86_64",
+        ("linux", "aarch64"): "linux-arm64",
+        ("linux", "arm64"): "linux-arm64",
+        ("darwin", "arm64"): "macos-arm64",
+        ("win32", "amd64"): "windows-x64",
+        ("win32", "x86_64"): "windows-x64",
+    }
+    value = platforms.get((sys.platform, platform.machine().lower()))
+    if not value or json.loads((ROOT / "BUILD.json").read_bytes())["target"] != value:
+        raise ValueError("请使用与本机架构相符的便携包。")
+    if value == "macos-arm64" and int(platform.mac_ver()[0].split(".")[0]) < 15:
+        raise ValueError("此版 tblite 需 macOS 15 或更高版本，可另行配置自备环境。")
+    return value
+
+
+def packages(data, system):
+    lines = data.decode("ascii").splitlines()
+    conda = system in MAMBA
+    if len(lines) < 2 or lines[0] != ("@EXPLICIT" if conda else "@WHEELS"):
+        raise ValueError("依赖清单类型不符。")
+    if conda:
+        subdir = MAMBA[system][0]
+        pattern = re.escape(CONDA) + rf"(?:{subdir}|noarch)/[A-Za-z0-9_+.-]+\.(?:conda|tar\.bz2)"
+    else:
+        pattern = re.escape(PYPI) + r"[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{60}/[A-Za-z0-9_+.-]+\.whl"
+    seen = set()
+    for row in lines[1:]:
+        url, _, checksum = row.partition("#")
+        name = url.rsplit("/", 1)[-1]
+        if (
+            not re.fullmatch(pattern, url)
+            or not re.fullmatch(r"[0-9a-f]{64}", checksum)
+            or name.casefold() in seen
+        ):
+            raise ValueError("下载地址或 SHA-256 格式异常。")
+        seen.add(name.casefold())
+        yield url, checksum
+
+
+class DirectOnly(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise ValueError("不接受下载重定向。")
+
+
+def fetch(url, checksum, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    opener = build_opener(ProxyHandler({}), DirectOnly())
+    for retry in range(3):
+        try:
+            with opener.open(url, timeout=90) as src, path.open("wb") as out:
+                if src.url != url:
+                    raise ValueError("下载目标异常。")
+                while chunk := src.read(1024 * 1024):
+                    if out.tell() + len(chunk) > 128 * 1024 * 1024:
+                        raise ValueError("下载大小超出限制。")
+                    out.write(chunk)
+            if digest(path) != checksum:
+                raise ValueError(f"SHA-256 不符，已停止安装 {path.name}")
+            return path
+        except (URLError, TimeoutError, ConnectionError) as exc:
+            if retry == 2:
+                raise RuntimeError(f"无法下载 {path.name}，请检查网络和系统证书后重试。") from exc
+            time.sleep(1 + retry)
+
+
+def clean_env(work):
+    keys = {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE", "PROGRAMDATA"}
+    env = {k: v for k, v in os.environ.items() if k.upper() in keys}
+    for key in (
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "XDG_CACHE_HOME",
+    ):
+        env[key] = str(work)
+    env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    return env
+
+
+def install_conda(system, prefix, work, archives):
+    subdir, member, checksum = MAMBA[system]
+    url = f"{CONDA}{subdir}/micromamba-2.10.0-1.tar.bz2"
+    archive = fetch(url, checksum, work / "tool.tar.bz2")
+    tool = work / Path(member).name
+    with tarfile.open(archive) as tar:
+        entry = tar.getmember(member)
+        if not entry.isfile():
+            raise ValueError("安装工具格式错误。")
+        tool.write_bytes(tar.extractfile(entry).read())
+    tool.chmod(0o700)
+    # All packages have already been verified. The explicit local lock also
+    # lets micromamba check the exact SHA-256 a second time before extraction.
+    lock = work / "explicit.txt"
+    lock.write_bytes(
+        ("@EXPLICIT\n" + "".join(f"{p.as_uri()}#{h}\n" for p, h in archives)).encode("ascii")
+    )
+    subprocess.run(
+        [
+            tool,
+            "--no-rc",
+            "-r",
+            work / "mamba",
+            "create",
+            "--offline",
+            "--no-pyc",
+            "--skip-run-link-scripts",
+            "--no-shortcuts",
+            "--always-copy",
+            "-y",
+            "--prefix",
+            prefix,
+            "--file",
+            lock,
+        ],
+        cwd=work,
+        env=clean_env(work),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        check=True,
+        timeout=600,
+    )
+    records = [json.loads(p.read_bytes()) for p in (prefix / "conda-meta").glob("*.json")]
+    if {r["fn"]: r["sha256"] for r in records} != {p.name: h for p, h in archives}:
+        raise ValueError("已安装的 conda 依赖清单不符。")
+
+
+def unpack_wheel(path, site):
+    # The four reviewed wheels need no .data relocation, scripts or .pth hooks.
+    with ZipFile(path) as archive:
+        for entry in archive.infolist():
+            name = entry.filename
+            p = PurePosixPath(name)
+            if (
+                not name
+                or p.is_absolute()
+                or ".." in p.parts
+                or "\\" in name
+                or ":" in name
+                or PureWindowsPath(name).is_reserved()
+                or stat.S_ISLNK(entry.external_attr >> 16)
+                or name.endswith((".pth", ".pyc"))
+                or ".data/" in name
+            ):
+                raise ValueError("wheel 布局未经审查。")
+            if not entry.is_dir():
+                dest = site / p
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as src, dest.open("xb") as out:
+                    shutil.copyfileobj(src, out)
+
+
+def python_path(prefix):
+    # Keep the final symlink: resolving it would skip the private venv.
+    return prefix / ("python.exe" if os.name == "nt" else "bin/python")
+
+
+def provision(prefix, work, system, locked):
+    def get(item):
+        url, checksum = item
+        directory, name = url.split("/")[-2:]
+        return fetch(url, checksum, work / directory / name), checksum
+
+    with ThreadPoolExecutor(4) as pool:
+        archives = list(pool.map(get, locked))
+    print(f"已验证 {len(archives)} 个依赖的 SHA-256，正在创建独立环境。", flush=True)
+    if system in MAMBA:
+        install_conda(system, prefix, work, archives)
+    else:
+        venv.EnvBuilder(symlinks=True, with_pip=False).create(prefix)
+        for path, _ in archives:
+            unpack_wheel(path, prefix / "lib/python3.11/site-packages")
+    subprocess.run(
+        [python_path(prefix), "-IB", "-c", PROBE, prefix],
+        cwd=work,
+        env=clean_env(work),
+        stdin=subprocess.DEVNULL,
+        check=True,
+        timeout=60,
+    )
+
+
+def local_directory(path):
+    # In particular, do not follow a substituted junction on Windows.
+    return path.is_dir() and path.resolve() == path
+
+
+def read_state():
+    if not STORE.exists() and not STORE.is_symlink():
+        return {}
+    if not local_directory(STORE) or STATE.is_symlink():
+        raise ValueError("安装目录或状态文件为链接，请改用本地全新解压目录。")
+    if not STATE.exists():
+        return {}
+    if not STATE.is_file() or STATE.stat().st_size > 1024:
+        raise ValueError("安装状态异常，请使用新的解压目录。")
+    state = json.loads(STATE.read_bytes())
+    if not isinstance(state, dict) or any(
+        k not in {"latest", "active"}
+        or not isinstance(v, str)
+        or not re.fullmatch(r"env-[a-z0-9_]{8}", v)
+        for k, v in state.items()
+    ):
+        raise ValueError("已安装环境的状态异常，请使用新的解压目录。")
+    return state
+
+
+def save_state(state):
+    with tempfile.TemporaryDirectory(dir=STORE) as tmp:
+        new = Path(tmp) / "state.json"
+        new.write_bytes(json.dumps(state).encode("ascii"))
+        new.replace(STATE)
+
+
+def installed(state, key):
+    if key not in state:
+        return None
+    prefix = STORE / state[key]
+    receipt = prefix / "molweave-install.json"
+    exe = python_path(prefix)
+    if (
+        not local_directory(prefix)
+        or not exe.is_file()
+        or not exe.resolve().is_relative_to(prefix)
+        and exe.resolve() != (ROOT / "runtime/bin/python3.11")
+        or not os.access(exe, os.X_OK)
+        or not receipt.is_file()
+        or receipt.is_symlink()
+    ):
+        return None
+    try:
+        record = json.loads(receipt.read_bytes())
+        if record != {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(exe)}:
+            return None
+    except (ValueError, OSError):
+        return None
+    return exe
+
+
+def activate():
+    """Called only by the portable launcher. Never execute an interpreter here."""
+    if ENV in os.environ:
+        return
+    try:
+        state = read_state()
+        exe = installed(state, "active")
+        if exe:
+            os.environ[ENV] = str(exe)
+        elif "active" in state:
+            print("xTB 未启用，请运行 Setup-xTB 修复环境。", file=sys.stderr)
+    except (ValueError, OSError):
+        print("已忽略异常的 xTB 配置。", file=sys.stderr)
+
+
+def install():
+    system = target()
+    data = LOCK.read_bytes()
+    manifest = json.loads((ROOT / "MANIFEST.json").read_bytes())
+    if hashlib.sha256(data).hexdigest() != manifest[LOCK.name]:
+        raise ValueError("安装清单与便携包不一致，请重新解压可信 ZIP。")
+    locked = list(packages(data, system))
+    STORE.mkdir(mode=0o700, exist_ok=True)
+    if not local_directory(STORE):
+        raise ValueError("请使用本地安装目录。")
+    # Conda prefixes and venv paths are not relocatable. Build at the final
+    # unique path, then publish only the small state file after a successful probe.
+    prefix = Path(tempfile.mkdtemp(prefix="env-", dir=STORE))
+    try:
+        with tempfile.TemporaryDirectory(dir=STORE) as tmp:
+            provision(prefix, Path(tmp), system, locked)
+        if digest(LOCK) != manifest[LOCK.name]:
+            raise ValueError("安装期间清单发生更改。")
+        record = {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(python_path(prefix))}
+        (prefix / "molweave-install.json").write_bytes(json.dumps(record).encode("ascii"))
+        return prefix.name
+    except BaseException:
+        shutil.rmtree(prefix, ignore_errors=True)
+        raise
+
+
+def prompt(message):
+    try:
+        return input(message).strip()
+    except EOFError:
+        return ""
+
+
+def main():
+    parser = argparse.ArgumentParser(description="可选 GFN2-xTB 环境管理。默认不联网。")
+    group = parser.add_mutually_exclusive_group()
+    for key in ("install", "enable", "disable", "repair", "status", "python"):
+        group.add_argument("--" + key, dest="action", action="store_const", const=key.upper())
+    args = parser.parse_args()
+    state = read_state()
+    current = installed(state, "latest")
+    active = installed(state, "active")
+    if args.action == "STATUS":
+        print(
+            json.dumps(
+                {"installed": bool(current), "enabled": bool(active), "external": ENV in os.environ}
+            )
+        )
+        return 0
+    if args.action == "PYTHON":
+        if active:
+            print(active)
+            return 0
+        return 1
+    print("MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave")
+    print("可选环境 tblite 0.8.0", "已启用" if active else ("已安装" if current else "未启用"))
+    if ENV in os.environ:
+        print(f"启动时优先使用外部设置 {ENV}，本助手不会更改它。")
+    print("INSTALL 安装或复用，ENABLE 启用，DISABLE 停用，REPAIR 新建环境并保留旧环境。")
+    print(
+        "安装或修复会从",
+        "conda-forge（含 micromamba）"
+        if os.name == "nt"
+        or sys.platform == "linux"
+        and platform.machine().lower() in {"aarch64", "arm64"}
+        else "PyPI 文件站",
+        "下载锁定依赖，核验 SHA-256 并运行导入自检。",
+    )
+    print("不会发送分子、调用计算或修改系统 Python。下载内容适用上游许可，见 THIRD_PARTY.md。")
+    action = prompt(f"输入 {args.action or '上述英文指令'} 确认，回车取消 > ")
+    if (
+        not action
+        or (args.action and action != args.action)
+        or action not in {"INSTALL", "ENABLE", "DISABLE", "REPAIR"}
+    ):
+        print("已取消。")
+        return 2
+    if action == "DISABLE":
+        if "active" in state:
+            del state["active"]
+            save_state(state)
+        print("已停用助手环境，重启工作台后生效。")
+        return 0
+    if action == "REPAIR" or (action == "INSTALL" and not current):
+        state["latest"] = install()
+        save_state(state)
+        current = installed(state, "latest")
+    if not current:
+        raise ValueError("没有已验证的环境，请先安装或修复。")
+    if active == current:
+        print("已启用，未重复安装。")
+        return 0
+    if action != "ENABLE" and prompt("安装完成。另输入 ENABLE 启用，回车仅保留安装 > ") != "ENABLE":
+        print("启用设置未改变。")
+        return 0
+    state["active"] = state["latest"]
+    save_state(state)
+    print("已启用，请重新启动同目录工作台。每次计算仍需单独确认。")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("操作已中止。", file=sys.stderr)
+        sys.exit(2)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        tarfile.TarError,
+        BadZipFile,
+    ) as error:
+        print("操作失败，原程序保留。请检查磁盘、网络、路径和权限后重试。", file=sys.stderr)
+        print(
+            str(error) if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__,
+            file=sys.stderr,
+        )
+        sys.exit(1)

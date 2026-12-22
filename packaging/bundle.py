@@ -38,6 +38,7 @@ REQUIRED = {
     "LICENSE",
     "NOTICE",
     "molweave/assistant/_protocol.py",
+    "molweave/assistant/_results.py",
     "molweave/assistant/_transport.py",
     "molweave/bibliography/_bibtex.py",
     "molweave/bibliography/_normalize.py",
@@ -52,6 +53,14 @@ REQUIRED = {
     "molweave/compute/requirements-xtb.txt",
     "molweave/literature/query.py",
     "molweave/examples.py",
+    "molweave/batches.py",
+    "molweave/ensemble/_batch.py",
+    "molweave/chemistry/batch.py",
+    "molweave/cnjournals/_crossref.py",
+    "molweave/ensemble/_comparison.py",
+    "web/assets/batch.js",
+    "web/assets/result-ai.js",
+    "molweave/literature/doi.py",
     "molweave/attribution.py",
     "molweave/records.py",
     "molweave/consent.py",
@@ -148,7 +157,45 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=inputs.ROOT)
 
 
-def snapshot(preview=False):
+DEV_FILES = {
+    "contract.md",
+    "pyproject.toml",
+    "requirements-dev.txt",
+    ".github/workflows/ci.yml",
+    "docs/workbench.png",
+    "tests/release/glyme.json",
+    "tests/visual/spectra.json",
+    "tests/ci/package.json",
+    "tests/ci/package-lock.json",
+}
+
+
+def developer_file(name):
+    """Reviewed development files in the source ZIP only, never in the portable runtime."""
+    if name in DEV_FILES:
+        return True
+    p = PurePosixPath(name)
+    if any(
+        part.startswith(".") or part in {"__pycache__", "node_modules", "projects"} for part in p.parts
+    ):
+        return False
+    if name.startswith("tests/"):
+        return (
+            p.suffix == ".py"
+            or p.name == "README.md"
+            or name.startswith("tests/compute/evidence/")
+            and p.suffix in {".json", ".out"}
+            or name.startswith("tests/ci/")
+            and p.suffix == ".txt"
+            or name.startswith("tests/solid/crystal-")
+            and p.suffix == ".txt"
+        )
+    if name.startswith("web/tests/"):
+        return p.suffix in {".mjs", ".cjs", ".py", ".md"}
+    return name.startswith("packaging/") and p.suffix in {".py", ".json", ".txt", ".md", ".cmd", ".sh"}
+
+
+def snapshot(preview=False, *, development=None):
     # Read only tracked blobs from ONE commit. Do not copy the user's working directory.
     if preview:
         names = (
@@ -161,6 +208,7 @@ def snapshot(preview=False):
                 "--",
                 "molweave",
                 "web",
+                *(["packaging", "tests", *sorted(DEV_FILES)] if development is not None else []),
                 "requirements.txt",
                 "LICENSE",
                 "NOTICE",
@@ -171,6 +219,11 @@ def snapshot(preview=False):
             .split("\0")
         )
         check_resources(names)
+        if development is not None:
+            for name in names:
+                path = inputs.ROOT / name
+                if developer_file(name) and path.is_file() and not path.is_symlink():
+                    development[name] = path.read_bytes()
         app = {
             n: (inputs.ROOT / n).read_bytes()
             for n in names
@@ -186,19 +239,24 @@ def snapshot(preview=False):
         fields, name = item.split("\t", 1)
         mode, kind, oid = fields.split()
         check_resources([name])
-        is_builder = name.startswith("packaging/")
-        if not selected(name) and not is_builder:
+        is_builder = name.startswith("packaging/") or name in {
+            f"tests/ci/xtb-{t}.txt" for t in inputs.TARGETS
+        }
+        is_dev = development is not None and developer_file(name)
+        if not selected(name) and not is_builder and not is_dev:
             continue
         if mode not in {"100644", "100755"} or kind != "blob":
             raise ValueError(f"不接受链接或子仓库 {name}")
         data = git("cat-file", "blob", oid)
+        if is_dev:
+            development[name] = data
         if is_builder:
             if (inputs.ROOT / name).read_bytes().replace(b"\r\n", b"\n") != data.replace(
                 b"\r\n", b"\n"
             ):
                 raise ValueError(f"打包工具与 HEAD 不符 {name}")
             checked.add(name)
-        else:
+        elif selected(name):
             app[name] = data
     files = [
         *inputs.HERE.glob("*.py"),
@@ -206,6 +264,7 @@ def snapshot(preview=False):
         *(inputs.HERE / "launch").glob("*"),
         *(inputs.HERE / "notices").glob("*"),
         *inputs.HERE.glob("THIRD_PARTY*.md"),
+        *(inputs.ROOT / "tests/ci").glob("xtb-*.txt"),
     ]
     for p in files:
         if (
@@ -369,8 +428,18 @@ def launchers(target):
     if target == "source":
         files.extend(["install-online.sh", "Install-Online.cmd", "install.py"])
         yield "lock.json", (inputs.HERE / "lock.json").read_bytes().replace(b"\r\n", b"\n"), False
+    else:
+        files.extend(["xtb_setup.py", "Setup-xTB.cmd" if target == "windows-x64" else "setup-xtb.sh"])
+        if target == "macos-arm64":
+            files.append("Setup-xTB.command")
+        lock = inputs.ROOT / "tests/ci" / f"xtb-{target}.txt"
+        if lock.is_symlink() or not lock.is_file():
+            raise ValueError(f"缺少 xTB 依赖清单 {target}")
+        yield "XTB-LOCK.txt", lock.read_bytes().replace(b"\r\n", b"\n"), False
     for name in files:
-        src = "start.sh" if name.endswith(".command") else name
+        src = {"Start-MolWeave.command": "start.sh", "Setup-xTB.command": "setup-xtb.sh"}.get(
+            name, name
+        )
         data = (inputs.HERE / "launch" / src).read_bytes().replace(b"\r\n", b"\n")
         if name == "START-HERE.txt" and not all(
             term.encode() in data for term in ("LICENSE", "NOTICE", PROJECT_URL, LICENSE_ID)
@@ -381,7 +450,7 @@ def launchers(target):
         yield name, data, name.endswith((".sh", ".command"))
 
 
-def write_zip(path, app, target, commit):
+def write_zip(path, app, target, commit, *, development=None):
     version = validate_app(app)
     metadata = {
         "version": version,
@@ -408,6 +477,11 @@ def write_zip(path, app, target, commit):
 
         for name in sorted(app):
             add(name, app[name])
+        if target == "source":
+            for name, data in sorted((development or {}).items()):
+                if not developer_file(name):
+                    raise ValueError(f"未核准的源码文件 {name}")
+                add(name, data, name.endswith(".sh"))
         for item in launchers(target):
             add(*item)
         if target != "source":
@@ -466,6 +540,8 @@ def verify(path):
             data = archive.read(info)
             if selected(name):
                 app[name] = data
+            elif target == "source" and developer_file(name):
+                pass
             elif name.startswith("runtime/"):
                 if blocked_runtime(name):
                     raise ValueError(f"运行时包含不应分发的文件 {name}")
@@ -508,14 +584,15 @@ def verify(path):
 
 
 def build(targets, preview=False):
-    commit, app = snapshot(preview)
+    development = {} if "source" in targets else None
+    commit, app = snapshot(preview, development=development)
     version = validate_app(app)
     out = inputs.WORK / "preview" if preview else OUTPUT
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as temp:
         for target in targets:
             path = Path(temp) / f"MolWeave-{version}-{commit[:12]}-{target}.zip"
-            write_zip(path, app, target, commit)
+            write_zip(path, app, target, commit, development=development)
             verify(path)
             digest = inputs.digest(path)
             sidecar = path.with_suffix(".zip.sha256")

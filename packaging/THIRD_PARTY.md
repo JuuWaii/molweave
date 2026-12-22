@@ -21,3 +21,11 @@
 - [maeparser v1.3.3](https://github.com/schrodinger/maeparser/tree/v1.3.3) 和 [InChI v1.07.3](https://github.com/IUPAC-InChI/InChI/releases/tag/v1.07.3) 见各自 MIT 许可。
 
 Gaussian、CP2K、PySCF、VMD、PyMOL、tblite 与模型服务均未打入 ZIP。可选计算和连接外部服务需单独配置、授权并遵循相应条件。CI 的测试环境只用于验证。
+
+## 可选安装助手
+
+四个便携 ZIP 只含助手源码与 `XTB-LOCK.txt`，不含 tblite、micromamba 或相应环境。下载与启用分开确认，只有选定安装或修复时才会从原站取回文件。请先核对 [tblite 0.8.0](https://pypi.org/project/tblite/0.8.0/) 及[上游项目](https://github.com/tblite/tblite)的许可与使用条件，保留原有通知。
+
+- Linux x86_64 和 macOS Apple 芯片从 PyPI 文件站取回 tblite、NumPy、cffi 和 pycparser 的固定 wheel。助手只向私有 Python 3.11 虚拟环境展开已审核的包内容，不调用系统 pip。
+- Windows x64 和 Linux ARM64 从 [conda-forge](https://anaconda.org/conda-forge/tblite-python) 下载锁定的软件包与 [micromamba](https://anaconda.org/conda-forge/micromamba) 2.10.0-1。工具本身按平台固定 SHA-256。助手校验下载结果后，使用本地显式清单离线安装，禁用链接脚本、快捷方式和全局配置，复核安装记录。核对用户环境时可查看 `conda-meta`。
+- 助手不修改系统 Python、命令行启动配置或应用项目。安装好的环境不可直接随软件转发。更新上游或变更发行方式时需单独复核各组件许可与校验值。

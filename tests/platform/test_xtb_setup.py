@@ -1,0 +1,256 @@
+"""Exercise the shipping opt-in assistant without any Internet or engine execution."""
+
+import io
+import json
+import os
+import sys
+from hashlib import sha256
+from pathlib import Path
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "packaging"), str(ROOT / "packaging/launch")]
+import bundle
+import xtb_setup as setup
+
+
+@pytest.fixture
+def isolated(tmp_path, monkeypatch):
+    root = tmp_path / "机理谱 测试"
+    root.mkdir()
+    store = root / ".molweave-xtb"
+    lock = root / "XTB-LOCK.txt"
+    for key, path in {
+        "ROOT": root,
+        "STORE": store,
+        "STATE": store / "state.json",
+        "LOCK": lock,
+    }.items():
+        monkeypatch.setattr(setup, key, path)
+    monkeypatch.delenv(setup.ENV, raising=False)
+    monkeypatch.setattr(setup, "target", lambda: "macos-arm64")
+    lock.write_bytes((ROOT / "tests/ci/xtb-macos-arm64.txt").read_bytes())
+    (root / "MANIFEST.json").write_text(json.dumps({lock.name: setup.digest(lock)}))
+
+    def denied(*args, **kwargs):
+        pytest.fail("unexpected network access or process")
+
+    monkeypatch.setattr(setup, "build_opener", denied)
+    monkeypatch.setattr(setup.subprocess, "run", denied)
+    return root
+
+
+def invoke(monkeypatch, command, *answers):
+    monkeypatch.setattr(sys, "argv", ["xtb_setup.py", *([command] if command else [])])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(a + "\n" for a in answers)))
+    return setup.main()
+
+
+@pytest.mark.parametrize("target", bundle.inputs.TARGETS)
+def test_lock_and_helpers_follow_platform(target):
+    items = {name: (data, executable) for name, data, executable in bundle.launchers(target)}
+    lock = items["XTB-LOCK.txt"][0]
+    assert items["xtb_setup.py"][0]
+    records = list(setup.packages(lock, target))
+    assert len(records) == {"windows-x64": 42, "linux-arm64": 45}.get(target, 4)
+    assert any("tblite-0.8.0-" in url for url, _ in records)
+    if target == "windows-x64":
+        assert b"xtb_setup.py" in items["Setup-xTB.cmd"][0]
+    else:
+        assert items["setup-xtb.sh"][1]
+    if target == "macos-arm64":
+        assert items["Setup-xTB.command"] == items["setup-xtb.sh"]
+    assert "xtb_setup.py" not in {name for name, _, _ in bundle.launchers("source")}
+
+
+@pytest.mark.parametrize(
+    ("command", "answers"),
+    [
+        ("", ()),
+        ("--install", ()),
+        ("--install", ("YES",)),
+        ("--repair", ("INSTALL",)),
+        ("--enable", ("DISABLE",)),
+    ],
+)
+def test_not_confirmed_is_read_only(isolated, monkeypatch, command, answers):
+    assert invoke(monkeypatch, command, *answers) == 2
+    assert invoke(monkeypatch, "--status") == 0
+    assert invoke(monkeypatch, "--python") == 1
+    setup.activate()
+    assert setup.ENV not in os.environ
+    assert not setup.STORE.exists()
+
+
+@pytest.mark.parametrize("mode", ["wrong-host", "insecure", "duplicate", "short-hash", "bad-target"])
+def test_untrusted_lock_entries_rejected(mode):
+    lock = (ROOT / "tests/ci/xtb-linux-x86_64.txt").read_bytes()
+    bad = {
+        "wrong-host": lock.replace(b"files.pythonhosted.org", b"files.pythonhosted.org.invalid"),
+        "insecure": lock.replace(b"https://", b"http://"),
+        "duplicate": lock + lock.splitlines()[1],
+        "short-hash": lock.rstrip()[:-1],
+        "bad-target": lock.replace(b"@WHEELS", b"@EXPLICIT"),
+    }[mode]
+    with pytest.raises(ValueError):
+        list(setup.packages(bad, "linux-x86_64"))
+
+
+def test_manifest_drift_stops_before_network(isolated, monkeypatch):
+    setup.LOCK.write_bytes(setup.LOCK.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="清单"):
+        invoke(monkeypatch, "--install", "INSTALL")
+    assert not setup.STORE.exists()
+
+
+def test_repair_is_transactional_and_activation_is_separate(isolated, monkeypatch):
+    def provision(prefix, work, system, locked):
+        assert system == "macos-arm64" and len(locked) == 4
+        exe = setup.python_path(prefix)
+        exe.parent.mkdir(exist_ok=True)
+        exe.write_bytes(b"test-only")
+        exe.chmod(0o700)
+
+    monkeypatch.setattr(setup, "provision", provision)
+    assert invoke(monkeypatch, "--install", "INSTALL", "") == 0
+    assert set(setup.read_state()) == {"latest"}
+    setup.activate()
+    assert setup.ENV not in os.environ
+    assert invoke(monkeypatch, "--enable", "ENABLE") == 0
+    state = setup.STATE.read_bytes()
+    before = setup.installed(setup.read_state(), "active")
+    assert before.is_file()
+    assert invoke(monkeypatch, "--install", "INSTALL") == 0
+    assert setup.STATE.read_bytes() == state
+    monkeypatch.setenv(setup.ENV, "external")
+    setup.activate()
+    assert os.environ[setup.ENV] == "external"
+    monkeypatch.delenv(setup.ENV)
+    setup.activate()
+    assert os.environ.pop(setup.ENV) == str(before)
+
+    def fail(prefix, work, *args):
+        (prefix / "partial").write_bytes(b"unfinished")
+        raise ValueError("simulated failure")
+
+    monkeypatch.setattr(setup, "provision", fail)
+    with pytest.raises(ValueError, match="simulated"):
+        invoke(monkeypatch, "--repair", "REPAIR")
+    assert before.read_bytes() == b"test-only" and state == setup.STATE.read_bytes()
+    assert len(list(setup.STORE.glob("env-*"))) == 1
+    monkeypatch.setattr(setup, "provision", provision)
+    assert invoke(monkeypatch, "--repair", "REPAIR", "") == 0
+    assert setup.installed(setup.read_state(), "active") == before
+    assert setup.installed(setup.read_state(), "latest") != before
+    assert invoke(monkeypatch, "--disable", "DISABLE") == 0
+    assert before.is_file() and "active" not in setup.read_state()
+
+
+def test_never_execute_untrusted_state(isolated, monkeypatch):
+    setup.STORE.mkdir()
+    setup.STATE.write_text('{"active":"../../fake"}')
+    setup.activate()
+    assert setup.ENV not in os.environ
+    with pytest.raises(ValueError):
+        invoke(monkeypatch, "--enable", "ENABLE")
+
+
+def test_do_not_follow_redirects_or_trust_partial_bytes(isolated, monkeypatch):
+    with pytest.raises(ValueError):
+        setup.DirectOnly().redirect_request(None, None, 302, "", {}, "https://other.invalid")
+    url = setup.PYPI + "sample.whl"
+    response = io.BytesIO(b"corrupt")
+    response.url = url
+    monkeypatch.setattr(
+        setup, "build_opener", lambda *a: SimpleNamespace(open=lambda *a, **kw: response)
+    )
+    with pytest.raises(ValueError, match="SHA-256"):
+        setup.fetch(url, sha256(b"correct").hexdigest(), isolated / "bad.whl")
+
+
+@pytest.mark.parametrize(
+    "name", ["../escape.py", "/abs", "pkg/bad.pth", "pkg.data/x", "C:/abs", "pkg\\evil.py"]
+)
+def test_wheel_layout_is_strict(isolated, name):
+    wheel = isolated / "wheel.zip"
+    with ZipFile(wheel, "w") as z:
+        z.writestr(name, b"test")
+    with pytest.raises(ValueError, match="wheel"):
+        setup.unpack_wheel(wheel, isolated / "site")
+
+
+def test_environment_drops_online_settings_and_keys(isolated, monkeypatch):
+    for key in ("CONDA_PREFIX", "PYTHONPATH", "HTTPS_PROXY", "MOLWEAVE_TEST_KEY", "PIP_INDEX_URL"):
+        monkeypatch.setenv(key, "unused")
+        assert key not in setup.clean_env(isolated)
+    assert setup.clean_env(isolated)["HOME"] == str(isolated)
+
+
+@pytest.mark.parametrize("target", ["windows-x64", "linux-arm64"])
+def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(isolated, monkeypatch, target):
+    import tarfile
+
+    subdir, member, checksum = setup.MAMBA[target]
+    assert len(checksum) == 64
+    work = isolated / "暂存 测试"
+    work.mkdir()
+    prefix = isolated / "新环境"
+    package = work / subdir / "test.conda"
+    package.parent.mkdir()
+    package.write_bytes(b"fixture")
+    expected = setup.digest(package)
+
+    def fake_fetch(url, digest, path):
+        assert url == f"https://conda.anaconda.org/conda-forge/{subdir}/micromamba-2.10.0-1.tar.bz2"
+        assert digest == checksum
+        with tarfile.open(path, "w:bz2") as out:
+            info = tarfile.TarInfo(member)
+            info.size = 4
+            out.addfile(info, io.BytesIO(b"test"))
+        return path
+
+    def fake_mamba(command, **kwargs):
+        assert {
+            "--no-rc",
+            "--offline",
+            "--skip-run-link-scripts",
+            "--no-shortcuts",
+            "--always-copy",
+        } <= set(command)
+        assert command[0].parent == work and kwargs["env"]["HOME"] == str(work)
+        assert command[-1].read_text().splitlines() == ["@EXPLICIT", package.as_uri() + "#" + expected]
+        meta = prefix / "conda-meta"
+        meta.mkdir(parents=True)
+        (meta / "test.json").write_text(json.dumps({"fn": "test.conda", "sha256": "bad"}))
+
+    monkeypatch.setattr(setup, "fetch", fake_fetch)
+    monkeypatch.setattr(setup.subprocess, "run", fake_mamba)
+    with pytest.raises(ValueError, match="conda"):
+        setup.install_conda(target, prefix, work, [(package, expected)])
+
+
+def test_untrusted_windows_tool_digest_fails_before_extraction(isolated, monkeypatch):
+    def corrupt(opener_url, **kwargs):
+        stream = io.BytesIO(b"wrong binary")
+        stream.url = opener_url
+        return stream
+
+    monkeypatch.setattr(setup, "build_opener", lambda *a: SimpleNamespace(open=corrupt))
+    with pytest.raises(ValueError, match="SHA-256"):
+        setup.install_conda("windows-x64", isolated / "env", isolated, [])
+    assert not (isolated / "micromamba.exe").exists()
+
+
+def test_no_symlink_into_existing_directory(isolated):
+    target = isolated / "other"
+    target.mkdir()
+    try:
+        setup.STORE.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("OS does not permit creating symlinks")
+    with pytest.raises(ValueError, match="链接"):
+        setup.read_state()
+    assert not list(target.iterdir())

@@ -66,7 +66,12 @@ def test_exact_engine_inputs(target):
         for package in ("tblite-0.8.0-", "tblite-python-0.8.0-", "python-3.11."):
             assert any("/" + package in line for line in rows)
     else:
-        assert any(row.startswith("tblite==0.8.0 ") for row in rows)
+        assert rows[0] == "@WHEELS" and len(rows) == 5
+        assert any("/tblite-0.8.0-cp311-" in row for row in rows)
         assert all(
-            re.fullmatch(r"[a-z0-9-]+==[\d.]+(?: --hash=sha256:[a-f0-9]{64})+", s) for s in rows[1:]
+            re.fullmatch(
+                r"https://files\.pythonhosted\.org/packages/[a-f0-9/]+/[a-zA-Z0-9._+-]+\.whl#[a-f0-9]{64}",
+                s,
+            )
+            for s in rows[1:]
         )

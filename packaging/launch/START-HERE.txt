@@ -28,6 +28,22 @@ http://127.0.0.1:端口号/ 形式的本机地址。请保持窗口开启，按 
   sh start.sh --check                 校验包内文件及运行环境，不启动服务或模拟器
   sh start.sh --version               显示版本并退出
 
+可选的 GFN2-xTB 单点和多帧比较（仅便携版）
+1. 初次使用不需要安装。工作台不会自动下载或执行引擎。准备好联网安装时，
+   Windows 双击 Setup-xTB.cmd，Mac 打开 Setup-xTB.command，Linux 或 Mac
+   可执行 sh setup-xtb.sh。Mac 的锁定版本需要 macOS 15 或以上。
+2. 核对来源和 THIRD_PARTY.md 后输入 INSTALL。Mac 与 Linux x86_64 从
+   PyPI 文件站取四个轮子；Windows 和 Linux ARM64 从 conda-forge 下载
+   micromamba 和锁定依赖。逐件校验 SHA-256 后安装并验证 tblite 0.8.0
+   可以导入。不会发送项目或结构。回车取消。
+3. 另输入 ENABLE 才启用，回车保留原设置。重启同目录工作台后生效。
+   计算前仍需核对方案、帧与参数，并逐次确认。安装不代表已经运行计算。
+4. 再次打开助手可输入 ENABLE 启用已有安装、DISABLE 停用或 REPAIR 另建
+   新环境。INSTALL 优先复用，失败可重试。旧环境保留在 .molweave-xtb，
+   移动程序或升级请重新安装。勿把本地安装好的环境或个人数据随程序转发。
+5. 自备环境和源码版请将 MOLWEAVE_XTB_PYTHON 设为独立环境的 Python 绝对
+   路径，优先级高于助手。停用助手不会更改这项手动设置。
+
 仅供源码包使用
 需自备对应平台的 64 位 CPython 3.11 或 3.12（含 venv、ensurepip）。
 首次启动前运行 Install-Online.cmd 或 sh install-online.sh，核对提示后输入 YES。
@@ -40,7 +56,7 @@ http://127.0.0.1:端口号/ 形式的本机地址。请保持窗口开启，按 
 可在丁烷示例中选择内置 RDKit 构象筛查。水二聚体还支持多帧 XYZ 统计。
 离线题录及方法证据随包提供，按需导入有权使用的分区表或自行核对原文。
 PyMOL 渲染需另行配置 MOLWEAVE_PYMOL_PYTHON，指向装有 PyMOL 的本机 Python。
-本包不附带 Gaussian、VMD、PySCF、CP2K 或 PyMOL。可导出适用的输入或导入支持的日志。
+本包不附带 Gaussian、VMD、PySCF、CP2K、PyMOL 或 tblite。可导出适用的输入或导入支持的日志。
 如需联动，请按项目说明配置自备工具。仅在确认后运行外部任务或使用在线检索。
 本地项目默认在用户主目录的 .molweave。可在启动前设置 MOLWEAVE_HOME 另选目录。
 不要将项目目录设在程序内。升级请先备份项目，解压到新目录，再按相同方式启动。

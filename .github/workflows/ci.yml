@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       xtb:
-        description: 四平台独立实算 GFN2-xTB，全部通过后汇总发行资产。关闭时仅生成诊断包
+        description: 授权四平台安装助手联网、启用并实算 GFN2-xTB，全部通过后汇总发行资产。关闭时仅生成诊断包
         type: boolean
         default: true
 
@@ -81,7 +81,7 @@ jobs:
           - target: windows-x64
             os: windows-2025
           - target: macos-arm64
-            os: macos-15
+            os: macos-26
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -145,7 +145,7 @@ jobs:
       - name: Prepare headless Chrome tests for the packaged UI
         if: matrix.target == 'linux-x86_64'
         run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-      - name: Verify and run lithium coordination with a disposable tblite interpreter
+      - name: Authorize the bundled installer and verify single and multi-frame xTB
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}

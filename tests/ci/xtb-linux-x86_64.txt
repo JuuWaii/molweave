@@ -1,5 +1,5 @@
-# CPython x86_64-manylinux_2_28 | PyPI wheels only. See packaging/README.md.
-cffi==2.1.1 --hash=sha256:34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632
-numpy==2.4.6 --hash=sha256:89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93
-pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
-tblite==0.8.0 --hash=sha256:43d440860feb904154373d9862d5e4187b773e38a1ff273af55d047f0cef14ef
+@WHEELS
+https://files.pythonhosted.org/packages/f7/a4/4399daaf8f7dfee9d7c3327fdb0426ee041cc63edc358b93911ceb2bfc7a/cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632
+https://files.pythonhosted.org/packages/02/03/74fe2a4cb3817d94d86402f2506554130a2f01414e299b5a843e5a8a957f/numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93
+https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl#a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+https://files.pythonhosted.org/packages/e8/6f/51f484b7017b8d06d3bce8fd11c67e61454ddf0bb533e027ed8d93ba4def/tblite-0.8.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#43d440860feb904154373d9862d5e4187b773e38a1ff273af55d047f0cef14ef

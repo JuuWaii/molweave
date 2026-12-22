@@ -55,6 +55,14 @@ def check():
         cnjournals.catalog,
         chemistry.propose_plans,
         chemistry.xtb_ready,
+        chemistry.batch_xtb_plan,
+        chemistry.xtb_batch_example,
+        ensemble.prepare_xtb_frames,
+        ensemble.compare_xtb,
+        compute.run_xtb_batch,
+        cnjournals.preview_crossref,
+        literature.preview_dois,
+        literature.lookup_dois,
         compute.write_xtb_inputs,
         literature.preview_search,
         compute.capabilities,
@@ -81,6 +89,10 @@ def launch():
         verify_files()
         check()
     else:
+        if (ROOT / "runtime").is_dir() and (ROOT / ".molweave-xtb/state.json").is_file():
+            from xtb_setup import activate
+
+            activate()
         if not sys.argv[1:]:
             # The server owns the listener and opens the actual bound URL. Do not
             # pre-select a port here, or race a second instance for the same port.

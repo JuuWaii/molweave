@@ -181,7 +181,8 @@ def test_real_launchers():
         assert "install.py" not in files
         for name, data in files.items():
             if name.endswith((".cmd", ".sh", ".command")):
-                assert b"-I -B -X utf8 start.py" in data
+                main = "xtb_setup.py" if name.lower().startswith("setup-xtb") else "start.py"
+                assert f"-I -B -X utf8 {main}".encode() in data
                 assert b"pip " not in data
                 assert b"http" not in data
 
@@ -412,7 +413,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
 
     sha = "1" * 40
     monkeypatch.setattr(bundle, "TARGETS", ("source",))
-    monkeypatch.setattr(bundle, "snapshot", lambda: (sha, app))
+    monkeypatch.setattr(bundle, "snapshot", lambda **kw: (sha, app))
     version = bundle.validate_app(app)
     path = tmp_path / f"MolWeave-{version}-{sha[:12]}-source.zip"
     bundle.write_zip(path, app, "source", sha)
@@ -438,3 +439,50 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
     assert json.loads((tmp_path / "RELEASE.json").read_bytes()) == report
     with pytest.raises(ValueError, match="不得混入"):
         release.collect(tmp_path, sha)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "molweave/assistant/_results.py",
+        "molweave/batches.py",
+        "molweave/chemistry/batch.py",
+        "molweave/ensemble/_batch.py",
+        "molweave/ensemble/_comparison.py",
+        "molweave/literature/doi.py",
+        "molweave/cnjournals/_crossref.py",
+        "web/assets/batch.js",
+        "web/assets/result-ai.js",
+    ],
+)
+def test_batch_and_doi_paths_mandatory(app, path):
+    del app[path]
+    with pytest.raises(ValueError, match=path):
+        bundle.validate_app(app)
+
+
+def test_source_checks_are_separate_from_the_portable_application(app, tmp_path):
+    dev = {
+        "tests/release/xtb_batch.py": b"# test",
+        "tests/ci/xtb-linux-arm64.txt": b"@EXPLICIT",
+        "web/tests/workflows.cjs": b"// test",
+        "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
+        "packaging/launch/xtb_setup.py": b"# test",
+        "tests/release/README.md": b"test",
+    }
+    assert all(bundle.developer_file(n) and not bundle.selected(n) for n in dev)
+    for name in [
+        "tests/private.key",
+        "web/tests/node_modules/pkg/index.cjs",
+        "tests/home.json",
+        "tests/.local/credentials.py",
+        "packaging/.env",
+        "projects/data.py",
+    ]:
+        assert not bundle.developer_file(name)
+    source = tmp_path / "source.zip"
+    bundle.write_zip(source, app, "source", "TEST", development=dev)
+    with ZipFile(source) as archive:
+        for name, data in dev.items():
+            assert archive.read("MolWeave/" + name) == data
+    assert bundle.verify(source)["target"] == "source"
