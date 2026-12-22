@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from typing import NamedTuple
 
 from .. import chemistry
 from ..compute import XTB_MASSES_AMU
@@ -20,7 +21,20 @@ _INVALID = "结果字段缺失、数值无效或与当前方案、体系不一�
 _FIXED = "气相固定几何单点，未进行几何优化、频率或热力学校正。不能据此认定平衡结构或自由能。"
 _XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
 _RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
-_RELAX_FORCE = 0.0005
+
+
+class _Limits(NamedTuple):
+    accuracy: float
+    force: float
+    atoms: int
+    steps: int
+
+
+_PROFILES = {
+    "standard": _Limits(0.1, 0.0005, 96, 120),
+    "tight": _Limits(0.0001, 0.00001, 32, 240),
+}
+_CENTER_FORCE = 0.0005  # Independent of the source relaxation.
 FREQUENCIES = "xtb-frequencies"
 _FREQ_LIMITS = (
     "气相谐振近似。用解析梯度的中心差分估计 Hessian，质量加权后投影平移、转动。",
@@ -289,10 +303,23 @@ def _relax_origin(project, plan, row):
             and all(row.get(k) is None for k in ("source_run_id", "frame_index", "source_index"))
         )
         return
-    _check(row["start_source"] == "batch")
     parent = row["source_run_id"]
-    _check(re.fullmatch(r"[0-9a-f]{12}", parent))
+    _check(parent != row["run_id"] and re.fullmatch(r"[0-9a-f]{12}", parent))
     origin = _one(project, parent)
+    if row["start_source"] == "relaxed":
+        # Check the parent's type and origin before descending. Only one continuation is legal.
+        _check(
+            row["precision"] == "tight"
+            and row["frame_index"] is None
+            and row["source_index"] is None
+            and origin["engine"] == "xtb-relax"
+            and origin["start_source"] in ("structure", "batch")
+            and origin.get("precision", "standard") == "standard"
+            and origin["relaxed_sha256"] == row["source_sha256"] == row["start_sha256"]
+        )
+        _summary(project, plan, parent)
+        return
+    _check(row["start_source"] == "batch")
     _check(origin["engine"] == "xtb-batch")
     (frames,) = [
         f for f in project["files"] if f.get("path") == f"results/{parent}/xtb-batch/input/frames.xyz"
@@ -307,28 +334,46 @@ def _relax_origin(project, plan, row):
     frame = batch["frames"][index]
     _check(origin["frames"][index]["frame_sha256"] == row["start_sha256"])
     _integer(row["source_index"], frame["source_index"], frame["source_index"])
+    # Keep the existing batch discrepancy check. Independent SCC evaluations
+    # of the same serialized frame need not be bit-identical.
     for key in ("energy_eh", "max_force_eh_bohr"):
-        # The batch and optimizer independently evaluate the serialized starting frame.
         _check(abs(_number(row["initial_" + key]) - frame[key]) <= 1e-6)
 
 
-def _relax(project, plan, row, out):
-    child = chemistry.relax_xtb_plan(project)
+def _profile(row):
+    # The 0.4 and 0.5 records predate both fields. Do not infer precision from residual force.
+    _check(("precision" in row) == ("accuracy" in row))
+    precision = row.get("precision", "standard")
+    _check(precision in _PROFILES)
+    limits = _PROFILES[precision]
+    if "accuracy" in row:
+        _check(_number(row["accuracy"]) == limits.accuracy)
+    _check(_number(row["force_threshold_eh_bohr"]) == limits.force)
+    return precision, limits
+
+
+def _relax(project, plan, row):
+    precision, limits = _profile(row)
+    child = chemistry.relax_xtb_plan(project, precision=precision)
     _check(
         row["calculation_plan_id"] == child["id"] == "xtb-relax"
-        and out["atom_count"] <= 96
+        and child["ready"] is True
+        and child.get("precision", "standard") == precision
+        and child.get("accuracy", _PROFILES["standard"].accuracy) == limits.accuracy
+        and (child["method"], child["basis"]) == _LEVELS["xtb-gfn2"]
+        and child["system_ids"] == ["s1"]
+        and row["atom_count"] <= limits.atoms
         and row["termination"] == "converged"
         and row["electronic_converged"] is True
         and row["geometry_converged"] is True
-        and _number(row["force_threshold_eh_bohr"]) == _RELAX_FORCE
         and row["optimizer"] == "L-BFGS"
     )
     _integer(row["timeout"], 600, 600)
-    budget = _integer(row["max_steps"], 1, 120)
+    budget = _integer(row["max_steps"], 1, limits.steps)
     limit = 2 * budget + 1
     _integer(row["max_evaluations"], limit, limit)
     steps = _integer(row["steps"], 0, budget)
-    evaluations = _integer(row["evaluations"], steps + 1, limit if steps else 1)
+    _integer(row["evaluations"], steps + 1, limit if steps else 1)
     history = row["history"]
     _check(isinstance(history, list) and len(history) == steps + 1)
     for i, point in enumerate(history):
@@ -337,34 +382,42 @@ def _relax(project, plan, row, out):
         force = _number(point["max_force_eh_bohr"], minimum=0)
         # Match the internal L-BFGS acceptance and first-stop rules.
         _check(not i or energy < history[i - 1]["energy_eh"])
-        _check(i == steps or force > _RELAX_FORCE)
+        _check(i == steps or force > limits.force)
+    _check(
+        row["initial_energy_eh"] == history[0]["energy_eh"]
+        and row["final_energy_eh"] == history[-1]["energy_eh"]
+        and row["initial_max_force_eh_bohr"] == history[0]["max_force_eh_bohr"]
+        and row["max_force_eh_bohr"] == history[-1]["max_force_eh_bohr"]
+    )
+    _relax_origin(project, plan, row)
+    return relaxation_payload(row)
+
+
+def relaxation_payload(row):
+    """Reconstruct the entire wire object from checked scalars, including on send."""
+    precision, limits = _profile(row)
+    steps = _integer(row["steps"], 0, limits.steps)
     initial = _number(row["initial_energy_eh"])
     final = _number(row["final_energy_eh"])
     start_force = _number(row["initial_max_force_eh_bohr"], minimum=0)
     end_force = _number(row["max_force_eh_bohr"], minimum=0)
-    _check(
-        initial == history[0]["energy_eh"]
-        and final == history[-1]["energy_eh"]
-        and start_force == history[0]["max_force_eh_bohr"]
-        and end_force == history[-1]["max_force_eh_bohr"]
-        and end_force <= _RELAX_FORCE
-    )
-    change = _matches(row["delta_kj_mol"], (final - initial) * EH_KJ)
-    _relax_origin(project, plan, row)
-    out.update(
-        geometry="relaxed",
-        electronic_converged=True,
-        geometry_converged=True,
-        minimum_verified=False,
-        steps=steps,
-        evaluations=evaluations,
-        initial_energy_eh=initial,
-        final_energy_eh=final,
-        delta_kj_mol=change,
-        initial_max_force_eh_bohr=start_force,
-        max_force_eh_bohr=end_force,
-        force_threshold_eh_bohr=_RELAX_FORCE,
-        units={
+    _check(end_force <= limits.force)
+    if steps:
+        _check(initial > final and start_force > limits.force)
+    else:
+        _check(initial == final and start_force == end_force)
+    method, basis = _LEVELS["xtb-gfn2"]
+    out = {
+        "engine": "xtb-relax",
+        "status": "success",
+        "method": method,
+        "basis": basis,
+        "medium": "gas",
+        "geometry": "relaxed",
+        "atom_count": _integer(row["atom_count"], 2, limits.atoms),
+        "charge": _integer(row["charge"], -6, 6),
+        "multiplicity": 1,
+        "units": {
             "charge": "e",
             "initial_energy_eh": "Eh",
             "final_energy_eh": "Eh",
@@ -373,8 +426,25 @@ def _relax(project, plan, row, out):
             "max_force_eh_bohr": "Eh/bohr",
             "force_threshold_eh_bohr": "Eh/bohr",
         },
-        limitations=list(_RELAX_LIMITS),
-    )
+        "limitations": list(_RELAX_LIMITS),
+        "electronic_converged": True,
+        "geometry_converged": True,
+        "minimum_verified": False,
+        "steps": steps,
+        "evaluations": _integer(row["evaluations"], steps + 1, 2 * limits.steps + 1 if steps else 1),
+        "initial_energy_eh": initial,
+        "final_energy_eh": final,
+        "delta_kj_mol": _matches(row["delta_kj_mol"], (final - initial) * EH_KJ),
+        "initial_max_force_eh_bohr": start_force,
+        "max_force_eh_bohr": end_force,
+        "force_threshold_eh_bohr": limits.force,
+    }
+    if precision == "tight":
+        out.update(precision="tight", accuracy=limits.accuracy)
+        out["limitations"].append(
+            "精细松弛收紧电子自洽和最大原子力阈值。accuracy 为数值设置，不能由小梯度确认极小值或反应机理。"
+        )
+    return out
 
 
 def _frequency_counts(row, n):
@@ -426,14 +496,14 @@ def _frequencies(project, plan, row, n):
         and row["termination"] == "completed"
         and row["electronic_converged"] is True
         and row["steps_angstrom"] == [0.005, 0.01]
-        and _number(row["force_threshold_eh_bohr"]) == _RELAX_FORCE
+        and _number(row["force_threshold_eh_bohr"]) == _CENTER_FORCE
     )
     _integer(row["timeout"], 600, 600)
     budget = 12 * n + 1
     for key in ("evaluations", "max_evaluations"):
         _integer(row[key], budget, budget)
     force = _number(row["max_force_eh_bohr"], minimum=0)
-    _check(force <= _RELAX_FORCE)
+    _check(force <= _CENTER_FORCE)
     _number(row["energy_eh"])
     masses = row["masses_amu"]
     _check(isinstance(masses, list) and len(masses) == n)
@@ -443,6 +513,14 @@ def _frequencies(project, plan, row, n):
     _check(parent["engine"] == "xtb-relax")
     source = _summary(project, plan, parent["run_id"])
     _check(_number(row["source_max_force_eh_bohr"]) == source["max_force_eh_bohr"])
+    precision = source.get("precision", "standard")
+    if "source_precision" in row or "source_force_threshold_eh_bohr" in row:
+        _check(
+            row["source_precision"] == precision
+            and _number(row["source_force_threshold_eh_bohr"]) == source["force_threshold_eh_bohr"]
+        )
+    else:
+        _check("precision" not in parent)  # Legacy 0.5 frequency and relaxation.
     files = _artifacts(
         project,
         row,
@@ -463,25 +541,25 @@ def _frequencies(project, plan, row, n):
         and row["hessian_sha256"] == files["output/s1-xtb-frequencies-hessian.json"]
         and row["records_sha256"] == files["records/frequencies.json"]
     )
-    return frequency_payload(force, _frequency_counts(row, n))
+    return frequency_payload(force, _frequency_counts(row, n), source_precision=precision)
 
 
-def frequency_payload(force, counts):
-    """Only aggregate counts and the residual force may vary in this request."""
-    _check(_number(force, minimum=0) <= _RELAX_FORCE)
+def frequency_payload(force, counts, *, source_precision="standard"):
+    """Only aggregate counts, the residual force and the checked parent profile vary."""
+    _check(source_precision in _PROFILES and _number(force, minimum=0) <= _CENTER_FORCE)
     size = _integer(counts["mode_count"], 1, 91)
     negative = _integer(counts["negative_count"], 0, size)
     low = _integer(counts["low_count"], 0, size)
     common = _integer(counts["low_negative_count"], max(0, low + negative - size), min(negative, low))
     uncertain = _integer(counts["uncertain_count"], low, size)
-    return {
+    out = {
         "engine": FREQUENCIES,
         "method": "GFN2-xTB",
         "basis": _LEVELS["xtb-gfn2"][1],
         "status": "success",
         "electronic_converged": True,
         "max_force_eh_bohr": force,
-        "force_threshold_eh_bohr": _RELAX_FORCE,
+        "force_threshold_eh_bohr": _CENTER_FORCE,
         "primary_step_angstrom": 0.005,
         "check_step_angstrom": 0.01,
         "units": {
@@ -497,6 +575,13 @@ def frequency_payload(force, counts):
         "low_negative_count": common,
         "uncertain_count": uncertain,
     }
+    if source_precision == "tight":
+        out.update(source_precision="tight", source_force_threshold_eh_bohr=_PROFILES["tight"].force)
+        out["units"]["source_force_threshold_eh_bohr"] = "Eh/bohr"
+        out["limitations"].append(
+            "精细松弛的力阈值只适用于来源末态。频率中心独立复查受力，正波数不能单独确认极小值或反应机理。"
+        )
+    return out
 
 
 def _summary(project, plan, run_id):
@@ -547,6 +632,8 @@ def _summary(project, plan, run_id):
         _integer(row["atom_count"], n, n)
     if engine == FREQUENCIES:
         return _frequencies(project, plan, row, n)
+    if engine == "xtb-relax":
+        return _relax(project, plan, row)
     out = {
         "engine": engine,
         "status": "success",
@@ -564,8 +651,6 @@ def _summary(project, plan, run_id):
         _xtb(row, out)
     elif engine == "xtb-batch":
         _batch(project, row, out)
-    elif engine == "xtb-relax":
-        _relax(project, plan, row, out)
     else:
         _pyscf(row, structure, out)
     return out
@@ -584,16 +669,24 @@ def readout(summary):
     """Write numbers from the validated record locally, never from generated text."""
     name = summary["method"]
     if summary["engine"] == FREQUENCIES:
+        origin = ""
+        if summary.get("source_precision") == "tight":
+            origin = (
+                f"精细松弛的力阈值为 {summary['source_force_threshold_eh_bohr']:.6g} Eh/bohr，"
+                f"频率中心独立复查阈值为 {summary['force_threshold_eh_bohr']:.6g} Eh/bohr。"
+            )
         return (
             f"本机记录 · {name} 数值谐振分析，中心最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr。"
+            f"{origin}"
             f"共 {summary['mode_count']} 个振动模式，主步长负曲率 {summary['negative_count']} 个，"
             f"低频 {summary['low_count']} 个，两者重叠 {summary['low_negative_count']} 个。"
             f"低频或数值敏感标记 {summary['uncertain_count']} 个。"
             "这些计数只能辅助复核局部曲率，不能判定极小值或过渡态。"
         )
     if summary["engine"] == "xtb-relax":
+        level = "精细" if summary.get("precision") == "tight" else "局部"
         return (
-            f"本机记录 · {name} 局部松弛，接受 {summary['steps']} 步。"
+            f"本机记录 · {name} {level}松弛，接受 {summary['steps']} 步。"
             f"电子自洽（SCC）通过。末点最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr "
             f"≤ {summary['force_threshold_eh_bohr']:.6g} Eh/bohr，几何判据达标。"
             f"起止总能 {summary['initial_energy_eh']:.12g} → {summary['final_energy_eh']:.12g} Eh，"

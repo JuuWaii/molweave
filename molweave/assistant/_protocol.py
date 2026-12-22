@@ -93,6 +93,8 @@ def instruction(include_system, *, summary=None):
         task = _FREQUENCY_TASK
     elif summary is not None and summary.get("geometry") == "relaxed":
         task = _RELAXATION
+    if summary is not None and "tight" in (summary.get("precision"), summary.get("source_precision")):
+        task += "\n只讨论判据本身。不得由小梯度或正波数断言极小值或反应机理得到确认。"
     context = _WITH_SYSTEM if include_system else _PLAN_ONLY
     if summary is not None and not include_system:
         context = "未提供 system。只用摘要中的通用方法或物理量作为检索词，不猜测体系名称。"
@@ -313,6 +315,8 @@ def _strings(values, limit, count, *, summary=None, reference_term=False):
 def _qualitative(plain, summary):
     """Keep model text qualitative. Only the program may state task outcomes."""
     relaxation = summary["engine"] == "xtb-relax"
+    if relaxation or summary["engine"] == FREQUENCIES:
+        _check_local_claims(plain)
     if summary["engine"] == FREQUENCIES:
         _check_frequency_text(plain)
     for label in (summary["method"], summary["basis"]):
@@ -358,12 +362,37 @@ def _qualitative(plain, summary):
                 raise RuntimeError(_UNRELIABLE)
 
 
+def _check_local_claims(text):
+    """Neither a local gradient nor the projected curvature establishes a mechanism."""
+    compact = re.sub(r"\s+", "", text)
+    compact = re.sub(
+        r"(?:不能|无法|不足以|不可|尚未)(?:据此|直接)?(?:证明|确认|验证|推断|断定|支持|证实)"
+        r"(?:该|此)?(?:反应)?(?:机制|机理)(?:成立)?(?=[，。；,;!?]|$)",
+        "",
+        compact,
+    )
+    if re.search(
+        r"(?:机理|机制).{0,9}(?:成立|正确|证实|确认|证明|确证|验证|可靠|可信|获支持|得到支持|无误)|"
+        r"(?:证实|证明|确定|断定|确认|验证|揭示|支持|确立|确证).{0,8}(?:机理|机制)|"
+        r"(?:小梯度|梯度很小|正波数|波数为正).{0,10}(?:谷底|最小点)",
+        compact,
+    ) or re.search(
+        r"\bmechanism\s+(?:(?:is|was|has been|remains)\s+)?"
+        r"(?:valid(?:ated)?|established|correct|true|supported|holds|proven|confirmed|verified)\b|"
+        r"\b(?:prove[ns]?|confirm(?:s|ed)?|validat(?:es?|ed)|establish(?:es|ed)?|support(?:s|ed)?)"
+        r"\s+(?:the |this )?(?:reaction )?mechanism\b",
+        text,
+        re.IGNORECASE,
+    ):
+        raise RuntimeError(_UNRELIABLE)
+
+
 def _check_relaxation_claims(clause):
     """Allow questions about future checks, never a claimed Hessian or stationary point."""
     for report in re.finditer(
         r"(?:无|没有|未见|不存在|未发现|不含|排除|消除|有|存在|发现|检测到)"
         r"(?:任何|明显|一个|多个)?(?:虚频|负频|负本征值)|"
-        r"(?:频率|本征值)(?:均|全|都|全部)(?:为)?正|已(?:算|计算)(?:振动)?频率|"
+        r"(?:频率|本征值|波数)(?:均|全|都|全部)(?:为)?正|已(?:算|计算)(?:振动)?频率|"
         r"(?:已(?:经|完成)?|经过|通过了)(?:振动)?频率(?:验证|计算|分析)|"
         r"(?:自洽|SCC)(?:收敛|通过|达标)?(?:也|就|即)?(?:代表|表示|表明|说明|等于|保证|意味着)几何达标|"
         r"\b(?:no|without|zero)\s+imaginary\s+(?:modes?|frequencies|frequency)\b",
@@ -402,7 +431,7 @@ def _check_frequency_text(text):
     )
     if re.search(
         r"\d|[零〇一二两三四五六七八九十]+(?:个|条|处|波数|虚频|负频|次|厘米)|"
-        r"稳定|极小|最小值|最低点|平衡结构|驻点|正定|鞍点|过渡态|反应路径|速率|动力学|"
+        r"稳定|极小|最小[值点]|最低点|平衡结构|驻点|正定|鞍点|过渡态|反应路径|速率|动力学|"
         r"能垒|势垒|活化能|热力学|自由能|零点能|热容|焓|熵|布居|强度|活性|吸收峰|"
         r"(?:未发现|不存在|没有|未见|(?<!有)无|(?<!接近)零|排除|缺少|不含|未出现|唯一|只有|检出|(?<!是否)存在)"
         r".{0,6}(?:虚频|虚模|负频|负曲率|负波数|负本征值)|"
@@ -416,7 +445,7 @@ def _check_frequency_text(text):
         r"(?<![a-z])(?:TS|minimum|minima|stable|stability|saddle|transition state|reaction path(?:way)?|rate|"
         r"thermodynamic\w*|free[- ]energy|barrier|intensit(?:y|ies)|entropy|enthalpy|"
         r"negligible|ignore|positive definite|(?:no|without|zero|one|single)\s+(?:negative|imaginary)|"
-        r"all\s+(?:(?:frequencies|modes)\s+are\s+)?(?:real|positive))(?![a-z])",
+        r"all\s+(?:(?:frequencies|wavenumbers|modes)\s+are\s+)?(?:real|positive))(?![a-z])",
         text,
         re.IGNORECASE,
     ):
@@ -424,8 +453,9 @@ def _check_frequency_text(text):
 
 
 _RELAX_TERM_CLAIM = re.compile(
-    r"\b\d+(?:\.\d+)?\b|无虚频|已(?:经|完成)?验证|(?:是|为|达到|获得|属于|确认)(?:局部|全局)?极小|"
-    r"\b(?:is|was|found|confirmed|reached)\s+(?:a\s+)?(?:local\s+|global\s+)?minimum\b|"
+    r"\b\d+(?:\.\d+)?\b|无虚频|已(?:经|完成)?验证|"
+    r"(?:是|为|达到|获得|属于|确认|说明|对应|意味着|表明|证明)(?:局部|全局)?(?:极小|最小[点值])|"
+    r"\b(?:is|was|found|confirmed|reached|proves?|implies)\s+(?:a\s+)?(?:local\s+|global\s+)?minimum\b|"
     r"\b(?:no|zero)\s+imaginary\b",
     re.IGNORECASE,
 )
@@ -481,6 +511,9 @@ def parse_response(raw, evidence_ids, secrets, *, summary=None):
         ):
             raise ValueError
         if summary is not None:
+            if summary["engine"] in ("xtb-relax", FREQUENCIES):
+                for term in terms:
+                    _check_local_claims(term)
             if summary["engine"] == FREQUENCIES:
                 for term in terms:
                     _check_frequency_text(term)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from . import _transport
 from ._protocol import decode, encode, instruction, messages, parse_response
-from ._results import FREQUENCIES, frequency_payload, summarize
+from ._results import FREQUENCIES, frequency_payload, relaxation_payload, summarize
 from ._transport import capabilities, configuration, credential
 
 __all__ = ["advise", "capabilities", "preview"]
@@ -71,8 +71,8 @@ def _body(view, target):
             or (result and encode(view["result_summary"]) != encode(data["result_summary"]))
             or (
                 result
-                and view["result_summary"]["engine"] in ("xtb-relax", FREQUENCIES)
-                and ("system" in data or data["evidence"] != [])
+                and (data["result_summary"].get("geometry") == "relaxed")
+                != (data["result_summary"]["engine"] == "xtb-relax")
             )
             or role != instruction("system" in data, summary=view.get("result_summary"))
             or user["role"] != "user"
@@ -81,9 +81,17 @@ def _body(view, target):
             or set(user) != {"role", "content"}
         ):
             raise ValueError
-        if result and view["result_summary"]["engine"] == FREQUENCIES:
+        if result and view["result_summary"]["engine"] in ("xtb-relax", FREQUENCIES):
             summary = view["result_summary"]
-            allowed = frequency_payload(summary["max_force_eh_bohr"], summary)
+            # Only the exact canonical summary with empty evidence is permitted.
+            if summary["engine"] == FREQUENCIES:
+                allowed = frequency_payload(
+                    summary["max_force_eh_bohr"],
+                    summary,
+                    source_precision=summary.get("source_precision", "standard"),
+                )
+            else:
+                allowed = relaxation_payload(summary)
             if user["content"] != encode({"result_summary": allowed, "evidence": []}):
                 raise ValueError
         return encode(dict(model=target.model, messages=[role, user], **target.options()))
