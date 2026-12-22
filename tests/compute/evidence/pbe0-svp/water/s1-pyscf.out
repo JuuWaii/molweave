@@ -1,0 +1,47 @@
+{"versions": {"pyscf": "2.15.0", "numpy": "2.4.6", "scipy": "1.17.1", "libxc": "7.1.2"}, "threads": 1, "steps": [], "grid_level": 3, "xc": "PBE0"}
+
+system def2-SVP active=[1, 2, 3] ghost=False charge=0 mult=1
+
+
+******** <class 'pyscf.dft.rks.RKS'> ********
+method = RKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-10
+SCF conv_tol_grad = None
+SCF max_cycles = 80
+direct_scf = True
+direct_scf_tol = 1e-13
+max_memory 512 MB (current use 0 MB)
+XC library pyscf.dft.libxc version 7.1.2
+    S. Lehtola, C. Steigemann, M. J. T. Oliveira, and M. A. L. Marques,  SoftwareX 7, 1–5 (2018)
+XC functionals = PBE0
+    C. Adamo and V. Barone,  J. Chem. Phys. 110, 6158 (1999)
+    M. Ernzerhof and G. E. Scuseria,  J. Chem. Phys. 110, 5029 (1999)
+small_rho_cutoff = 0
+Set gradient conv threshold to 1e-05
+Initial guess from minao.
+init E= -76.1984524750791
+  HOMO = -0.433746033807652  LUMO = 0.0151528116748123  gap/eV = 12.21516
+cycle= 1 E= -76.1978714267615  delta_E= 0.000581  |g|= 0.652  |ddm|= 1.39
+  HOMO = -0.152524023522172  LUMO = 0.0905293402778149  gap/eV = 6.61382
+cycle= 2 E= -76.1506829667371  delta_E= 0.0472  |g|= 0.829  |ddm|= 0.935
+  HOMO = -0.310346576669642  LUMO = 0.0614421482975565  gap/eV = 10.11689
+cycle= 3 E= -76.2761680762726  delta_E= -0.125  |g|= 0.0222  |ddm|= 0.546
+  HOMO = -0.305065955038751  LUMO = 0.065513489804891  gap/eV = 10.08398
+cycle= 4 E= -76.2762546751045  delta_E= -8.66e-05  |g|= 0.00273  |ddm|= 0.0119
+  HOMO = -0.305341355527665  LUMO = 0.0653725333160753  gap/eV = 10.08764
+cycle= 5 E= -76.276255936471  delta_E= -1.26e-06  |g|= 0.000339  |ddm|= 0.00168
+  HOMO = -0.305447839633679  LUMO = 0.0653558167397135  gap/eV = 10.09008
+cycle= 6 E= -76.276255959231  delta_E= -2.28e-08  |g|= 8.56e-06  |ddm|= 0.000258
+  HOMO = -0.305448596068283  LUMO = 0.0653543203041198  gap/eV = 10.09006
+cycle= 7 E= -76.2762559592686  delta_E= -3.76e-11  |g|= 1.13e-06  |ddm|= 1.57e-05
+  HOMO = -0.305448286363631  LUMO = 0.0653544645893351  gap/eV = 10.09006
+Extra cycle  E= -76.2762559592691  delta_E= -4.55e-13  |g|= 6.75e-07  |ddm|= 1.71e-06
+converged SCF energy = -76.2762559592691
+{"label": "system", "energy_eh": -76.27625595926906, "converged": true, "active": [1, 2, 3], "ghost_basis": false, "basis_functions": 24, "electrons": 10, "reference": "RKS", "homo_eh": -0.30544828636363075, "lumo_eh": 0.06535446458933514}

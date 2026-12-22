@@ -1,0 +1,40 @@
+  **** **** ******  **  PROGRAM STARTED AT               2026-12-21 15:14:12.075
+ CP2K| version string:                                       CP2K version 2025.1
+ GLOBAL| Run type                                                   ENERGY_FORCE
+ DFT| Multiplicity                                                             1
+ DFT| Charge                                                                   0
+ FUNCTIONAL| PBE:
+ QS| Method:                                                                 GPW
+     Orbital Basis Set                                     DZVP-MOLOPT-SR-GTH-q4
+     GTH Potential information for                                    GTH-PBE-q4
+                             - Atoms:                                          8
+ SCF WAVEFUNCTION OPTIMIZATION
+  Step     Update method      Time    Convergence         Total energy    Change
+     1 P_Mix/Diag. 0.40E+00    0.6     1.06304339       -31.8233187413 -3.18E+01
+     2 P_Mix/Diag. 0.40E+00    1.1     0.65472755       -31.6918738548  1.31E-01
+     3 P_Mix/Diag. 0.40E+00    0.8     0.40109472       -31.6119521770  7.99E-02
+     4 P_Mix/Diag. 0.40E+00    0.8     0.24480706       -31.5637388242  4.82E-02
+     5 P_Mix/Diag. 0.40E+00    1.0     0.14900171       -31.5347505508  2.90E-02
+     6 P_Mix/Diag. 0.40E+00    0.8     0.09049116       -31.5173445497  1.74E-02
+     7 DIIS/Diag.  0.62E-05    0.8     0.05525920       -31.5068984223  1.04E-02
+     8 DIIS/Diag.  0.54E-06    0.8     0.00030932       -31.4912284215  1.57E-02
+     9 DIIS/Diag.  0.33E-06    0.9     0.00011621       -31.4912284452 -2.38E-08
+    10 DIIS/Diag.  0.31E-07    0.9     0.00003256       -31.4912284542 -8.98E-09
+    11 DIIS/Diag.  0.11E-09    0.8     0.00000225       -31.4912284554 -1.20E-09
+    12 DIIS/Diag.  0.14E-11    0.8     0.00000008       -31.4912284554 -4.65E-12
+  *** SCF run converged in    12 steps ***
+ ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.491228455435234
+ FORCES| Atomic forces [hartree/bohr]
+ FORCES|   Atom     x               y               z               |f|
+ FORCES|      1 -5.83757923E-09  2.75584500E-11 -9.07250097E-11   5.83834923E-09
+ FORCES|      2 -6.38163370E-09 -2.67564329E-11  9.16197615E-11   6.38234743E-09
+ FORCES|      3  7.89491658E-09 -6.45040299E-12 -1.09014236E-10   7.89567182E-09
+ FORCES|      4  6.16941150E-09  7.07300156E-12  1.09671563E-10   6.17039027E-09
+ FORCES|      5  6.66077321E-09  6.37755764E-09  5.41813385E-09   1.06955746E-08
+ FORCES|      6  6.50653715E-09 -6.37764993E-09 -5.41830811E-09   1.06003541E-08
+ FORCES|      7 -7.39343826E-09  5.75133178E-09 -6.62920126E-09   1.14754981E-08
+ FORCES|      8 -7.61760082E-09 -5.75127488E-09  6.62921027E-09   1.16211632E-08
+ FORCES| Sum     1.38644428E-12  1.38923747E-12  1.38682893E-12
+ FORCES| Total atomic force                                       2.40322762E-12
+ The number of warnings for this run is : 0
+  **** **** ******  **  PROGRAM ENDED AT                 2026-12-21 15:14:25.059

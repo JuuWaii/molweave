@@ -1,0 +1,560 @@
+"""Build an offline ZIP from the committed application and checked archives."""
+
+import argparse
+import json
+import posixpath
+import re
+import stat
+import subprocess
+import sys
+import tarfile
+from hashlib import sha256
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import inputs
+import wheels
+
+TARGETS = ("source", *inputs.TARGETS)
+OUTPUT = inputs.ROOT / "dist/bundles"
+MODULES = (
+    "visual",
+    "chemistry",
+    "literature",
+    "compute",
+    "solid",
+    "ensemble",
+    "assistant",
+    "cnjournals",
+    "bibliography",
+)
+PROJECT_URL = "https://github.com/JuuWaii/molweave"
+LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
+CATALOG = "molweave/literature/catalog.json"
+REQUIRED = {
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "molweave/assistant/_protocol.py",
+    "molweave/assistant/_transport.py",
+    "molweave/bibliography/_bibtex.py",
+    "molweave/bibliography/_normalize.py",
+    "molweave/bibliography/_tagged.py",
+    "molweave/chemistry/tight_binding.py",
+    "molweave/cnjournals/_catalog.py",
+    "molweave/cnjournals/_online.py",
+    "molweave/cnjournals/_query.py",
+    "molweave/literature/records.py",
+    "molweave/compute/_xtb.py",
+    "molweave/compute/_xtb_worker.py",
+    "molweave/compute/requirements-xtb.txt",
+    "molweave/literature/query.py",
+    "molweave/examples.py",
+    "molweave/attribution.py",
+    "molweave/records.py",
+    "molweave/consent.py",
+    "web/README.md",
+    "molweave/rendering.py",
+    "molweave/workflow.py",
+    "molweave/visual/pymol_render.py",
+    "molweave/visual/_pymol_worker.py",
+    "molweave/visual/cube.py",
+    "molweave/ensemble/requirements.txt",
+    *(
+        f"molweave/ensemble/_{part}.py"
+        for part in ("common", "conformers", "plots", "sample", "trajectory")
+    ),
+    *(
+        f"molweave/literature/{part}.py"
+        for part in ("export", "online", "rankings", "review", "search")
+    ),
+    "molweave/__init__.py",
+    "molweave/__main__.py",
+    "molweave/server.py",
+    "molweave/report.py",
+    "requirements.txt",
+    "web/index.html",
+    "web/assets/app.js",
+    "web/assets/style.css",
+    CATALOG,
+    *(f"molweave/{p}/__init__.py" for p in MODULES),
+    *(f"molweave/{p}/README.md" for p in MODULES),
+}
+START = "Start-MolWeave.cmd"
+
+
+def encoded(value):
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+
+
+def safe(name):
+    if not name or re.search(r'[\x00-\x1f<>:"\\|?*]', name):
+        raise ValueError(f"无效文件路径 {name!r}")
+    for part in name.split("/"):
+        if not part or part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved():
+            raise ValueError(f"无效文件路径 {name!r}")
+
+
+def selected(name):
+    p = PurePosixPath(name)
+    if any(
+        s.startswith(".") or s in {"__pycache__", "node_modules", "projects", "tests"} for s in p.parts
+    ):
+        return False
+    if (
+        name.startswith(("molweave/cnjournals/", "molweave/bibliography/"))
+        and len(p.parts) > 3
+        and p.parts[2] == "data"
+        and p.suffix in {".json", ".csv", ".txt", ".tsv", ".md"}
+    ):
+        return True
+    if name.startswith("molweave/"):
+        return (
+            p.suffix == ".py"
+            or p.name in {"README.md", "requirements.txt", "requirements-xtb.txt"}
+            or name == CATALOG
+            or (name.startswith("molweave/visual/") and p.suffix in {".ttf", ".otf"})
+        )
+    if name.startswith("web/assets/"):
+        return p.suffix in {".js", ".css", ".png", ".svg", ".webp", ".woff2", ".txt", ".md"}
+    return name in {
+        "README.md",
+        "LICENSE",
+        "NOTICE",
+        "LICENSE.md",
+        "LICENSE.txt",
+        "CHANGELOG.md",
+        "requirements.txt",
+        "web/index.html",
+        "web/README.md",
+    }
+
+
+def check_resources(names):
+    for name in names:
+        p = PurePosixPath(name)
+        if (
+            name.startswith(("molweave/cnjournals/", "molweave/bibliography/"))
+            and not selected(name)
+            and "__pycache__" not in p.parts
+            and not any(part.startswith(".") for part in p.parts)
+        ):
+            raise ValueError(f"请核实新增文献数据资源及其再分发许可 {name}")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=inputs.ROOT)
+
+
+def snapshot(preview=False):
+    # Read only tracked blobs from ONE commit. Do not copy the user's working directory.
+    if preview:
+        names = (
+            git(
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "--",
+                "molweave",
+                "web",
+                "requirements.txt",
+                "LICENSE",
+                "NOTICE",
+                "CHANGELOG.md",
+                "README.md",
+            )
+            .decode()
+            .split("\0")
+        )
+        check_resources(names)
+        app = {
+            n: (inputs.ROOT / n).read_bytes()
+            for n in names
+            if n and selected(n) and (inputs.ROOT / n).is_file() and not (inputs.ROOT / n).is_symlink()
+        }
+        return "PREVIEW", app
+    commit = git("rev-parse", "--verify", "HEAD").decode().strip()
+    app = {}
+    checked = set()
+    for item in git("ls-tree", "-r", "-z", commit).decode().split("\0"):
+        if not item:
+            continue
+        fields, name = item.split("\t", 1)
+        mode, kind, oid = fields.split()
+        check_resources([name])
+        is_builder = name.startswith("packaging/")
+        if not selected(name) and not is_builder:
+            continue
+        if mode not in {"100644", "100755"} or kind != "blob":
+            raise ValueError(f"不接受链接或子仓库 {name}")
+        data = git("cat-file", "blob", oid)
+        if is_builder:
+            if (inputs.ROOT / name).read_bytes().replace(b"\r\n", b"\n") != data.replace(
+                b"\r\n", b"\n"
+            ):
+                raise ValueError(f"打包工具与 HEAD 不符 {name}")
+            checked.add(name)
+        else:
+            app[name] = data
+    files = [
+        *inputs.HERE.glob("*.py"),
+        inputs.HERE / "lock.json",
+        *(inputs.HERE / "launch").glob("*"),
+        *(inputs.HERE / "notices").glob("*"),
+        *inputs.HERE.glob("THIRD_PARTY*.md"),
+    ]
+    for p in files:
+        if (
+            p.is_file()
+            and not p.name.startswith(".")
+            and p.relative_to(inputs.ROOT).as_posix() not in checked
+        ):
+            raise ValueError(f"尚未提交 {p.name}，请使用 --preview 预演")
+    return commit, app
+
+
+def check_frontend(app):
+    """Validate the static assets referenced by the project's local ES modules and CSS."""
+    for name, data in app.items():
+        if name == "web/index.html":
+            refs = re.findall(r"""(?:src|href)\s*=\s*["']([^"']+)""", data.decode(), re.IGNORECASE)
+        elif name.endswith(".js"):
+            refs = re.findall(
+                r"""(?:^\s*import\s+(?:[^;\n]+?\s+from\s+)?|\bimport\(\s*)["']([^"']+)""",
+                data.decode(),
+                re.MULTILINE,
+            )
+        elif name.endswith(".css"):
+            refs = re.findall(
+                r"""(?:url\(\s*|@import\s+)["']?([^"')\s]+)""", data.decode(), re.IGNORECASE
+            )
+        else:
+            continue
+        for ref in refs:
+            if ref.startswith(("data:", "#")) and name.endswith(".css"):
+                continue
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(name[3:]), ref))
+            if not path.startswith("/assets/") or "web" + path not in app or ref.startswith("//"):
+                raise ValueError(f"前端依赖未本地化或缺失 {name} → {ref}")
+
+
+def check_catalog(content):
+    # Check that evidence has survived packaging. The literature module owns
+    # scientific eligibility and date rules. A blank basis can be legitimate.
+    entries = json.loads(content)
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("缺少离线文献证据")
+    for paper in entries:
+        if (
+            not isinstance(paper, dict)
+            or not all(paper.get(key) for key in ("doi", "title", "date", "support"))
+            or not isinstance(paper["support"], list)
+            or not all(
+                isinstance(row, dict)
+                and "basis" in row
+                and row.get("method")
+                and row.get("description")
+                for row in paper["support"]
+            )
+        ):
+            raise ValueError("离线文献题录或方法证据不完整")
+
+
+def validate_app(app):
+    if missing := REQUIRED - app.keys():
+        raise ValueError(f"应用尚不完整 {sorted(missing)}")
+    if empty := [n for n in REQUIRED if not app[n].strip()]:
+        raise ValueError(f"必需文件为空 {sorted(empty)}")
+    if not all(
+        token.encode() in app[name]
+        for name in ("LICENSE", "NOTICE")
+        for token in (LICENSE_ID, PROJECT_URL)
+    ):
+        raise ValueError("请检查 LICENSE 非商业署名许可与 NOTICE 来源")
+    check_catalog(app[CATALOG])
+    inputs.check_requirements(app["requirements.txt"])
+    for name, data in app.items():
+        safe(name)
+        if not selected(name) or re.search(
+            rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|/Users/[^/\s]+/", data
+        ):
+            raise ValueError(f"请复核文件范围或本地信息 {name}")
+        if name.endswith(".py"):
+            compile(data, name, "exec")
+    check_frontend(app)
+    match = re.search(
+        rb'__version__\s*=\s*["\x27]([0-9][a-zA-Z0-9.\-]*)["\x27]', app["molweave/__init__.py"]
+    )
+    if not match:
+        raise ValueError("缺少版本号")
+    return match[1].decode()
+
+
+def native(target, name, data):
+    if target == "windows-x64" and name.lower().endswith((".exe", ".pyd", ".dll")):
+        offset = int.from_bytes(data[60:64], "little")
+        if data[:2] != b"MZ" or data[offset : offset + 6] != b"PE\0\0\x64\x86":
+            raise ValueError(f"不是 x64 PE 文件 {name}")
+        if b"msvcp140-" in data.lower():
+            raise ValueError(f"Windows 组件仍依赖未分发运行库 {name}")
+    elif target.startswith("linux") and (
+        name.endswith("/bin/python3.11") or re.search(r"\.so(\.|$)", name)
+    ):
+        machine = 183 if target == "linux-arm64" else 62
+        if data[:6] != b"\x7fELF\x02\x01" or int.from_bytes(data[18:20], "little") != machine:
+            raise ValueError(f"ELF 架构不符 {name}")
+    elif target == "macos-arm64" and name.endswith((".so", ".dylib", "/bin/python3.11")):
+        # NumPy ships libgcc as a single-slice Apple universal binary.
+        thin = data[:8] == b"\xcf\xfa\xed\xfe\x0c\0\0\x01"
+        fat = data[:12] == b"\xca\xfe\xba\xbe\0\0\0\x01\x01\0\0\x0c"
+        if not (thin or fat):
+            raise ValueError(f"Mach-O 架构不符 {name}")
+
+
+def runtime_files(target):
+    config = inputs.LOCK["targets"][target]
+    windows = target == "windows-x64"
+    stdlib = "Lib/" if windows else "lib/python3.11/"
+    with tarfile.open(inputs.check_input(inputs.LOCK["notices"])) as notices:
+        for entry in notices:
+            p = PurePosixPath(entry.name)
+            if entry.isfile() and len(p.parts) == 2 and p.name.startswith("LICENSE"):
+                yield "licenses/" + p.name, notices.extractfile(entry).read(), False
+    with tarfile.open(inputs.check_input(config["runtime"])) as archive:
+        for entry in archive:
+            if not entry.isfile() or not entry.name.startswith("python/"):
+                continue
+            name = entry.name.removeprefix("python/")
+            if windows and wheels.microsoft_runtime(name):
+                continue
+            if name.startswith((stdlib + "site-packages/", stdlib + "ensurepip/")):
+                continue
+            # Keep stdlib, native libraries and actual interpreter. No pip, builds or symlinks.
+            if not (
+                name.startswith((stdlib, "DLLs/", "lib/lib"))
+                or name in {"bin/python3.11", "python.exe", "LICENSE.txt"}
+                or name.endswith(".dll")
+            ):
+                continue
+            if name.endswith((".pyc", ".pyo", ".a")) or "__pycache__" in name:
+                continue
+            yield "runtime/" + name, archive.extractfile(entry).read(), name == "bin/python3.11"
+    for wheel in config["3.11"]:
+        with ZipFile(inputs.check_input(wheel)) as archive:
+            for name, data in wheels.components(archive, wheel, windows):
+                yield "runtime/" + stdlib + "site-packages/" + name, data, False
+
+
+def launchers(target):
+    notices = ["RingDecomposerLib", "boost", "chemdraw", "coordgenlibs", "inchi", "maeparser"]
+    for path in [
+        inputs.HERE / "THIRD_PARTY.md",
+        *(inputs.HERE / "notices" / f"LICENSE.{name}.txt" for name in notices),
+    ]:
+        if not path.is_file() or path.is_symlink() or not path.read_bytes().strip():
+            raise ValueError(f"缺少第三方许可说明 {path.name}")
+        name = path.name if path.suffix == ".md" else "licenses/" + path.name
+        yield name, path.read_bytes().replace(b"\r\n", b"\n"), False
+    files = ["START-HERE.txt", "start.py"]
+    if target in {"source", "windows-x64"}:
+        files.append(START)
+    if target != "windows-x64":
+        files.append("start.sh")
+    if target in {"source", "macos-arm64"}:
+        files.append("Start-MolWeave.command")
+    if target == "source":
+        files.extend(["install-online.sh", "Install-Online.cmd", "install.py"])
+        yield "lock.json", (inputs.HERE / "lock.json").read_bytes().replace(b"\r\n", b"\n"), False
+    for name in files:
+        src = "start.sh" if name.endswith(".command") else name
+        data = (inputs.HERE / "launch" / src).read_bytes().replace(b"\r\n", b"\n")
+        if name == "START-HERE.txt" and not all(
+            term.encode() in data for term in ("LICENSE", "NOTICE", PROJECT_URL, LICENSE_ID)
+        ):
+            raise ValueError("启动说明缺少许可与来源信息")
+        if name.endswith(".cmd"):
+            data = data.replace(b"\n", b"\r\n")
+        yield name, data, name.endswith((".sh", ".command"))
+
+
+def write_zip(path, app, target, commit):
+    version = validate_app(app)
+    metadata = {
+        "version": version,
+        "license": LICENSE_ID,
+        "source": PROJECT_URL,
+        "target": target,
+        "commit": commit,
+        "inputs": {n: inputs.LOCK["files"][n] for n in inputs.needed(target)},
+    }
+    manifest = {}
+    seen = set()
+    with ZipFile(path, "x") as archive:
+
+        def add(name, data, executable=False):
+            safe(name)
+            if name.casefold() in seen:
+                raise ValueError(f"文件名冲突 {name}")
+            seen.add(name.casefold())
+            info = ZipInfo("MolWeave/" + name)
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
+            archive.writestr(info, data, ZIP_DEFLATED, compresslevel=5)
+            manifest[name] = sha256(data).hexdigest()
+
+        for name in sorted(app):
+            add(name, app[name])
+        for item in launchers(target):
+            add(*item)
+        if target != "source":
+            for item in runtime_files(target):
+                add(*item)
+        add("BUILD.json", encoded(metadata))
+        add("MANIFEST.json", encoded(manifest))
+
+
+def blocked_runtime(name):
+    if wheels.microsoft_runtime(name):
+        return True
+    if "/site-packages/" in name:
+        item = name.split("/site-packages/", 1)[1]
+        if item.startswith(("rdkit/", "rdkit.libs/", "rdkit-stubs/")):
+            return not wheels.rdkit_file(item)
+    lower = name.lower()
+    filename = PurePosixPath(lower).name
+    return (
+        filename.startswith(
+            (".env", "credentials.", "cp2k.", "g09.", "g16.", "vmd.", "pymol.", "xtb.", "tblite.")
+        )
+        or filename.endswith((".key", ".pem", ".pfx", ".p12", ".log"))
+        or filename in {"cp2k", "vmd", "pymol", "g09", "g16", "project.json", "xtb", "tblite"}
+        or "/site-packages/tblite/" in lower
+        or "/site-packages/pymol/" in lower
+    )
+
+
+def verify(path):
+    manifest = {}
+    with ZipFile(path) as archive:
+        meta = json.loads(archive.read("MolWeave/BUILD.json"))
+        target = meta["target"]
+        if meta.get("license") != LICENSE_ID or meta.get("source") != PROJECT_URL:
+            raise ValueError("包内来源或许可信息不符")
+        if target not in TARGETS or meta["inputs"] != {
+            n: inputs.LOCK["files"][n] for n in inputs.needed(target)
+        }:
+            raise ValueError("目标或依赖清单不匹配")
+        names = set()
+        allowed = {"BUILD.json", "MANIFEST.json"} | {name for name, _, _ in launchers(target)}
+        app = {}
+        for info in archive.infolist():
+            name = info.filename.removeprefix("MolWeave/")
+            safe(name)
+            if (
+                name == info.filename
+                or name.casefold() in names
+                or not stat.S_ISREG(info.external_attr >> 16)
+            ):
+                raise ValueError(f"非预期文件或链接 {info.filename}")
+            names.add(name.casefold())
+            if name == "MANIFEST.json":
+                continue
+            data = archive.read(info)
+            if selected(name):
+                app[name] = data
+            elif name.startswith("runtime/"):
+                if blocked_runtime(name):
+                    raise ValueError(f"运行时包含不应分发的文件 {name}")
+                native(target, name, data)
+            elif name not in allowed and not (
+                target != "source" and name.startswith("licenses/LICENSE")
+            ):
+                raise ValueError(f"意外文件 {name}")
+            manifest[name] = sha256(data).hexdigest()
+        if manifest != json.loads(archive.read("MolWeave/MANIFEST.json")):
+            raise ValueError("文件清单或 SHA-256 不匹配")
+        if validate_app(app) != meta["version"]:
+            raise ValueError("版本不匹配")
+        for name, data, executable in launchers(target):
+            info = archive.getinfo("MolWeave/" + name)
+            if archive.read(info) != data or bool(info.external_attr >> 16 & 0o111) != executable:
+                raise ValueError(f"启动器无效 {name}")
+        if target != "source":
+            win = target == "windows-x64"
+            binary = "runtime/python.exe" if win else "runtime/bin/python3.11"
+            if not win and not archive.getinfo("MolWeave/" + binary).external_attr >> 16 & 0o111:
+                raise ValueError("Python 缺少可执行权限")
+            for name in (
+                binary,
+                "licenses/LICENSE.cpython.txt",
+                "runtime/LICENSE.txt" if win else "runtime/lib/python3.11/LICENSE.txt",
+            ):
+                if name not in manifest:
+                    raise ValueError(f"缺少运行时文件 {name}")
+            for wheel in inputs.LOCK["targets"][target]["3.11"]:
+                dist = "-".join(wheel.split("-")[:2]) + ".dist-info/"
+                if not any("/site-packages/" + dist + "licenses/" in name for name in manifest):
+                    raise ValueError(f"缺少依赖授权 {wheel}")
+            for entry in wheels.RDKIT_FILES:
+                if not any(name.endswith("/site-packages/" + entry) for name in manifest):
+                    raise ValueError(f"缺少 RDKit 文件 {entry}")
+        elif any(name.startswith("runtime/") for name in manifest):
+            raise ValueError("源码包混入了运行时")
+    return meta
+
+
+def build(targets, preview=False):
+    commit, app = snapshot(preview)
+    version = validate_app(app)
+    out = inputs.WORK / "preview" if preview else OUTPUT
+    out.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out) as temp:
+        for target in targets:
+            path = Path(temp) / f"MolWeave-{version}-{commit[:12]}-{target}.zip"
+            write_zip(path, app, target, commit)
+            verify(path)
+            digest = inputs.digest(path)
+            sidecar = path.with_suffix(".zip.sha256")
+            sidecar.write_bytes(f"{digest}  {path.name}\n".encode("ascii"))
+            path.replace(out / path.name)
+            sidecar.replace(out / sidecar.name)
+            print(out / path.name, digest, flush=True)
+
+
+def check_digest(path):
+    digest = inputs.digest(path)
+    if path.with_suffix(".zip.sha256").read_text("ascii").strip() != f"{digest}  {path.name}":
+        raise ValueError(f"ZIP 校验不符 {path}")
+    return digest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    cmds = parser.add_subparsers(dest="action", required=True)
+    for action in ("fetch", "build"):
+        cmd = cmds.add_parser(action)
+        cmd.add_argument("--target", action="append", choices=TARGETS)
+        if action == "build":
+            cmd.add_argument(
+                "--preview", action="store_true", help="仅预演，使用工作树并输出到 .local/pack/preview"
+            )
+    check = cmds.add_parser("verify")
+    check.add_argument("files", type=Path, nargs="+")
+    args = parser.parse_args()
+    if args.action == "verify":
+        for path in args.files:
+            check_digest(path)
+            meta = verify(path)
+            print("OK", path, meta["commit"])
+    elif args.action == "fetch":
+        inputs.fetch(args.target or TARGETS)
+    else:
+        build(args.target or TARGETS, args.preview)
+
+
+if __name__ == "__main__":
+    main()

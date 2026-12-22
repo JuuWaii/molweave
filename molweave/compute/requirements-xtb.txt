@@ -1,0 +1,2 @@
+# Optional isolated worker. Windows: use the conda-forge tblite-python package.
+tblite==0.8.0

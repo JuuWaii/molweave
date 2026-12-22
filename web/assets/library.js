@@ -1,0 +1,125 @@
+import { btn, esc, option, icon } from './ui.js'
+import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
+
+const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'语种未知'}
+const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
+const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
+const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'其他来源'}
+const formats={auto:'自动识别',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
+const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
+const schemes={jcr:'JCR JIF',cas:'中科院大类'}
+export const portals={cnki:'https://www.cnki.net/',wanfang:'https://www.wanfangdata.com.cn/',vip:'https://qikan.cqvip.com/',opaj:'https://opaj.napstic.cn/periodicals'}
+const select=(title,name,options,value,all=true)=>`<label>${title}<select name="${name}">
+  ${all?'<option value="">不限</option>':''}${Object.entries(options).map(([id,text])=>option(id,text,value)).join('')}</select></label>`
+const zoneLabel=(z,id)=>id==='unknown'?'未分区或未知':z==='jcr'?id:id+' 区'
+const origin=ref=>String(ref.domestic??'unknown')
+const language=ref=>ref.language||'unknown'
+const type=ref=>ref.document_type||'unknown'
+const sources=ref=>ref.sources?.length?ref.sources:['unknown']
+const sourceTitle=id=>id==='unknown'?'来源未知':sourceName(id)
+export const rankingRows=(ref,scheme)=>(ref.rankings?.[scheme]||[]).filter(row=>
+  row.year&&row.category&&row.source&&(scheme!=='cas'||Number(row.year)<=2025))
+export function classifications(ref) {
+  return [languages[language(ref)],domestic[origin(ref)],types[type(ref)]].filter(Boolean).join(' · ')
+}
+export function libraryMatches(ref,f={},today) {
+  if(f.language&&f.language!==language(ref)||f.domestic&&f.domestic!==origin(ref)||f.type&&f.type!==type(ref)) return false
+  if(f.sources?.length&&!sources(ref).some(id=>f.sources.includes(id))) return false
+  if(f.journal&&!String(ref.journal||'').toLowerCase().includes(f.journal.toLowerCase())) return false
+  if(f.period&&f.period!=='all') {
+    const {date_from,date_to}=f.period==='custom'?f:dateRange(f.period,today)
+    // Only compare the precision actually present in the metadata.
+    const day=String(ref.date||ref.year||'')
+    if(!day||day<date_from.slice(0,day.length)||day>date_to.slice(0,day.length)) return false
+  }
+  if(f.scheme) {
+    const available=rankingRows(ref,f.scheme).map(row=>String(row.rank))
+    if(!(available.length?available:['unknown']).some(value=>f.ranks.includes(value))) return false
+  }
+  return true
+}
+export function filterTitle(f={}) {
+  return [f.period==='custom'?`${f.date_from} 至 ${f.date_to}`:periods[f.period||'all'],
+    languages[f.language],domestic[f.domestic],types[f.type],f.journal,
+    ...(f.sources||[]).map(sourceTitle),
+    f.scheme?schemes[f.scheme]+' '+f.ranks.map(id=>zoneLabel(f.scheme,id)).join(' / '):'分区不限'
+  ].filter(Boolean).join(' · ')
+}
+export function libraryForm(p,f) {
+  const options=[...new Set(p.literature.flatMap(sources))]
+  return `<form id="library-filter" class="stack">
+    <div class="line">${periodPicker(f.period||'all','name="period"')}${select('文章类型','type',types,f.type)}</div>
+    <div class="line" id="custom-dates" ${f.period==='custom'?'':'hidden'}>
+      <label>开始日期<input type="date" name="date_from" value="${esc(f.date_from)}"></label>
+      <label>结束日期<input type="date" name="date_to" value="${esc(f.date_to)}"></label>
+    </div>
+    <div class="line">${select('语种','language',languages,f.language)}${select('期刊归属','domestic',domestic,f.domestic)}</div>
+    <label>刊名关键词<input name="journal" type="search" maxlength="250" value="${esc(f.journal)}" placeholder="输入部分中文或英文刊名"></label>
+    ${options.length?`<div><strong>题录来源 <span class="optional">可多选，留空不限</span></strong>
+      <div class="row wrap filter-list">${options.map(id=>`<label class="check"><input type="checkbox" name="sources" value="${esc(id)}"
+        ${f.sources?.includes(id)?'checked':''}>${esc(sourceTitle(id))}</label>`).join('')}</div></div>`:''}
+    <div><strong>分区 <span class="optional">每次用一套分区，可多选</span></strong>
+      <div class="row wrap filter-list">${Object.entries({'':'不限',...schemes}).map(([id,title])=>
+        `<label class="check"><input type="radio" name="zone" value="${id}" ${(f.scheme||'')===id?'checked':''}>${title}</label>`).join('')}</div>
+      ${Object.entries(zones).map(([scheme,values])=>`<div class="row wrap filter-list" data-zone="${scheme}" ${f.scheme===scheme?'':'hidden'}>
+        ${values.map(id=>`<label class="check"><input type="checkbox" name="${scheme}" value="${id}" ${f.scheme===scheme&&f.ranks.includes(id)?'checked':''}>${zoneLabel(scheme,id)}</label>`).join('')}
+      </div>`).join('')}
+    </div>
+    <small>只在当前题录中筛选。年、月不完整时按题录提供的日期精度比较。期刊归属未知时不推断国别。中科院大类仅使用截至 2025 年的版本。</small>
+    <div class="row between">${btn('resetLibrary','清空筛选','reset','text')}<button type="submit" class="primary">应用筛选</button></div>
+  </form>`
+}
+export function readLibraryFilter(data) {
+  const get=k=>String(data.get(k)||'').trim()
+  const scheme=get('zone'),ranks=scheme?data.getAll(scheme):[]
+  const period=get('period'),date_from=get('date_from'),date_to=get('date_to')
+  if(scheme&&!ranks.length) throw Error('请至少选择一个区间，或将分区切换为不限。')
+  if(period==='custom'&&(!date_from||!date_to||date_from>date_to)) throw Error('请确认自定义日期已填完，开始日期不晚于结束日期。')
+  return {scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
+    domestic:get('domestic'),journal:get('journal'),sources:data.getAll('sources')}
+}
+export const libraryIds=(p,library)=>p.literature.filter(r=>r.bibliography_exportable===true&&r.plan_id===p.selected_plan_id&&library.ids.has(r.id)).map(r=>r.id)
+export function libraryChanged(p,library) {
+  const old=p.selected_bibliography_ids||[],ids=libraryIds(p,library)
+  return old.length!==ids.length||ids.some(id=>!old.includes(id))
+}
+export function libraryPanel(p,library) {
+  const saved=!libraryChanged(p,library),count=libraryIds(p,library).length
+  return `<h3>一般文库 · EndNote</h3>
+    <p>跨页已选 ${count} 篇。可包含无 DOI 或未核实题录，独立保存为普通书目，不授予严格引用资格。</p>
+    ${btn('saveLibrary',saved?'书目选择已保存':'保存书目选择','check','outline',saved?'disabled':'')}
+    ${saved&&count?`<div class="row library-download">${['ris','enw'].map(ext=>btn('bibliography',ext.toUpperCase(),'download','text',`data-ext="${ext}"`)).join('')}</div>`:''}
+    <div class="row between">
+      ${btn('restoreLibrary','撤销未保存选择','reset','text',saved?'disabled':'')}
+      ${btn('emptyLibrary','取消全部选择','','text',count?'':'disabled')}
+    </div>`
+}
+
+export function importForm() {
+  return `<form class="stack" id="import-refs" autocomplete="off">
+    <div class="demo portal-links">
+      <strong>站外数据库 · 手动检索</strong>
+      <div class="row wrap">${Object.entries(portals).map(([id,url])=>
+        `<a class="text" href="${url}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${id==='opaj'?'国家科技期刊平台':origins[id]}${icon('external',14)}</a>`).join('')}</div>
+      <small>仅在点击后打开对应网站，不附带检索词。登录与导出权限由各平台管理，工作台不接入这些平台的账号或 API。</small>
+    </div>
+    <div class="line">${select('题录来源','source',origins,'auto',false)}${select('导出格式','format',formats,'auto',false)}</div>
+    <label>选择导出文件<input type="file" id="ref-file" accept=".ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain"></label>
+    <label>或粘贴、编辑题录文本<textarea name="text" required maxlength="2000000" spellcheck="false" rows="6" placeholder="支持 RIS、EndNote、NoteExpress、RefWorks、BibTeX"></textarea></label>
+    <small id="ref-file-note">最多 500 条、200 万字符。优先按 UTF-8 解码，也支持 GB18030 和带 BOM 的 UTF-16。请核对中文姓名、刊名与格式。</small>
+    <label class="check"><input name="authorized" type="checkbox" required>我有权使用这些题录，同意在本机合并到当前方案。导入不会自动勾选或核实文献。</label>
+    <div class="row end">${btn('close','取消','','outline')}<button class="primary" type="submit" disabled>导入并合并</button></div>
+  </form>`
+}
+export function decodeBibliography(raw) {
+  if(!raw.length||raw.length>8_000_000) throw Error('请选择非空题录文件，最多 200 万字符。')
+  const bom=raw[0]===255&&raw[1]===254?'utf-16le':raw[0]===254&&raw[1]===255?'utf-16be':null
+  for(const encoding of bom?[bom]:['utf-8','gb18030']) {
+    let text
+    try {text=new TextDecoder(encoding,{fatal:true}).decode(raw)} catch {continue}
+    if(text.length>2_000_000) throw Error('题录超过 200 万字符，请分批导入。')
+    if(text.includes('\0')||!text.trim()) break
+    return {text,encoding}
+  }
+  throw Error('无法读取题录，请选择正确的文本文件或直接粘贴。')
+}

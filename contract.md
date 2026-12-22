@@ -1,0 +1,186 @@
+# MolWeave · 工作台接口契约
+
+本地服务的项目结构保持 schema_version=1。版本 0.2.0 的补充约定优先于下方 0.1 的接口历史。数据目录兼容旧项目，缺少新增字段时使用空选集和空历史。由服务器生成的项目、计划、证据、程序路径和执行参数均不得由浏览器覆盖。
+
+## 0.2.0 · 本机接口与授权
+
+所有网络和外部计算默认关闭。仅在回环地址使用，POST 请求必须通过会话令牌和来源核验。浏览器应使用同源请求，向本机 API 提交 JSON 和 `X-MolWeave-Token`，不能发送空来源 `Origin: null`。下表路径均相对 `/api/projects/{pid}`。所有选择、检索、导入和执行操作限当前方案，切换方案会重置关联数据。
+
+| 操作 | 请求与返回 |
+| --- | --- |
+| GET /api/bootstrap（绝对路径） | 另含 `capabilities.xtb`、`assistant`、国内期刊目录 `cnjournals` 和 `attribution`。软件来源与许可可从根路径 `/notice`、`/license` 读取纯文本 |
+| POST /literature/preview | `{plan_id,terms?,sources?,date_from?,date_to?,limit?}` → 本地建议词、实际检索式、日期和 `preview_id` |
+| POST /literature | 传回 `plan_id`、`terms`、`sources`、`date_from`、`date_to`、`limit`、`preview_id` 和 `online:true, consent:true` → 更新后的 Project |
+| POST /literature/import | `{plan_id,text,source?,format?}` → Project。仅接收本机解码后的题录文本 |
+| POST /bibliography | `{plan_id,ids}` → Project。保存普通书目，空数组清空。最多 5000 条，不能重复 |
+| GET /bibliography.ris 或 .enw | 仅导出 `selected_bibliography_ids` 对应的有效普通书目 |
+| GET /candidates.csv、.ris 或 .enw | CSV 为当前全部待核实记录，另两种仅为可导出的待核实候选 |
+| POST /assistant/preview | `{plan_id,include_system:false}` → provider、endpoint、model、local、messages、options、evidence_ids、warnings 和 preview_id |
+| POST /assistant | `{plan_id,include_system,preview_id,consent:true,api_key?}` → explanation、terms、warnings 和可选 evidence_ids。密钥仅限本次 |
+| POST /run | `{plan_id:"xtb-gfn2",engine:"xtb",consent:true}` → 原有 Job，仍由 `GET /api/jobs/{id}` 查询 |
+
+检索和模型解读分别绑定当前项目、方案、版本与预览内容，预览凭证仅在当前服务进程内有效 10 分钟。执行时重新生成并核对实际请求，每个凭证只允许提交一次。无授权返回 403，过期或内容变化返回 409，参数错误返回 422。请求失败也需重新预览和明确确认。旧版只含 `online:true, consent:true` 的兼容请求限原有 Crossref 受控词单源。新客户端使用完整预览协议。
+
+### 文献来源、追溯与导出
+
+- `literature.preview_search(project,plan,*,terms=None,sources=None,date_from=None,date_to=None,limit=15,as_of=None)` 无网络请求。terms 为 1 至 12 个词，每项 1 至 96 字符。sources 从 crossref、europe_pmc、openalex、cnjournals 中不重复地选择，默认前两个。日期为 YYYY-MM-DD，默认近两年，全部年份起点 1000-01-01。每来源最多 1 至 50 条。
+- `literature.search_literature(project,plan,*,online=False,as_of=None,terms=None,sources=None,date_from=None,date_to=None,limit=15)` 返回带 warnings 和 search_info 的列表。国内期刊通过 `cnjournals.catalog()` 提供离线目录，`cnjournals.preview(terms,date_from,date_to,limit)` 构造查询，`cnjournals.search(terms,date_from,date_to,limit)` 限定期刊范围。国内专查与 OpenAlex 通用检索使用同一元数据服务。
+- `bibliography.parse(text,*,source="auto",format="auto")` 返回 records、warnings、format、source。source 支持 auto、cnki、wanfang、vip、import，format 支持 auto、ris、endnote、noteexpress、refworks、bibtex。每次最多 200 万字符或 500 条。原始题录核心字段为 title、authors、journal、year，另可有 date、doi、issns、language、country、domestic、document_type、source_url 和 source_id。来源链接均是数据。
+- `literature.normalize_references(records,plan,*,source,rankings=None,as_of=None)` 规范化本地记录。`literature.merge_references(refs)` 合并同一方案中的重复题录，`apply_rankings` 重算独立的分区与核验资格。DOI 优先。无 DOI 时谨慎匹配题名、作者、载体和年份，不合并不同 DOI。来源变更影响题录时撤销失效的原文核对。记录保留 sources、source_records、searched_at、search_terms、candidate_exportable、bibliography_exportable。国内数据库标识不能推断期刊国别。
+- Project.search_history 按追加顺序记录 kind（online 或 import）、time、terms、sources、queries、added、total、returned、providers 与 warnings。检索含日期和 limit，导入含 format。保存标准化题录和查询记录，不保留上传的书目原文件。
+- 使用 `export_endnote`、`export_bibliography`、`export_candidates` 三个独立函数输出，各接受 `(references,out_dir)`。正式引用限所选近两年、SCIE、已核实及对应 JCR Q1/Q2 或中科院大类 1/2 的条目。普通阅读清单可包括历史、低分区、无分区、无 DOI 记录。报告 ZIP 分别使用 references/、bibliography/、candidates/，后者仅有 CSV 和 JSON。另存 metadata/searches.json、LICENSE、NOTICE 和含 attribution 的 manifest.json。
+
+### 独立模型解读
+
+`assistant.capabilities()` 仅在本机读取配置。无自定义设置时提供 DeepSeek 官方 deepseek-flash 单次密钥入口。自定义兼容服务须同时明确配置 MOLWEAVE_AI_BASE_URL 与 MOLWEAVE_AI_MODEL，按需配置 MOLWEAVE_AI_API_KEY。目标只支持 HTTPS 或本机 HTTP。配置不完整时不回退至官方入口。
+
+`assistant.preview(project,plan,*,include_system=False)` 仅取方案和核验过的内置证据摘要。附带体系名称与方向是独立选项。禁止附加原始结构、分区表、用户题录或日志。经用户本次授权后，`assistant.advise(preview,*,api_key=None,timeout=45)` 验证结构化回复并限制证据 ID 来自预览。拒绝工具调用，建议词不自动触发检索。凭据与回复不写项目、报告或日志。
+
+### GFN2-xTB 示例
+
+载入“二甘醇二甲醚与锂离子”，创建项目，选择 `xtb-gfn2`。`chemistry.xtb_ready(project)` 判断电子态、元素、规模及固定几何等条件。就绪时 `compute.write_xtb_inputs(project,plan,out_dir)` 生成 XYZ、JSON 和说明，不启动模拟器。设置独立 tblite 0.8.0 环境的 MOLWEAVE_XTB_PYTHON，授权后调用 `compute.run_calculation(project,plan,out_dir,engine="xtb",inputs=[],timeout=300)`。
+
+结果含 energy_eh、gradient_eh_bohr、force_vectors_au、atomic_charges_e、可选 fragment_charges_e、收敛记录和逐原子表。24 原子示例为 +1 单重态，力与梯度互为相反数。没有参照时不产生结合能。图文和原始文件沿用原报告协议。
+
+---
+
+# MW-001 共享契约 v1 · 机理谱 MolWeave
+
+本文件即并行开发基线。Python 3.11/3.12，UTF-8，标准 JSON（不含 NaN/Infinity），以 Å 为坐标单位。各岗只写自己的目录、tests/同名目录及 .local/岗位名/。请直接在对应包 __init__.py 导出下列函数。必需参数按下列顺序位置传递，可选参数以关键字传递。跨包仅通过本契约衔接，不依赖其他岗的内部实现。输入只读，返回新对象。用户输入错误抛 ValueError(中文提示)，不可用能力抛 RuntimeError(中文提示)，可恢复的问题用 warnings: list[str]。不在 import 时运行任务。只有 Lead 操作 Git。共用 .venv/bin/python，Lead 安装 rdkit/numpy/pillow/pytest/ruff/fastapi/uvicorn/httpx，别的依赖请写本模块 requirements.txt，可在 .local/岗位名/ 单独建环境；PySCF 由计算岗自建 .local/compute/ 环境并说明接入方式。
+
+## 项目 Project
+
+```json
+{"id":"32位小写hex","name":"水二聚体","direction":"氢键结合能及几何频率","solvent":"","systems":[{"id":"s1","name":"二聚体","role":"complex","format":"xyz","text":"6\nwater dimer\nO 0 0 0\nH 0.9572 0 0\nH -0.239 0.927 0\nO 2.9 0 0\nH 3.486 0.757 0\nH 3.486 -0.757 0","charge":0,"multiplicity":1,"fragments":[[1,2,3],[4,5,6]]}],"structures":[],"plans":[],"selected_plan_id":null,"literature":[],"selected_literature_ids":[],"results":[],"figures":[],"files":[],"warnings":[]}
+```
+
+- systems 由用户提供，1–8 个，Lead 赋 id=s1,s2…，format=xyz|smiles，role=primary|complex|fragment|reactant|product|ts|reference。fragments 可省略，若提供为原子序号的分组，1 起算。direction 自由文本，solvent 可为空。仅普通非生物小分子和材料物化，默认离线。无额外授权不得联网或执行外部程序。
+- structures 与 systems 按顺序一一对应。Structure = {id,name,role,charge,multiplicity,fragments,xyz,atoms:[{element:"O",x:0.0,y:0.0,z:0.0}],bonds:[[1,2,1.0]],formula:"H2O",warnings:[]}；id 等于 system.id，bonds 原子序号也从 1 起算，无 fragments 用 []。SMILES 生成初猜须标明来源和局限。
+- 文件写入 Lead 提供的独立、已创建的 out_dir: pathlib.Path，文件路径均为相对此目录的 POSIX 串，禁止绝对路径、..、符号链接。File = {path:"s1.xyz",label:"二聚体坐标",kind:"xyz",system_id:"s1"}，system_id 可省。Lead 复制并加前缀、id、url。每个子模块的输出字典可增加字段，必需字段保持兼容。
+
+## 结构与图像岗 · molweave/visual/
+
+- prepare_structure(system: dict) -> dict 返回 Structure。严格校验 XYZ、SMILES，限制大小，电荷/自旋校验。勿静默改 XYZ，禁止受控范围外工作流。
+- render_structure(structure: dict, out_dir: Path) -> dict 返回 {"files":[File],"figures":[Figure],"warnings":[]}。至少 XYZ、PNG 和可用的结构/可视化文件（如 SDF、PDB、VMD 脚本）。Figure = {path:"s1.png",title:"…",caption:"…",analysis:"…",system_id:"s1"}，path 同时在 files 内。结合可测几何给出解析并区分初猜与计算结论。
+- render_results(project: dict, plan: dict, results: list[dict], out_dir: Path) -> dict 同上，针对实测结果，无图可空。若支持执行 VMD，另提供 run_vmd(structure: dict, out_dir: Path, *, executable: Path, timeout: int = 120) -> dict 同上，由 Lead 明确授权后调用。
+
+## 科学方案岗 · molweave/chemistry/
+
+- propose_plans(project: dict) -> list[dict]。project 已含 structures。Plan = {id:"…",title:"…",direction:"…",summary:"…",method:"…",basis:"…",cost:"低",rationale:"…",tradeoffs:["…"],steps:["…"],warnings:[],keywords:["hydrogen bond"],system_ids:["s1"],ready:true,engines:["gaussian","pyscf"]}。id 为稳定 ASCII 标识。给出可比较方案（含局限/适用性/缺少几何等），不完整时 ready=false，warnings 说明。engines 只列可真实执行相同方法的引擎，水二聚体请至少含一项可用 PySCF 的低成本 HF/STO-3G 固定几何单点教学对照（含片段时做差，非定量，id=hf-sto3g），其余更高质量方案独立列出。direction 可用规范方向名，keywords 为文献检索词。
+- write_gaussian_inputs(project: dict, plan: dict, out_dir: Path) -> dict 返回 {"files":[File],"warnings":[]}。仅为已选择且支持 Gaussian 的方案写文件，不执行。kind="gjf" 标记主输入。多步骤时给可理解的顺序和使用说明。
+
+## 文献岗 · molweave/literature/
+
+- search_literature(project: dict, plan: dict, *, online: bool = False) -> list[dict]。内置离线可核查资料，在线仅明确勾选时使用固定公开文献库，禁止发送结构、用户文本、标识、密钥，用方案中的受控术语。Reference = {id:"…",title:"…",authors:["…"],journal:"…",year:2025,doi:"…",url:"…",quartile:"Q1",quartile_source:"…",verified:false,relevance:"…",evidence:"…"}。缺失串用空串或 unknown，verified 仅为已核实题录、日期、分区体系年份及方法关联均符合要求。清楚标示不完整的证据。id 在一次选择中唯一。
+- export_endnote(references: list[dict], out_dir: Path) -> dict 返回 {"files":[File],"warnings":[]}，写 UTF-8 RIS、ENW。Lead 传入用户勾选且 verified 的条目；空列表时不假造题录。
+
+## 计算岗 · molweave/compute/
+
+- capabilities() -> dict 返回 {"pyscf":{"available":true,"detail":"…"},"gaussian":{"available":false,"detail":"…"}}。默认不得启动任何外部程序探测。反馈配置键给 Lead，程序路径仅来自服务器本地管理员预设，不接受浏览器路径、命令或额外参数。
+- run_calculation(project: dict, plan: dict, out_dir: Path, *, engine: str, inputs: list[Path], timeout: int = 300) -> dict。engine=pyscf|gaussian，inputs 是已由科学岗生成的 .gjf 的绝对路径列表（PySCF 可为空）。只在用户逐次明确许可后调用。无需自行建网络服务。PySCF 水二聚体采用上面的 hf-sto3g，对无片段单体可只做单点。拒绝不匹配方法和不安全的输入。外部调用无 shell，工作目录隔离、限时、限资源、失败说清。
+- parse_gaussian_log(text: str, *, system_id: str = "s1") -> dict，返回一个 Result，不联网、不运行程序。Result = {engine:"gaussian",system_id:"s1",status:"success",method:"…",basis:"…",summary:"…",values:[{label:"总能",value:-75.0,unit:"Eh"}],warnings:[]}。status=success|partial|failed，values 中 value 为数值。支持附加字段如 frequencies、xyz 等，向图像岗说明。run_calculation 返回 {"results":[Result],"files":[File],"warnings":[]}。不得将不完整或解析失败的结果标作成功。
+
+## 前端岗 · web/
+
+在 web/index.html、本地 CSS、JS 和本地资源中实现实际工作台，根路径 /，静态资源放 /assets/… 对应 web/assets/…，无需 npm 即可使用，不访问 CDN。安全策略只允许同源脚本和网络、内联样式、本地及 data/blob 图片，禁内联脚本、eval 和事件属性，按纯文本展示用户及文献数据。API 均为同源 JSON，所有 POST 带 Content-Type: application/json 和 X-MolWeave-Token: 从 bootstrap 读取的 token。错误 HTTP 4xx/5xx，{"error":"面向用户的错误"}。接口如下，{id} 替换为项目 id。
+
+- GET /api/bootstrap → {version,token,examples:[{name,direction,solvent,systems,description}],projects:[{id,name,direction,updated_at,selected_plan_id}],capabilities:{pyscf:{available,detail},gaussian:{available,detail},vmd:{available,detail}}}。首例为本文水二聚体，其他含光谱、溶剂、反应示例。示例选择后可编辑。时间 ISO 8601。
+- POST /api/projects {name,direction,solvent,systems} → Project，输入不含 id。解析并预览、生成候选方案，分析修改后的输入新建项目。GET /api/projects/{id} → Project。项目有 updated_at，files 每项另有 id,url，figures 另有 url。直接使用 url 获取图片及下载。
+- POST /api/projects/{id}/select {plan_id} → Project，确认一个方案并生成文件、离线推荐、清空此前方案关联的选择及结果。前端对已有结果提示确认。ready=false 不得选。选定后再做其余操作。
+- POST /api/projects/{id}/literature {online:true,consent:true} → Project，在线扩展，逐次明示授权，仅传受控方法词。POST /api/projects/{id}/references {ids:["…"]} → Project 保存勾选，允许 []，只可选择 verified=true。
+- POST /api/projects/{id}/import {system_id:"s1",text:"Gaussian 输出日志文本"} → Project，前端读取本机 log/out 文本，最多 10 MiB。不接受文件路径。
+- POST /api/projects/{id}/run {engine:"pyscf",consent:true} → Job。engine=pyscf|gaussian|vmd，一次一确认，禁止自动运行，需引擎 available 且为计划 engines 成员（vmd 除外）。GET /api/jobs/{job_id} → Job = {id,project_id,status:"queued"|"running"|"success"|"failed",message:"…"}。结束后重新 GET 项目；任务期间该项目写操作返回 409。
+- POST /api/projects/{id}/export {} → {url,filename}，随后用 url 下载 ZIP。当文献或结果为空也允许导出带明确标注的资料包，需先选择方案。无需以收费服务或第三方登录为前提。
+
+## 集成演示和交付
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from molweave import visual, chemistry, literature, compute
+
+p = dict(
+    name="水",
+    direction="几何与频率",
+    solvent="",
+    systems=[
+        dict(
+            id="s1",
+            name="水",
+            role="primary",
+            format="smiles",
+            text="O",
+            charge=0,
+            multiplicity=1,
+            fragments=[],
+        )
+    ],
+)
+p["structures"] = [visual.prepare_structure(s) for s in p["systems"]]
+p["plans"] = chemistry.propose_plans(p)
+plan = next(item for item in p["plans"] if item["ready"] and "gaussian" in item["engines"])
+p["selected_plan_id"] = plan["id"]
+p["literature"] = literature.search_literature(p, plan)
+with TemporaryDirectory() as tmp:
+    info = chemistry.write_gaussian_inputs(p, plan, Path(tmp))
+    print(info["files"], compute.capabilities())
+```
+
+Lead 维护 molweave/ 下除上述四包以外的代码、根目录说明/依赖、本地服务器、示例、任务与报告，统一运行 python -m molweave，默认仅 127.0.0.1:8765。数据默认 ~/.molweave，可用 MOLWEAVE_HOME 设置。每个项目独立目录、project.json 和 files/，报告为快照，含输入、结构图、方案、文献证据、实测来源与限制、文件校验值。跨平台打包岗保留 packaging/、tests/platform/。本地测试从项目根目录使用 .venv/bin/python -m pytest tests/岗位名。请将有必要的额外字段、配置名和接入注意事项写在模块 README.md，Lead 在集成时对照。
+
+## v1.1 · 范围更新（优先于上文，全岗即按此接入）
+
+1. **方案先行**。不限小分子，覆盖氢键/吸附、反应/TS/IRC、电子与光谱、构象热力学、自由基/电荷、配位及过渡金属、多分子簇、聚合物/大体系、周期表面及生物大分子的常规非操作性物化分析。拒绝高风险生物及危险化学流程。system.format 扩展为 description|xyz|smiles|pdb|cif|poscar，text 为描述或原文件文本。role 增加 surface|adsorbate|bulk|polymer|macromolecule。charge、multiplicity 可为 null 表示未知。文字体系可只用 name、direction、systems:[{name,role:"primary",format:"description",text:"体系说明",charge:null,multiplicity:null}]。Lead 直接跳过 description，不调 visual。structures 仅含成功解析的几何，按 id 对应，可能为空或仅部分。缺几何、晶胞、自旋或超规模时必须允许比较/选择/导出规划，不可宣称可运行。
+2. **结构岗**负责 PDB、CIF、POSCAR 至少 POSCAR 完整可用。周期 Structure 加 periodic:true, cell:[[ax,ay,az],[bx,by,bz],[cx,cy,cz]]（Å，行向量），atoms 笛卡尔坐标，保留来源及限制。若不支持则明确 ValueError，Lead 可回退为仅规划。非周期可无 cell。
+3. **科学岗**对无几何也生成方案。ready 意义改为“能生成相应输入或运行”，false 仍允许选、检索和出包，仅不可生成引擎输入或运行。另由科学岗提供 write_periodic_inputs(project: dict, plan: dict, out_dir: Path) -> dict，同 write_gaussian_inputs 格式；至少一条可交付周期方案（推荐 CP2K，engines:["cp2k"]，仅导出不启动）。不同引擎按计划声明，不合条件请解释缺口。计划方向由科学岗判定。计算岗仅接可执行 Gaussian、PySCF，检查条件。水二聚体接口仍按上文。
+4. **文献岗**新增 import_rankings(text: str, *, scheme: str) -> list[dict]，scheme="jcr"|"cas"。受信本地 UTF-8 CSV，固定表头 journal,issn,year,category,rank,source（journal、issn 至少一个，year 分区年份，category 学科或大类，rank 对应 Q1/Q2/Q3/Q4 或 1/2/3/4，source 出处，界面按此提供模板）。返回含 scheme、year、category、rank、source、journal、issn 的表行。Lead 在项目存储 rankings:{"jcr":[],"cas":[]}，按 scheme 分开覆盖。search_literature 从 project["rankings"] 读取并匹配，题录 Reference 增加 rankings:{"jcr":[{year,category,rank,source,...}],"cas":[...]}、eligible:{"jcr":true,"cas":false}。rank 统一字符串 "Q1" 或 "1" 等。eligible 各自综合核实时间、SCI、文章方法、分区，有效仅 1/2 区。verified 为两者之一 eligible，未核实绝不可混入。请另导出 apply_rankings(references: list[dict], rankings: dict) -> list[dict] 在原有已检索结果上重算，不联网。区分公开核验、用户受信表和未核实。导出保留证据。
+5. **前端岗、Lead**新增 POST /api/projects/{id}/rankings {scheme:"jcr"|"cas",text:"…CSV…",trusted:true} → Project，仅本项目保存、重新匹配，text 空串允许清除该体系，清空选中文献。响应以 ranking_counts:{jcr:0,cas:0} 代替整表。展示两个独立筛选及版本/学科/来源，增加未核实候选查看。POST …/references 改为 {ids:[…],scheme:"jcr"|"cas",ranks:["Q1","Q2"]}，中科院 ranks 用 ["1","2"]；后端按该体系 eligible 和所选区验证。Project 返回 reference_filter:{scheme,ranks}，默认 jcr Q1+Q2；ZIP 仅导出已确认筛选选择。**允许选择 ready=false 方案**，可提示后续补结构新建项目。默认支持文字体系，不限小分子。提供 POSCAR 周期例、PDB 和大体系规划例。计划为 CP2K 仅下载输入。所有选项请阅读此更新。
+
+### v1.1 分区证据细则
+
+中科院大类分区版本年份不得晚于 2025，2026 年文章按明确注明版本的历史表参考，不以其他榜单替代。JCR 的 JIF Quartile 与 SCIE 收录独立核验，ESCI 不可充当 SCIE。文献岗负责逐项验证后返回 eligible，并在引用中写出收录证据。前端和报告均提示历史版本。依据 [中科院公告](https://nssc.ac.cn/library/dtxx/202604/t20260409_8183275.html)、[JCR 口径](https://supportcenter.clarivate.com/s/article/Journal-Citation-Reports-Quartile-rankings-and-other-metrics?language=en_US)、[统一排名说明](https://clarivate.com/academia-government/blog/journal-citation-reports-2024-simplifying-journal-evaluation/)。
+
+## v1.2 · 周期计算与开放 DFT（优先于之前版本）
+
+- 周期岗仅写 molweave/solid/、tests/solid/、.local/solid/。模块导出 capabilities() -> {"cp2k":{"available":bool,"detail":str}}，从 MOLWEAVE_CP2K_EXE 与 MOLWEAVE_CP2K_DATA 读取本地配置。run_calculation(project: dict, plan: dict, out_dir: Path, *, engine: str = "cp2k", inputs: list[Path], timeout: int = 300) -> dict 和 parse_cp2k_log(text: str, *, system_id: str = "s1") -> dict，输入输出同计算岗。Lead 将科学岗 write_periodic_inputs 生成的 .inp 主输入绝对路径列表传给周期岗，周期岗按所选方案重新生成核验，不接受用户路径、命令等。Result 可含 force_vectors_au (N×3)、scf_history_eh (数值列表)。图像岗可接入。程序未配置或未许可时只能生成文件、导入日志。
+- 前端与 Lead 在 bootstrap.capabilities 及 /run 加 cp2k，仍需逐次勾选同意、方案 ready 且 engines 含 cp2k。POST …/import 接受 {system_id,text,engine:"cp2k"|"gaussian"}，省略 engine 时默认 gaussian。报告明确标注来源、外部日志程序与实际方法。可选在 /run 附 plan_id，服务核对有无跨标签页更换计划。
+- 科学岗和计算岗新增 id=pbe0-svp，method="PBE0"，basis="def2-SVP"，engines 含 "pyscf" 的气相固定几何 DFT 路线。规模、元素、片段电子态严格对应计算实现，片段相互作用能应使用实际 CP 或说明具体处理方式，明确基组与色散局限。未核实 Gaussian 09 兼容性时仅列 PySCF。已有 hf-sto3g 只作教学对照，完整保留。
+
+### 导出便利接口
+
+POST …/export 返回 {url, filename, files:[{url,label,path}]}，files 为同一快照内的 RIS 和 ENW 单独下载链接，无已核实且已选择的文献时为空列表。分区 CSV 可追加三列 index,index_source,jif（索引证据和 JIF 数据不混用）。
+
+### v1.3 · Cube 截面
+
+结构图像岗已提供 render_cube。Lead 接入 POST /api/projects/{id}/cube {system_id:"s1",text:"Gaussian Cube 原文",quantity:"orbital"|"density",slice_index:null} → Project。需先选择方案，本地解析单个数据集，文件上限 16 MiB。slice_index 可空表示自动选取，正整数表示 1 起算的第几张 xy 切片。导入后保留原文、切片图、CSV 与说明，不计作本机成功计算。前端岗可在“计算与导入”提供单独入口。
+
+## v1.4 · RDKit 构象筛查与多帧 XYZ 统计
+
+- Ensemble 岗写 molweave/ensemble/、tests/ensemble/、.local/ensemble/，使用便携版已有依赖。导出 rdkit_ready(system: dict) -> bool，仅检查 project.systems[0] 是否符合预筛条件，默认不计算。科学岗在单一受支持、中性闭壳层、连通、无未指定手性的主族有机 SMILES 构象路线中调用它，另检查存在已成功准备的三维结构。丁烷示例优先提供 plan.id="rdkit-conformers"，method="ETKDGv3 + MMFF94s"，basis="分子力场，无轨道基组"，engines=["rdkit"]，以实际构象与力场检索词衔接文献岗。无质量保证的结果应保留局限。
+- ensemble.run_calculation(project: dict, plan: dict, out_dir: Path, *, engine: str = "rdkit", inputs: list[Path], timeout: int = 300) -> dict，Lead 传 inputs=[]。POST …/run {engine:"rdkit",plan_id:"rdkit-conformers",consent:true}，常规 Job。前端以 bootstrap.capabilities.rdkit 显示，无需用户配置路径，仍需本次勾选。仅执行有上限的构象采样与最小化，记录算法、随机种子、收敛、重复去除、势能单位和代表构象，不能声称是 DFT、自由能、平衡布居或动力学。失败不能当成功。
+- POST /api/projects/{id}/trajectory {system_id:"s1",text:"多帧 XYZ 原文"} → Project，选择方案后，在“计算与导入”中提供可选入口。仅匹配已有非周期普通分子、聚合物或材料结构，非生物工作流。允许 ready=false 的规划，仍须有可匹配的结构，需用户输入解缠且编号一致的帧。UTF-8，文件上限 16 MiB。仅本机统计，不调用外部程序。Lead 原样另存 trajectory.xyz，Ensemble 只需写分析产物，含可用时的 VMD 脚本（同目录引用 trajectory.xyz）。Lead 调用 ensemble.analyze_trajectory(project: dict, plan: dict, out_dir: Path, *, system_id: str = "s1", text: str) -> dict。GET /api/bootstrap 另有 trajectory_example:{name,system_id,text,description}，为水二聚体示例的手工几何变化，仅用于演示多帧上传，须明确不是分子动力学模拟。可提供下载或按文件导入。
+- 两接口统一返回 {files:[File],figures:[Figure],results:[Result],warnings:[str]}，Lead 通过 Bundle.collect 直接接文件、图、图解，不额外调用 visual.render_results。Result 必填 engine="rdkit"|"trajectory"、system_id、status、method、basis、summary、warnings、values:[{label:str,value:int|float,unit:str}]。RDKit 建议含筛选后构象数、最低势能与相对能差，trajectory 含帧数、对齐 RMSD 与回转半径等，并说明单位、权重、参照、周期边界和抽样局限。不得按未知帧间隔推断速率。Lead 追加 source、run_id、plan_id、recorded_at。严禁读写任意路径。
+- 科学与文献岗按总负责人反馈补充聚合物玻璃化、NBO/QTAIM/NCI、反应速率和同位素效应、界面润湿、RDF、pKa、氧化还原、激发发光、离子输运等常见方向，未覆盖时提示需明确具体观测量，分区和实际方法证据独立判定。
+
+便携版含内置 RDKit，bootstrap.capabilities.rdkit.available 在正常安装时为 true。平台自检请仅对 gaussian、pyscf、cp2k、vmd 检查外部程序均未配置，并在所需模块中加入 ensemble。其他默认离线条件不变。
+
+## v1.5 · 选配 PyMOL 渲染
+
+- 前端在本机软件中按 bootstrap.capabilities.pymol.{available,detail} 提供单独可选的 PyMOL 入口。POST …/run {engine:"pymol",plan_id,consent:true}，需要逐次勾选，走 Job。VMD 与 PyMOL 均以**项目输入或 SMILES 初猜几何**为渲染对象，界面及图注须明确。若本方案有此体系的成功 PySCF 记录，PyMOL 还渲染其最近一次同体系原始预览网格。外部手工上传的网格不传入程序。Lead 另为能核实原子顺序的成功计算后几何附可下载的 VMD 脚本。
+- Lead 只读取本机环境 MOLWEAVE_PYMOL_PYTHON，检查静态路径、授权及项目文件归属。视觉岗从 molweave.visual 导出 run_pymol(structure: dict, out_dir: Path, *, executable: Path, timeout: int = 120, fields: dict[str,Path] | None = None) -> dict，同 run_vmd 返回。fields 只有 density 和/或 orbital 映射至已校验的本机 Cube 路径，无场传 None。只允许固定隔离 worker 及重新生成的结构，不向程序转交任意参数、脚本或外部输入。图注注明初始几何、阈值、单位、符号、网格局限。缺少许可的 VMD 不自动试跑，PyMOL 也只提供可选独立连接，便携版不安装。
+
+## v1.6 · 用户核对原文（前端、文献、Lead 即按此对齐）
+
+- POST /api/projects/{id}/review {reference_id,plan_id,doi,source_url,method,basis,locator,relevance,confirmed:true} → Project。均为必填字符串，confirmed 为单独勾选的布尔值，声明已人工核对题录、原文和对应步骤。source_url 为 HTTPS 原文链接，locator 为页码/章节/图表号，method、basis 为文中实际方法与基组（不适用时说明具体表示），relevance 为与所选计划的关系和差异。仅对有完整日期与题录的未核实候选提供，不能修改内置已核实的原文证据。需显示“用户核对原文”来源及内容，独立于分区受信表的来源，不能由点击直接通过。允许 POST …/unreview {reference_id,plan_id} 撤回手工证据。
+- 文献岗导出 literature.review_reference(reference: dict, plan: dict, review: dict) -> dict，review 为以上完整请求字典；返回带原有字段的新 Reference，附 user_review:{source_url,method,basis,locator,relevance,...}、coverage:"user_review"、明确“用户核对原文”的 article_evidence / relevance 和对照字段。校验一致的 plan_id、reference_id、doi、网址、安全文本、完整题录、日期在近两年窗口、明确声明和非空实质说明。不能覆盖内置已核实方法证据，保留原题录和原始关联证据。Lead 会再对列表调用 apply_rankings，缺 SCIE 或分区的记录即使核对原文也不得 eligible，不要求先导入分区表。export_endnote 的 notes 保留人工依据和来源。
+- Lead 保存原始候选副本、人工证据、核对时间，更新后清除相应勾选并重算。仅同一方案及同一 DOI 的相同题录可沿用，替换方案时清除。报告逐项标明，用户链接不由后台访问。前端折叠入口放在候选项，可按 ref.user_review 识别来源/撤回。review 表单禁止用户手填或修改 record id、doi、plan_id，不提供收录或分区豁免选项。
+
+## v1.7 · 外部 Gaussian 对照图
+
+- 前端在 Gaussian 日志导入确认处增加默认未勾选的“仅作外部对照图”复选框，随 POST …/import {engine:"gaussian",system_id,text,comparison:true} 发送。省略 comparison 或 false 维持原流程。CP2K 不提供。勾选代表该日志独立对照，即使与所选方法相同也不计入本方案。若服务器返回 422，显示具体原因，不自动降级。
+- 必须实际解析成功，有原子序列完全相符的非周期分子结构、相符且非空的电荷与多重度、可辨认的日志方法和基组及可绘制实测量。未收敛、错配或缺测直接拒绝。Lead 仍记录 source="import"、parser_status="success"、status="partial"、association="comparison"、comparison=true，方法和基组采用原日志值。结果标题、图题和图注明示“外部对照·非所选方案”。Web 按 result.comparison 提示，图题图注由后端附加，不能替换方案或其文献。报告独立列示。
+- 视觉岗保持现有 render_results 接口。Lead 给绘图函数提供独立的实测副本与实际日志方法、基组，图件与文件元数据添加 comparison=true。前端切换引擎或结束本次导入后须清空勾选。
+
+## v1.8 · 工作台实例与数据目录
+
+标准入口 `python -m molweave` 与桌面启动器在监听端口、打开浏览器之前独占已解析的本地数据目录，直到服务关闭且后台任务结束。同一目录已有服务时，后启动的进程提示并退出。不同目录可并行。Unix 使用目录描述符的非阻塞独占锁，Windows 使用全局命名互斥量。目录内不创建或读取锁文件，正常停止和崩溃后均由系统释放。启动器的 `--check` 不启动服务、不占用数据目录。仅限单机本地文件系统。直接嵌入 `create_app` 仅用于受控测试，不能部署为多进程服务。

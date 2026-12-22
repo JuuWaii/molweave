@@ -1,0 +1,42 @@
+# MW-001 科学方案与输入
+
+按项目契约实现科学方案。依赖主环境 Python 3.11/3.12、NumPy 和 Ensemble 的 RDKit。运行 `python -m pytest tests/chemistry`。此模块不启动引擎、不联网，也不生成文献或模拟结论。
+
+- `propose_plans(project)` 返回 2–3 个候选。按体系、角色、双语目标与电子态分流。仅文字、条件不足或超出模板时可选择规划，`ready=false`、`engines=[]`、`blockers` 说明缺口。无法归类时先提示补充观测量和参照。关键词为受控检索词，合格文献由独立证据决定。
+- `write_gaussian_inputs(project, plan, out_dir)` 和 `write_periodic_inputs(...)` 要求已选 ID 及方案与当前输入一致。独立空目录内写主输入（`gjf` 或 `inp`）、说明及适用时的手动续算输入。仅把主输入交给计算岗。用户名称、描述和路径不进入引擎指令。
+- `engines` 表明可完成方案中的计算步骤。配置、逐次授权、执行、原始日志和图像由对应模块处理。只按所选方法、基组、介质、几何与电子态核对结果，替代计算不能充当选定路线的实测值。
+
+## GFN2-xTB 与复杂体系
+
+- `xtb_ready(project) -> bool` 从当前项目重算准入条件，不接受历史就绪标记。它表示存在可选的 `xtb-gfn2` 方案，软件安装和单次授权仍须单独检查。新方案含 `recipe_version=2`。已保存的 v0.1 项目沿用原方案，保留既有输入文件和计算顺序。
+- 方向可填“GFN2-xTB 固定几何初筛”。限单个已准备的 XYZ、PDB 或单组分 SMILES，气相或显式有限簇，2–256 原子、总电荷 −6 至 +6、闭壳层基态单重态。支持 H、Li、Be、B、C、N、O、F、Na、Mg、Al、Si、P、S、Cl、K、Ca、Ga、Ge、As、Se、Br、I。此清单仅适用于本地模板。核对电子奇偶、轨道容量、分片、近接触与边界，但不能自动证实真实基态、质子化或配体完整性。
+- 计算岗在独立环境安装 [xTB 依赖](../compute/requirements-xtb.txt)，管理员将 `MOLWEAVE_XTB_PYTHON` 指向该 Python 解释器。选定后由 `compute.write_xtb_inputs` 离线导出。授权后由 `compute.run_calculation(..., engine="xtb", inputs=[])` 运行，只有整体单点能、梯度、力与部分电荷。片段仅汇总部分电荷。原子力为梯度的负值。
+- 聚醚锂离子可对比紧束缚初筛、同构型含色散 DFT 和显式介质的配位分布。邻近核距按输入计算，不能直接指认配位数。有限链需复核链长与端基。多核过渡金属的交换耦合、自旋面和多参考态留作专门规划。周期晶胞另给初始和复核网格，迁移路径、覆盖度与带电缺陷需单独建模。
+- 满足 MP2 反平衡条件的三片段体系另附 6 个 `gjf_manual` 文件。核查 A、B、C 分组与相应电荷后手动运行，余下中心用 `-Bq` 保留基函数。用相同冻结几何的主输入 `s1-complex.gjf`（编号随体系而变）及这六个子集的总能计算三体非加和项。不能用片段自身基组能、反平衡校正后的总能或其他层级的能量替换。
+
+## 材料目标的适用边界
+
+- 掺杂氧化物薄膜的电子结构与载流子变化优先比较周期 HSE06 缺陷超胞、CP2K 基线和电荷中性统计。首尾两项均需外部数据与工具。Zn 超出本地 CP2K 元素清单。参见 [ZnO 本征点缺陷](https://www.sciencedirect.com/science/article/pii/S0022024805011656) 与 [带电薄膜静电修正](https://journals.aps.org/prb/abstract/10.1103/PhysRevB.97.205425)。
+- 发光共轭聚合物优先比较封端寡聚体序列的 TD-wB97XD 与 TD-B3LYP。仅对合格的有限链坐标生成垂直吸收输入。发射态优化、态跟踪和周期薄膜 GW/BSE 另行规划。可参照 [寡聚噻吩链长与激发态研究](https://pubmed.ncbi.nlm.nih.gov/26627433/)。
+- 双核配合物需先确认至少两个局域磁中心。若仅 Cu(II) 含未成对电子，Zn(II) 与配体闭壳层，不能按双自旋模型拟合交换常数。参见 [破缺对称与交换耦合](https://orca-manual.mpi-muelheim.mpg.de/contents/spectroscopyproperties/magnx.html)。
+
+## 边界与接入
+
+- Gaussian 09 常规模板限 H/B/C/N/O/F/Si/P/S/Cl、每体系 80 原子内，MP2 限 32 原子。只在新增的 wB97XD/6-31++G(d,p) 单点复核中额外覆盖 Li、Na、K、Mg、Ca。未填溶剂时按气相处理，溶液按受控名称使用 IEFPCM 或 SMD。多重度大于 1 用非限制解，阴离子使用弥散基组。TS 需明确角色与猜测几何，QST2 需逐原子映射的两端 XYZ，无法自动确认同元素原子的映射。IRC 的 `gjf_manual` 文件须检查唯一目标虚频后，按说明从本地保存的 .chk 副本继续。NCI/QTAIM 只提供波函数来源，荧光路线从垂直吸收起步。优化、单点及后续分析不可相互替代。
+- 水二聚体可选含色散的结构频率、PySCF 专用 `pbe0-svp`（最多 24 原子）或 `hf-sto3g` 教学单点（最多 12 原子）。冻结片段按 1 起算分组，PySCF 仅用核实过的中性单重态水片段。Gaussian CP 同时给复合物、冻结片段及反平衡输入。若目标明确为 MP2，提供 MP2/aug-cc-pVDZ。一般非水片段需按分组顺序另附 `fragment` 体系以核实组成及电荷，限单重态。CP 使用复合物截取坐标。未提供片段的单点只给整体能量。
+- CP2K 的 `cp2k-pbe`、`cp2k-pbe-d3` 输出固定晶胞 ENERGY_FORCE，配置后可授权运行。仅限右手晶胞、非磁性整数占据、中性单重态、512 原子内，元素表见 periodic.py。起始 k 网格、基组与密度截断须收敛测试。周期吸附还需参照与多构型比较。能带、NEB、MD、金属自旋面和多参考方法等明确列出外部步骤。
+- 丁烷等符合 `ensemble.rdkit_ready` 的单一中性有机 SMILES 构象请求优先给 `rdkit-conformers`。只比较力场势能。已有非周期结构可导入同原子序、已展开周期边界的多帧 XYZ。它只能做几何统计。生物大分子限既有数据的非操作性物化描述。
+- 文字分类依赖关键词，无法自动判定真实价态、过渡态、溶剂环境、磁序或危险用途。研究前需由专业人员检查输入与假设。
+
+## 验证记录
+
+- 本机在隔离 tblite 0.8.0 环境通过工作流实算二甘醇二甲醚与 Li⁺ 示例（24 原子、总电荷 +1、单重态），固定几何总能约 −32.1215497792 Eh，最大原子力模长约 0.017904 Eh/Bohr。另测 7 原子水合锂簇与 93 原子封端聚醚。后者默认 SMILES 嵌入失败，改用 RDKit 随机坐标初始化和 MMFF94s 松弛生成的 XYZ。均按输入坐标计算，不代表优化极小值。独立复测时可按计算模块说明启用受控实算测试，包括有限差分与故意不收敛的案例。
+- 127 项单元及案例测试覆盖路由、资格、片段、自旋、反应守恒、溶剂、过渡态、写入安全、周期晶胞和多帧导入。项目示例中 20 份 Gaussian 输入经 ASE 3.30 读回元素与坐标（含 QST2 双端几何，片段标记及 IRC 另做文本检查），2 份硅晶胞输入经 cp2k-input-tools 0.9.3 解析。未实跑商业 Gaussian 09。独立解析器不验证量化程序的所有选项。
+- 通过计算岗在项目示例水二聚体上实跑 PySCF 2.15.0 的 PBE0/def2-SVP，五个单点收敛。冻结几何的相互作用能 −28.704 kJ/mol，BSSE 校正量 +8.959 kJ/mol，校正后 −19.745 kJ/mol。该示例不含色散校正、结构松弛或热力学修正。
+- 核对总负责人 Linux CP2K 2025.1 硅晶胞复跑日志。PBE 与 PBE-D3 均有 8 组原子力，显式打印力前后对应总能相同。未在此岗位独立安装或运行 CP2K。
+
+## 技术资料
+
+[GFN2-xTB 原始论文](https://pubs.acs.org/doi/full/10.1021/acs.jctc.8b01176) 说明多极静电、自洽 D4 与解析梯度。占据和梯度接口见 [tblite Python API](https://tblite.readthedocs.io/en/latest/api/python.html)，电子态限制见 [标准与自旋极化方法的差异](https://xtb-docs.readthedocs.io/en/latest/spgfn.html)。三体手动复核参见 [Gaussian 09 虚原子定义](https://www.umsyar.com/g09/m_molspec.htm) 和 [多体能量定义](https://ampere.physics.udel.edu/~szalewic/ccpol23/def_MB-terms.pdf)。这些是方法资料，不能据此判定近期文献的分区资格。
+
+Gaussian 09 手册的 [DFT](https://thiele.ruc.dk/~spanget/help/g09/k_dft.htm)、[基组](https://thiele.ruc.dk/~spanget/help/g09/m_basis_sets.htm)、[Counterpoise](https://thiele.ruc.dk/~spanget/help/g09/k_counterpoise.htm)、[优化](https://thiele.ruc.dk/~spanget/help/g09/k_opt.htm)、[频率](https://thiele.ruc.dk/~spanget/help/g09/k_freq.htm)、[IRC](https://www.cenapad.unicamp.br/parque-computacional/software/ambiente-dell-lovelace/g09ur/k_irc.htm)、[SCRF](https://thiele.ruc.dk/~spanget/help/g09/k_scrf.htm)、[TD](https://thiele.ruc.dk/~spanget/help/g09/k_td.htm) 与 [Pop](https://thiele.ruc.dk/~spanget/help/g09/k_population.htm) 对应分子模板。CP2K 使用官方 [BASIS_MOLOPT](https://github.com/cp2k/cp2k/blob/master/data/BASIS_MOLOPT) 和 [GTH_POTENTIALS](https://github.com/cp2k/cp2k/blob/master/data/GTH_POTENTIALS)，参见 [k 点](https://manual.cp2k.org/trunk/methods/dft/k-points.html) 与 [原子力输出](https://manual.cp2k.org/trunk/CP2K_INPUT/FORCE_EVAL/PRINT/FORCES.html)。构象筛查参考 [RDKit 多构象接口](https://rdkit.org/docs/GettingStartedInPython.html)。

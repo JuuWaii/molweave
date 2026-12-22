@@ -1,0 +1,2 @@
+# Optional worker environment only. No installation needed for log import.
+pyscf==2.15.0

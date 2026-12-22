@@ -1,0 +1,178 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（RKS）单点收敛。冻结几何相互作用能 -28.704，CP 校正后 -19.745 kJ/mol。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -152.56344312780482,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.26970059173386085,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.04119679846572488,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段自身基组能量和",
+      "value": -152.55251034747806,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段全体系基组能量和",
+      "value": -152.5559227219935,
+      "unit": "Eh"
+    },
+    {
+      "label": "未校正相互作用能",
+      "value": -28.704010806399374,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "BSSE 校正量",
+      "value": 8.959188060078828,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "CP 校正相互作用能",
+      "value": -19.744822746320548,
+      "unit": "kJ/mol"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。",
+    "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+  ],
+  "energy_eh": -152.56344312780482,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "libxc": "7.1.2"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -152.56344312780482,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": false,
+      "basis_functions": 48,
+      "electrons": 20,
+      "reference": "RKS",
+      "homo_eh": -0.26970059173386085,
+      "lumo_eh": 0.04119679846572488
+    },
+    {
+      "label": "fragment_1",
+      "energy_eh": -76.27625595926906,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": false,
+      "basis_functions": 24,
+      "electrons": 10,
+      "reference": "RKS"
+    },
+    {
+      "label": "ghost_1",
+      "energy_eh": -76.2767067608751,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": true,
+      "basis_functions": 48,
+      "electrons": 10,
+      "reference": "RKS"
+    },
+    {
+      "label": "fragment_2",
+      "energy_eh": -76.276254388209,
+      "converged": true,
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": false,
+      "basis_functions": 24,
+      "electrons": 10,
+      "reference": "RKS"
+    },
+    {
+      "label": "ghost_2",
+      "energy_eh": -76.2792159611184,
+      "converged": true,
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": true,
+      "basis_functions": 48,
+      "electrons": 10,
+      "reference": "RKS"
+    }
+  ],
+  "grid_level": 3,
+  "xc": "PBE0",
+  "scf_history_eh": [
+    -152.4204769916696,
+    -152.3424221671172,
+    -152.56329015670804,
+    -152.56342723612107,
+    -152.56343802498907,
+    -152.563443113498,
+    -152.5634431275471,
+    -152.5634431278009,
+    -152.56344312780487
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ]
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 10
+    }
+  },
+  "interaction_kj_mol": -28.704010806399374,
+  "interaction_cp_kj_mol": -19.744822746320548,
+  "bsse_kj_mol": 8.959188060078828,
+  "eh_to_kj_mol": 2625.499639479163,
+  "input_sha256": "ab8cc5074cbfff114d0d2875c3cc3383fd29ea7fbf01f122d8ce801cfffe2e7e",
+  "output_sha256": "3d8fd9787ebbac7087642228c8729d92a64dd9a23bc4538db6de8231b9c04c0c",
+  "job_label": "s1-pyscf"
+}

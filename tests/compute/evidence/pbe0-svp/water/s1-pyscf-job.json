@@ -1,0 +1,38 @@
+{
+  "atoms": [
+    [
+      "O",
+      [
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      "H",
+      [
+        0.9572,
+        0,
+        0
+      ]
+    ],
+    [
+      "H",
+      [
+        -0.239,
+        0.927,
+        0
+      ]
+    ]
+  ],
+  "charge": 0,
+  "multiplicity": 1,
+  "fragments": [],
+  "unit": "Angstrom",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "conv_tol": 1e-10,
+  "max_cycle": 80,
+  "cube_grid": 49,
+  "grid_level": 3
+}

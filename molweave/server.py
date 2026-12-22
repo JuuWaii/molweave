@@ -1,0 +1,356 @@
+"""Same-origin loopback workbench. No CORS, proxy headers, arbitrary paths or commands."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import secrets
+from contextlib import asynccontextmanager
+from pathlib import Path
+from zipfile import ZipFile
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+
+from . import __version__, assistant, cnjournals, literature, records, workflow
+from .attribution import ATTRIBUTION, notices
+from .consent import Previews
+from .examples import EXAMPLES, TRAJECTORY
+from .instance import data_home
+from .jobs import Jobs
+from .models import (
+    Advice,
+    ArticleReview,
+    AssistantPreview,
+    BibliographyChoice,
+    ImportBibliography,
+    ImportCube,
+    ImportLog,
+    ImportTable,
+    Lookup,
+    NewProject,
+    Payload,
+    PlanChoice,
+    References,
+    ReviewKey,
+    SearchPreview,
+    StartJob,
+    Trajectory,
+)
+from .storage import Conflict, Forbidden, Missing, Store, check_id, public_project, safe_path
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
+MAX_REQUEST = 24 * 1024**2
+POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
+    "object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+)
+
+
+def error(code, message):
+    return JSONResponse({"error": message}, status_code=code)
+
+
+def guard(req, token):
+    headers = req.headers
+    host = headers.get("host", "")
+    try:
+        local = req.client and ipaddress.ip_address(req.client.host).is_loopback
+    except ValueError:
+        local = False
+    if not local or not HOST.fullmatch(host) or len(headers.getlist("host")) != 1:
+        return error(403, "仅允许从本机回环地址访问")
+    if headers.get("origin", "http://" + host) != "http://" + host:
+        return error(403, "拒绝跨来源请求")
+    if headers.get("sec-fetch-site", "none") not in {"none", "same-origin"}:
+        return error(403, "请直接打开本地工作台")
+    if req.method not in {"GET", "HEAD", "POST"}:
+        return error(405, "不支持该请求方法")
+    if req.method == "POST":
+        if not secrets.compare_digest(headers.get("x-molweave-token", "").encode(), token.encode()):
+            return error(403, "会话已变更，请刷新工作台")
+        if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return error(415, "仅接受 JSON 请求")
+        if "transfer-encoding" in headers or "content-encoding" in headers:
+            return error(400, "请提交未压缩的完整内容")
+        length = headers.get("content-length", "")
+        if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
+            return error(411, "请求缺少有效的内容长度")
+        if int(length) > MAX_REQUEST:
+            return error(413, "请求上限为 24 MiB")
+    return None
+
+
+def create_app(home=None):
+    store = Store(data_home(home))
+    jobs = Jobs(store)
+    token = secrets.token_urlsafe(32)
+    previews = Previews()
+
+    @asynccontextmanager
+    async def lifespan(_):
+        try:
+            yield
+        finally:
+            jobs.close()
+
+    app = FastAPI(
+        title="MolWeave",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+        lifespan=lifespan,
+    )
+
+    @app.middleware("http")
+    async def local_only(req: Request, call_next):
+        response = guard(req, token)
+        if response is None:
+            try:
+                response = await call_next(req)
+            except Exception:  # noqa: BLE001
+                # No traceback, file locations, request content or environment in browser responses.
+                response = error(500, "本地处理失败，请检查输入、依赖和数据目录权限")
+        response.headers.update(
+            {
+                "Content-Security-Policy": POLICY,
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "no-referrer",
+                "Cache-Control": "no-store",
+                "Cross-Origin-Resource-Policy": "same-origin",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+            }
+        )
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(req, exc):
+        if req.url.path.endswith("/assistant"):
+            return error(422, "请检查解释请求、密钥格式和预览编号")
+        first = exc.errors()[0]
+        reason = first["msg"] if first["type"] == "value_error" else "请检查字段、类型及长度"
+        fields = ".".join(str(k) for k in first["loc"][1:])[:80]
+        return error(422, f"输入格式错误（{fields or 'JSON'}） {reason}"[:220])
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_, exc):
+        return error(exc.status_code, "请检查请求方式或资源是否存在")
+
+    def handle(code):
+        async def respond(_, exc):
+            return error(code, str(exc)[:500])
+
+        return respond
+
+    for exc, code in [
+        (Forbidden, 403),
+        (Missing, 404),
+        (Conflict, 409),
+        (ValueError, 422),
+        (RuntimeError, 503),
+    ]:
+        app.add_exception_handler(exc, handle(code))
+
+    @app.get("/")
+    def index():
+        return FileResponse(WEB / "index.html", media_type="text/html")
+
+    @app.get("/license")
+    def license_text():
+        return Response(notices()["LICENSE"], media_type="text/plain")
+
+    @app.get("/notice")
+    def notice_text():
+        return Response(notices()["NOTICE"], media_type="text/plain")
+
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+    @app.get("/api/bootstrap")
+    def bootstrap():
+        return {
+            "version": __version__,
+            "attribution": ATTRIBUTION,
+            "token": token,
+            "examples": EXAMPLES,
+            "trajectory_example": TRAJECTORY,
+            "projects": store.summaries(),
+            "capabilities": workflow.capabilities(),
+            "assistant": assistant.capabilities(),
+            "cnjournals": cnjournals.catalog(),
+        }
+
+    @app.post("/api/projects")
+    def create(request: NewProject):
+        return public_project(workflow.create(store, request))
+
+    route = "/api/projects/{pid}"
+
+    @app.get(route)
+    def project(pid: str):
+        p = store.load(pid)
+        if p["literature"]:
+            p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
+        return public_project(p)
+
+    def change(pid, op, data):
+        with jobs.writing(pid) as p:
+            return public_project(op(store, p, data))
+
+    @app.post(route + "/select")
+    def select(pid: str, request: PlanChoice):
+        return change(pid, workflow.select, request)
+
+    @app.post(route + "/rankings")
+    def rankings(pid: str, request: ImportTable):
+        return change(pid, workflow.import_table, request)
+
+    @app.post(route + "/review")
+    def review(pid: str, request: ArticleReview):
+        return change(pid, workflow.review, request)
+
+    @app.post(route + "/unreview")
+    def unreview(pid: str, request: ReviewKey):
+        return change(pid, workflow.unreview, request)
+
+    @app.post(route + "/references")
+    def references(pid: str, request: References):
+        return change(pid, workflow.references, request)
+
+    @app.post(route + "/literature/preview")
+    def search_preview(pid: str, request: SearchPreview):
+        project = store.load(pid)
+        return previews.issue("literature", project, workflow.search_preview(project, request))
+
+    @app.post(route + "/literature")
+    def lookup(pid: str, request: Lookup):
+        with jobs.writing(pid) as p:
+            return public_project(workflow.lookup(store, p, request, previews))
+
+    @app.post(route + "/literature/import")
+    def import_bibliography(pid: str, request: ImportBibliography):
+        return change(pid, workflow.import_bibliography, request)
+
+    @app.post(route + "/bibliography")
+    def select_bibliography(pid: str, request: BibliographyChoice):
+        return change(pid, workflow.select_bibliography, request)
+
+    @app.get(route + "/bibliography.{ext}")
+    def bibliography(pid: str, ext: str):
+        project = store.load(pid)
+        workflow.selected(project)
+        data = records.bibliography_file(project, ext)
+        return Response(
+            data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="bibliography.{ext}"'},
+        )
+
+    @app.get(route + "/candidates.{ext}")
+    def candidates(pid: str, ext: str):
+        project = store.load(pid)
+        workflow.selected(project)
+        data = records.candidate_file(project, ext)
+        return Response(
+            data,
+            media_type="text/csv" if ext == "csv" else "application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="candidates.{ext}"'},
+        )
+
+    @app.post(route + "/assistant/preview")
+    def assistant_preview(pid: str, request: AssistantPreview):
+        project = store.load(pid)
+        return previews.issue("assistant", project, workflow.assistant_preview(project, request))
+
+    @app.post(route + "/assistant")
+    def advice(pid: str, request: Advice):
+        return workflow.explain(store.load(pid), request, previews)
+
+    @app.post(route + "/import")
+    def import_log(pid: str, request: ImportLog):
+        return change(pid, workflow.import_log, request)
+
+    @app.post(route + "/cube")
+    def import_cube(pid: str, request: ImportCube):
+        return change(pid, workflow.import_cube, request)
+
+    @app.post(route + "/trajectory")
+    def trajectory(pid: str, request: Trajectory):
+        return change(pid, workflow.trajectory, request)
+
+    @app.post(route + "/run")
+    def start(pid: str, request: StartJob):
+        return jobs.submit(pid, request)
+
+    @app.get("/api/jobs/{jid}")
+    def status(jid: str):
+        return jobs.get(check_id(jid))
+
+    @app.get(route + "/files/{fid}")
+    def artifact(pid: str, fid: str):
+        p = store.load(pid)
+        item = workflow.find(p["files"], check_id(fid))
+        path = store.file(p, item)
+        if path.suffix.lower() == ".png":
+            return FileResponse(path, media_type="image/png")
+        return FileResponse(path, media_type="application/octet-stream", filename=path.name)
+
+    @app.post(route + "/export")
+    def export(pid: str, request: Payload):
+        from .report import make_archive
+
+        with jobs.writing(pid) as p:
+            key = make_archive(store, p)
+        url = f"/api/projects/{pid}/exports/{key}"
+        files = []
+        if p["selected_literature_ids"]:
+            files = [
+                {
+                    "url": f"{url}/{ext}",
+                    "label": f"EndNote · {ext.upper()}",
+                    "path": f"references.{ext}",
+                }
+                for ext in ("ris", "enw")
+            ]
+        return {"url": url, "filename": archive_name(pid, key), "files": files}
+
+    def archive_name(pid, key):
+        return f"MolWeave-{pid[:8]}-{key[:8]}.zip"
+
+    def archive_path(pid, key):
+        try:
+            return safe_path(store.exports(pid), check_id(key) + ".zip")
+        except FileNotFoundError as exc:
+            raise Missing("报告不存在，请重新导出") from exc
+
+    @app.get(route + "/exports/{key}")
+    def download(pid: str, key: str):
+        return FileResponse(
+            archive_path(pid, key), media_type="application/zip", filename=archive_name(pid, key)
+        )
+
+    @app.get(route + "/exports/{key}/{ext}")
+    def endnote(pid: str, key: str, ext: str):
+        if ext not in {"ris", "enw"}:
+            raise Missing("无此格式")
+        with ZipFile(archive_path(pid, key)) as z:
+            for entry in z.infolist():
+                if (
+                    entry.filename.startswith("references/")
+                    and entry.filename.lower().endswith("." + ext)
+                    and entry.file_size <= 16 * 1024**2
+                ):
+                    return Response(
+                        z.read(entry),
+                        media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="references.{ext}"'},
+                    )
+        raise Missing("此快照未包含可导出的文献")
+
+    return app

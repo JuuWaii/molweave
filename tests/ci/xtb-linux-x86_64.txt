@@ -1,0 +1,5 @@
+# CPython x86_64-manylinux_2_28 | PyPI wheels only. See packaging/README.md.
+cffi==2.1.1 --hash=sha256:34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632
+numpy==2.4.6 --hash=sha256:89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+tblite==0.8.0 --hash=sha256:43d440860feb904154373d9862d5e4187b773e38a1ff273af55d047f0cef14ef

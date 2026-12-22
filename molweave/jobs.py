@@ -1,0 +1,89 @@
+"""Application-owned executor. One writer per project, bounded queue across projects."""
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+
+from . import workflow
+from .storage import Conflict, Missing, check_id, uid
+
+
+class Jobs:
+    def __init__(self, store):
+        self.store = store
+        self.lock = threading.Lock()
+        self.busy = set()
+        self.items = {}
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulation")
+
+    def close(self):
+        self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def claim(self, pid):
+        check_id(pid)
+        with self.lock:
+            if pid in self.busy:
+                raise Conflict("此项目正执行任务，请等待完成后再操作")
+            self.busy.add(pid)
+
+    def release(self, pid):
+        with self.lock:
+            self.busy.discard(pid)
+
+    @contextmanager
+    def writing(self, pid):
+        self.claim(pid)
+        try:
+            yield self.store.load(pid)
+        finally:
+            self.release(pid)
+
+    def get(self, key):
+        with self.lock:
+            if key not in self.items:
+                raise Missing("未找到任务，重启服务后请直接检查项目结果")
+            return self.items[key].copy()
+
+    def submit(self, pid, request):
+        self.claim(pid)
+        jid = uid()
+        try:
+            p = self.store.load(pid)
+            workflow.authorize(p, request)
+            with self.lock:
+                if sum(j["status"] in {"queued", "running"} for j in self.items.values()) >= 4:
+                    raise Conflict("本地计算队列已满，请稍后再试")
+                if len(self.items) >= 128:
+                    oldest = next(
+                        k for k, v in self.items.items() if v["status"] in {"success", "failed"}
+                    )
+                    del self.items[oldest]
+                self.items[jid] = {
+                    "id": jid,
+                    "project_id": pid,
+                    "status": "queued",
+                    "message": "等待执行",
+                }
+            self.pool.submit(self.execute, jid, p, request)
+        except Exception:
+            with self.lock:
+                self.items.pop(jid, None)
+            self.release(pid)
+            raise
+        return self.get(jid)
+
+    def execute(self, jid, p, request):
+        with self.lock:
+            self.items[jid].update(status="running", message="正在本机执行")
+        status, message = "failed", "本机任务异常，未能完整保存结果"
+        try:
+            if workflow.run(self.store, p, request):
+                status, message = "success", "任务完成，文件和结果已保存"
+            else:
+                message = "计算未完整成功，请查看项目中的输出和警告"
+        except (ValueError, RuntimeError, Conflict) as e:
+            message = str(e)[:500]
+        finally:
+            with self.lock:
+                self.busy.discard(p["id"])
+                self.items[jid].update(status=status, message=message)

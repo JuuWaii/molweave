@@ -1,0 +1,445 @@
+"""End-to-end checks for a trusted native portable ZIP. Host Python 3.11+, stdlib only."""
+
+import argparse
+import hashlib
+import io
+import json
+import math
+import os
+import platform
+import re
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+
+PLAN = "rdkit-conformers"
+
+
+def native_target():
+    machine = platform.machine().lower()
+    arch = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+    targets = {
+        ("win32", "x86_64"): "windows-x64",
+        ("linux", "x86_64"): "linux-x86_64",
+        ("linux", "arm64"): "linux-arm64",
+        ("darwin", "arm64"): "macos-arm64",
+    }
+    if (sys.platform, arch) not in targets or sys.maxsize <= 2**32:
+        raise RuntimeError(f"No native bundle for {sys.platform} {machine}")
+    return targets[sys.platform, arch]
+
+
+def install(source, root, target, commit):
+    if source.is_dir():
+        matches = list(source.glob(f"MolWeave-*-{target}.zip"))
+        if len(matches) != 1:
+            raise ValueError(f"Expected one {target} ZIP in {source}, found {len(matches)}")
+        source = matches[0]
+    checksum = source.with_suffix(".zip.sha256").read_text("ascii").split()
+    with source.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+        if checksum != [digest, source.name]:
+            raise ValueError(f"SHA-256 or filename mismatch for {source.name}")
+        with ZipFile(file) as archive:
+            build = json.loads(archive.read("MolWeave/BUILD.json"))
+            preview = build["commit"] == commit == "PREVIEW"
+            if build["target"] != target or not (
+                preview or re.fullmatch("[0-9a-f]{40}", build["commit"])
+            ):
+                raise ValueError(f"Expected a native {target} build with a full Git SHA")
+            if commit is not None and build["commit"] != commit:
+                raise ValueError("Unexpected build commit")
+            manifest = json.loads(archive.read("MolWeave/MANIFEST.json"))
+            names = ["MolWeave/" + n for n in [*manifest, "MANIFEST.json"]]
+            if sorted(names) != sorted(archive.namelist()):
+                raise ValueError("ZIP contents differ from manifest")
+            print(f"{target} {build['commit']} ZIP sha256={digest}", flush=True)
+            for entry in archive.infolist():
+                parts = entry.filename.split("/")
+                mode = entry.external_attr >> 16
+                if not stat.S_ISREG(mode) or any(
+                    p in ("", ".", "..") or "\\" in p or ":" in p for p in parts
+                ):
+                    raise ValueError("Invalid bundle entry")
+                dest = root.joinpath(*parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("xb") as out:
+                    out.write(archive.read(entry))
+                if os.name != "nt" and mode & stat.S_IXUSR:
+                    dest.chmod(0o700)
+    return build
+
+
+def environment(root, xtb_python=None):
+    # No inherited engine settings, Python paths, proxies, credentials or application home.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in {"SYSTEMROOT", "WINDIR", "COMSPEC"}
+    }
+    env["PATH"] = os.defpath
+    if os.name == "nt":
+        env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
+    for name in ("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"):
+        env[name] = str(root)
+    env["MOLWEAVE_HOME"] = str(root / "实验 数据")
+    if xtb_python is not None:
+        # Keep the venv interpreter symlink intact. The packaged worker manages conda DLLs.
+        env["MOLWEAVE_XTB_PYTHON"] = str(xtb_python)
+    return env
+
+
+def stop_tree(proc):
+    if os.name == "nt":
+        # The batch launcher waits for Python. Kill its whole tree, never by executable name.
+        if proc.poll() is None:
+            taskkill = Path(os.environ["SYSTEMROOT"]) / "System32/taskkill.exe"
+            try:
+                subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], check=True, timeout=20)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=10)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=10)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=10)
+
+
+@contextmanager
+def launch(root, name, *args, xtb_python=None):
+    command = ["cmd.exe", "/d", "/c", "Start-MolWeave.cmd"] if os.name == "nt" else ["sh", "start.sh"]
+    log = root / f"{name}.log"
+    with log.open("xb") as output:
+        proc = subprocess.Popen(
+            [*command, *args],
+            cwd=root / "MolWeave",
+            env=environment(root, xtb_python),
+            start_new_session=os.name != "nt",
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            try:
+                yield proc, log
+            finally:
+                stop_tree(proc)
+        except BaseException:
+            print(name, log.read_bytes()[-3000:].decode("utf-8", errors="replace"), file=sys.stderr)
+            raise
+
+
+class Client:
+    def __init__(self, port):
+        self.port = port
+        self.origin = f"http://127.0.0.1:{port}"
+        self.state = self.request("/api/bootstrap")
+
+    def request(self, path, payload=None, expected=200, origin=None):
+        assert path.startswith("/") and not path.startswith("//")
+        http = HTTPConnection("127.0.0.1", self.port, timeout=60)
+        try:
+            if payload is None:
+                http.request("GET", path)
+            else:
+                headers = {
+                    "Content-Type": "application/json",
+                    "X-MolWeave-Token": self.state["token"],
+                    "Origin": origin or self.origin,
+                }
+                http.request("POST", path, json.dumps(payload).encode(), headers)
+            response = http.getresponse()
+            body = response.read()
+            if response.status != expected:
+                raise RuntimeError(f"{path}: expected {expected}, got {response.status} {body[:200]!r}")
+            if response.getheader("Content-Type", "").startswith("application/json"):
+                return json.loads(body)
+            return body
+        finally:
+            http.close()
+
+
+@contextmanager
+def service(root, name, xtb_python=None):
+    with launch(root, name, "--no-browser", "--port", "0", xtb_python=xtb_python) as (proc, log):
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline and proc.poll() is None:
+            match = re.search(rb"http://127\.0\.0\.1:(\d+)/", log.read_bytes())
+            if match:
+                port = int(match[1])
+                # The server already owns its listening socket when it prints this URL.
+                yield Client(port)
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Local service failed to start")
+    with socket.socket() as sock:
+        sock.settimeout(2)
+        assert sock.connect_ex(("127.0.0.1", port)) != 0, "Service still listening after shutdown"
+
+
+def calculate(client):
+    assert client.state["capabilities"]["rdkit"]["available"] and not client.state["projects"]
+    example = next(
+        ex
+        for ex in client.state["examples"]
+        if ex["systems"][0]["format"] == "smiles" and ex["systems"][0]["text"] == "CCCC"
+    )
+    payload = {key: example[key] for key in ("name", "direction", "solvent", "systems")}
+    request = client.request
+    request("/api/projects", payload, expected=403, origin="null")
+    project = request("/api/projects", payload)
+    path = "/api/projects/" + project["id"]
+    selected = request(path + "/select", {"plan_id": PLAN})
+    assert selected["selected_plan_id"] == PLAN and not selected["results"]
+    assert any(e["action"] == "select" and e["online"] is False for e in selected["events"])
+    if client.state["version"] != "0.1.0":
+        check_preview(client, path, PLAN)
+    request(path + "/literature", {"online": True, "consent": False}, expected=403)
+    completed = run_job(client, selected, "rdkit")
+    (result,) = completed["results"]
+    assert "MMFF94s" in result["method"]
+    print(f"Offline selection, consent gates and RDKit {result['parameters']['rdkit_version']} OK")
+    return completed
+
+
+def run_job(client, selected, engine):
+    request = client.request
+    path = "/api/projects/" + selected["id"]
+    run = {"engine": engine, "plan_id": selected["selected_plan_id"]}
+    request(path + "/run", {**run, "consent": False}, expected=403)
+    assert request(path) == selected, "Rejected requests changed project state"
+    job = request(path + "/run", {**run, "consent": True})
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        current = request("/api/jobs/" + job["id"])
+        assert current["project_id"] == selected["id"]
+        if current["status"] == "success":
+            break
+        if current["status"] not in ("queued", "running"):
+            details = [r["summary"] for r in request(path)["results"] if r["engine"] == engine]
+            raise RuntimeError(f"{engine} failed: {current['message']} {details}")
+        time.sleep(0.2)
+    else:
+        raise TimeoutError(f"{engine} job did not finish")
+    completed = request(path)
+    (result,) = completed["results"]
+    assert result["status"] == "success" and result["engine"] == result["source"] == engine
+    assert result["plan_id"] == run["plan_id"]
+    return completed
+
+
+def check_preview(client, path, plan):
+    assistant = client.state["assistant"]
+    assert assistant["available"] and assistant["provider"] == "deepseek"
+    assert not assistant["local"] and not assistant["has_key"]
+    assert not client.state["capabilities"]["xtb"]["available"]
+    request = client.request
+    query = {"plan_id": plan, "terms": ["butane", "MMFF94s"], "sources": ["crossref", "europe_pmc"]}
+    preview = request(path + "/literature/preview", query)
+    assert preview["preview_id"] and preview["terms"] == query["terms"]
+    assert sorted(q["source"] for q in preview["queries"] if q["query"]) == sorted(query["sources"])
+    fields = ("preview_id", "terms", "sources", "date_from", "date_to", "limit")
+    request(
+        path + "/literature",
+        {**{key: preview[key] for key in fields}, "plan_id": plan, "online": True, "consent": False},
+        expected=403,
+    )
+    assert not request(path).get("search_history")
+    print("Local Crossref and Europe PMC preview, no online consent, no configured AI key OK")
+
+
+def check_export(client, project):
+    path = "/api/projects/" + project["id"]
+    export = client.request(path + "/export", {})
+    assert not any(f["path"].endswith((".ris", ".enw")) for f in export["files"])
+    with ZipFile(io.BytesIO(client.request(export["url"]))) as archive:
+        names = archive.namelist()
+        assert len(names) == len(set(names))
+        manifest = json.loads(archive.read("manifest.json"))
+        assert sorted(manifest["files"]) == sorted(names)
+        assert (
+            manifest["project_id"] == project["id"]
+            and manifest["plan_id"] == project["selected_plan_id"]
+        )
+        assert manifest["result_count"] == 1 and manifest["reference_count"] == 0
+        assert not any(n.endswith((".ris", ".enw")) for n in names)
+        checks = archive.read("SHA256SUMS").decode().splitlines()
+        assert sorted(checks) == sorted(
+            f"{hashlib.sha256(archive.read(n)).hexdigest()}  {n}" for n in names if n != "SHA256SUMS"
+        )
+        if client.state["version"] != "0.1.0":
+            pending = [ref for ref in project["literature"] if not ref["verified"]]
+            if pending:
+                rows = json.loads(archive.read("candidates/candidates.json"))
+                assert {r["id"] for r in rows} == {r["id"] for r in pending}
+                assert client.request(path + "/candidates.csv") == archive.read(
+                    "candidates/candidates.csv"
+                )
+                if any(ref.get("candidate_exportable") for ref in pending):
+                    for ext in ("ris", "enw"):
+                        assert "待核实候选" in client.request(path + "/candidates." + ext).decode(
+                            "utf-8"
+                        )
+        snapshot = json.loads(archive.read("metadata/project.json"))
+        assert snapshot["results"] == project["results"]
+        (result,) = project["results"]
+        markers = ("MMFF94s", "kcal/mol") if result["engine"] == "rdkit" else ("GFN2", "Eh")
+        for name in ("report.md", "report.html"):
+            report = archive.read(name).decode("utf-8")
+            assert all(value in report for value in [project["name"], *markers])
+        files = [item for item in project["files"] if item.get("run_id") == result["run_id"]]
+        for item in files:
+            data = archive.read(item["path"])
+            assert data and hashlib.sha256(data).hexdigest() == item["sha256"]
+            assert data == client.request(item["url"])
+        png = next(f["path"] for f in files if f["path"].endswith(".png"))
+        assert archive.read(png).startswith(b"\x89PNG\r\n\x1a\n")
+        assert any(fig["path"] == png and fig["analysis"] for fig in project["figures"])
+        if result["engine"] == "xtb":
+            raw_file = next(f for f in files if f["path"].endswith("-raw.json"))
+            assert raw_file["sha256"] == result["raw_sha256"]
+            raw = json.loads(archive.read(raw_file["path"]))
+            assert raw["converged"] and raw["versions"]["tblite"] == "0.8.0"
+            assert raw["energy_eh"] == result["energy_eh"]
+            assert raw["atomic_charges_e"] == result["atomic_charges_e"]
+            assert [[-x for x in v] for v in raw["gradient_eh_bohr"]] == result["force_vectors_au"]
+            print(f"GFN2-xTB restored project, reports and ZIP OK ({len(checks)} hashes)")
+            return
+        sdf = archive.read(next(f["path"] for f in files if f["path"].endswith(".sdf")))
+        energies = [float(v) for v in re.findall(rb"<Relative_kcal_mol>[^\n]*\n(\S+)", sdf)]
+        assert len(energies) == sdf.count(b"$$$$") >= 2
+        assert all(map(math.isfinite, energies)) and energies == sorted(energies)
+        assert energies[0] == 0 and energies[-1] > 0
+        print(
+            f"Restored project, reports and ZIP OK ({len(checks)} hashes, {len(energies)} conformers)"
+        )
+
+
+def verify_glyme(result):
+    """All atoms in the built-in diglyme-Li(+) order. Forces are negative gradients."""
+    ref = json.loads(Path(__file__).with_name("glyme.json").read_bytes())
+    assert result["method"] == "GFN2-xTB" and result["atom_count"] == 24
+    assert result["charge"] == 1 and result["multiplicity"] == 1
+    energy = result["energy_eh"]
+    charges = result["atomic_charges_e"]
+    forces = result["force_vectors_au"]
+    assert len(charges) == len(forces) == 24 and all(len(v) == 3 for v in forces)
+    assert all(math.isfinite(x) for v in forces for x in v) and all(map(math.isfinite, charges))
+    assert abs(energy - ref["energy_eh"]) < 1e-6, f"Energy mismatch: {energy} Eh"
+    assert abs(math.fsum(charges) - 1) < 1e-5
+    assert all(abs(math.fsum(column)) < 1e-5 for column in zip(*forces))
+    dq = df = 0.0
+    for q, vector, row in zip(charges, forces, ref["charge_e_and_force_au"], strict=True):
+        dq = max(dq, abs(q - row[0]))
+        df = max(df, *(abs(a - b) for a, b in zip(vector, row[1:], strict=True)))
+    assert dq < 5e-5 and df < 1e-5, f"Maximum errors: {dq} e, {df} Eh/bohr"
+    print(
+        f"GFN2-xTB E={energy:.10f} Eh, max errors (24 charges / 72 forces) {dq:.3g} e, {df:.3g} Eh/bohr"
+    )
+
+
+def check_xtb_inputs(client, run):
+    example = next(ex for ex in client.state["examples"] if "锂离子" in ex["name"])
+    project = client.request(
+        "/api/projects", {key: example[key] for key in ("name", "direction", "solvent", "systems")}
+    )
+    plan = next(p for p in project["plans"] if p["id"] == "xtb-gfn2")
+    assert plan["ready"] and "xtb" in plan["engines"]
+    path = "/api/projects/" + project["id"]
+    selected = client.request(path + "/select", {"plan_id": plan["id"]})
+    assert not selected["results"] and selected["systems"][0]["charge"] == 1
+    inputs = [item for item in selected["files"] if item["path"].startswith("inputs/xtb/")]
+    assert inputs and all(client.request(item["url"]) for item in inputs)
+    job = json.loads(client.request(next(f["url"] for f in inputs if f["path"].endswith("-job.json"))))
+    assert job["method"] == "GFN2-xTB" and job["charge"] == 1 and job["multiplicity"] == 1
+    assert len(job["positions_angstrom"]) == 24 and job["elements"][-1] == "Li"
+    assert client.state["capabilities"]["xtb"]["available"] is run
+    if run:
+        completed = run_job(client, selected, "xtb")
+        verify_glyme(completed["results"][0])
+        return completed
+    print("GFN2-xTB charged example inputs OK (no external calculation)")
+
+
+def exercise(root, version, xtb_python):
+    if xtb_python and version == "0.1.0":
+        raise ValueError("GFN2-xTB requires a v0.2.0 or newer build")
+    with launch(root, "selfcheck", "--check") as (proc, log):
+        assert proc.wait(timeout=150) == 0
+        assert b"SHA-256 OK" in log.read_bytes()
+        print(log.read_bytes().decode("utf-8", errors="replace").strip(), flush=True)
+    with service(root, "start") as first:
+        assert first.state["version"] == version
+        with launch(root, "lock", "--no-browser", "--port", "0") as (proc, log):
+            assert proc.wait(timeout=45) != 0 and "已有机理谱工作台运行" in log.read_text("utf-8")
+        completed = calculate(first)
+    with service(root, "restart", xtb_python) as second:
+        assert first.state["token"] != second.state["token"]
+        assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
+        restored = second.request("/api/projects/" + completed["id"])
+        assert restored == completed
+        check_export(second, restored)
+        if version != "0.1.0":
+            glyme = check_xtb_inputs(second, xtb_python is not None)
+    if xtb_python:
+        # Reopen and verify that a historical result exports without an installed engine.
+        with service(root, "recover") as third:
+            assert not third.state["capabilities"]["xtb"]["available"]
+            restored = third.request("/api/projects/" + glyme["id"])
+            assert restored == glyme
+            check_export(third, restored)
+
+
+def main():
+    if not __debug__:
+        raise SystemExit("Tests require assertions. Run without -O.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "source", type=Path, help="Native ZIP or directory containing it and .zip.sha256"
+    )
+    parser.add_argument(
+        "--commit", help="Require this full build commit SHA (PREVIEW for local development)"
+    )
+    parser.add_argument("--work-dir", type=Path, help="Parent of a disposable installation")
+    parser.add_argument(
+        "--xtb-python",
+        type=Path,
+        help="Authorize one GFN2-xTB calculation with this absolute local Python (tblite 0.8.0)",
+    )
+    args = parser.parse_args()
+    exe = args.xtb_python
+    if exe and (
+        not exe.is_absolute()
+        or exe.as_posix().startswith("//")
+        or not exe.is_file()
+        or not os.access(exe, os.X_OK)
+    ):
+        parser.error("--xtb-python requires an executable absolute local path")
+    if args.work_dir:
+        args.work_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="mw 测试 ", dir=args.work_dir) as tmp:
+        root = Path(tmp).resolve()
+        build = install(args.source, root, native_target(), args.commit)
+        exercise(root, build["version"], exe)
+    print("PASS: native ZIP, launcher, lock, service restart and cleanup")
+
+
+if __name__ == "__main__":
+    main()

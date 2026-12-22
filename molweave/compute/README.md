@@ -1,0 +1,82 @@
+# MolWeave · 分子计算与日志
+
+从 `molweave.compute` 导入以下接口。模块加载、能力查询和日志解析均不启动程序或联网。由工作台在**每次执行前**核对用户同意和选定方案。
+
+- `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
+- `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
+- `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
+- `parse_gaussian_log(text, *, system_id="s1")` 只读日志文本。工作台上限 10 MiB，模块上限 16 MiB、64 步。多步日志以 steps 分开记录，顶层仅汇总末步。evidence_lines 从 1 起算。success 表示已识别记录通过检查，外部导入仍需核对体系、方法、基组和物理意义。
+
+## 本地配置
+
+### GFN2-xTB 初筛
+
+在兼容的 Linux x86-64 或 macOS 上，按 [tblite 0.8.0 安装包](https://pypi.org/project/tblite/0.8.0/#files) 选择独立的 Python 3.11 环境。
+
+```sh
+python3.11 -m venv .local/compute/.venv-tblite
+.local/compute/.venv-tblite/bin/python -m pip install --only-binary=:all: -r molweave/compute/requirements-xtb.txt
+export MOLWEAVE_XTB_PYTHON="$PWD/.local/compute/.venv-tblite/bin/python"
+```
+
+Windows x64 可用 [conda-forge 的 tblite-python](https://anaconda.org/conda-forge/tblite-python)。在支持 conda 的 PowerShell 中执行以下命令。保留整个环境及其 Library 目录。
+
+```powershell
+conda create -n mw-xtb -c conda-forge python=3.11 tblite-python=0.8.0
+conda activate mw-xtb
+$env:MOLWEAVE_XTB_PYTHON = (Get-Command python.exe).Source
+conda deactivate
+```
+
+从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py`。用户每次授权后，工作台调用 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`，在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
+
+### PySCF 和 Gaussian
+
+从仓库根目录在独立环境安装 [PySCF](https://pyscf.org/user/install.html)。服务进程须继承配置，保持 Python 虚拟环境入口，不要解引用为基础解释器。主程序仅需标准库即可导入本模块。
+
+```sh
+python3.11 -m venv .local/compute/.venv
+.local/compute/.venv/bin/python -m pip install --only-binary=:all: -r molweave/compute/requirements.txt
+export MOLWEAVE_PYSCF_PYTHON="$PWD/.local/compute/.venv/bin/python"
+```
+
+```powershell
+py -3.11 -m venv .local/compute/.venv
+& .local/compute/.venv/Scripts/python.exe -m pip install --only-binary=:all: -r molweave/compute/requirements.txt
+$env:MOLWEAVE_PYSCF_PYTHON = (Resolve-Path .local/compute/.venv/Scripts/python.exe).Path
+```
+
+Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命令行程序的本机绝对路径。Linux 先配置厂商运行环境，再以 [g09 标准输入输出方式](https://computing.ch.cam.ac.uk/software/gaussian-09)启动。Windows 命令行版按 `g09.exe input.gjf output.log` 接入。仅有 G09W 图形界面时，导出 .gjf 在授权环境运行，再导入 .log 或 .out。
+
+仅允许科学模块生成的全套 `kind=gjf` 文件，按绝对路径传入，与重建内容逐字节比对。人工 IRC 模板不自动执行。独立工作目录、无 shell、环境变量白名单、每批共用时限、每份日志上限 16 MiB。符合条件的 TS 检查点保留至 64 MiB。PySCF 单线程，512 MB 算法内存目标，非系统级硬限额。程序与安装目录必须可信，独立工作目录不提供操作系统沙箱。原始日志有可能含安装路径，分享前需检查。
+
+## GFN2-xTB 计算范围和产物
+
+本地模板接受单个非周期分子、封端有限链或已组装的簇。使用 XYZ、PDB 或已生成三维初猜的单组分 SMILES。总电荷 −6 至 +6，闭壳层单重态，2–256 个原子，允许 H、Li、Be、B、C、N、O、F、Na、Mg、Al、Si、P、S、Cl、K、Ca、Ga、Ge、As、Se、Br、I。SMILES 建模另有规模和元素限制。电荷与电子数检查无法确认真实基态，请核对质子化、反离子、端基和几何。
+
+采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。固定气相几何，坐标从 Å 转为 bohr，SCC 精度参数 0.1，最多 250 轮，电子占据温度 300 K。允许坐标中显式给出的溶剂分子，不启用连续介质。没有优化、频率、周期边界或过渡态验证。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
+
+- `-job.json` 与导出的复算输入一致。`.out` 保存引擎版本和迭代表。超时或未收敛时保留已有日志，结果标为失败，不采纳最后一轮能量。
+- `-raw.json` 保存能量、梯度、部分电荷和轨道占据。`-result.json` 记录校验值、能量 `energy_eh`（Eh）、梯度 `gradient_eh_bohr` 与力 `force_vectors_au`（均为 N×3，Eh/bohr，F = −∇E）、`atomic_charges_e`（e）和最大受力原子。收敛表可核对时附 `scf_history_eh`。
+- `-atoms.csv` 按从 1 起算的输入顺序列坐标、片段、梯度、力和部分电荷。分组必须完整且无重叠。`fragment_charges_e` 是完整簇中各组的电荷和。部分电荷依赖模型，不代表氧化态。
+
+## PySCF 和 Gaussian 计算范围和产物
+
+PySCF 仅支持单个气相非周期体系，元素 H、B、C、N、O、F、Si、P、S、Cl。两个方案均固定输入坐标，SCF 阈值 10⁻¹⁰，最多 80 轮。缺几何、电荷、自旋、占用不合理或超规模时阻断。
+
+| 方案 | 约束 | 解释 |
+| --- | --- | --- |
+| hf-sto3g | 中性单重态，≤12 原子，分片时限水二聚体 | HF/STO-3G 教学对照，缺电子相关和极化自由度 |
+| pbe0-svp | 非阴离子，≤24 原子，RKS 或 UKS，3 级积分网格 | PBE0/def2-SVP，无额外色散校正和弥散函数，需复核网格与基组 |
+
+分片仅对完整、不重叠、按组成和 O–H 距离核对的中性单重态水分子做 CP，PBE0 支持 2 至 8 组。总能和每步能量为 Eh。`interaction_kj_mol`、`interaction_cp_kj_mol`、`bsse_kj_mol` 分别为未校正、CP 校正相互作用能和两者之差，均为 kJ/mol。不含形变、零点、热力学和溶剂贡献。
+
+PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。文件 kind 为 cube，quantity 为 density（总密度）或 orbital（闭壳层 HOMO 振幅）。网格 49³，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+
+Gaussian 读取末张完整的 Å 坐标表（末表损坏时不回退）、SCF、MP2、部分耦合簇与 CASSCF、CP 汇总、优化、热化学、偶极矩、静态极化率、Mulliken 电荷、原子力、核屏蔽和激发态。附加字段包括 `xyz`、`force_vectors_au`、`frequencies`（cm⁻¹）、`ir_intensities`（km/mol）、`raman_activities`（Å⁴/amu）、`excited_states`（eV、nm、振子强度）。不支持任意输出方言。一个虚频仍须核对振型。单向 IRC 标为部分证据，双向终止也不自动确认端点身份。
+
+## 验证
+
+从项目根目录运行 `python -m pytest tests/compute`。配置上述解释器并明确授权后，可分别设置 `MOLWEAVE_TEST_XTB=1` 和 `MOLWEAVE_TEST_PYSCF=1` 开启真实复算。回放外部样本时将 `MOLWEAVE_TEST_G09_LOGS` 指向 [cclib-data Gaussian09](https://github.com/cclib/cclib-data/tree/master/Gaussian/Gaussian09) 样本目录，文件名见 test_gaussian.py。缺少配置时跳过对应测试。样本不随模块分发。
+
+已在 macOS ARM64、Python 3.11 上完成锂离子与二甘醇二甲醚、锂离子水合簇、86 原子聚醚的真实 GFN2-xTB 单点及梯度差分核查，还完成五组 PySCF 计算、九份 Gaussian 09 日志回放和 Cube 截面读取。详见 [实算记录](../../tests/compute/evidence/README.md)。本模块本轮未执行商业 Gaussian，也未在原生 Windows 或 Linux 机器上实测。

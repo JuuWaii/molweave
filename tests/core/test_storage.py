@@ -1,0 +1,55 @@
+import pytest
+from pydantic import ValidationError
+
+from molweave.examples import EXAMPLES
+from molweave.models import NewProject, References, StartJob
+from molweave.storage import Conflict, Missing, Store, safe_path, uid
+
+
+def test_payloads():
+    for item in EXAMPLES:
+        NewProject.model_validate({k: v for k, v in item.items() if k != "description"})
+    assert NewProject(name="晶体", direction="电子结构").systems[0].multiplicity is None
+    for extra in ({"consent": 1}, {"consent": True, "executable": "/bin/echo"}):
+        with pytest.raises(ValidationError):
+            StartJob(engine="gaussian", **extra)
+    with pytest.raises(ValidationError):
+        References(ids=["ref"], scheme="cas", ranks=["Q1"])
+
+
+def test_transaction_rollback_and_integrity(tmp_path):
+    store = Store(tmp_path)
+    p = {"id": uid(), "files": [], "figures": [], "warnings": []}
+
+    def write(out):
+        (out / "a.xyz").write_bytes(b"test")
+        return {"files": [{"path": "a.xyz", "kind": "xyz", "label": "test"}]}
+
+    with store.transaction(p, new=True) as bundle:
+        bundle.collect("structures/s1", "structure", write)
+    first = store.load(p["id"])
+    with pytest.raises(ValueError), store.transaction(p) as bundle:
+        bundle.collect("inputs", "plan", write)
+        p["invalid"] = float("nan")
+    assert first == store.load(p["id"])
+    item = first["files"][0]
+    store.file(first, item).write_bytes(b"edit")
+    with pytest.raises(Conflict):
+        store.file(first, item)
+    with pytest.raises(Missing):
+        store.load("../abc")
+
+
+@pytest.mark.parametrize("name", ["../x", "C:/x", "x\\y", "AUX.xyz", "/x", "COM2", "x.", "a:b"])
+def test_paths(tmp_path, name):
+    with pytest.raises(ValueError):
+        safe_path(tmp_path, name)
+
+
+def test_symlink(tmp_path):
+    try:
+        (tmp_path / "alias").symlink_to(tmp_path, target_is_directory=True)
+    except OSError:
+        pytest.skip("Windows requires permission to create symlinks")
+    with pytest.raises(ValueError):
+        safe_path(tmp_path, "alias/data")

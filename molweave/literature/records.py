@@ -1,0 +1,420 @@
+"""Normalize citations independently of strict scientific and ranking evidence."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from copy import deepcopy
+from datetime import date
+from hashlib import sha256
+from urllib.parse import unquote, urlsplit
+
+from .online import doi_key
+
+LABELS = {
+    "builtin": "内置文献",
+    "crossref": "Crossref",
+    "europe_pmc": "Europe PMC",
+    "openalex": "OpenAlex",
+    "cnjournals": "国内期刊",
+    "cnki": "知网",
+    "wanfang": "万方",
+    "vip": "维普",
+    "import": "本地导入",
+}
+TYPES = {"journal-article", "review", "thesis", "conference", "book", "other"}
+IMPORT_SOURCES = {"cnki", "wanfang", "vip", "import"}
+_FIELDS = (
+    "plan_id",
+    "doi",
+    "title",
+    "journal",
+    "authors",
+    "date",
+    "volume",
+    "issue",
+    "pages",
+    "article_number",
+    "issns",
+    "document_type",
+    "metadata_incomplete",
+)
+
+
+def _text(v, limit=600):
+    if not isinstance(v, (str, int)) or isinstance(v, bool):
+        return ""
+    value = " ".join(str(v).split())
+    if any(unicodedata.category(c) in {"Cc", "Cs", "Cf"} for c in value):
+        raise ValueError("题录含控制字符")
+    if len(value) > limit:
+        raise ValueError("题录字段超长")
+    return value
+
+
+def _texts(values, limit=100):
+    if not isinstance(values, list) or len(values) > limit:
+        raise ValueError("题录列表格式无效或数量超限")
+    return [t for value in values if (t := _text(value))]
+
+
+def _url(value):
+    """Preserve only plain public HTTPS citations as inert text. Never request URLs."""
+    raw = _text(value, 2048)
+    if not raw:
+        return ""
+    try:
+        parsed = urlsplit(raw)
+        if (
+            parsed.scheme == "https"
+            and parsed.username is None
+            and parsed.port in (None, 443)
+            and re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,63}", parsed.hostname or "")
+            and not re.search(
+                r'(?i)[\x00-\x20<>"\\]|(?:token|api[_-]?key|password|signature|session|auth)=',
+                unquote(raw),
+            )
+        ):
+            return raw
+    except ValueError:
+        pass
+    return ""
+
+
+def _norm(value):
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(value)).casefold()).strip(".。")
+
+
+def _citation_key(ref):
+    parts = [
+        ref.get("title", ""),
+        next(iter(ref.get("authors") or []), ""),
+        ref.get("journal", ""),
+        ref.get("year") or str(ref.get("date", ""))[:4],
+    ]
+    if not all(parts):
+        parts.extend(
+            [ref.get("source_id") or ref.get("id", ""), ref.get("volume", ""), ref.get("pages", "")]
+        )
+    return "citation:" + sha256("\x1f".join(map(_norm, parts)).encode()).hexdigest()
+
+
+def reference_key(ref):
+    """A DOI or, only when absent, a deterministic bibliographic fingerprint."""
+    return doi_key(ref.get("doi")) or _citation_key(ref)
+
+
+def domestic_directory():
+    """Load the locally packaged ISSN directory once per batch. No network I/O."""
+    from molweave.cnjournals import catalog
+
+    return {entry["issn"]: entry for entry in catalog()}
+
+
+def journal_origin(ref, directory):
+    """Never infer the country of a journal from the script, authors or import platform."""
+    ref["domestic_evidence"] = ""
+    if ref["document_type"] not in {"journal-article", "review"}:
+        ref["domestic"] = None
+        return
+    raw = [ref, *ref.get("source_records", [])]
+    codes = {str(code).upper() for row in raw for code in [row.get("issn", ""), *row.get("issns", [])]}
+    matches = sorted(codes.intersection(directory))
+    countries = {
+        str(r.get("country", "")).upper()
+        for r in raw
+        if re.fullmatch("[A-Za-z]{2}", str(r.get("country", "")))
+    }
+    flags = {row["domestic"] for row in raw if type(row.get("domestic")) is bool}
+    flags.update(country == "CN" for country in countries)
+    conflict = (
+        ref.get("domestic_conflict", False) or len(flags) > 1 or len(countries) > 1 or len(matches) > 1
+    )
+    if matches:
+        entry = directory[matches[0]]
+        titles = {_norm(entry["name"]), _norm(entry["english_name"])}
+        if (
+            any(row.get("journal") and _norm(row["journal"]) not in titles for row in raw)
+            or False in flags
+        ):
+            conflict = True
+        ref["domestic_evidence"] = (
+            f"国内期刊目录 · {entry['name']} · ISSN {entry['issn']} · {entry['evidence_url']}"
+        )
+        if not conflict:
+            ref.update(country="CN", domestic=True)
+    elif ref["domestic"] is not None:
+        ref["domestic_evidence"] = "国别来自题录明示字段，未在本地国内期刊目录独立核实"
+    if conflict:
+        ref.update(domestic_conflict=True, domestic=None, country="unknown")
+        ref["domestic_evidence"] = (
+            "刊名、ISSN 或出版国别存在冲突，国内归属待核实。" + ref["domestic_evidence"]
+        )
+
+
+def classify_fields(ref):
+    if not ref.get("sources"):
+        ref["sources"] = [
+            "builtin"
+            if ref.get("pmcid") and ref.get("metadata_verified") and not ref.get("user_review")
+            else "crossref"
+        ]
+    ref.setdefault("source_records", [])
+    ref.setdefault("searched_at", "")
+    ref.setdefault("search_terms", [])
+    ref.setdefault("matched_terms", [])
+    ref.setdefault("keywords", [])
+    ref.setdefault("classifications", [])
+    ref.setdefault("import_format", "")
+    ref.setdefault("missing_fields", [])
+    language = str(
+        ref.get("language") or ("en" if "builtin" in ref["sources"] else "unknown")
+    ).casefold()
+    ref["language"] = {
+        "zh": "zh",
+        "zho": "zh",
+        "chi": "zh",
+        "chinese": "zh",
+        "zh-cn": "zh",
+        "zh-tw": "zh",
+        "中文": "zh",
+        "en": "en",
+        "eng": "en",
+        "english": "en",
+        "英文": "en",
+        "unknown": "unknown",
+        "und": "unknown",
+    }.get(language, "other")
+    country = str(ref.get("country", "")).upper()
+    ref["country"] = country if re.fullmatch("[A-Z]{2}", country) else "unknown"
+    if ref["country"] != "unknown":
+        ref["domestic"] = ref["country"] == "CN"
+    elif type(ref.get("domestic")) is not bool:
+        ref["domestic"] = None
+    ref.setdefault("document_type", "journal-article")
+    if ref["document_type"] not in TYPES:
+        ref["document_type"] = "other"
+    ref["doi"] = doi_key(ref.get("doi"))
+    ref["url"] = "https://doi.org/" + ref["doi"] if ref["doi"] else ""
+
+
+def normalize_paper(item, source):
+    if not isinstance(item, dict):
+        raise TypeError("题录必须为对象")
+    title, journal = _text(item.get("title")), _text(item.get("journal"))
+    year = _text(item.get("year") or str(item.get("date", ""))[:4])
+    if not title or not journal or not re.fullmatch("[12][0-9]{3}", year):
+        raise ValueError("题录须有题名、载体名和年份")
+    day = _text(item.get("date") or year)
+    if not re.fullmatch(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", day) or not day.startswith(year):
+        raise ValueError("日期与年份不符")
+    date.fromisoformat(day + "-01-01"[max(0, len(day) - 4) :])
+    doi = doi_key(item.get("doi"))
+    issns = []
+    for value in [item.get("issn", ""), *_texts(item.get("issns") or [], 12)]:
+        value = _text(value).replace("-", "").upper()
+        if re.fullmatch(r"[0-9]{7}[0-9X]", value):
+            issns.append(value[:4] + "-" + value[4:])
+    if source in IMPORT_SOURCES and item.get("source") in IMPORT_SOURCES:
+        source = item["source"]
+    url = _url(item.get("source_url") or item.get("metadata_url"))
+    record = {
+        "source": source,
+        "issns": list(dict.fromkeys(issns)),
+        "doi": doi,
+        "date": day,
+        "year": int(year),
+        "title": title,
+        "journal": journal,
+        "authors": _texts(item.get("authors") or [], 500),
+        "language": _text(item.get("language", "unknown")),
+        "country": _text(item.get("country", "unknown")),
+        "domestic": item.get("domestic") if type(item.get("domestic")) is bool else None,
+        "document_type": _text(item.get("document_type") or "journal-article"),
+        "metadata_url": url or ("https://doi.org/" + doi if doi else ""),
+        "source_url": url,
+        "metadata_incomplete": bool(item.get("metadata_incomplete")),
+    }
+    for key in ("volume", "issue", "article_number", "pages", "source_id", "import_format"):
+        record[key] = _text(item.get(key))
+    for key in (
+        "keywords",
+        "classifications",
+        "missing_fields",
+        "title_hits",
+        "abstract_hits",
+        "equivalent_hits",
+    ):
+        record[key] = _texts(item.get(key) or [])
+    return record
+
+
+def _quality(ref):
+    return (
+        not ref.get("metadata_incomplete"),
+        len(ref.get("date", "")) == 10,
+        bool(ref.get("authors") and ref.get("journal")),
+        bool(ref.get("volume")),
+        bool(ref.get("pages") or ref.get("article_number")),
+        "crossref" in ref.get("sources", []),
+    )
+
+
+def _merge_pair(old, new):
+    def builtin(r):
+        # v0.1 stored the PMC ID and verification flags before source arrays existed.
+        return (
+            "builtin" in r.get("sources", [])
+            or (not r.get("sources") and r.get("pmcid") and r.get("metadata_verified"))
+        ) and not r.get("user_review")
+
+    if builtin(old) and old.get("method_verified"):
+        winner = old
+    elif builtin(new) and new.get("method_verified"):
+        winner = new
+    elif old.get("doi") and not new.get("doi"):
+        winner = old
+    elif old.get("user_review"):
+        winner = old if all(old.get(k) == new.get(k) for k in _FIELDS) else new
+    elif new.get("user_review") or new.get("doi") and not old.get("doi"):
+        winner = new
+    elif builtin(old) or builtin(new):
+        winner = old if builtin(old) else new
+    else:
+        winner = max([new, old], key=_quality)
+    result = deepcopy(winner)
+    records = old.get("source_records", [])[:]
+
+    def record_id(row):
+        return (
+            row["source"],
+            row.get("metadata_url"),
+            row.get("date"),
+            row.get("source_id"),
+            row.get("import_format"),
+            row.get("country"),
+            row.get("domestic"),
+            row.get("journal"),
+            tuple(row.get("issns", [])),
+        )
+
+    known = {record_id(row) for row in records}
+    for row in new.get("source_records", []):
+        if record_id(row) not in known:
+            records.append(row)
+            known.add(record_id(row))
+    result["source_records"] = records
+    result["sources"] = list(
+        dict.fromkeys(
+            [*old.get("sources", ["builtin"] if builtin(old) else []), *new.get("sources", [])]
+        )
+    )
+    if (
+        not result.get("method_verified")
+        and "builtin" not in result["sources"]
+        and (
+            old.get("metadata_conflict")
+            or new.get("metadata_conflict")
+            or (old.get("issns") and new.get("issns") and set(old["issns"]).isdisjoint(new["issns"]))
+            or str(old.get("date", ""))[:4] != str(new.get("date", ""))[:4]
+        )
+    ):
+        result.update(
+            metadata_conflict=True,
+            metadata_incomplete=True,
+            candidate_exportable=False,
+            bibliography_exportable=False,
+        )
+    for key in ("searched_at", "search_terms", "search_systems", "search_mechanisms"):
+        if new.get(key):
+            result[key] = deepcopy(new[key])
+    for key in ("country", "language", "domestic"):
+        if result.get(key) in (None, "", "unknown"):
+            result[key] = next(
+                (r[key] for r in (new, old) if r.get(key) not in (None, "", "unknown")), result.get(key)
+            )
+    for key in ("keywords", "classifications"):
+        result[key] = list(dict.fromkeys(old.get(key, []) + new.get(key, [])))
+    return result
+
+
+def merge_references(refs):
+    """Deduplicate a batch without coalescing distinct DOIs that share a title."""
+    by_id = {}
+    aliases = {}
+    for ref in refs:
+        if ref.get("doi") and ref.get("authors"):
+            aliases.setdefault((_citation_key(ref), ref.get("plan_id")), set()).add(reference_key(ref))
+    for ref in refs:
+        key = reference_key(ref)
+        if not ref.get("doi") and ref.get("authors"):
+            matches = aliases.get((key, ref.get("plan_id")), set())
+            if len(matches) == 1:
+                key = next(iter(matches))
+        key = (ref.get("plan_id"), key)
+        by_id[key] = _merge_pair(by_id[key], ref) if key in by_id else deepcopy(ref)
+    return list(by_id.values())
+
+
+def filter_references(
+    references,
+    *,
+    date_from=None,
+    date_to=None,
+    scheme=None,
+    ranks=None,
+    language=None,
+    domestic=None,
+    document_type=None,
+    sources=None,
+    journal=None,
+    strict=False,
+    as_of=None,
+):
+    """Local flexible view. It does not modify any item's scientific approval."""
+    if scheme == "all":
+        scheme = None
+    if scheme not in (None, "jcr", "cas") or (ranks and not scheme):
+        raise ValueError("分区请指定 jcr 或 cas")
+    first = str(date_from or date.min)
+    last = str(date_to or date.max)
+    if date.fromisoformat(first) > date.fromisoformat(last):
+        raise ValueError("日期范围无效")
+    selected = []
+    for r in references:
+        day = r["date"]
+        if not first[: len(day)] <= day <= last[: len(day)]:
+            continue
+        if strict:
+            now = as_of or date.today()
+            try:
+                start = now.replace(year=now.year - 2)
+            except ValueError:
+                start = date(now.year - 2, 2, 28)
+            if (
+                not r.get("verified")
+                or (scheme and not r["eligible"][scheme])
+                or len(day) != 10
+                or not start <= date.fromisoformat(day) <= now
+            ):
+                continue
+        if ranks:
+            values = {v["rank"] for v in r["rankings"][scheme]} or {"unknown"}
+            if strict:
+                values &= {"Q1", "Q2"} if scheme == "jcr" else {"1", "2"}
+            if values.isdisjoint(ranks):
+                continue
+        if sources and set(sources).isdisjoint(r.get("sources", [])):
+            continue
+        if journal and _norm(journal) not in _norm(r["journal"]):
+            continue
+        if language and language != "all" and language != r.get("language"):
+            continue
+        if domestic not in (None, "all") and (None if domestic == "unknown" else domestic) is not r.get(
+            "domestic"
+        ):
+            continue
+        if document_type and document_type != "all" and document_type != r.get("document_type"):
+            continue
+        selected.append(deepcopy(r))
+    return selected

@@ -1,0 +1,807 @@
+import { importForm, decodeBibliography, libraryForm, libraryChanged, libraryIds, readLibraryFilter } from './library.js'
+import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './ui.js'
+import { discovery } from './discovery.js'
+import { Scene, sceneHTML, legend } from './scene.js'
+import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
+import { plansView, runView, resultView, compareContent, selected, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
+import { evidenceView, referencePageSize, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
+
+const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
+const root=$('#app'), modal=$('dialog'), notice=$('#notice')
+const steps=['体系与机理','方案对比','计算与导入','结果图谱','文献与导出']
+const views=[inputView,plansView,runView,resultView,evidenceView]
+let scene,dialogScene,notifyTimer,afterConfirm,locked=false,previewTimer
+const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
+
+const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+
+async function api(url,body) {
+  let response
+  try {
+    // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
+    response=await fetch(url,{method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
+      headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
+      body:body?JSON.stringify(body):undefined})
+  } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
+  const data=await response.json().catch(()=>null)
+  if(!response.ok||!data) throw Error(data?.error||`工作台返回异常（HTTP ${response.status}）`)
+  return data
+}
+function toast(message,error=false,persist=false) {
+  clearTimeout(notifyTimer)
+  const target=modal.open?$('.modal-notice'):notice
+  target.classList.toggle('error',error)
+  target.innerHTML=(persist?icon('spinner'):icon(error?'warn':'check'))+`<span>${esc(message)}</span>`
+  if(!persist) notifyTimer=setTimeout(()=>target.replaceChildren(),error?8000:3700)
+}
+function report(e) { toast(e.message||'本次操作未完成。',true) }
+async function busy(message,fn) {
+  if(locked) return
+  locked=true
+  root.inert=true
+  root.setAttribute('aria-busy','true')
+  const origin=$('.modal-body',modal)
+  if(origin) origin.inert=true
+  const start=Date.now()
+  toast(message,false,true)
+  const timer=setInterval(()=>{
+    const label=$('.i-spinner+span',modal.open?modal:notice)
+    if(label&&!state.job) label.textContent=`${message} ${Math.floor((Date.now()-start)/1000)} 秒`
+  },1000)
+  try {await fn()} finally {
+    clearInterval(timer)
+    if(origin) origin.inert=false
+    if($('.modal-notice .i-spinner',modal)) $('.modal-notice',modal).replaceChildren()
+    locked=false
+    root.inert=false
+    root.removeAttribute('aria-busy')
+    if($('.i-spinner',notice)) notice.replaceChildren()
+  }
+}
+function closeModal() {
+  discoveryUI.invalidate()
+  dialogScene?.destroy()
+  dialogScene=null
+  afterConfirm=null
+  modal.close()
+  modal.replaceChildren()
+}
+modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
+function dialog(title,html,type='') {
+  closeModal()
+  notice.replaceChildren()
+  modal.className=type
+  modal.innerHTML=`<header class="row between"><h2 id="modal-title">${esc(title)}</h2>${tool('close','关闭','close')}</header>
+    <div class="modal-body">${html}</div><div class="modal-notice" role="status"></div>`
+  modal.showModal()
+}
+function confirmAction(title,body,label,fn,consent='') {
+  dialog(title,`<div class="stack">${body}
+    ${consent?`<label class="check"><input type="checkbox" id="consent">${esc(consent)}</label>`:''}
+    <div class="row end">${btn('close','取消','','outline')}${btn('confirm',label,'','primary',consent?'disabled':'')}</div></div>`)
+  afterConfirm=fn
+}
+function choices(title,content) {
+  dialog(title,`<input type="search" id="choice-search" aria-label="搜索${title}" placeholder="输入关键词筛选">
+    <div class="choices">${content}</div>
+    <p id="no-match" hidden>没有匹配项，请调整关键词。</p>`)
+  $('#choice-search').focus({preventScroll:true})
+}
+const hasChanges=()=>state.dirty||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
+function replaceDraft(fn) {
+  if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
+  else return fn()
+}
+window.addEventListener('pagehide',()=>{if(modal.open) closeModal()})
+window.addEventListener('beforeunload',e=>{if(hasChanges()){e.preventDefault();e.returnValue=true}})
+function header() {
+  const {project:p,step,dirty}=state
+  const max=(!p||dirty)?0:p.selected_plan_id?4:1
+  return `<header class="mast">
+    <button type="button" class="brand" data-act="about" title="MolWeave contributors · 非商业免费，商用须事先另获书面许可 · 点击查看来源" aria-label="机理谱 MolWeave 来源与授权">
+      <img src="/assets/mark.svg" width="38" height="38" alt=""><b>机理谱</b><span>MolWeave</span></button>
+    <nav aria-label="工作流程">${steps.map((name,i)=>`<button type="button" data-act="go" data-i="${i}" class="step ${step===i?'current':i<step?'past':''}" ${i>max?'disabled':''} ${step===i?'aria-current="step"':''} aria-label="第 ${i+1} 步 ${name}">
+      <i>${i+1}</i><span>${name}</span></button>`).join('')}</nav>
+    <div class="mast-actions row">${btn('new','新建','plus','outline')}${tool('history','历史项目','history')}${tool('help','使用说明','help')}</div>
+  </header>`
+}
+function render(keep=false) {
+  if(!locked) notice.replaceChildren()
+  const y=window.scrollY
+  const side=$('.fields')?.scrollTop
+  clearTimeout(previewTimer)
+  scene?.destroy()
+  scene=null
+  closeModal()
+  document.title=`${steps[state.step]} · 机理谱 MolWeave`
+  root.innerHTML=header()+views[state.step](state)+(state.step?`<footer class="credits">
+    ${btn('about','MolWeave 机理谱 · MolWeave contributors · 来源与授权','info','text muted')}
+    <small>非商业免费，下载、使用、修改和分发须注明来源，商用须事先另获书面许可。</small>
+  </footer>`:'')
+  if(!state.step) {
+    scene=new Scene($('.scene'))
+    showDraft(scene,state)
+    if(keep) $('.fields').scrollTop=side||0
+    $('.systems .active')?.scrollIntoView({inline:'nearest',block:'nearest'})
+  }
+  const thumb=$('.thumbs [aria-pressed=true]')
+  if(thumb) thumb.scrollIntoView({inline:'nearest',block:'nearest'})
+  window.scrollTo(0,keep?y:0)
+}
+function resetDiscovery() {
+  Object.assign(state,{query:null,undoQuery:null,advice:null})
+}
+function fresh(example=null) {
+  resetDiscovery()
+  Object.assign(state,{project:null,search:null,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
+    example:Boolean(example),dirty:false,archive:null,job:null,undo:null})
+  render()
+}
+function keepSelection(p,merged=false) {
+  const search=state.search,previous=state.project
+  if(merged) {
+    // Never undo server-side invalidations when refreshing the union of sources.
+    const old=new Map(previous.literature.map(r=>[r.id,r]))
+    search.library.recent=new Set(p.literature.filter(r=>!old.has(r.id)).map(r=>r.id))
+    for(const id of previous.selected_literature_ids) if(!p.selected_literature_ids.includes(id)) search.ids.delete(id)
+    for(const id of previous.selected_bibliography_ids||[]) {
+      if(!p.selected_bibliography_ids?.includes(id)) search.library.ids.delete(id)
+    }
+    for(const ref of p.literature) if(old.get(ref.id)?.user_review&&!ref.user_review) {
+      search.ids.delete(ref.id)
+      search.library.ids.delete(ref.id)
+    }
+  }
+  const eligible=new Set(p.literature.filter(r=>matches(r,search)).map(r=>r.id))
+  for(const id of search.ids) if(!eligible.has(id)) search.ids.delete(id)
+  search.library.ids=new Set(libraryIds(p,search.library))
+  state.project=p
+  state.archive=null
+}
+function load(p,step,keep=false,retain=false) {
+  const pending=retain?state.search:null
+  if(!retain) resetDiscovery()
+  Object.assign(state,{project:p,step,active:0,dirty:false,example:false,archive:null,
+    focus:Math.max(0,p.plans.findIndex(x=>x.id===p.selected_plan_id)),
+    undo:null,draft:draftFrom(p),search:resetSearch(p),figure:Math.max(0,p.figures.length-1),job:null})
+  if(pending) {
+    state.search=pending
+    keepSelection(p)
+  }
+  render(keep)
+}
+function dirty() {
+  state.undo=null
+  $('.undo-row')?.remove()
+  state.example=false
+  state.dirty=true
+  $$('.step:not(.current)').forEach(el=>el.disabled=true)
+  if(state.project) $('#generate').innerHTML='新建项目并生成方案'+icon('next')
+}
+function updateText(key,value) {
+  const {draft,active}=state
+  const sys=draft.systems[active]
+  if(key==='name'&&draft.systems.length===1&&draft.name===sys.name) draft.name=value
+  sys[key]=value
+  if(key==='name'&&$('.systems .active')) $('.systems .active').textContent=value||`体系 ${active+1}`
+  if(key==='fragments') $('.fragments summary span').textContent=value.trim()?value.split(/[|｜;；]/).length+' 个片段':'可选'
+  dirty()
+  clearTimeout(previewTimer)
+  previewTimer=setTimeout(()=>{if(scene) showDraft(scene,state)},200)
+}
+async function init() {
+  try {
+    state.boot=await api('/api/bootstrap')
+    fresh(state.boot.examples[0])
+  } catch(error) {
+    root.innerHTML=`<div class="splash"><img src="/assets/mark.svg" alt="" width="44" height="44">
+      <h1>本地工作台尚未就绪</h1><p>${esc(error.message)}</p>${btn('retry','重试','reset','outline')}</div>`
+  }
+}
+async function create() {
+  if(state.project&&!state.dirty) {state.step=1;render();return}
+  const data=payload(state.draft)
+  if(new Blob([JSON.stringify(data)]).size>24*1024**2) throw Error('项目输入合计超过 24 MiB。请减少体系或用文字描述规划。')
+  await busy('正在本机解析结构、生成方案…',async()=>load(await api('/api/projects',data),1))
+}
+async function selectPlan() {
+  const p=state.project,plan=p.plans[state.focus]
+  if(plan.id===p.selected_plan_id) {state.step=2;render();return}
+  const apply=()=>busy('正在生成输入、匹配离线文献…',async()=>{
+    load(await api(endpoint('/select'),{plan_id:plan.id}),2)
+  })
+  if(p.selected_plan_id) confirmAction('更换分析方案？',`<p>将清空原方案的计算结果、相关文件与文献选择，保留初始结构。请先导出需要保留的资料。</p>
+    <p>新方案为「${esc(plan.title)}」。</p>`,'确认更换',apply)
+  else await apply()
+}
+async function readFile(file,limit) {
+  if(!file||!file.size) throw Error('请选择非空文本文件。')
+  if(file.size>limit) throw Error(`文件超过 ${Math.floor(limit/1024/1024)} MiB，无法导入。`)
+  try {
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+    if(text.includes('\0')||!text.trim()) throw Error()
+    return text
+  } catch {throw Error('请使用包含有效内容的 UTF-8 文本文件。')}
+}
+function pickFile(accept,fn,multiple=false) {
+  const picker=document.createElement('input')
+  picker.type='file'
+  picker.accept=accept
+  picker.multiple=multiple
+  picker.onchange=()=>{if(picker.files[0]) Promise.resolve(fn(multiple?[...picker.files]:picker.files[0])).catch(report)}
+  picker.click()
+}
+function editSystems(label,fn) {
+  const {draft,active,dirty:wasDirty,example}=state
+  const undo={label,draft:{...draft,systems:draft.systems.slice()},active,dirty:wasDirty,example}
+  fn()
+  dirty()
+  state.undo=undo
+  render(true)
+}
+async function readStructure(file,fallback) {
+  const format=structureFormat(file.name,fallback)
+  if(!format) throw Error(`未识别 ${file.name} 的格式，请单独导入并指定格式。`)
+  const text=await readFile(file,16*1024**2)
+  if(text.length>4000000) throw Error('单个结构文件最多 400 万字符。大体系可以先用文字描述进行规划。')
+  const name=file.name.replace(/\.[^.]*$/,'').slice(0,128)||file.name.slice(0,128)
+  return {...blankSystem(),name,format,text}
+}
+function batchFiles() {
+  const draft=state.draft
+  pickFile('',files=>busy('正在读取本机结构文件…',async()=>{
+    if(draft!==state.draft||state.step!==0||!$('.system-list',modal)) return
+    const pristine=draft.systems.length===1&&JSON.stringify(draft.systems[0])===JSON.stringify(blankSystem())
+    const start=pristine?0:draft.systems.length
+    if(files.length+start>8) throw Error(`本次最多可导入 ${8-start} 个文件。未修改输入。`)
+    const added=[]
+    for(const file of files) added.push(await readStructure(file,null))
+    editSystems(`已导入 ${files.length} 套结构，请核对电子态`,()=>{
+      draft.systems=[...draft.systems.slice(0,start),...added]
+      state.active=start
+    })
+    dialog('管理体系',systemOverview(draft,start))
+  }),true)
+}
+function structureFile() {
+  const {draft,active}=state,s=draft.systems[active]
+  pickFile('',async file=>{
+    const next=await readStructure(file,s.format)
+    if(state.draft!==draft||state.active!==active||state.step!==0) return
+    const apply=()=>editSystems('已载入文件，请核对格式与电子态',()=>{
+      if(draft.systems.length===1&&draft.name===s.name) draft.name=next.name
+      draft.systems[active]={...next,role:s.role}
+    })
+    if(s.text.trim()) confirmAction('替换当前结构？',`<p>载入 ${esc(file.name)}，将替换体系名称与结构，并重置电荷、自旋和片段划分。</p>`,'替换',apply)
+    else apply()
+  })
+}
+function importLog() {
+  const id=$('#log-system').value,engine=$('#log-engine').value,p=state.project
+  pickFile('.log,.out,.txt',async file=>{
+    const text=await readFile(file,10*1024**2)
+    if(state.project!==p||state.step!==2||$('#log-engine').value!==engine||$('#log-system').value!==id) return
+    const comparisonOption=engine==='gaussian'?`<div class="demo">
+      <label class="check"><input id="comparison" type="checkbox">仅作外部对照图</label>
+      <small>按日志原方法与基组独立绘图。即使方法相同，也不计入所选方案，不改变方案或文献。</small>
+      <small>需要完整收敛、可绘图的记录，且原子顺序、电荷与自旋多重度必须和非周期输入结构相符。</small>
+    </div>`:''
+    let comparison=false
+    confirmAction('导入日志',`<p>将 ${esc(engineName(engine))} 日志 ${esc(file.name)} 关联到「${esc(p.systems.find(s=>s.id===id)?.name)}」。原始日志会保存到本机项目并随资料包导出。</p>
+      <p>请先确认文件不含敏感信息，并核对方法、基组和几何。</p>${comparisonOption}`,
+      '解析并保存',()=>busy('正在解析日志…',async()=>{
+        const body={system_id:id,text,engine}
+        if(engine==='gaussian'&&comparison) body.comparison=true
+        load(await api(endpoint('/import'),body),3,false,true)
+      }))
+    const toggle=$('#comparison',modal)
+    if(toggle) toggle.onchange=()=>{
+      comparison=toggle.checked
+      $('[data-act=confirm]',modal).textContent=comparison?'生成外部对照图':'解析并保存'
+    }
+  })
+}
+function importCube() {
+  const p=state.project,system_id=$('#cube-system').value,quantity=$('#quantity').value
+  if(!$('#slice').reportValidity()) return
+  const slice_index=$('#slice').valueAsNumber||null
+  const label=quantity==='orbital'?'轨道振幅':'总电子密度'
+  pickFile('.cube,.cub,.txt',async file=>{
+    const text=await readFile(file,16*1024**2)
+    if(state.project!==p||state.step!==2) return
+    confirmAction('导入 Cube 截面',
+      `<p>将 ${esc(file.name)} 关联到「${esc(p.systems.find(s=>s.id===system_id)?.name)}」。</p>
+      <p>${label} · ${slice_index?'第 '+slice_index+' 层':'自动选层'}。请核对原子顺序、坐标和单位。</p>
+      <p>原文件保存在本机项目中并随 ZIP 导出。此操作只绘图，不运行量化计算。</p>`,
+      '解析并绘图',()=>busy('正在生成截面…',async()=>load(
+        await api(endpoint('/cube'),{system_id,quantity,slice_index,text}),3,false,true)))
+  })
+}
+function importTrajectory(sample) {
+  const p=state.project,system_id=sample?.system_id||$('#trajectory-system').value
+  const ask=(filename,text)=>{
+    if(state.project!==p||state.step!==2) return
+    const name=p.systems.find(s=>s.id===system_id)?.name
+    confirmAction('导入多帧 XYZ',
+      `<p>将 ${esc(filename)} 关联到「${esc(name)}」。${sample?'示例为手工几何变化，仅供演示。':'请确认文件以 Å 为单位，原子顺序一致，周期边界已展开。'}</p>
+      <p>原始数据保存在本机并随 ZIP 导出。本次只做结构统计，不运行分子动力学。</p>`,
+      '导入并统计',()=>busy('正在分析多帧 XYZ…',async()=>load(
+        await api(endpoint('/trajectory'),{system_id,text}),3,false,true)))
+  }
+  if(sample) ask(sample.name,sample.text)
+  else pickFile('.xyz,.txt',async file=>ask(file.name,await readFile(file,16*1024**2)))
+}
+async function job(engine) {
+  await busy('正在提交本机任务…',async()=>{
+    let data=await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
+    const start=Date.now()
+    while(['running','queued'].includes(data.status)) {
+      state.job=data
+      toast(`${engineName(engine)} · ${data.message||'处理中'}（${Math.round((Date.now()-start)/1000)} 秒）`,false,true)
+      await new Promise(resolve=>setTimeout(resolve,1000))
+      data=await api(`/api/jobs/${encodeURIComponent(data.id)}`)
+    }
+    const p=await api(endpoint())
+    load(p,data.status==='success'||p.results.length>state.project.results.length?3:2,false,true)
+    toast(data.message||'请检查任务记录。',data.status!=='success')
+  })
+}
+function run(engine) {
+  const p=state.project,x=selected(p)
+  if(!canRun(p,state.boot.capabilities,engine)) throw Error('引擎不可用或方案条件不足。')
+  const scope={
+    vmd:'将本项目的输入坐标或 SMILES 初猜交给本机 VMD 渲染。不会自动采用优化后的几何。',
+    pymol:'将输入坐标或 SMILES 初猜交给本机 PyMOL 渲染，不自动采用优化后的几何。如本方案中同体系最近一次成功 PySCF 计算生成了电子密度或 HOMO 预览网格，将一并绘制等值面。不会使用外部导入的 Cube。',
+    xtb:'将已核对的坐标、电荷和自旋设置交给本机 tblite 计算 GFN2-xTB 单点。',
+    cp2k:'将方案生成的周期输入文件交给本机 CP2K 计算。',
+    gaussian:'将所选方案的输入文件交给本机 Gaussian 计算。',
+    pyscf:'将所选方案的结构与设置交给本机 PySCF 计算。',
+    rdkit:'将本体系 SMILES 交给本机 RDKit 执行 ETKDGv3 与 MMFF94s 构象筛查。仅比较力场相对势能，不提供 DFT、自由能或动力学结论。'
+  }
+  confirmAction(`启动本机 ${engineName(engine)}？`,`<p>${esc(x.title)} · ${esc(x.method)} / ${esc(x.basis)}</p>
+    <p>${scope[engine]}</p>${engine==='xtb'?xtbInputs(p):''}
+    <p>涉及体系为 ${esc(p.systems.map(s=>s.name).join('、'))}。本次使用本机资源，输出保存至项目目录。请确认已正确安装且有权使用该软件。</p>
+    ${warnings(x.warnings)}`,'启动一次',()=>job(engine),'我同意本次调用该软件处理上述数据。')
+}
+function structures(index=0) {
+  const p=state.project,s=p.systems[index],data=p.structures.find(st=>st.id===s.id)
+  dialog('检查输入结构',`${systemTabs(p.systems,index)}${sceneHTML()}${warnings(data?.warnings||p.structure_warnings)}`,'wide structure-modal')
+  dialogScene=new Scene($('.scene',modal))
+  const title=`<h2>${esc(s.name)}</h2><div class="meta"><span>${formats[s.format]}</span><span>${data?esc(data.formula)+' · '+data.atoms.length+' 个原子':'仅规划'}</span></div>`
+  dialogScene.set(data,title,legend(data?.atoms),'<p>没有可用的几何结构，仍可查看规划。</p>')
+}
+function rankingUpdate(scheme,text) {
+  return busy('正在本机重新匹配分区…',async()=>{
+    const p=await api(endpoint('/rankings'),{scheme,text,trusted:true})
+    keepSelection(p)
+    const previous=state.search
+    state.search=resetSearch(p)
+    state.search.library=previous.library
+    state.search.view=previous.view
+    state.search.scheme=scheme
+    render()
+    toast(`${schemes[scheme]} 已更新，本地表 ${p.ranking_counts?.[scheme]||0} 行。`)
+  })
+}
+async function reviewChange(index,form=null) {
+  const {project:p,search:s}=state
+  const ref=p.literature[index]
+  const body={reference_id:ref.id,plan_id:p.selected_plan_id}
+  if(form) {
+    if(!canReview(ref)||!form.elements.confirmed.checked||!form.reportValidity()) return
+    body.doi=ref.doi
+    for(const k of ['source_url','method','basis','locator','relevance']) {
+      body[k]=form.elements[k].value.trim()
+      if(!body[k]) throw Error('请填写全部核对字段。')
+    }
+    body.confirmed=true
+    form.elements.confirmed.checked=false
+    $('button[type=submit]',form).disabled=true
+  }
+  await busy('正在更新原文证据…',async()=>{
+    const next=await api(endpoint(form?'/review':'/unreview'),body)
+    keepSelection(next)
+    s.ids.delete(ref.id)
+    const i=next.literature.findIndex(r=>r.id===ref.id)
+    const qualify=i>=0&&matches(next.literature[i],s)
+    s.view=qualify?'verified':'pending'
+    s.source=''
+    const pool=next.literature.filter(r=>matches(r,s)===qualify)
+    s.page=Math.max(0,Math.floor(pool.indexOf(next.literature[i])/referencePageSize))
+    render()
+    $(`[data-reference="${i}"]`)?.scrollIntoView({block:'start'})
+    toast(form?(qualify?'核对记录已保存。符合当前筛选，请按需勾选。':'核对记录已保存，当前筛选下仍不符合条件。'):'已撤回用户核对记录。')
+  })
+}
+function downloadPath(url,filename) {
+  const a=document.createElement('a')
+  a.href=url
+  a.download=filename
+  a.click()
+}
+async function readRefs(file,form) {
+  if(!file) return
+  if(file.size>8_000_000) throw Error('题录文件过大，请分批导入。')
+  const {text,encoding}=decodeBibliography(new Uint8Array(await file.arrayBuffer()))
+  if(!form.isConnected||$('#ref-file').files[0]!==file) return
+  form.elements.text.value=text
+  $('#ref-file-note').textContent=`已按 ${encoding.toUpperCase()} 解码，共 ${text.length} 字符。请检查上方文本，按当前编辑内容合并。`
+}
+async function importReferences(form) {
+  if(!form.reportValidity()||!form.elements.authorized.checked) return
+  const {source,format,text}=form.elements
+  const body={plan_id:state.project.selected_plan_id,source:source.value,format:format.value,text:text.value}
+  form.elements.authorized.checked=false
+  $('button[type=submit]',form).disabled=true
+  await busy('正在本机解析并合并题录…',async()=>{
+    const next=await api(endpoint('/literature/import'),body)
+    keepSelection(next,true)
+    state.search.library.filter={}
+    Object.assign(state.search,{view:'library',page:0,source:''})
+    const record=next.search_history?.at(-1)
+    render()
+    toast(`导入完成，新增 ${record?.added??'—'} 篇。${record?.warnings?.length?'请查看记录中的提示。':''}`,Boolean(record?.warnings?.length))
+  })
+}
+function filterBooks(filter) {
+  state.search.library.filter=filter
+  state.search.page=0
+  render(true)
+  $('.book-tabs').scrollIntoView({block:'nearest'})
+}
+async function downloadLibrary(kind,ext) {
+  const general=kind==='bibliography'
+  if(general&&(libraryChanged(state.project,state.search.library)||!state.search.library.ids.size)) return
+  if(!['ris','enw','csv'].includes(ext)) return
+  return busy(general?'正在生成一般文库…':'正在生成独立候选清单…',async()=>{
+    const response=await fetch(endpoint('/'+kind+'.'+ext),{
+      mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store'
+    }).catch(()=>null)
+    if(!response) throw Error('无法连接本机服务。请检查工作台是否仍在运行。')
+    if(!response.ok) {
+      const data=await response.json().catch(()=>null)
+      throw Error(data?.error||'无法导出，请重新核对题录完整性。')
+    }
+    const url=URL.createObjectURL(await response.blob())
+    downloadPath(url,kind+'.'+ext)
+    setTimeout(()=>URL.revokeObjectURL(url),30000)
+    toast(general?'已生成普通书目，不包含严格文库的遴选结论。':'待核实候选已单独生成。建议导入临时库。')
+  })
+}
+async function exportZip(endnoteOnly=false) {
+  if(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)) throw Error('请先保存筛选与文献选择。')
+  await busy('正在生成 ZIP…',async()=>{
+    const result=await api(endpoint('/export'),{})
+    const url=localURL(result.url)
+    if(!url) throw Error('未收到有效的本机资料包地址。')
+    state.archive=result
+    render(true)
+    if(!endnoteOnly) downloadPath(url,result.filename)
+    if(endnoteOnly&&!result.files?.length) throw Error('当前快照没有可导出的题录，请重新核查筛选条件。')
+    toast(endnoteOnly?'题录已生成，请选择 RIS 或 ENW。':'本机资料包已生成。')
+  })
+}
+
+async function act(button) {
+  const {act:action,i}=button.dataset,index=Number(i)
+  const {draft,active,boot,project:p,search:s}=state
+  const sys=draft?.systems[active]
+  if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
+  switch(action) {
+    case 'retry': return init()
+    case 'go': state.step=index;render();return
+    case 'close': closeModal();return
+    case 'confirm': {
+      if($('#consent')&&!$('#consent').checked) return
+      const fn=afterConfirm
+      closeModal()
+      return fn?.()
+    }
+    case 'new': return replaceDraft(()=>fresh())
+    case 'history': return busy('正在读取本机项目…',async()=>{
+      state.boot=await api('/api/bootstrap')
+      if(!state.boot.projects.length) return dialog('历史项目','<p>尚无本机项目。生成方案时将自动保存输入。</p>')
+      choices('历史项目',state.boot.projects.map((x,n)=>
+        btn('open',`<span>${esc(x.name)}<small>${esc(x.direction)} · ${esc(new Date(x.updated_at).toLocaleString('zh-CN'))}</small></span>${icon('right')}`,'folder','',`data-i="${n}"`)).join(''))
+    })
+    case 'open': return replaceDraft(()=>busy('正在读取项目…',async()=>{
+      const item=await api('/api/projects/'+encodeURIComponent(boot.projects[index].id))
+      load(item,item.selected_plan_id?item.results.length?3:2:1)
+    }))
+    case 'help': dialog('使用说明与授权',`<div class="stack help">
+      <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
+      <h3>从结构或文字开始</h3>
+      <p>用示例库快速体验，或新建空白项目。从管理体系批量导入，按体系选择格式、角色、电荷和自旋。未知项可留空。大分子仅限常规非操作性物化分析。</p>
+      <p>XYZ 预览按距离示意连线，水二聚体虚线标注输入坐标的原子间距。其他格式将在生成方案时解析。初猜构型和测距不能证明结合或稳定性。</p>
+      <h3>方案、文件与计算</h3>
+      <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
+      <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
+      <h3>可选 AI 解读</h3>
+      <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
+      <h3>证据与导出</h3>
+      <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期与数量，逐次预览确认后检索。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
+      <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。</p>
+    </div>`);return
+    case 'about':dialog('来源与授权',`<div class="stack">
+      <div class="row"><img src="/assets/mark.svg" width="38" height="38" alt=""><h3>MolWeave 机理谱 · ${esc(boot.version)}</h3></div>
+      <p>${esc(boot.attribution?.copyright||'Copyright (c) 2026 MolWeave contributors')}</p>
+      <p>原始来源　<a class="text" href="https://github.com/JuuWaii/molweave" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">https://github.com/JuuWaii/molweave${icon('external',14)}</a></p>
+      <p>${esc(boot.attribution?.terms||'下载、使用、修改与分发均须保留原始来源。非商业免费，商用须事先另获书面许可。')}修改版须保留署名并注明改动。</p>
+      <p>第三方软件、数据和依赖按各自许可使用。完整条款见随附许可文件。</p>
+      <small>《MolWeave 非商业使用与来源署名许可 1.0》</small>
+      <div class="row"><a class="text" href="/license" target="_blank" rel="noopener noreferrer">本机许可全文</a>
+        <a class="text" href="/notice" target="_blank" rel="noopener noreferrer">来源声明</a></div>
+      ${btn('help','返回使用说明','back','outline')}
+    </div>`);return
+    case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
+      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em><small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
+    case 'example': return replaceDraft(()=>fresh(boot.examples[index]))
+    case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
+    case 'direction':
+      draft.direction=directions[index]
+      $('#direction').value=draft.direction
+      dirty()
+      closeModal()
+      return
+    case 'manage':dialog('管理体系',systemOverview(draft,active));return
+    case 'batch':return batchFiles()
+    case 'editSystem':
+      state.active=index;render(true)
+      $('[data-system=name]').focus()
+      return
+    case 'duplicate':case 'add': if(draft.systems.length<8) {
+      const copy=action==='duplicate'?draft.systems[index]:null
+      editSystems(copy?'已复制，请核对角色和电子态':'已新增空白体系',()=>{
+        const item=copy?{...copy,name:copy.name.slice(0,123)+' 副本'}:blankSystem()
+        state.active=draft.systems.push(item)-1
+      })
+      $('[data-system=name]').focus()
+    } return
+    case 'undoSystem': if(state.undo) {
+      const {draft,active,dirty,example}=state.undo
+      Object.assign(state,{draft,active,dirty,example,undo:null})
+      render(true)
+    } return
+    case 'remove': confirmAction('移除此体系？',`<p>将从当前输入移除「${esc(sys.name||'未命名体系')}」。</p>`,'移除',()=>
+      editSystems('已移除一套体系',()=>{
+        draft.systems.splice(active,1)
+        state.active=Math.max(0,active-1)
+      }));return
+    case 'system':
+      if(dialogScene) structures(index)
+      else { state.active=index;render(true) }
+      return
+    case 'increase': case 'decrease': {
+      const input=$('input',button.parentNode)
+      if(action==='increase') input.stepUp()
+      else input.stepDown()
+      updateText(input.dataset.system,input.value)
+      return
+    }
+    case 'editText':
+      dialog('编辑结构或描述',`<div class="stack">
+        <p>${esc(formats[sys.format])} · 请核对格式、原子编号与片段划分。</p>
+        <textarea id="bigtext" class="structure" spellcheck="false" maxlength="4000000" rows="16" aria-label="结构全文"></textarea>
+        <div class="row end">${btn('close','取消','','outline')}${btn('saveText','应用','check','primary')}</div></div>`,'wide')
+      $('#bigtext').value=sys.text
+      return
+    case 'saveText': updateText('text',$('#bigtext').value);render(true);return
+    case 'structureFile': return structureFile()
+    case 'focus': case 'compareFocus':state.focus=index;render(true);return
+    case 'structures':return structures()
+    case 'compare':dialog('并列阅读方案',compareContent(p),'wide');return
+    case 'selectPlan':return selectPlan()
+    case 'run':return run(button.dataset.engine)
+    case 'fileTab':
+      $$('[data-act=fileTab]').forEach((tab,j)=>{
+        tab.classList.toggle('active',j===index)
+        tab.setAttribute('aria-pressed',String(j===index))
+      })
+      $$('[data-import]').forEach((view,j)=>view.hidden=j!==index)
+      return
+    case 'files':$('.records').scrollIntoView({block:'start'});return
+    case 'importLog':return importLog()
+    case 'importCube':return importCube()
+    case 'trajectory':return importTrajectory()
+    case 'trajectoryDemo':return importTrajectory(boot.trajectory_example)
+    case 'trajectoryFile': {
+      const url=URL.createObjectURL(new Blob([boot.trajectory_example.text],{type:'text/plain;charset=utf-8'}))
+      downloadPath(url,'MolWeave-water-geometry-demo.xyz')
+      setTimeout(()=>URL.revokeObjectURL(url),30000)
+      return
+    }
+    case 'figure':state.figure=index;render(true);return
+    case 'lightbox': {
+      const f=p.figures[state.figure]
+      dialog(f.title,`<img class="lightbox" alt="${esc(f.title)}" src="${esc(localURL(f.url))}"><p>${esc(f.caption)}</p>`,'wide')
+      return
+    }
+    case 'importRefs':dialog('中文数据库与题录导入',importForm(),'discovery');return
+    case 'filterLibrary':dialog('筛选一般文库',libraryForm(p,s.library.filter),'discovery');return
+    case 'resetLibrary':filterBooks({});return
+    case 'selectedBooks':
+      s.library.filter=s.library.filter.selected?{}:{selected:true}
+      filterBooks(s.library.filter)
+      return
+    case 'restoreLibrary':case 'emptyLibrary':
+      s.library.ids=new Set(action==='restoreLibrary'?p.selected_bibliography_ids:[])
+      state.archive=null
+      render(true)
+      return
+    case 'pageLibrary': {
+      const ids=$$('[data-book]').map(el=>p.literature[Number(el.dataset.book)].id)
+      const clear=ids.every(id=>s.library.ids.has(id))
+      for(const id of ids) {
+        if(clear) s.library.ids.delete(id)
+        else s.library.ids.add(id)
+      }
+      state.archive=null
+      render(true)
+      return
+    }
+    case 'saveLibrary': return busy('正在保存一般文库选择…',async()=>{
+      const ids=libraryIds(p,s.library)
+      const updated=await api(endpoint('/bibliography'),{plan_id:p.selected_plan_id,ids})
+      keepSelection(updated)
+      s.library.ids=new Set(updated.selected_bibliography_ids)
+      render(true)
+      toast(`一般文库已保存，共 ${s.library.ids.size} 篇。`)
+    })
+    case 'library':case 'pending':case 'verified':
+      s.view=action;s.page=0;s.source='';render(true)
+      $('.literature .tabs').scrollIntoView({block:'nearest'})
+      return
+    case 'refPage':
+      s.page=index
+      render(true)
+      $('.literature .tabs').scrollIntoView({block:'start'})
+      return
+    case 'review': {
+      const ref=p.literature[index]
+      if(canReview(ref)) dialog('用户核对原文',reviewForm(ref,selected(p),index))
+      return
+    }
+    case 'unreview': confirmAction('撤回用户核对记录？',
+      `<p>「${esc(p.literature[index].title)}」将恢复原有题录与证据，取消该条选择。分区表保持不变。</p>`,
+      '确认撤回',()=>reviewChange(index));return
+    case 'rankings':dialog('本地分区表',rankForm(s.scheme));return
+    case 'templateExtra': case 'template': {
+      const url=URL.createObjectURL(new Blob(['\uFEFF' +csvHeader+(action==='templateExtra'?',index,index_source,jif':'')+'\r\n'],{type:'text/csv;charset=utf-8'}))
+      downloadPath(url,`MolWeave-${$('#rank-type').value}.csv`)
+      setTimeout(()=>URL.revokeObjectURL(url),30000)
+      return
+    }
+    case 'trust': {
+      if(!$('#consent').checked) return
+      const scheme=$('#rank-type').value,file=$('#csv').files[0]
+      const text=await readFile(file,24*1024**2)
+      if(!modal.open||!$('#consent')?.checked||$('#csv')?.files[0]!==file||$('#rank-type')?.value!==scheme) return
+      closeModal()
+      return rankingUpdate(scheme,text)
+    }
+    case 'clearTable': {
+      const scheme=$('#rank-type').value
+      confirmAction('清空本地分区表？',`<p>仅清除本项目的 ${schemes[scheme]} 表，重新匹配并重置已选题录。</p>`,'确认清空',()=>rankingUpdate(scheme,''))
+      return
+    }
+    case 'saveRefs': return busy('正在核验所选题录…',async()=>{
+      const updated=await api(endpoint('/references'),searchPayload(p,s))
+      state.project=updated
+      state.archive=null
+      render(true)
+      toast('筛选条件和选择已保存。')
+    })
+    case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
+    case 'export':return exportZip()
+    case 'endnote':return exportZip(true)
+    case 'package':$('.package').scrollIntoView({block:'start'});return
+  }
+}
+
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-act]')
+  if(button&&!button.disabled&&!locked) act(button).catch(report)
+})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!modal.open&&$('.scene.expanded')) $('.scene [data-act=expand]').click()
+})
+document.addEventListener('submit',e=>{
+  e.preventDefault()
+  if(locked) return
+  if(e.target.id==='library-filter') {
+    try {filterBooks(readLibraryFilter(new FormData(e.target)))} catch(error){report(error)}
+  }
+  if(e.target.id==='import-refs') importReferences(e.target).catch(report)
+  if(e.target.id==='input') create().catch(report)
+  if(e.target.id==='review-form') reviewChange(Number(e.target.dataset.i),e.target).catch(report)
+})
+document.addEventListener('input',e=>{
+  const el=e.target
+  discoveryUI.input(el)
+  if(el.form?.id==='import-refs') {
+    if(el.name!=='authorized') el.form.elements.authorized.checked=false
+    $('button[type=submit]',el.form).disabled=!el.form.elements.authorized.checked
+  }
+  if(el.form?.id==='review-form') {
+    if(el.name!=='confirmed') el.form.elements.confirmed.checked=false
+    $('button[type=submit]',el.form).disabled=!el.form.elements.confirmed.checked
+  }
+  if(el.id==='choice-search') {
+    const term=el.value.toLowerCase().trim()
+    const items=$$('.choices button',modal)
+    items.forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(term))
+    $('#no-match').hidden=items.some(b=>!b.hidden)
+  }
+  if(el.dataset.field) {
+    state.draft[el.dataset.field]=el.value
+    dirty()
+  }
+  if(el.dataset.system) {
+    updateText(el.dataset.system,el.value)
+    if(el.dataset.system==='format') render(true)
+  }
+})
+document.addEventListener('change',e=>{
+  const el=e.target
+  if(el.id==='ref-file') {
+    const file=el.files[0],form=el.form
+    if(file) busy('正在本机解码…',()=>readRefs(file,form)).catch(report)
+  }
+  if(el.name==='period') $('#custom-dates').hidden=el.value!=='custom'
+  if(el.name==='zone') $$('[data-zone]').forEach(box=>box.hidden=box.dataset.zone!==el.value)
+  if(el.dataset.atoms!==undefined) {
+    const rows=atomRows(state.project.results[Number(el.dataset.atoms)],state.project)
+    const box=$('.atom-table',el.closest('details'))
+    box.innerHTML=atomicTable(rows,el.value)
+    box.scrollTop=0
+  }
+  if(el.id==='consent') {
+    $('[data-act=confirm],[data-act=trust]',modal).disabled=!el.checked
+  }
+  if(el.id==='rank-type'||el.id==='csv') {
+    $('#consent').checked=false
+    $('[data-act=trust]').disabled=true
+  }
+  const s=state.search
+  if(el.id==='source-filter') {
+    s.source=el.value
+    s.page=0
+    render(true)
+  }
+  if(el.name==='scheme'||el.name==='rank') {
+    const key=el.dataset.scheme||el.value
+    if(el.name==='rank') {
+      const items=$$(`[name=rank][data-scheme=${key}]:checked`).map(x=>x.value)
+      if(!items.length) {el.checked=true;toast('每套体系至少保留一个区间。',true);return}
+      s.byScheme[key]=items
+    }
+    s.scheme=key
+    s.view='verified'
+    s.page=0
+    s.source=''
+    for(const ref of state.project.literature) if(!matches(ref,s)) s.ids.delete(ref.id)
+    state.archive=null
+    render(true)
+  }
+  if(el.dataset.book!==undefined) {
+    const ref=state.project.literature[+el.dataset.book]
+    if(el.checked&&ref.bibliography_exportable===true) s.library.ids.add(ref.id)
+    else s.library.ids.delete(ref.id)
+    state.archive=null
+    render(true)
+  }
+  if(el.dataset.ref!==undefined) {
+    const ref=state.project.literature[+el.dataset.ref]
+    if(el.checked&&matches(ref,s)) s.ids.add(ref.id)
+    else s.ids.delete(ref.id)
+    state.archive=null
+    render(true)
+  }
+})
+document.addEventListener('error',e=>{
+  if(e.target instanceof HTMLImageElement) {
+    e.target.alt='图片加载失败，请检查本机文件'
+    e.target.classList.add('image-error')
+  }
+},true)
+init()

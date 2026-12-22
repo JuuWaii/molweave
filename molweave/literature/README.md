@@ -1,0 +1,62 @@
+# 文献、分区与引用
+
+适配 MolWeave v0.2，使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals` 和 `molweave.bibliography`，无需附带原文或用户分区表。
+
+## 检索与导入
+
+- `search_literature(project, plan)` 默认离线。返回列表，另存其 `.warnings` 和 `.search_info`，后者含实际查询、UTC 检索时间、各源状态及数量。某源超时、限流或无有效记录时保留其余结果。
+- `preview_search(project, plan, *, terms=None, sources=None, date_from=None, date_to=None, limit=15)` 在本机按已识别的中英文体系名、分子式、方向和方法生成建议，展示将发出的请求参数。用户可修改 1–12 个公开词、来源、起止日期及每源 1–50 条的上限。近 1/2/5/10 年或自定义区间均传入具体日期，全部年份从 `1000-01-01` 起，各库实际收录范围不同。预览后逐次授权才向 `search_literature` 传 `online=True` 与预览中的五个选项。检索词本身可透露研究方向，须先确认。旧接口只传 `online=True` 时仍用固定主题词查询 Crossref。
+- 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works) 和国内期刊。国内期刊由 `cnjournals` 通过 OpenAlex 按目录限定，四个选项共用三个服务。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。
+- 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
+- `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
+
+## 严格引用和普通书目
+
+- `review_reference(reference, plan, review)` 登记用户亲自核对的候选原文。须有对应的 `reference_id/plan_id/doi`、`confirmed=true`、原文 HTTPS 链接 `source_url` 及 `method/basis/locator/relevance`。无轨道基组时注明力场或表示方式。题录须有日级日期、作者、刊名、标题、卷、页码或文章号。缺项、截断、过期、跨方案、已核对的方法均不可覆盖。链接仅记录。原始关联见 `original_match`，人工核对见 `user_review`，软件不能自行证明用户声明真实。
+- `import_rankings(text, scheme=...)` 解析受信 UTF-8 CSV，分别存入 `project["rankings"]["jcr"]` 或 `["cas"]`。导入、核对、撤回、选择及导出前用 `apply_rankings(references, rankings)` 重算。检索、核对、重算均可传 `as_of=date(...)` 固定测试日。生产按本地当天往前两年，含首尾，闰日回退至 2 月 28 日。
+- 严格集按 `eligible.jcr` 或 `eligible.cas` 分别筛选。要求近两年、SCIE、已核实的期刊题录及相关方法步骤，且该体系处于前两区。ESCI、收录冲突和日期不完整均不通过。会议、图书和学位论文不套用期刊分区。`verified` 表示至少一个体系满足要求，`quartile` 仅显示最佳 JCR 学科区。来源见 `article_evidence/scie_evidence/rankings/evidence`。导入行标记 `origin=user`，不能据此自动通过方法核验。
+- 普通书目可选录所有年份、未知分区、无 DOI 和非 SCIE 的完整题录。至少提供作者、题名、载体和年份。缺 DOI 时省略相应字段。普通书目和待核候选均不自动成为方法证据。
+
+| 调用方式 | 写入文件 | 传入范围 |
+| --- | --- | --- |
+| `export_endnote(references, out_dir)` | `references.ris` 与 `references.enw` | 已按所选体系、区和方案复核并勾选的严格引用 |
+| `export_bibliography(references, out_dir)` | `bibliography.ris` 与 `bibliography.enw` | 用户另选的普通书目，备注保留核实状态 |
+| `export_candidates(references, out_dir)` | `candidates.ris` 与 `candidates.enw` | 未合格且题录完整的待核候选，建议导入临时库 |
+
+传入独立的已有目录，禁止覆盖。输出为 UTF-8，空选择不写文件。EndNote 分别选 Reference Manager (RIS) 或 [EndNote Import](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm)，同组任选一份导入。文章号用 C7 和 %]，页码另存，备注用 N1 和 %Z。
+
+## 数据与局限
+
+2026-12-22 核查截面包含 6 刊、104 篇、136 条方法步骤。逐 DOI 对照 Crossref 与 Europe PMC 原文的题名、作者、日期、卷期和文号。链接在各条结果中。`coverage` 的 `method_basis` 限所列步骤的方法与基组一致，`method` 为部分支持，`analysis` 为独立分析步骤，`sampling` 为构象预筛，`candidate` 待核，`user_review` 为人工来源。内置证据随窗口滚动退出，不自动更新。
+
+[金簇晶体二聚体](https://www.nature.com/articles/s41467-025-65637-8)支持 PBE0/def2-SVP 固定几何单点与前线轨道，未覆盖水二聚体反平衡校正。[相对酸度](https://www.nature.com/articles/s41467-025-58622-8)仅支持以参比酸做 IPER 的步骤。[ETKDGv3 与 MMFF94s](https://www.mdpi.com/2079-4991/16/20/1316)仅支持预筛，未核到该刊中科院大类分区。[QCML](https://www.nature.com/articles/s41597-025-04720-7)支持 GFN2-xTB 的能量、力和 Mulliken 电荷步骤，未验证特定锂配位构型排序。[电解液二聚体](https://www.nature.com/articles/s41467-025-59955-0)使用 GBSA 优化几何，仅作为气相单点方案的背景候选。
+
+[掺杂氧化铟](https://www.nature.com/articles/s41467-026-72876-w)的图 7d 支持在氧空位模型上以 HSE06 求分元素态密度。[非晶铟镓锌氧化物](https://www.nature.com/articles/s41598-026-40769-z)支持周期模型的缺陷电子态复核。两项均未验证铝掺杂 ZnO 的带电缺陷校正或载流子浓度。[氧化钨](https://www.nature.com/articles/s41467-025-58004-0)调整了精确交换比例，[ZnO 掺杂研究](https://www.nature.com/articles/s41598-026-37977-y)只对纯 ZnO 带隙使用 HSE06，在该方案下均列为背景候选。
+
+[JCR 2026 发布版](https://ir.clarivate.com/news-events/press-releases/news-details/2026/Clarivate-Releases-Journal-Citation-Reports-2026/default.aspx)采用 2025 数据年度的 [JIF 学科分区](https://supportcenter.clarivate.com/s/article/Journal-Citation-Reports-Quartile-rankings-and-other-metrics?language=en_US)。收录与排名分别核查，来源为出版商及公开机构库的期刊信息。中科院大类取 2025 历史版，依据见[昆明医科大学机构库的期刊栏示例](https://ir.kmmu.edu.cn/Document/Detail/BC3869E60BB97A738C030048C0406CC1.html)。[中科院文献情报中心声明](https://nssc.ac.cn/library/dtxx/202604/t20260409_8183275.html)自 2026 年停更。2026 年论文只可对照明确标年的历史版。内置数据为有限公开证据，未附商业数据库，动态网页可能更新。
+
+## 受信表
+
+JCR 示例采用完整列。期刊全称和 ISSN 至少填一项，同时提供时须一致。每刊每年每个学科一行。六列简表可省去最后三列，未知期刊仍须另有 SCIE 依据。完整列须注明索引和独立出处，JIF 可留空。
+
+```csv
+journal,issn,year,category,rank,source,index,index_source,jif
+Molecules,1420-3049,2025,"Chemistry, Multidisciplinary",Q2,https://www.mdpi.com/journal/molecules/stats,SCIE,https://www.mdpi.com/journal/molecules/,5.1
+```
+
+中科院大类示例每刊每年一行，支持升级版 2019–2023 和 2025。区号填 1 至 4，完整列的 JIF 留空。
+
+```csv
+journal,issn,year,category,rank,source
+Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Document/Detail/CE1BC081347834F515B8D2D1DC48F9C0.html
+```
+
+各自优先用该刊用户表最新年份的全部分类，未命中回退公开证据。只导入有权使用且核准的表。软件检查格式、ISSN 校验位、已知刊名冲突及部分错误来源，不能鉴别授权或断言用户来源真实。SJR、CiteScore、JCI、小类或新锐分区均不能替代。
+
+## 验证
+
+在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。另以公开词实连三个服务，验证四种检索选项。五种本地样例导入 6 条并合并为 4 条，其中 1 条无 DOI。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
+
+MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave
+
+Copyright (c) 2026 MolWeave contributors。下载、使用、修改和分发均须保留来源。非商业免费，商用须事先另行书面许可，详见根目录 [LICENSE](../../LICENSE) 与 [NOTICE](../../NOTICE)。

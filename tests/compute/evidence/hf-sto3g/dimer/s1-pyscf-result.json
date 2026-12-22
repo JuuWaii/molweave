@@ -1,0 +1,173 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "HF",
+  "basis": "STO-3G",
+  "status": "success",
+  "summary": "PySCF HF/STO-3G（RHF）单点收敛。冻结几何相互作用能 -20.857，CP 校正后 -5.976 kJ/mol。",
+  "values": [
+    {
+      "label": "HF 总能",
+      "value": -149.93384653763985,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.35524343776610867,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.5673363238612554,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段自身基组能量和",
+      "value": -149.92590253347743,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段全体系基组能量和",
+      "value": -149.93157024736922,
+      "unit": "Eh"
+    },
+    {
+      "label": "未校正相互作用能",
+      "value": -20.85698006446845,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "BSSE 校正量",
+      "value": 14.880580779581996,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "CP 校正相互作用能",
+      "value": -5.976399284886453,
+      "unit": "kJ/mol"
+    }
+  ],
+  "warnings": [
+    "气相冻结几何单点。HF/STO-3G 忽略电子相关且基组很小，仅作教学对照，不能替代高精度结果。",
+    "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+  ],
+  "energy_eh": -149.93384653763985,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -149.93384653763985,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": false,
+      "basis_functions": 14,
+      "electrons": 20,
+      "reference": "RHF",
+      "homo_eh": -0.35524343776610867,
+      "lumo_eh": 0.5673363238612554
+    },
+    {
+      "label": "fragment_1",
+      "energy_eh": -74.96295587693709,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": false,
+      "basis_functions": 7,
+      "electrons": 10,
+      "reference": "RHF"
+    },
+    {
+      "label": "ghost_1",
+      "energy_eh": -74.96309981878113,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": true,
+      "basis_functions": 14,
+      "electrons": 10,
+      "reference": "RHF"
+    },
+    {
+      "label": "fragment_2",
+      "energy_eh": -74.96294665654035,
+      "converged": true,
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": false,
+      "basis_functions": 7,
+      "electrons": 10,
+      "reference": "RHF"
+    },
+    {
+      "label": "ghost_2",
+      "energy_eh": -74.9684704285881,
+      "converged": true,
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "ghost_basis": true,
+      "basis_functions": 14,
+      "electrons": 10,
+      "reference": "RHF"
+    }
+  ],
+  "scf_history_eh": [
+    -149.84241215912738,
+    -149.93279652377703,
+    -149.93378410296395,
+    -149.93384642517583,
+    -149.933846529395,
+    -149.93384653756505,
+    -149.93384653763565
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ]
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 10
+    }
+  },
+  "interaction_kj_mol": -20.85698006446845,
+  "interaction_cp_kj_mol": -5.976399284886453,
+  "bsse_kj_mol": 14.880580779581996,
+  "eh_to_kj_mol": 2625.499639479163,
+  "input_sha256": "22155178f987379b11b8715fe9aa26bce6c24a69edd23b91b19844f922656551",
+  "output_sha256": "8f45794589bc8acd590751e9fff0cc75918c6c8644589a4349f1ce1088b2ebaf",
+  "job_label": "s1-pyscf"
+}

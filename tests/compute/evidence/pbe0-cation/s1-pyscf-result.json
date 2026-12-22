@@ -1,0 +1,75 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（UKS）单点收敛。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -75.82422097442694,
+      "unit": "Eh"
+    },
+    {
+      "label": "自旋平方期望值",
+      "value": 0.7525331020963666,
+      "unit": "ℏ²"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。",
+    "采用非限制参考态，请核对自旋污染和电子态。"
+  ],
+  "energy_eh": -75.82422097442694,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "libxc": "7.1.2"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -75.82422097442694,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": false,
+      "basis_functions": 24,
+      "electrons": 9,
+      "reference": "UKS",
+      "s2": 0.7525331020963666
+    }
+  ],
+  "grid_level": 3,
+  "xc": "PBE0",
+  "scf_history_eh": [
+    -75.80749350302281,
+    -75.82196626563177,
+    -75.82382028812859,
+    -75.82420172070073,
+    -75.82421980085283,
+    -75.82422094069827,
+    -75.82422097423438,
+    -75.82422097442583,
+    -75.82422097442698
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ]
+    }
+  },
+  "input_sha256": "11a2a28616e409571cf85ec2a6c6b839e0214c22174934758a8d35fe1eade9ab",
+  "output_sha256": "89f491560948fb62a959b75d6bb822389119e5bbbc5f722607a474e1da04bff9",
+  "job_label": "s1-pyscf"
+}

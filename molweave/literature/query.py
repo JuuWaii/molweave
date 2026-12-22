@@ -1,0 +1,436 @@
+"""Local search vocabulary, disclosure and validation. No network or raw structure export."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date
+from urllib.parse import urlencode
+
+from .online import METHODS, TOPICS, endpoint, parameters
+
+SOURCES = ("crossref", "europe_pmc", "openalex", "cnjournals")
+
+# Match longer names first. A known name may generate a public term, but a
+# free-form project title, structure text or internal sample name never does.
+_SYSTEMS = {
+    "water dimer": ("水二聚体", "水二聚", "二聚水", "(H2O)2"),
+    "water cluster": ("水簇", "水团簇"),
+    "methyl radical": ("甲基自由基",),
+    "diglyme": ("二甘醇二甲醚", "二乙二醇二甲醚", "双甘醇二甲醚", "diethylene glycol dimethyl ether"),
+    "glyme": ("乙二醇二甲醚", "1,2-dimethoxyethane"),
+    "lithium ion": ("锂离子", "Li+", "lithium-ion"),
+    "sodium ion": ("钠离子", "Na+"),
+    "lithium salt": ("锂盐",),
+    "lithium chloride": ("氯化锂", "LiCl"),
+    "LiTFSI": ("双三氟甲基磺酰亚胺锂", "双三氟甲烷磺酰亚胺锂"),
+    "LiPF6": ("六氟磷酸锂",),
+    "LiFePO4": ("磷酸铁锂",),
+    "LiCoO2": ("钴酸锂",),
+    "lithium acetate": ("乙酸锂", "醋酸锂"),
+    "lithium": ("金属锂",),
+    "polyether": ("聚醚",),
+    "lithium sulfur battery": ("锂硫电池",),
+    "electrolyte": ("电解液", "电解质"),
+    "ethylene carbonate": ("碳酸乙烯酯",),
+    "dimethyl carbonate": ("碳酸二甲酯",),
+    "carbon dioxide": ("二氧化碳", "CO2"),
+    "carbon monoxide": ("一氧化碳",),
+    "water": ("水分子", "水溶液", "H2O"),
+    "methanol": ("甲醇",),
+    "ethanol": ("乙醇",),
+    "acetone": ("丙酮",),
+    "propan-1-ol": ("正丙醇",),
+    "isopropanol": ("异丙醇",),
+    "acetonitrile": ("乙腈",),
+    "dimethyl sulfoxide": ("二甲基亚砜", "DMSO"),
+    "tetrahydrofuran": ("四氢呋喃", "THF"),
+    "ethyl acetate": ("乙酸乙酯",),
+    "acetic acid": ("乙酸", "醋酸"),
+    "formic acid": ("甲酸",),
+    "acetate": ("醋酸根", "乙酸根"),
+    "citric acid": ("柠檬酸",),
+    "squaric acid": ("方酸",),
+    "methane": ("甲烷",),
+    "ethane": ("乙烷",),
+    "propane": ("丙烷",),
+    "isobutane": ("异丁烷",),
+    "butane": ("正丁烷", "丁烷", "n-butane"),
+    "cyclohexane": ("环己烷",),
+    "ethylene": ("乙烯",),
+    "benzene dimer": ("苯二聚体",),
+    "styrene": ("苯乙烯",),
+    "chlorobenzene": ("氯苯",),
+    "p-chlorophenol": ("对氯苯酚", "4-chlorophenol"),
+    "benzoic acid": ("苯甲酸",),
+    "terephthalic acid": ("对苯二甲酸",),
+    "benzene": ("苯分子",),
+    "toluene": ("甲苯",),
+    "p-nitrophenol": ("对硝基苯酚", "4-nitrophenol"),
+    "phenol": ("苯酚",),
+    "aniline": ("苯胺",),
+    "naphthalene": ("萘分子",),
+    "pyrene dimer": ("芘二聚体",),
+    "anthracene": ("蒽分子",),
+    "caffeine": ("咖啡因",),
+    "aspirin": ("阿司匹林", "乙酰水杨酸"),
+    "urea": ("尿素",),
+    "ammonia": ("氨分子", "NH3"),
+    "ammonium": ("铵离子",),
+    "sodium chloride": ("氯化钠", "NaCl"),
+    "polyethylene glycol": ("聚乙二醇", "PEG"),
+    "polyethylene oxide": ("聚氧化乙烯", "聚环氧乙烷", "PEO"),
+    "polyethylene": ("聚乙烯",),
+    "polyvinyl chloride": ("聚氯乙烯", "PVC"),
+    "polyethylene terephthalate": ("聚对苯二甲酸乙二醇酯", "PET"),
+    "polylactic acid": ("聚乳酸", "PLA"),
+    "polypropylene": ("聚丙烯",),
+    "PMMA": ("聚甲基丙烯酸甲酯", "有机玻璃", "poly(methyl methacrylate)"),
+    "polystyrene": ("聚苯乙烯",),
+    "polyurethane": ("聚氨酯",),
+    "conjugated polymer": (
+        "共轭高分子",
+        "共轭聚合物",
+        "conjugated polymers",
+        "conjugated macromolecule",
+    ),
+    "cellulose": ("纤维素",),
+    "graphene oxide": ("氧化石墨烯",),
+    "graphene": ("石墨烯",),
+    "graphite": ("石墨",),
+    "carbon nanotube": ("碳纳米管",),
+    "silicon": ("金刚石型硅", "晶体硅", "硅晶体", "单晶硅"),
+    "silica": ("二氧化硅", "SiO2"),
+    "alumina": ("氧化铝", "Al2O3"),
+    "titanium dioxide": ("二氧化钛", "TiO2"),
+    "zinc oxide": ("氧化锌", "ZnO"),
+    "indium oxide": ("氧化铟", "In2O3"),
+    "tungsten trioxide": ("三氧化钨", "WO3"),
+    "metal oxide": ("金属氧化物", "metal oxides"),
+    "boron nitride": ("氮化硼",),
+    "molybdenum disulfide": ("二硫化钼", "MoS2"),
+    "copper surface": ("铜表面", "铜晶面"),
+    "iron complex": ("铁配合物", "铁络合物"),
+    "iron(II)": ("铁(II)", "二价铁", "亚铁配合物", "亚铁络合物", "Fe(II)", "ferrous complex"),
+    "iron(III)": ("铁(III)", "三价铁", "Fe(III)", "ferric complex"),
+    "six-coordinate": ("六配位", "六配位的", "six coordinate", "hexacoordinate"),
+    "copper zinc": (
+        "铜锌",
+        "锌铜",
+        "铜-锌",
+        "Cu-Zn",
+        "CuZn",
+        "Cu/Zn",
+        "Cu(II)-Zn(II)",
+        "copper-zinc",
+        "zinc-copper",
+    ),
+    "binuclear complex": (
+        "双核配合物",
+        "双核络合物",
+        "binuclear complexes",
+        "dinuclear complex",
+        "dinuclear complexes",
+    ),
+    "copper complex": ("铜配合物",),
+    "zinc complex": ("锌配合物",),
+    "metal organic framework": ("金属有机框架", "金属有机骨架", "MOF"),
+    "zeolite": ("沸石",),
+    "perovskite": ("钙钛矿",),
+    "organic thin film": ("有机薄膜",),
+    "fullerene": ("富勒烯",),
+}
+_EXACT = {
+    "水": "water",
+    "苯": "benzene",
+    "蒽": "anthracene",
+    "芘": "pyrene",
+    "萘": "naphthalene",
+    "硅": "silicon",
+    "铜": "copper",
+    "金": "gold",
+    "银": "silver",
+    "铂": "platinum",
+    "铁": "iron",
+    "氨": "ammonia",
+    "锂": "lithium",
+    "氮气": "nitrogen",
+    "氢气": "hydrogen",
+}
+_DEFECTS = {
+    "oxygen vacancy": ("氧空位", "氧缺位", "oxygen vacancies"),
+    "aluminum doping": (
+        "铝掺杂",
+        "掺铝",
+        "Al 掺杂",
+        "Al掺杂",
+        "Al-doped",
+        "aluminium-doped",
+        "aluminum-doped",
+    ),
+    "doping": ("掺杂", "doped", "dopant"),
+    "carrier concentration": ("载流子浓度", "载流子密度", "carrier density"),
+}
+# Specific mechanisms precede broad plan keywords such as "electronic structure".
+_MECHANISMS = {
+    "lithium coordination": ("锂离子配位", "聚醚对锂离子的配位", "锂配位"),
+    "coordination": ("配位",),
+    "spin crossover": ("自旋交叉", "自旋态交叉"),
+    "spin state": ("高自旋", "低自旋", "自旋态", "high-spin", "low-spin"),
+    "magnetic exchange": ("磁交换", "交换耦合", "exchange coupling"),
+    "ion pair dissociation": ("离子对解离", "ion-pair dissociation"),
+    "conjugation length": ("共轭长度",),
+    "excited state": ("激发态",),
+    "cis-trans isomerization": ("顺反异构化", "顺反异构", "cis-trans isomerisation"),
+    "keto-enol tautomerism": ("酮烯醇互变", "酮-烯醇互变"),
+    "proton transfer": ("质子转移",),
+    "electron transfer": ("电子转移",),
+    "charge transfer": ("电荷转移",),
+    "hydrogen bonding": ("氢键", "hydrogen bond"),
+    "pi stacking": ("π-π", "π–π", "堆积", "π stacking"),
+    "adsorption": ("吸附",),
+    "conformational analysis": ("构象", "conformer"),
+    "kinetic isotope effect": ("同位素效应",),
+    "transition state": ("过渡态", "反应势垒"),
+    "intrinsic reaction coordinate": ("IRC",),
+    "infrared spectroscopy": ("红外", "IR spectroscopy"),
+    "Raman spectroscopy": ("拉曼",),
+    "fluorescence": ("发光", "荧光"),
+    "NMR": ("核磁",),
+    "pKa": ("酸度", "酸碱解离", "去质子化"),
+    "solvation free energy": ("溶剂化自由能",),
+    "redox potential": ("氧化还原电位",),
+    "radial distribution function": ("径向分布函数", "RDF"),
+    "glass transition": ("玻璃化",),
+    "ionic conductivity": ("电导率", "离子传输"),
+    "wettability": ("润湿", "接触角"),
+    "defect formation energy": ("缺陷形成能",),
+    "band structure": ("能带",),
+    "electronic structure": ("电子性质", "电子结构"),
+    "frontier molecular orbitals": ("前线轨道", "HOMO", "LUMO"),
+    "spin density": ("自旋密度",),
+    "vibrational frequency": ("振动频率",),
+}
+_FORMULA = re.compile(r"(?:[A-Z][a-z]?\d{0,3}){1,18}[+-]?")
+_SYMBOLS = (
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr "
+    "Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd "
+    "In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf "
+    "Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm "
+    "Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og "
+)
+_ELEMENTS = frozenset(_SYMBOLS.split())
+_SPECIAL = re.compile(
+    r"(?<![a-zA-Z0-9])(?:[A-Z][a-z]?\(\d{3}\)|(?:MOF|ZIF|UiO|MIL)-\d{1,4})(?![a-zA-Z0-9])"
+)
+
+
+def _unique(terms):
+    found = {}
+    for term in terms:
+        if term:
+            found.setdefault(term.casefold(), term)
+    return list(found.values())
+
+
+def _names(text, vocabulary):
+    # Disjoint matches avoid e.g. "methanol" in "ethanol" or "ethanol" in a polymer name.
+    text = unicodedata.normalize("NFKC", text).translate(str.maketrans("‐‑–−", "----"))
+    matches = []
+    for term, aliases in vocabulary.items():
+        for alias in (term, *aliases):
+            pattern = re.escape(alias)
+            if alias.isascii():
+                pattern = rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])"
+            match = re.search(pattern, text, flags=re.IGNORECASE)
+            if match:
+                matches.append((match.start(), match.end(), term))
+    chosen = []
+    for a, b, term in sorted(matches, key=lambda m: m[0] - m[1]):
+        if not any(a < end and b > start for start, end, _ in chosen):
+            chosen.append((a, b, term))
+    return _unique(term for _, _, term in sorted(chosen))
+
+
+def _formula(term):
+    return (
+        len(term) <= 60
+        and _FORMULA.fullmatch(term)
+        and all(element in _ELEMENTS for element in re.findall("[A-Z][a-z]?", term))
+    )
+
+
+def _systems(project):
+    names = []
+    structures = {s.get("id"): s for s in project.get("structures", []) if isinstance(s, dict)}
+    for system in project.get("systems", [])[:8]:
+        if not isinstance(system, dict):
+            continue
+        text = unicodedata.normalize("NFKC", str(system.get("name", ""))).strip()
+        labels = [_EXACT[text]] if text in _EXACT else _names(text, _SYSTEMS)
+        # In expressions like "THF 中的氯化锂", the solute should anchor title search.
+        if "中的" in text and len(labels) > 1:
+            solute = _names(text.rsplit("中的", 1)[1], _SYSTEMS)
+            labels = _unique([*solute, *labels])
+        if "/" in text:
+            labels.extend(_EXACT[c] for c in re.split(r"[/\s]+", text) if c in _EXACT)
+        special = _SPECIAL.findall(text)
+        if special:
+            labels = [s for s in labels if s != "metal organic framework"] + special
+        if not labels and any(c.isdigit() for c in text) and _formula(text):
+            labels = [text]
+        if not labels and system.get("format") == "description":
+            labels = _names(str(system.get("text", ""))[:500], _SYSTEMS)
+        if not labels:
+            struct = structures.get(system.get("id"), {})
+            formula = str(struct.get("formula", ""))
+            if _formula(formula):
+                labels = [formula]
+        names.extend(labels)
+    return _unique(names)
+
+
+def _validate_terms(terms, project):
+    if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
+        raise ValueError("请输入 1 至 12 个公开检索词")
+    raw_structures = {
+        s.get("text", "").strip()
+        for s in project.get("systems", [])
+        if isinstance(s, dict) and s.get("format") in {"smiles", "xyz", "pdb", "cif", "poscar"}
+    }
+    clean = []
+    for term in terms:
+        if (
+            not isinstance(term, str)
+            or not 1 <= len(term) <= 96
+            or not any(c.isalnum() for c in term)
+            or any(unicodedata.category(c) in {"Cc", "Cs", "Cf", "Zl", "Zp"} for c in term)
+            or re.search(r'[:@"<>\\`{}|;&?#=]|\.\.|//', term)
+            or re.search(
+                r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,})",
+                term,
+            )
+            or re.search(
+                r"(?i)(?:^|\s)/(?:\w+/)+|\.(?:xyz|pdb|cif|sdf|mol2?|log|gjf|key|pem|txt|pdf)$",
+                term.strip(),
+            )
+            or term.strip() in raw_structures
+            or any(len(raw) >= 3 and raw in term.split() for raw in raw_structures)
+            or re.search(r"(?i)\b[A-Z][a-z]?\s+(?:[-+]?\d+(?:\.\d*)?\s+){2}[-+]?\d", term)
+            or re.search(r"(?i)(?:^|\s)(?:SMILES|InChI)(?:\s|$)", term)
+        ):
+            raise ValueError(
+                "每个检索词限 1 至 96 字的公开化学术语，不能包含结构、链接、文件、凭据或控制字符"
+            )
+        clean.append(" ".join(term.split()))
+    return _unique(clean)
+
+
+def _date_option(value, default):
+    if value is None:
+        return default
+    if type(value) is date:
+        return value
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("日期须为 YYYY-MM-DD")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("检索日期无效") from exc
+
+
+def build_preview(
+    project, plan, topics, method, *, terms, sources, date_from, date_to, limit, start, today
+):
+    sources = list(SOURCES[:2]) if sources is None else sources
+    if (
+        not isinstance(sources, list)
+        or not 1 <= len(sources) <= 4
+        or not all(s in SOURCES for s in sources)
+        or len(set(sources)) != len(sources)
+    ):
+        raise ValueError("请从四种已知来源中选择一至四种，不可重复")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
+    first, last = _date_option(date_from, start), _date_option(date_to, today)
+    if not date(1000, 1, 1) <= first <= last <= today:
+        raise ValueError("请确认起止日期顺序，结束日期不得晚于今天")
+    warnings = []
+    systems = _systems(project)
+    defect_terms = _unique(
+        [
+            term
+            for label in [
+                str(project.get("direction", ""))[:1200],
+                *(
+                    str(item.get("name", ""))[:500]
+                    for item in project.get("systems", [])[:8]
+                    if isinstance(item, dict)
+                ),
+            ]
+            for term in _names(label, _DEFECTS)
+        ]
+    )
+    mechanisms = _unique(
+        [
+            *defect_terms,
+            *_names(str(project.get("direction", ""))[:1200], _MECHANISMS),
+            *(TOPICS[t] for t in topics),
+        ]
+    )
+    if not systems:
+        # A mechanism-only label is not evidence of a particular chemical system.
+        named = [
+            term
+            for item in project.get("systems", [])[:8]
+            if isinstance(item, dict)
+            for term in _names(str(item.get("name", ""))[:500], _MECHANISMS)
+        ]
+        mechanisms = _unique([*named, *mechanisms])
+    known_method = method if method in METHODS else ""
+    if known_method == "ETKDGv3 + MMFF94s":
+        known_method = "ETKDGv3"
+    if terms is None:
+        suggested = _unique([*systems[:3], *mechanisms[: 1 if systems else 2], known_method])
+        if known_method == "HSE06" or "defect" in topics:
+            focus = [
+                *defect_terms,
+                *(TOPICS[t] for t in topics if t in ("vacancy", "doping", "carriers", "electronic")),
+            ]
+            suggested = _unique([*systems[:3], *focus, *mechanisms[:1], known_method])
+        terms = suggested or ["computational chemistry"]
+    if not systems:
+        warnings.append("未识别出可公开的体系词，请在预览中确认通用名称或分子式。")
+    terms = _validate_terms(terms, project)
+    if first < start:
+        warnings.append("可将各年份的完整题录选入普通书目并导出 RIS 或 ENW。仅严格参考文献限定近两年。")
+    queries = []
+    for source in sources:
+        if source == "cnjournals":
+            from molweave import cnjournals
+
+            queries.append(cnjournals.preview(list(terms), first.isoformat(), last.isoformat(), limit))
+            continue
+        params = parameters(source, terms, first, last, limit)
+        if len(urlencode(params)) > 7500:
+            raise ValueError("检索式编码后过长，请减少关键词")
+        query = " · ".join(
+            f"{k}={v}" for k, v in params.items() if k not in {"select", "resultType", "format"}
+        )
+        target = endpoint(source)
+        queries.append(
+            {"source": source, "query": f"GET {target} · {query}", "params": params, "endpoint": target}
+        )
+    return {
+        "terms": terms,
+        "sources": list(sources),
+        "queries": queries,
+        "warnings": warnings,
+        "date_from": first.isoformat(),
+        "date_to": last.isoformat(),
+        "limit": limit,
+        "systems": systems,
+        "mechanisms": mechanisms,
+        "method": known_method,
+        "rationale": "从体系通用名或分子式、机理和所选方法生成建议。仅发送预览中列明的检索参数。Crossref 额外按首词匹配标题，Europe PMC 和 OpenAlex 要求首词及至少一个其余词（如有）。建议首词用通用体系名，化学式或罕见名称可能减少召回。",
+    }

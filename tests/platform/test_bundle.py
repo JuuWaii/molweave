@@ -1,0 +1,440 @@
+"""Offline packaging tests. No downloads, git writes or simulation programs."""
+
+import copy
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "packaging"))
+import bundle
+
+
+@pytest.fixture
+def app():
+    files = dict.fromkeys(bundle.REQUIRED, b"# fixture")
+    files["molweave/__init__.py"] = b'__version__ = "0.0.0-test"'
+    files["LICENSE"] = files["NOTICE"] = f"{bundle.LICENSE_ID} {bundle.PROJECT_URL}".encode()
+    files["requirements.txt"] = (ROOT / "requirements.txt").read_bytes()
+    files["web/index.html"] = b'<script src="/assets/app.js"></script>'
+    files[bundle.CATALOG] = (ROOT / bundle.CATALOG).read_bytes()
+    return files
+
+
+@pytest.mark.parametrize("target", bundle.inputs.TARGETS)
+def test_pins(target):
+    data = bundle.inputs.LOCK
+    config = data["targets"][target]
+    assert config["runtime"].startswith("cpython-3.11.")
+    for name in (*bundle.inputs.needed(target), *config["3.12"]):
+        item = data["files"][name]
+        assert re.fullmatch("[a-f0-9]{64}", item["sha256"])
+        assert item["url"].startswith(bundle.inputs.SITES)
+        assert not re.search(r"(?i)pyscf|gaussian|pymol|vmd|cp2k|pytest|ruff", name)
+    for ver in ["3.11", "3.12"]:
+        wheels = config[ver]
+        assert all(w.endswith(".whl") for w in wheels)
+        assert any(w.startswith("rdkit-") and "cp" + ver.replace(".", "") in w for w in wheels)
+        assert {w.split("-")[0] for w in wheels} >= {
+            "fastapi",
+            "uvicorn",
+            "numpy",
+            "pillow",
+            "pydantic_core",
+        }
+
+
+def test_corrupt_download_never_used(monkeypatch, tmp_path):
+    monkeypatch.setattr(bundle.inputs, "CACHE", tmp_path)
+    name = bundle.inputs.needed("windows-x64")[1]
+    with pytest.raises(FileNotFoundError):
+        bundle.inputs.check_input(name)
+    (tmp_path / name).write_bytes(b"incomplete")
+    with pytest.raises(ValueError, match="SHA-256"):
+        bundle.inputs.check_input(name)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "molweave/.env",
+        "web/assets/.key",
+        "molweave/literature/project.json",
+        "web/assets/secret.pem",
+        ".local/pack/cache/python.exe",
+        "projects/user.py",
+        "molweave/projects/__init__.py",
+        "molweave/compute/g09.exe",
+        "molweave/visual/pymol.exe",
+        "molweave/solid/cp2k.psmp",
+        "molweave/solid/cp2k.exe",
+        "molweave/solid/cp2k",
+        "web/node_modules/anything.js",
+        "web/assets/project.json",
+        "molweave/literature/rankings.csv",
+        "molweave/visual/results.log",
+    ],
+)
+def test_exclude_private_and_external_files(path):
+    assert not bundle.selected(path)
+
+
+@pytest.mark.parametrize(
+    "path", ["../key", "a/../b", "/tmp/key", "C:/key", "b\\evil", "a//b", "NUL", "x:ads", "A. "]
+)
+def test_cross_platform_paths(path):
+    with pytest.raises(ValueError):
+        bundle.safe(path)
+
+
+def test_reproducible_and_offline(app, tmp_path):
+    a = tmp_path / "first.zip"
+    b = tmp_path / "second.zip"
+    for path in (a, b):
+        bundle.write_zip(path, app, "source", "TEST")
+        assert bundle.verify(path)["target"] == "source"
+    assert bundle.inputs.digest(a) == bundle.inputs.digest(b)
+    with ZipFile(a) as archive:
+        assert archive.getinfo("MolWeave/start.sh").external_attr >> 16 & 0o111
+        assert b"\r\n" in archive.read("MolWeave/Start-MolWeave.cmd")
+        manifest = json.loads(archive.read("MolWeave/MANIFEST.json"))
+        assert "molweave/solid/__init__.py" in manifest
+        assert "install-online.sh" in manifest
+        assert manifest["web/index.html"] == hashlib.sha256(app["web/index.html"]).hexdigest()
+        assert not any(n.startswith("runtime/") for n in manifest)
+        archive.extractall(tmp_path)
+    # Exercise the explicit refusal path. No PyPI access, virtual environment or app data.
+    folder = tmp_path / "MolWeave"
+    result = subprocess.run(
+        [sys.executable, "-IB", "-X", "utf8", "install.py"],
+        input=b"NO\n",
+        cwd=folder,
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode != 0 and not (folder / ".venv").exists()
+
+
+def test_foreign_zip_member_fails(app, tmp_path):
+    path = tmp_path / "malformed.zip"
+    bundle.write_zip(path, app, "source", "TEST")
+    with ZipFile(path, "a") as archive:
+        archive.writestr("MolWeave/../../invalid", b"x")
+    with pytest.raises(ValueError, match="路径"):
+        bundle.verify(path)
+
+
+def test_bad_manifest_fails(app, tmp_path):
+    path = tmp_path / "clean.zip"
+    altered = tmp_path / "bad.zip"
+    bundle.write_zip(path, app, "source", "TEST")
+    with ZipFile(path) as original, ZipFile(altered, "w") as out:
+        for info in original.infolist():
+            data = original.read(info)
+            out.writestr(info, b"# changed" if info.filename.endswith("/server.py") else data)
+    with pytest.raises(ValueError, match="SHA-256"):
+        bundle.verify(altered)
+
+
+def test_frontend_and_dependency_drift(app):
+    for name, data in [
+        ("web/index.html", b'<script src="https://cdn.example.invalid/app.js"></script>'),
+        ("web/index.html", b'<link href="/assets/missing.css">'),
+        ("web/assets/app.js", b'import { view } from "./missing.js"'),
+        ("web/assets/app.js", b'import("https://cdn.example.invalid/code.js")'),
+        ("web/assets/style.css", b'@import "https://cdn.example.invalid/font.css"'),
+        ("requirements.txt", b"rdkit>=2024\n"),
+        ("molweave/private.py", b"# -----BEGIN PRIVATE KEY-----"),
+    ]:
+        with pytest.raises(ValueError):
+            bundle.validate_app({**app, name: data})
+    del app["molweave/solid/__init__.py"]
+    with pytest.raises(ValueError, match="solid"):
+        bundle.validate_app(app)
+
+
+@pytest.mark.parametrize(
+    ("target", "path"),
+    [
+        ("linux-x86_64", "runtime/test.so"),
+        ("linux-arm64", "runtime/bin/python3.11"),
+        ("windows-x64", "runtime/python.exe"),
+        ("windows-x64", "runtime/libs/test.pyd"),
+        ("macos-arm64", "runtime/lib/test.dylib"),
+    ],
+)
+def test_foreign_binary(target, path):
+    with pytest.raises(ValueError):
+        bundle.native(target, path, b"not a native binary")
+
+
+def test_real_launchers():
+    for target in bundle.inputs.TARGETS:
+        files = {name: blob for name, blob, _ in bundle.launchers(target)}
+        assert "start.py" in files
+        assert "install.py" not in files
+        for name, data in files.items():
+            if name.endswith((".cmd", ".sh", ".command")):
+                assert b"-I -B -X utf8 start.py" in data
+                assert b"pip " not in data
+                assert b"http" not in data
+
+
+def test_current_frontend_is_local():
+    paths = [ROOT / "web/index.html", *(ROOT / "web/assets").rglob("*")]
+    app = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths if p.is_file()}
+    bundle.check_frontend(app)
+
+
+def test_reject_unexpected_files_even_with_matching_manifest(app, tmp_path):
+    path = tmp_path / "clean.zip"
+    altered = tmp_path / "altered.zip"
+    bundle.write_zip(path, app, "source", "TEST")
+    with ZipFile(path) as original, ZipFile(altered, "w") as out:
+        for info in original.infolist():
+            data = original.read(info)
+            if info.filename.endswith("/MANIFEST.json"):
+                manifest = json.loads(data)
+                manifest["private.env"] = hashlib.sha256(b"test").hexdigest()
+                data = bundle.encoded(manifest)
+            out.writestr(info, data)
+        info = copy.copy(original.getinfo("MolWeave/BUILD.json"))
+        info.filename = "MolWeave/private.env"
+        out.writestr(info, b"test")
+    with pytest.raises(ValueError, match="意外文件"):
+        bundle.verify(altered)
+
+
+def test_release_reads_committed_files_only(monkeypatch, tmp_path):
+    here = tmp_path / "packaging"
+    here.mkdir()
+    (here / "launch").mkdir()
+    (here / "bundle.py").write_bytes(b"original")
+    (here / "lock.json").write_bytes(b"{}")
+    monkeypatch.setattr(bundle.inputs, "HERE", here)
+    monkeypatch.setattr(bundle.inputs, "ROOT", tmp_path)
+    blobs = {"builder": b"original", "lock": b"{}", "app": b"committed"}
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/index.html").write_bytes(b"local change")
+
+    def read_only_git(*args):
+        if args == ("rev-parse", "--verify", "HEAD"):
+            return b"fixture"
+        if args == ("ls-tree", "-r", "-z", "fixture"):
+            return (
+                b"100644 blob builder\tpackaging/bundle.py\x00"
+                b"100644 blob lock\tpackaging/lock.json\x00"
+                b"100644 blob app\tweb/index.html\x00"
+                b"100644 blob excluded\t.env\x00"
+                b"100644 blob excluded\tmolweave/solid/cp2k.exe\x00"
+            )
+        assert args[:2] == ("cat-file", "blob")
+        return blobs[args[-1]]
+
+    monkeypatch.setattr(bundle, "git", read_only_git)
+    assert bundle.snapshot() == ("fixture", {"web/index.html": b"committed"})
+    (here / "bundle.py").write_bytes(b"modified")
+    with pytest.raises(ValueError, match="HEAD"):
+        bundle.snapshot()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "molweave/ensemble/__init__.py",
+        "molweave/ensemble/_sample.py",
+        "molweave/ensemble/_trajectory.py",
+        "molweave/ensemble/README.md",
+        "molweave/rendering.py",
+        "molweave/visual/pymol_render.py",
+        "molweave/visual/_pymol_worker.py",
+        "molweave/visual/README.md",
+        "molweave/literature/catalog.json",
+        "molweave/literature/README.md",
+        "molweave/literature/review.py",
+        "molweave/literature/rankings.py",
+        "web/README.md",
+        "README.md",
+    ],
+)
+def test_shipping_incomplete_module_fails(app, name):
+    assert bundle.selected(name)
+    del app[name]
+    with pytest.raises(ValueError, match=name):
+        bundle.validate_app(app)
+
+
+@pytest.mark.parametrize(
+    "evidence", [[], [{}], [{"title": "Incomplete", "doi": "missing", "support": []}]]
+)
+def test_missing_evidence_fails(app, evidence):
+    app[bundle.CATALOG] = bundle.encoded(evidence)
+    with pytest.raises(ValueError, match="离线文献"):
+        bundle.validate_app(app)
+
+
+def test_runtime_excludes_unused_clients_and_unlicensed_fonts():
+    prefix = "runtime/Lib/site-packages/"
+    assert bundle.blocked_runtime(prefix + "rdkit/Chem/PyMol.py")
+    assert bundle.blocked_runtime(prefix + "rdkit-stubs/Chem/PyMol.pyi")
+    for path in ["pymol.exe", "PyMol", "pymol/__init__.py", "pymol.pyd", "pymol.py"]:
+        assert bundle.blocked_runtime(prefix + path)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "LICENSE",
+        "NOTICE",
+        "molweave/assistant/_transport.py",
+        "molweave/assistant/_protocol.py",
+        "molweave/chemistry/tight_binding.py",
+        "molweave/compute/_xtb.py",
+        "molweave/compute/_xtb_worker.py",
+        "molweave/compute/requirements-xtb.txt",
+        "molweave/literature/query.py",
+        "molweave/cnjournals/__init__.py",
+        "molweave/bibliography/README.md",
+    ],
+)
+def test_v02_modules_and_attribution_required(app, name):
+    assert bundle.selected(name)
+    del app[name]
+    with pytest.raises(ValueError, match=name):
+        bundle.validate_app(app)
+
+
+def test_attribution_applies_to_every_archive(app):
+    for name in ("LICENSE", "NOTICE"):
+        with pytest.raises(ValueError, match="NOTICE"):
+            bundle.validate_app({**app, name: b"MIT"})
+    for target in bundle.TARGETS:
+        launch = {name: data for name, data, _ in bundle.launchers(target)}
+        for token in [
+            "LICENSE",
+            "NOTICE",
+            bundle.LICENSE_ID,
+            bundle.PROJECT_URL,
+            "MolWeave 机理谱 · MolWeave contributors",
+            "Copyright (c) 2026 MolWeave contributors",
+        ]:
+            assert token.encode() in launch["START-HERE.txt"]
+        assert "THIRD_PARTY.md" in launch
+        assert {n for n in launch if n.startswith("licenses/")} == {
+            f"licenses/LICENSE.{name}.txt"
+            for name in ("boost", "RingDecomposerLib", "chemdraw", "coordgenlibs", "maeparser", "inchi")
+        }
+
+
+@pytest.mark.parametrize("module", ["cnjournals", "bibliography"])
+def test_resources_require_review(module):
+    base = f"molweave/{module}/"
+    for suffix in ("json", "csv", "tsv", "txt", "md"):
+        assert bundle.selected(base + "data/catalog." + suffix)
+    assert not bundle.selected(base + "data/.env")
+    assert not bundle.selected(base + "data/cookie.sqlite")
+    with pytest.raises(ValueError, match="cookie"):
+        bundle.check_resources([base + "data/cookie.sqlite"])
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "rdkit/Data/Fonts/Amadeus.ttf",
+        "rdkit/Chem/Draw/FreeSans.ttf",
+        "rdkit/Contrib/demo.py",
+        "rdkit.libs/cairo-2-12345678.dll",
+        "rdkit/Chem/Draw/rdMolDraw2D.so",
+        "rdkit/Data/RDTests.sqlt",
+        "numpy.libs/msvcp140-12345678.dll",
+        "vcruntime140.dll",
+        "tblite/__init__.py",
+    ],
+)
+def test_exclude_unneeded_binary_and_data(name):
+    assert bundle.blocked_runtime("runtime/Lib/site-packages/" + name)
+
+
+def test_rdkit_installed_record_describes_retained_files(tmp_path):
+    import csv
+    from base64 import urlsafe_b64encode
+
+    name = "rdkit-2026.9.3-cp311-cp311-macosx_11_0_arm64.whl"
+    record = "rdkit-2026.9.3.dist-info/RECORD"
+    payload = {
+        "rdkit/Data/Fonts/Telex-Regular.ttf",
+        "rdkit/Data/Fonts/telex_font_license.txt",
+        "rdkit/license.txt",
+        "rdkit/.dylibs/libRDKitGraphMol.1.dylib",
+        "rdkit/Chem/rdchem.so",
+        "rdkit-2026.9.3.dist-info/licenses/LICENSE.md",
+    }
+    with ZipFile(tmp_path / name, "w") as archive:
+        for entry in payload | {record, "rdkit/Data/Fonts/Amadeus.ttf", "rdkit/Contrib/sample.py"}:
+            archive.writestr(entry, b"fixture")
+    with ZipFile(tmp_path / name) as archive:
+        files = dict(bundle.wheels.components(archive, name, False))
+    assert set(files) == payload | {record}
+    rows = list(csv.reader(files[record].decode().splitlines()))
+    assert rows.pop() == [record, "", ""]
+    assert {row[0] for row in rows} == payload
+    for path, digest, size in rows:
+        assert size == str(len(files[path]))
+        assert digest == "sha256=" + urlsafe_b64encode(
+            hashlib.sha256(files[path]).digest()
+        ).decode().rstrip("=")
+
+
+def test_fail_closed_on_unreviewed_windows_aliases():
+    with pytest.raises(ValueError, match="Windows"):
+        bundle.wheels.system_runtime("module.pyd", bundle.wheels.ALIASES["rdkit"] + b"\0", "rdkit")
+
+
+def test_download_redirects_cannot_leave_public_sources():
+    handler = bundle.inputs.PublicRedirect()
+    for url in (
+        "http://files.pythonhosted.org/packages/x",
+        "https://example.invalid/x",
+        "https://release-assets.githubusercontent.com.example.invalid/x",
+    ):
+        with pytest.raises(ValueError, match="重定向"):
+            handler.redirect_request(None, None, 302, "", {}, url)
+
+
+def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app):
+    import release
+
+    sha = "1" * 40
+    monkeypatch.setattr(bundle, "TARGETS", ("source",))
+    monkeypatch.setattr(bundle, "snapshot", lambda: (sha, app))
+    version = bundle.validate_app(app)
+    path = tmp_path / f"MolWeave-{version}-{sha[:12]}-source.zip"
+    bundle.write_zip(path, app, "source", sha)
+    digest = bundle.inputs.digest(path)
+    line = f"{digest}  {path.name}\n"
+    sidecar = path.with_suffix(".zip.sha256")
+    sidecar.write_text("wrong")
+    with pytest.raises(ValueError, match="ZIP 校验"):
+        release.collect(tmp_path, sha)
+    sidecar.write_text(line)
+    for bad in ("PREVIEW", sha[:12], "2" * 40, sha + "\n"):
+        with pytest.raises(ValueError, match="SHA"):
+            release.collect(tmp_path, bad)
+    doc = app["README.md"]
+    app["README.md"] = b"changed"
+    with pytest.raises(ValueError, match="应用文件"):
+        release.collect(tmp_path, sha)
+    app["README.md"] = doc
+    report = release.collect(tmp_path, sha)
+    assert report["commit"] == sha and report["assets"][0]["sha256"] == digest
+    assert report["license"] == bundle.LICENSE_ID and report["source"] == bundle.PROJECT_URL
+    assert (tmp_path / "SHA256SUMS").read_text() == line
+    assert json.loads((tmp_path / "RELEASE.json").read_bytes()) == report
+    with pytest.raises(ValueError, match="不得混入"):
+        release.collect(tmp_path, sha)

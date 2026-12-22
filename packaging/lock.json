@@ -1,0 +1,372 @@
+{
+  "files": {
+    "annotated_doc-0.0.7-py3-none-any.whl": {
+      "sha256": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+      "url": "https://files.pythonhosted.org/packages/5e/b1/9530d6bee606979d54501adcc767d958a38929827f11a524b0d93429d2ad/annotated_doc-0.0.7-py3-none-any.whl"
+    },
+    "annotated_types-0.8.0-py3-none-any.whl": {
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl"
+    },
+    "anyio-4.16.0-py3-none-any.whl": {
+      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+      "url": "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl"
+    },
+    "click-8.5.1-py3-none-any.whl": {
+      "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+      "url": "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl"
+    },
+    "cpython-3.11.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz": {
+      "sha256": "4532afc17efb9c01267f8ff8e691b5cbd7479e5dfa77c8987043c8d6124af2c8",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+    },
+    "cpython-3.11.18+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz": {
+      "sha256": "d7724ebe89a9e37ebd1e973f618c691dc434dd588994b41847215689a2e3bba0",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    "cpython-3.11.18+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz": {
+      "sha256": "6d08094757f2f7a0dc7bd6f64bdbd4cab2210c4ba203344cd496b1d506c0379e",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+    },
+    "cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz": {
+      "sha256": "5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    "fastapi-0.168.4-py3-none-any.whl": {
+      "sha256": "93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66",
+      "url": "https://files.pythonhosted.org/packages/39/36/29dcafbb49f78f9aa9b421c2f3594de4490cff8e69edeb464cdf4ce4b2ae/fastapi-0.168.4-py3-none-any.whl"
+    },
+    "h11-0.16.0-py3-none-any.whl": {
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl"
+    },
+    "idna-3.22-py3-none-any.whl": {
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+      "url": "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+    },
+    "numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl": {
+      "sha256": "110f8b71aacb688ec69062bb7f6938a0f8acb01b7c1c4beb453c65b6d234584d",
+      "url": "https://files.pythonhosted.org/packages/0e/0d/f5957185c0ee2f3e12f78715aa9e3b353fd83633316c8532b38faa37e3f6/numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl"
+    },
+    "numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl": {
+      "sha256": "0ab0a9c4ffb1a6d95ef519fe4247dba8eb6b18ad93999f76b7f657039acabd47",
+      "url": "https://files.pythonhosted.org/packages/33/a8/6fa8c1a345a8c85dbb21932c447bee07c30a2c2a3f31e369c0a84b300147/numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    "numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "89cd468399cfd2504718f0ba50e410dca55a170b61a02ad92bb18c8a65186e93",
+      "url": "https://files.pythonhosted.org/packages/02/03/74fe2a4cb3817d94d86402f2506554130a2f01414e299b5a843e5a8a957f/numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    "numpy-2.4.6-cp311-cp311-win_amd64.whl": {
+      "sha256": "1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147",
+      "url": "https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl"
+    },
+    "numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl": {
+      "sha256": "b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4",
+      "url": "https://files.pythonhosted.org/packages/5c/f4/06db317e93dd6d618786004c1761214b113832bb77294c8513776956702a/numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl"
+    },
+    "numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl": {
+      "sha256": "a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a",
+      "url": "https://files.pythonhosted.org/packages/c2/22/82184e9a5b50a4a298e9f8fe0bd8cfc483672dbfea8a3b57c78e2376b139/numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
+      "url": "https://files.pythonhosted.org/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    "numpy-2.5.5-cp312-cp312-win_amd64.whl": {
+      "sha256": "919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30",
+      "url": "https://files.pythonhosted.org/packages/d1/71/b1ce51834c21020d189332979d38ba7350eb6cd7ca8c8ec424a663b0ca6f/numpy-2.5.5-cp312-cp312-win_amd64.whl"
+    },
+    "opentelemetry_api-1.46.2-py3-none-any.whl": {
+      "sha256": "fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e",
+      "url": "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl"
+    },
+    "pbs-20261215.tar.gz": {
+      "sha256": "05b0f102c23732e11ebeab2a65e5e16c378cd786eaf59c4337772ec15f023fb0",
+      "url": "https://codeload.github.com/astral-sh/python-build-standalone/tar.gz/refs/tags/20261215"
+    },
+    "pillow-13.0.0-cp311-cp311-macosx_11_0_arm64.whl": {
+      "sha256": "37290fbef0c73e2d51d594eb78fded7dc7170d1c3ad0a890269e6fd8c8c4e061",
+      "url": "https://files.pythonhosted.org/packages/0b/d2/2c12cb4fbb5d95f38d1001ff3d95fafcb830077018cba40e56a8f932dfbc/pillow-13.0.0-cp311-cp311-macosx_11_0_arm64.whl"
+    },
+    "pillow-13.0.0-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl": {
+      "sha256": "7c88c10dd432f3b39ccdafc9ed81d0c21b8fd634502574da76d1bfa4fe2c76d0",
+      "url": "https://files.pythonhosted.org/packages/5c/ee/229b27472483a4801ea94990815e710391836afdf987b4b722b62bd75db6/pillow-13.0.0-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    "pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c",
+      "url": "https://files.pythonhosted.org/packages/36/46/f509b74787f40ce0627501089d630b2c741b63b244c1f40b640b3b01e181/pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    "pillow-13.0.0-cp311-cp311-win_amd64.whl": {
+      "sha256": "d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3",
+      "url": "https://files.pythonhosted.org/packages/7d/f6/6e2d96413e4c9dbec12ea584d9e646d602877d4cce3ea669099f959deac6/pillow-13.0.0-cp311-cp311-win_amd64.whl"
+    },
+    "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl": {
+      "sha256": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52",
+      "url": "https://files.pythonhosted.org/packages/39/4b/f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl"
+    },
+    "pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl": {
+      "sha256": "8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d",
+      "url": "https://files.pythonhosted.org/packages/3b/bb/9e30e8ed18c20800ee327a12107d5249ad8dc444867b3adfcc21654e3c71/pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    "pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
+      "url": "https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+    },
+    "pillow-13.0.0-cp312-cp312-win_amd64.whl": {
+      "sha256": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+      "url": "https://files.pythonhosted.org/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl"
+    },
+    "pydantic-2.14.4-py3-none-any.whl": {
+      "sha256": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+      "url": "https://files.pythonhosted.org/packages/8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl"
+    },
+    "pydantic_core-2.50.5-cp311-cp311-macosx_11_0_arm64.whl": {
+      "sha256": "40d5da89a632e6c6c938f93fdf54c534882d258a80f51ccfe1650cdedc12e82c",
+      "url": "https://files.pythonhosted.org/packages/e6/3b/8b75df5dbcd09d81e536edc17d1d77767a4044fa5b90cf875c4100bb7ce7/pydantic_core-2.50.5-cp311-cp311-macosx_11_0_arm64.whl"
+    },
+    "pydantic_core-2.50.5-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl": {
+      "sha256": "ba2b34529984a8e3cb1bc62a7687617722695a2cb4e57958de32a0eba128a07a",
+      "url": "https://files.pythonhosted.org/packages/8f/bd/029b44924c3df7cf74f2127384ed628aa9070df05881582cca17e5a113c8/pydantic_core-2.50.5-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+    },
+    "pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": {
+      "sha256": "488319076ec92908b91fc6265ce761f1d78748f69f85518564fd16bf333e1b70",
+      "url": "https://files.pythonhosted.org/packages/bd/77/9520ca4c8f9bac81c2c4124389a8413c9d0e97e054b1d0c854b71e104297/pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "pydantic_core-2.50.5-cp311-cp311-win_amd64.whl": {
+      "sha256": "d4ebf349b1b60049e80df5d9ea6725b1b7e434a7d006474b0f664fa72a6b3c75",
+      "url": "https://files.pythonhosted.org/packages/ac/61/5948dca31a355a03bbc4284cfb6f93e9d8add875ebcb38c90b848c28b522/pydantic_core-2.50.5-cp311-cp311-win_amd64.whl"
+    },
+    "pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl": {
+      "sha256": "a9bcf23628860d5a90cacdc188ee3b7d0547a38eb985214f03e7002a6ca0e558",
+      "url": "https://files.pythonhosted.org/packages/9f/6f/4e172894c2a4ca3bacd6c5f823ea5576df25eafe7593ffeb3576895b92aa/pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl"
+    },
+    "pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl": {
+      "sha256": "07a62d44515d674d750cfd86b7ce1dd93111be870f378d7c27b37aeb78d0cb4a",
+      "url": "https://files.pythonhosted.org/packages/5d/55/02aacb1a5294a227e44dfba6ae921d1ffe3fd296fad6caceef3ec685d10f/pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+    },
+    "pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": {
+      "sha256": "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d",
+      "url": "https://files.pythonhosted.org/packages/be/5b/897bf2e3cc5f65dc01507d90323c13cab659c0432cc3c70b353e5be40f2f/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+    },
+    "pydantic_core-2.50.5-cp312-cp312-win_amd64.whl": {
+      "sha256": "baa107902f8e38011a5f79836d905eb6bfaac1d4b0bd09fc86509b711d0b09c8",
+      "url": "https://files.pythonhosted.org/packages/65/9d/666343e8bf3c1540f82e3a7bd1d3a844746e6827889c9b0a68561795e933/pydantic_core-2.50.5-cp312-cp312-win_amd64.whl"
+    },
+    "rdkit-2026.9.3-1-cp311-cp311-macosx_11_0_arm64.whl": {
+      "sha256": "870b4a86475b6c125f376585242a329cf1c4151b54f0c761c8bd9f4b2f19a976",
+      "url": "https://files.pythonhosted.org/packages/d6/6e/71a2fc0b3a5c1addd74a1d2be61e9093a10b80c63e0807e735947e3f69e6/rdkit-2026.9.3-1-cp311-cp311-macosx_11_0_arm64.whl"
+    },
+    "rdkit-2026.9.3-1-cp312-cp312-macosx_11_0_arm64.whl": {
+      "sha256": "8ad5221d009dcba0da76674095ba5ed8e45449e103dec7a1e43a8c12ef4ffe37",
+      "url": "https://files.pythonhosted.org/packages/a7/a9/c5aab08a14e225ccea187905d7d90b4d8dd2e68ba0757d8a2de84b090091/rdkit-2026.9.3-1-cp312-cp312-macosx_11_0_arm64.whl"
+    },
+    "rdkit-2026.9.3-cp311-cp311-manylinux_2_28_aarch64.whl": {
+      "sha256": "fec4ba91a5c8c33c6f7c6d4b7aef261982ea7589b51408e2808947aa03bc02ce",
+      "url": "https://files.pythonhosted.org/packages/94/34/29de8a665e583dac2c152157bbd99b16772cfee4fe5daeb62029ad8a3464/rdkit-2026.9.3-cp311-cp311-manylinux_2_28_aarch64.whl"
+    },
+    "rdkit-2026.9.3-cp311-cp311-manylinux_2_28_x86_64.whl": {
+      "sha256": "e6076cffb29373e0438ecb130db7c85104efbaae82952cf4669250066cbd1fef",
+      "url": "https://files.pythonhosted.org/packages/b6/ad/3397a16c4afa0f31da816a2f24ad1624e4e263553a4ee7fd40d6fc1d89f9/rdkit-2026.9.3-cp311-cp311-manylinux_2_28_x86_64.whl"
+    },
+    "rdkit-2026.9.3-cp311-cp311-win_amd64.whl": {
+      "sha256": "53634f690c19c8f222dc6982894fd46ed6926d086baa034e32b940bd8c5a1228",
+      "url": "https://files.pythonhosted.org/packages/91/55/e8bb5032752e8200b64f296653f7ca4ee48039cbd4f2db532f54f3b16e57/rdkit-2026.9.3-cp311-cp311-win_amd64.whl"
+    },
+    "rdkit-2026.9.3-cp312-cp312-manylinux_2_28_aarch64.whl": {
+      "sha256": "8105e6b304c3efe1828524efa299d1c6b6c7e9ab62e968e796008224c96a3295",
+      "url": "https://files.pythonhosted.org/packages/15/9b/b9801ee3070153cc92eb6ded2500d7e0e6f9e23ff640d9d1aefb9d46576c/rdkit-2026.9.3-cp312-cp312-manylinux_2_28_aarch64.whl"
+    },
+    "rdkit-2026.9.3-cp312-cp312-manylinux_2_28_x86_64.whl": {
+      "sha256": "1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f94b39857e910020",
+      "url": "https://files.pythonhosted.org/packages/53/79/9e9d2c4fb194cc3ca23d22963d38719dc9355fcd4eb8da1ff87775c5ecb6/rdkit-2026.9.3-cp312-cp312-manylinux_2_28_x86_64.whl"
+    },
+    "rdkit-2026.9.3-cp312-cp312-win_amd64.whl": {
+      "sha256": "1d66259bbb8e3cbe2d1be121307de042c06d8c8943c616ab2815bbe672140348",
+      "url": "https://files.pythonhosted.org/packages/50/b6/c98334205a77f01c757192f32055c5ebc50ee698d7d3016c26431a5efd69/rdkit-2026.9.3-cp312-cp312-win_amd64.whl"
+    },
+    "starlette-1.11.2-py3-none-any.whl": {
+      "sha256": "90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1",
+      "url": "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl"
+    },
+    "typing_extensions-4.16.0-py3-none-any.whl": {
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+    },
+    "typing_inspection-0.4.5-py3-none-any.whl": {
+      "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+      "url": "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl"
+    },
+    "uvicorn-0.58.0-py3-none-any.whl": {
+      "sha256": "438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e",
+      "url": "https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl"
+    }
+  },
+  "notices": "pbs-20261215.tar.gz",
+  "requirements_sha256": "7dd600947b5324cf8d8b9915a027934b93b60251121fde344619de16e65cdda3",
+  "targets": {
+    "linux-arm64": {
+      "3.11": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.4.6-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+        "rdkit-2026.9.3-cp311-cp311-manylinux_2_28_aarch64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "3.12": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+        "rdkit-2026.9.3-cp312-cp312-manylinux_2_28_aarch64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "runtime": "cpython-3.11.18+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    "linux-x86_64": {
+      "3.11": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "rdkit-2026.9.3-cp311-cp311-manylinux_2_28_x86_64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "3.12": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "rdkit-2026.9.3-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "runtime": "cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    "macos-arm64": {
+      "3.11": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp311-cp311-macosx_11_0_arm64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp311-cp311-macosx_11_0_arm64.whl",
+        "rdkit-2026.9.3-1-cp311-cp311-macosx_11_0_arm64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "3.12": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl",
+        "rdkit-2026.9.3-1-cp312-cp312-macosx_11_0_arm64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "runtime": "cpython-3.11.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+    },
+    "windows-x64": {
+      "3.11": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.4.6-cp311-cp311-win_amd64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp311-cp311-win_amd64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp311-cp311-win_amd64.whl",
+        "rdkit-2026.9.3-cp311-cp311-win_amd64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "3.12": [
+        "annotated_doc-0.0.7-py3-none-any.whl",
+        "annotated_types-0.8.0-py3-none-any.whl",
+        "anyio-4.16.0-py3-none-any.whl",
+        "click-8.5.1-py3-none-any.whl",
+        "fastapi-0.168.4-py3-none-any.whl",
+        "h11-0.16.0-py3-none-any.whl",
+        "idna-3.22-py3-none-any.whl",
+        "numpy-2.5.5-cp312-cp312-win_amd64.whl",
+        "opentelemetry_api-1.46.2-py3-none-any.whl",
+        "pillow-13.0.0-cp312-cp312-win_amd64.whl",
+        "pydantic-2.14.4-py3-none-any.whl",
+        "pydantic_core-2.50.5-cp312-cp312-win_amd64.whl",
+        "rdkit-2026.9.3-cp312-cp312-win_amd64.whl",
+        "starlette-1.11.2-py3-none-any.whl",
+        "typing_extensions-4.16.0-py3-none-any.whl",
+        "typing_inspection-0.4.5-py3-none-any.whl",
+        "uvicorn-0.58.0-py3-none-any.whl"
+      ],
+      "runtime": "cpython-3.11.18+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+    }
+  }
+}

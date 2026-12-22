@@ -1,0 +1,5 @@
+# CPython aarch64-apple-darwin | PyPI wheels only. See packaging/README.md.
+cffi==2.1.1 --hash=sha256:398aff33cee2767e3e781d2554c54bd0dff386bb437581e0d8011fde1a942ec1
+numpy==2.4.6 --hash=sha256:110f8b71aacb688ec69062bb7f6938a0f8acb01b7c1c4beb453c65b6d234584d --hash=sha256:4cfe66903cc32a9921a6733d96b19bb6abf310397581bbad89c228f5abaf0ee8
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+tblite==0.8.0 --hash=sha256:88238ec58d5db2d1dd0d059294ade425a73cd08718730bfc2800c1f4e98d919b

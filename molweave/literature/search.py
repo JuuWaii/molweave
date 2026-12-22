@@ -1,0 +1,636 @@
+"""Match individually checked method steps, independently of journal filters."""
+
+from __future__ import annotations
+
+import json
+import re
+from copy import deepcopy
+from datetime import UTC, date, datetime
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+
+from .export import bibliography_exportable, candidate_exportable
+from .online import TOPICS, crossref, doi_key, retrieve
+from .query import build_preview
+from .rankings import JOURNALS, classify
+from .records import (
+    LABELS,
+    classify_fields,
+    domestic_directory,
+    journal_origin,
+    merge_references,
+    normalize_paper,
+    reference_key,
+)
+
+
+class References(list):
+    def __init__(self):
+        super().__init__()
+        self.warnings = []
+        self.search_info = {}
+
+
+@lru_cache(maxsize=1)
+def _catalog():
+    return json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
+
+
+def window_start(today: date) -> date:
+    try:
+        return today.replace(year=today.year - 2)
+    except ValueError:  # 29 February, two years earlier was not a leap year.
+        return date(today.year - 2, 2, 28)
+
+
+def _dated(ref, today):
+    start = window_start(today)
+    raw = ref["date"]
+    ref["year"] = int(raw[:4])
+    ref["in_window"] = len(raw) == 10 and start <= date.fromisoformat(raw) <= today
+    label = "日期不完整" if len(raw) != 10 else "窗口内" if ref["in_window"] else "窗口外"
+    ref["date_status"] = f"发表 {raw}，{label}（{start} 至 {today}，含两端）"
+
+
+def _normalize(s):
+    return re.sub(r"[-\s‐‑−–]", "", s.lower().replace("ω", "w"))
+
+
+def _topics(plan):
+    keywords = plan.get("keywords", [])
+    if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
+        raise ValueError("检索词必须为字符串列表")
+    aliases = {v.casefold(): k for k, v in TOPICS.items()}
+    aliases.update(
+        {
+            "td-dft": "uv",
+            "excited state": "uv",
+            "chemical shift": "nmr",
+            "giao": "nmr",
+            "dipole moment": "electronic",
+            "bsse": "cp",
+            "coordination chemistry": "metal",
+            "reaction barrier": "transition",
+            "reaction energy": "thermo",
+            "hydrogen bonding": "hbond",
+            "hydrogen bonds": "hbond",
+            "irc": "irc",
+            "noncovalent interactions": "noncovalent",
+            "cluster": "cluster",
+            "conformer": "conformer",
+            "raman": "raman",
+            "infrared": "ir",
+            "nbo": "nbo",
+            "nci": "nci",
+            "wettability": "wet",
+            "reaction kinetics": "kinetics",
+            "deprotonation": "pka",
+            "excited state relaxation": "fluorescence",
+            "mmff94s": "sampling",
+        }
+    )
+    topics = list(
+        dict.fromkeys(
+            aliases[k.strip().casefold()] for k in keywords if k.strip().casefold() in aliases
+        )
+    )
+    if not topics:
+        # Free text is never sent to a network service.
+        direction = str(plan.get("direction", ""))
+        for term, key in (
+            ("氢键", "hbond"),
+            ("非共价", "noncovalent"),
+            ("过渡态", "transition"),
+            ("构象", "conformer"),
+            ("红外", "ir"),
+            ("拉曼", "raman"),
+            ("吸附", "adsorption"),
+            ("核磁", "nmr"),
+            ("几何", "geometry"),
+            ("电子", "electronic"),
+        ):
+            if term in direction:
+                topics.append(key)
+    if plan.get("id") == "pbe0-svp" and "singlepoint" not in topics:
+        topics.append("singlepoint")
+    if plan.get("id") == "xtb-gfn2":
+        topics.extend(t for t in ("singlepoint", "forces") if t not in topics)
+    if (
+        plan.get("id") == "defect-hse06"
+        and {"periodic", "defect", "electronic"} <= set(topics)
+        and "defect_states" not in topics
+    ):
+        topics.append("defect_states")
+    return topics
+
+
+def _method(plan, topics):
+    key = _normalize(plan.get("method", ""))
+    mapped = {
+        "pbe1pbe": "PBE0",
+        "pbe0": "PBE0",
+        "pbe": "PBE",
+        "hse06": "HSE06",
+        "pbed3": "PBE-D3",
+        "quantumespresso·pbe": "PBE",
+        "quantumespresso·pbe+d3": "PBE-D3",
+        "pbe与pbe0+d3(bj)": "PBE0",
+        "sacasscf/nevpt2": "SA-CASSCF/NEVPT2",
+        "全原子md": "MD",
+        "粗粒化md": "CG-MD",
+        "etkdgv3+mmff94s": "ETKDGv3 + MMFF94s",
+        "gw/bse": "GW/BSE",
+        "gcmc": "GCMC",
+        "md": "MD",
+        "静电嵌入qm/mm": "QM/MM",
+        "qm/mm": "QM/MM",
+        "几何统计": "Rg",
+        "等权kabsch对齐与rmsd": "RMSD",
+        "rmsd": "RMSD",
+        "rmsd分布与主成分分析": "RMSD",
+        "b3lyp": "B3LYP",
+        "wb97xd": "wB97XD",
+        "mp2": "MP2",
+        "hf": "HF",
+        "hartreefock": "HF",
+        "b3lypd3": "B3LYP-D3",
+        "b3lypd3(bj)": "B3LYP-D3(BJ)",
+        "gfn2xtb": "GFN2-xTB",
+        "m062x": "M06-2X",
+        "sapt2+3": "SAPT2+3",
+        "tdb3lyp": "TD-B3LYP",
+        "tdpbe0": "TD-PBE0",
+        "tdwb97xd": "TD-wB97XD",
+        "ccsd(t)": "CCSD(T)",
+        "camb3lyp": "CAM-B3LYP",
+        "tdcamb3lyp": "TD-CAM-B3LYP",
+        "tddft": "TD-DFT",
+        "dft": "DFT",
+        "ub3lyp": "UB3LYP",
+    }.get(key, "")
+    if "uv" in topics and mapped in ("B3LYP", "wB97XD", "CAM-B3LYP", "PBE0"):
+        return "TD-" + mapped
+    return mapped
+
+
+def _required(topics):
+    for t in (
+        "sampling",
+        "pka",
+        "redox",
+        "nbo",
+        "qtaim",
+        "nci",
+        "wet",
+        "glass",
+        "ion",
+        "ion_solvation",
+        "rdf",
+        "exciton",
+        "gcmc",
+        "defect",
+        "qmmm",
+        "pca",
+        "rmsd",
+        "periodic",
+        "shape",
+        "raman",
+        "irc",
+        "uv",
+        "nmr",
+        "solvation",
+        "metal",
+        "polymer",
+        "md",
+        "radical",
+        "conformer",
+        "ir",
+        "transition",
+        "thermo",
+        "cp",
+        "adsorption",
+        "hbond",
+    ):
+        if t in topics:
+            return {t}
+    return set(topics)
+
+
+def _analysis_step(actual, topics, plan):
+    """Only individually documented analysis steps qualify independently of the functional."""
+    if actual == "TST":
+        return "kinetics" in topics
+    if actual == "NBO / QTAIM":
+        return bool({"nbo", "qtaim"}.intersection(topics))
+    if actual == "NCI / QTAIM":
+        return bool({"nci", "qtaim"}.intersection(topics))
+    if actual == "RDG":
+        return "nci" in topics
+    return actual == {
+        "pka-relative": "相对 pKa",
+        "pka-cycle": "酸解离热力学循环",
+        "redox-cycle": "参比电极换算",
+        "redox-reorg": "四点法",
+        "ion-shell-md": "锂离子 RDF",
+    }.get(plan.get("id"))
+
+
+def _match(paper, topics, method, basis, plan):
+    def score(step):
+        supported = set(step["topics"])
+        hits = set(topics) & supported
+        actual = step["method"]
+        exact_method = actual == method
+        related_method = (
+            actual in {method + "-D3", method + "-D3(BJ)"}
+            or (method == "ETKDGv3 + MMFF94s" and actual == "ETKDG")
+            or (method == "TD-DFT" and actual.startswith("TD-"))
+            or (method == "DFT" and actual in {"B3LYP", "wB97XD", "PBE0", "PBE", "M06-2X", "PBE-D3"})
+        )
+        direct = bool(_required(topics) & hits and (exact_method or related_method))
+        if plan.get("id") == "xtb-gfn2":
+            # An optimisation or conformer search does not evidence a force evaluation.
+            direct = exact_method and "singlepoint" in hits and bool(hits & {"forces", "polymer"})
+        if "sampling" in topics and actual == "MMFF94":
+            direct = False  # MMFF94 and MMFF94s differ.
+        if method == "HF" and (plan.get("id") == "hf-sto3g" or plan.get("task") in ("sp", "cp")):
+            direct = False
+        if "cp" in topics and "cp" not in supported:
+            direct = False
+        if "singlepoint" in hits and plan.get("id") == "pbe0-svp":
+            # This is evidence for the complex single point only. Counterpoise
+            # needs its own method step, including the ghost-basis calculations.
+            direct = exact_method
+        if "aimd" in topics:
+            direct = exact_method and "aimd" in hits and bool(hits & {"liquid", "ion", "wet"})
+        elif "liquid" in topics and "rdf" in topics:
+            direct = direct and "liquid" in hits
+        if "periodic" in topics and "adsorption" in topics:
+            direct = direct and {"periodic", "adsorption"}.issubset(hits)
+        if "solvation" in topics and plan.get("continuum") not in (None, step.get("model")):
+            direct = False
+        if actual.startswith("HSE06"):
+            # DOS after vacancy creation supports one electronic-structure step.
+            # Neither an adjusted exchange fraction nor pristine ZnO verifies it.
+            direct = (
+                plan.get("id") == "defect-hse06"
+                and exact_method
+                and {"periodic", "defect_states"} <= hits
+            )
+        matched_basis = bool(basis and _normalize(step["basis"]) == _normalize(basis))
+        return direct or _analysis_step(actual, topics, plan), exact_method, matched_basis, len(hits)
+
+    eligible_steps = [
+        s
+        for s in paper["support"]
+        if (set(topics).intersection(s["topics"]) or (method == "HF" and s["method"] == "HF"))
+        and (not s["method"].startswith("HSE06") or {"defect_states", "vacancy", "zno"} & set(topics))
+    ]
+    if not eligible_steps:
+        return None
+    step = max(eligible_steps, key=score)
+    direct, exact, same_basis, hits = score(step)
+    level = step["method"] + (" / " + step["basis"] if step["basis"] else "")
+    if not direct:
+        coverage, label = "candidate", "待核实，仅有方向或个别步骤相关，不作所选方法的合格证据"
+    elif _analysis_step(step["method"], topics, plan):
+        coverage, label = "analysis", "部分覆盖，仅支持该分析步骤，不作为所选电子结构方法或基组的证据"
+    elif step["method"] == "ETKDGv3 + MMFF94s" and exact:
+        coverage, label = "sampling", "嵌入算法与力场一致，仅支持构象预筛，不能据此确定热力学布居"
+    elif step["method"] in {"RMSD", "Rg"}:
+        coverage, label = "analysis", "部分覆盖，仅支持对应几何量，原子选择、权重与对齐方式需另核"
+    elif plan.get("id") == "xtb-gfn2":
+        coverage, label = "method", "部分覆盖，仅支持文中明确使用的紧束缚步骤，计算引擎和适用体系另核"
+    elif step["method"] == "HSE06":
+        coverage, label = "method", "部分覆盖，仅支持周期缺陷电子态计算，材料、赝势、半芯态及浓度须另核"
+    elif "cp" in topics and "cp" not in step["topics"]:
+        coverage, label = "method", "部分覆盖，仅支持复合物固定几何单点的方法与基组，不覆盖反平衡步骤"
+    elif same_basis and exact:
+        coverage, label = "method_basis", "所列步骤的方法与基组一致，体系与其余设置另核"
+    else:
+        coverage, label = "method", "部分覆盖，支持所列方法步骤，基组、修正项或其余设置另核"
+    if direct:
+        missing = [TOPICS[t] for t in topics if t not in step["topics"]]
+        if missing:
+            label += "。本条未核实 " + "、".join(missing)
+        if plan.get("task") == "qst2":
+            label += "。仅支持过渡态或 IRC 分析，未核实 QST2 搜索步骤"
+    return {
+        "method_verified": direct,
+        "coverage": coverage,
+        "match_score": hits,
+        "cited_method": step["method"],
+        "cited_basis": step["basis"],
+        "matched_topics": [t for t in topics if t in step["topics"]],
+        "relevance": f"{label}。文中采用 {level}。{step['description']}",
+    }
+
+
+def _reference(paper, match, plan):
+    ref = deepcopy({k: v for k, v in paper.items() if k != "support"})
+    doi = ref["doi"]
+    if "issns" not in ref:
+        ref["issns"] = [ref["issn"]]
+        if ref["issn"] == "1422-0067":
+            ref["issns"].append("1661-6596")
+    ref["issn"] = next((s for s in ref["issns"] if s in JOURNALS), next(iter(ref["issns"]), ""))
+    ref.setdefault("pages", "")
+    ref.update(
+        id="ref-" + sha256(reference_key(ref).encode()).hexdigest()[:20],
+        url="https://doi.org/" + doi if doi else "",
+        plan_id=plan.get("id", ""),
+        metadata_verified=bool(match),
+        metadata_url=ref.get("metadata_url", "https://api.crossref.org/works/" + doi if doi else ""),
+    )
+    source = "builtin" if match else ref.pop("source", "crossref")
+    ref["sources"] = [source]
+    ref["source_records"] = [
+        {
+            "source": source,
+            "position": ref.pop("position", 0),
+            "source_id": ref.get("source_id", ""),
+            "country": ref.get("country", "unknown"),
+            "domestic": ref.get("domestic"),
+            "issns": ref.get("issns", [])[:],
+            "journal": ref.get("journal", ""),
+            "equivalent_hits": ref.pop("equivalent_hits", []),
+            "import_format": ref.get("import_format", ""),
+            "metadata_url": ref["metadata_url"],
+            "date": ref["date"],
+            "title_hits": ref.pop("title_hits", []),
+            "abstract_hits": ref.pop("abstract_hits", []),
+        }
+    ]
+    if match:
+        ref.update(match)
+        url = "https://pmc.ncbi.nlm.nih.gov/articles/" + ref["pmcid"] + "/"
+        ref.update(
+            full_text_url=url,
+            article_evidence="Crossref 与原文题录、方法已对照 · 原文 "
+            + url
+            + " · 题录 "
+            + ref["metadata_url"],
+        )
+    else:
+        ref.update(
+            method_verified=False,
+            coverage="candidate",
+            match_score=0,
+            relevance=f"{LABELS[source]} 题录候选，未逐篇核实方向、计算方法和基组。",
+            article_evidence=f"仅 {LABELS[source]} 题录 · " + (ref["metadata_url"] or "未提供题录链接"),
+        )
+    return ref
+
+
+def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None = None) -> list[dict]:
+    """Recheck previously returned references against today's window and active tables."""
+    if not isinstance(rankings, dict) or not isinstance(references, list):
+        raise ValueError("文献列表或分区表格式错误")  # noqa: TRY004 - public API contract
+    results = References()
+    today = as_of or date.today()
+    directory = domestic_directory()
+    for item in references:
+        ref = deepcopy(item)
+        try:
+            classify_fields(ref)
+            journal_origin(ref, directory)
+            _dated(ref, today)
+            classify(ref, rankings, today)
+            if ref["domestic_evidence"]:
+                ref["evidence"] += " · " + ref["domestic_evidence"]
+            if ref.get("domestic_conflict"):
+                results.warnings.append("题录的刊名、ISSN 或国别冲突，未判定国内归属。")
+            ref["candidate_exportable"] = candidate_exportable(ref)
+            ref["bibliography_exportable"] = bibliography_exportable(ref)
+        except (KeyError, TypeError, AttributeError, IndexError) as exc:
+            raise ValueError("缺少题录或分区证据字段，请重新检索或导入") from exc
+        results.append(ref)
+    results.sort(
+        key=lambda r: (
+            r["verified"],
+            r["coverage"] in {"method_basis", "sampling"},
+            r["method_verified"],
+            r["match_score"],
+            -r.get("provider_position", 0),
+            r["date"],
+        ),
+        reverse=True,
+    )
+    return results
+
+
+def preview_search(
+    project: dict,
+    plan: dict,
+    *,
+    terms: list[str] | None = None,
+    sources: list[str] | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    limit: int = 15,
+    as_of: date | None = None,
+) -> dict:
+    """Build the actual provider parameters locally, before requesting permission."""
+    if (
+        not isinstance(project, dict)
+        or not isinstance(plan, dict)
+        or not isinstance(plan.get("method", ""), str)
+    ):
+        raise ValueError("请提供有效的项目与方案")  # noqa: TRY004 - public API contract
+    today = as_of or date.today()
+    topics = _topics(plan)
+    return build_preview(
+        project,
+        plan,
+        topics,
+        _method(plan, topics),
+        terms=terms,
+        sources=sources,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        start=window_start(today),
+        today=today,
+    )
+
+
+def normalize_references(
+    records: list[dict],
+    plan: dict,
+    *,
+    source: str,
+    rankings: dict | None = None,
+    as_of: date | None = None,
+):
+    """Convert local raw citations to candidates. Raw eligibility claims are ignored."""
+    if source in ("auto", "mixed"):
+        source = "import"
+    if (
+        not isinstance(records, list)
+        or len(records) > 500
+        or not isinstance(plan, dict)
+        or not isinstance(source, str)
+        or source not in LABELS
+        or source == "builtin"
+    ):
+        raise ValueError("请提供有效来源、方案和不超过 500 条的题录")
+    rows = []
+    skipped = 0
+    for item in records:
+        try:
+            paper = normalize_paper(item, source)
+            rows.append(_reference(paper, None, plan))
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            skipped += 1
+    if records and not rows:
+        raise ValueError("没有可用的题录，请核对题名、刊名或载体和年份")
+    result = apply_rankings(merge_references(rows), rankings or {}, as_of=as_of)
+    if skipped:
+        result.warnings.append(f"已跳过 {skipped} 条无效的题录。")
+    if len(rows) > len(result):
+        result.warnings.append(f"已合并 {len(rows) - len(result)} 条重复题录。")
+    return result
+
+
+def _describe(ref, preview, searched_at):
+    ref["searched_at"] = searched_at
+    ref["search_terms"] = preview["terms"][:]
+    ref["search_systems"] = preview["systems"][:]
+    ref["search_mechanisms"] = preview["mechanisms"][:]
+    if "builtin" in ref["sources"]:
+        return
+    sources = LABELS
+    evidence = []
+    title_hits = set()
+    abstract_hits = set()
+    for record in ref["source_records"]:
+        title_hits.update(record["title_hits"])
+        abstract_hits.update(record["abstract_hits"])
+        evidence.append(f"{sources[record['source']]} {record['date']} {record['metadata_url']}")
+    title = [s for s in ref["search_terms"] if s in title_hits]
+    abstract = [s for s in ref["search_terms"] if s in abstract_hits and s not in title_hits]
+    ref["matched_terms"] = title + abstract
+    fragments = {
+        w.casefold()
+        for t in ref["search_terms"]
+        if t not in title and " " in t
+        for w in t.split()
+        if len(w) >= 4 and w.isalpha()
+    }
+    partial = sorted(fragments & set(re.findall(r"\w+", ref["title"].casefold())))
+    ref["partial_title_hits"] = partial
+    ref["provider_position"] = min(
+        (r["position"] for r in ref["source_records"] if r.get("position")), default=0
+    )
+    ref["match_score"] = 2 * len(title) + len(abstract)
+    ref["match_score"] += min(3, len(partial))
+    # Prioritise evidence for the requested chemical system over an isolated
+    # functional name. This score never promotes a result to verified evidence.
+    ref["match_score"] += 4 * len(set(ref["matched_terms"]) & set(preview["systems"]))
+    reasons = []
+    if title:
+        reasons.append("标题命中 " + "、".join(title))
+    if abstract:
+        reasons.append("摘要命中 " + "、".join(abstract))
+    if partial:
+        reasons.append("标题仅部分命中短语中的词 " + "、".join(partial))
+    translated = {word for row in ref["source_records"] for word in row.get("equivalent_hits", [])}
+    if translated:
+        reasons.append("标题命中已预览的中文对应词 " + "、".join(sorted(translated)))
+        ref["match_score"] += 2 * len(translated)
+    if not reasons:
+        reasons.append("检索服务返回的候选，未在可用标题或摘要中找到完整检索词")
+    if ref.get("metadata_conflict"):
+        reasons.append("来源间的年份或期刊标识冲突，不能核准或导入")
+    elif ref.get("metadata_incomplete"):
+        reasons.append("题录缺项或过长被截断，不能核准或导入")
+    ref["relevance"] = "。".join(reasons) + "。未核实所选方案的计算方法、基组及适用性。"
+    ref["article_evidence"] = "仅题录 · " + " · ".join(evidence) + " · 检索于 " + searched_at
+
+
+def _interactive(refs, plan, preview, warnings):
+    searched_at = datetime.now(UTC).isoformat(timespec="seconds")
+    providers = []
+    rows_online = []
+    warnings.extend(preview["warnings"])
+    for rows, status in retrieve(preview):
+        providers.append(status)
+        if status["status"] != "ok":
+            warnings.append(status["message"])
+        for pos, paper in enumerate(rows, 1):
+            rows_online.append(_reference({**paper, "position": pos}, None, plan))
+    combined = merge_references([*refs.values(), *rows_online])
+    refs.clear()
+    count = 0
+    for ref in combined:
+        if any(source != "builtin" for source in ref.get("sources", [])):
+            _describe(ref, preview, searched_at)
+            count += 1
+        refs[reference_key(ref)] = ref
+    return {
+        **preview,
+        "searched_at": searched_at,
+        "providers": providers,
+        "returned": count,
+        "warnings": warnings[:],
+    }
+
+
+def search_literature(
+    project: dict,
+    plan: dict,
+    *,
+    online: bool = False,
+    as_of: date | None = None,
+    terms: list[str] | None = None,
+    sources: list[str] | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    limit: int = 15,
+) -> list[dict]:
+    if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
+        raise ValueError("请提供项目、方案和明确的联网选项")
+    if any(not isinstance(plan.get(k, ""), str) for k in ("method", "basis", "id")):
+        raise ValueError("方案方法、基组和标识应为文本")
+    topics = _topics(plan)
+    method = _method(plan, topics)
+    today = as_of or date.today()
+    start = window_start(today)
+    refs = {}
+    warnings = []
+    info = {}
+    for paper in _catalog():
+        if start <= date.fromisoformat(paper["date"]) <= today:
+            match = _match(paper, topics, method, plan.get("basis", ""), plan)
+            if match:
+                refs[doi_key(paper["doi"])] = _reference(paper, match, plan)
+    if online:
+        if terms is None and sources is None and date_from is None and date_to is None and limit == 15:
+            # Backwards-compatible controlled query, even if the project has a recognisable system.
+            for paper in crossref(topics, method, start, today, warnings):
+                raw = paper["date"]
+                if start.isoformat()[: len(raw)] <= raw <= today.isoformat()[: len(raw)]:
+                    ref = _reference(paper, None, plan)
+                    key = reference_key(ref)
+                    refs[key] = merge_references([refs[key], ref])[0] if key in refs else ref
+        else:
+            if terms is None or sources is None:
+                raise ValueError("新检索须一并提供已预览的公开检索词和来源")
+            preview = preview_search(
+                project,
+                plan,
+                terms=terms,
+                sources=sources,
+                date_from=date_from,
+                date_to=date_to,
+                limit=limit,
+                as_of=today,
+            )
+            info = _interactive(refs, plan, preview, warnings)
+    result = apply_rankings(list(refs.values()), project.get("rankings", {}), as_of=today)
+    result.search_info = info
+    result.warnings.extend(warnings)
+    if not any(r["verified"] for r in result):
+        result.warnings.append("当前方向和方法尚无满足全部条件的近两年论文。待核实项不作为合格引用。")
+    return result

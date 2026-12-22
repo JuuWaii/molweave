@@ -1,0 +1,52 @@
+# 机理谱发行包
+
+[MolWeave 机理谱](https://github.com/JuuWaii/molweave) 自有代码及文档使用非商业署名许可。下载、使用、修改、分发均需保留来源、版权说明、[LICENSE](../LICENSE) 和 [NOTICE](../NOTICE)，商用须事先另获书面授权。第三方组件单独适用其各自的[许可与说明](THIRD_PARTY.md)。
+
+## 怎么使用
+
+完整解压到可写的新目录，先读包内 `START-HERE.txt`。便携版含 CPython 3.11.18、离线依赖和全部本地前端，无需自行安装 Python、Node 或计算软件。
+
+| 目标 | 入口与条件 |
+|---|---|
+| Windows x64 | 双击 `Start-MolWeave.cmd`。需系统已有 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)，缺少时先从微软安装。 |
+| Linux x86_64、ARM64 | 在解压目录运行 `sh start.sh`，需 glibc 2.28 及以上和发行版基础运行库。 |
+| macOS Apple 芯片 | 打开 `Start-MolWeave.command`，也可运行 `sh start.sh`。 |
+| 应用源码 ZIP | 需 64 位 CPython 3.11 或 3.12，含 venv 和 ensurepip。先运行 `Install-Online.cmd` 或 `sh install-online.sh`。确认联网后从 PyPI 下载已锁定的原始 wheel，在当前目录独立安装。 |
+
+无参启动自动选用空闲回环端口，桌面会话尝试打开默认浏览器。终端显示实际 URL，按 Ctrl+C 退出。无图形 Linux 或未转发图形界面的 SSH 会话可从终端启动。显式参数原样转发。`--no-browser` 默认 8765，`--port 0 --no-browser` 自动分配端口。`--version`、`--check` 不启动服务。外部计算、渲染和在线功能仍需另行授权。
+
+## 从已验收的提交生成候选资产
+
+[GitHub Actions 工作流](../.github/workflows/ci.yml) 仅申请 `contents: read`。使用 [GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 和[完整提交 SHA 固定的 Actions](https://docs.github.com/en/actions/reference/security/secure-use)。没有发布步骤、定时任务、自托管 runner 或个人凭据。
+
+1. 推送 main、普通 PR 和手动运行均执行 Linux Python 3.11 / 3.12 回归、Ruff、Node 组件测试。通过后四个平台并行构建，逐包校验，真实解压并调用 `tests/ci/check_portable.py` 与 `tests/release/native.py`。Linux x86_64 另生成应用源码 ZIP。普通 PR 和 push 不上传制品，不安装可选引擎。
+2. 在 Actions 选择此工作流，点击 Run workflow。选择已验收的分支或标签，在 `commit` 输入该 ref 指向的完整小写 40 位 SHA。手动运行才会保留 `checked-<SHA>-<平台>` 中间制品七天。若 SHA 不匹配，请核对目标，流程不会切换到输入值指定的其他代码。
+3. 保持默认的 `xtb` 勾选。四个独立任务使用本次运行的 ZIP，安装临时 tblite 0.8.0，执行带电聚醚锂示例，验证能量、力、电荷、导出及回收。Linux x86_64 另用包内 Python、应用和前端运行无头 Chrome，用独立测试目录和模拟的在线响应。失败时可仅重跑失败任务。取消勾选只生成诊断包，跳过实算和最终汇总。
+4. 全部通过后在制品列表下载 `MolWeave-<SHA>`，保留十四天。内含五个 ZIP、各自的 `.zip.sha256`、`SHA256SUMS`、`RELEASE.json`、`LICENSE` 和 `NOTICE`。汇总时重读目标 Git 树，校验所有应用字节、内嵌提交、版本、架构、启动器和许可。正式发布由负责人逐次核对后手动操作，下载页也要标明原项目。SHA-256 仅用于校验完整性，制品未签名、未公证。
+
+## 本地构建和复核
+
+在仓库根目录使用 Python 3.11。示例采用 POSIX shell。打包本身仅用标准库和只读 Git 命令，测试依赖见根目录 `requirements-dev.txt`。
+
+```sh
+python -B -m pytest tests/platform tests/ci -q
+python -IB packaging/bundle.py fetch
+python -IB packaging/bundle.py build --preview
+# 确认 HEAD 已完整提交，再从同一提交离线构建
+python -IB packaging/bundle.py build
+python -IB packaging/bundle.py verify dist/bundles/*.zip
+# 仅限可信、与本机架构匹配的 ZIP
+python -IB tests/ci/check_portable.py dist/bundles "$(git rev-parse HEAD)"
+python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
+```
+
+- `fetch` 只补齐缺失的公开输入，缓存到 `.local/pack/cache/`，遇到哈希错误立即停止。输入齐备后可断网。`fetch` 和 `build` 均可重复加 `--target`，目标为 `windows-x64`、`linux-x86_64`、`linux-arm64`、`macos-arm64`、`source`。
+- `build --preview` 读工作树，写入 `.local/pack/preview/` 并标记 PREVIEW。正式构建按应用版本、提交和平台输出到 `dist/bundles/`。如需本地汇总，将本次的五对 ZIP 和校验文件复制到**单独的空目录**，执行 `python -IB packaging/release.py --commit "$(git rev-parse HEAD)" --collect 该目录`。禁止混用历史产物。
+- `tests/platform/smoke.py 解压目录/MolWeave` 还可验证已安装的源码版。检查水二聚体、晶体硅、四帧轨迹、输入文件、图片及报告。需要额外验证 xTB 时，给原生回归命令添加 `--xtb-python 已安装tblite的独立解释器绝对路径`，仅对可信包使用。可选引擎不会进入 ZIP。
+
+## 维护锁和发布边界
+
+- 版本取自 `molweave/__init__.py`。前端随包分发 `web/index.html` 和 `web/assets/`。校验必需模块、说明、工作进程、离线题录证据及前端本地引用。新增文件类型或数据路径时同步审查 `bundle.py` 的 `selected`、`check_resources` 和 `REQUIRED`。文献方法和分区有效性由文献模块验证。
+- 应用依赖变化时用 uv 和公网执行 `python -IB packaging/lock.py`，检查 `lock.json` 中每个平台的 PyPI 文件、哈希与 Python 发行清单。运行时和同标签源归档的固定来源见 [第三方说明](THIRD_PARTY.md)。更新轮子时重新审查授权、原生依赖及 `wheels.py` 的组件范围。特别检查 PE 依赖名、ELF 的 DT_NEEDED 和 Mach-O 动态库。未经复核不要替换 Windows 别名或更改签名二进制。
+- `tests/ci/test-*.txt` 针对 Ubuntu x64，用 uv 从 `requirements-dev.txt` 解析对应 Python 版本的 wheel 后，仅保留平台匹配的 PyPI SHA-256。测试检查锁与应用一致。Linux x64 和 macOS 15 ARM64 的实算使用 `xtb-*.txt` 固定 PyPI wheel。Windows x64 和 Linux ARM64 使用 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 2.10.0-1 的固定哈希及 conda-forge 显式清单，Python 3.11、tblite-python 0.8.0 和 OpenBLAS，未使用默认频道。更新时为两个平台各自重新解析并复核每个包的 SHA-256。测试环境用后清除。
+- 浏览器测试依赖锁在 `tests/ci/package-lock.json`，安装时关闭 npm 安装脚本。CI 使用运行器中的 Chrome。请从工作流日志判断具体提交是否已经通过原生验证。兼容层或其他架构上的静态校验不能代替目标系统实测。

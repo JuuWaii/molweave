@@ -1,0 +1,269 @@
+import { aiButton } from './discovery.js'
+import { esc, btn, icon, primary, option, warnings, engineName, localURL } from './ui.js'
+
+export const selected = p=>p?.plans.find(x=>x.id===p.selected_plan_id)
+const systemName=(p,id)=>p.systems.find(s=>s.id===id)?.name || id
+const list=(items,tag='ul')=>`<${tag}>${(items||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</${tag}>`
+const chip=(s,kind='')=>`<span class="badge ${kind}">${esc(s)}</span>`
+const cost=plan=>chip('成本 '+plan.cost,'neutral')
+const ready=plan=>plan.ready?plan.engines.map(e=>chip(engineName(e),'neutral')).join(''):chip('仅规划','amber')
+const method=plan=>[plan.method,plan.basis].filter(Boolean).map(esc).join(' / ')
+export const go=(i,text)=>btn('go',text,'next','outline',`data-i="${i}"`)
+export const download=(file,title='',css='file-link')=>{
+  const url=localURL(file?.url)
+  if(!url) return ''
+  return `<a class="${css}" href="${esc(url)}" download="${esc((file.filename||file.path||'').split('/').pop())}">${icon('download',16)}${esc(title||file.label||file.path)}</a>`
+}
+export function filesList(files) {
+  return `<div class="file-list">${files.map(f=>`<div>${download(f)} ${f.comparison?chip('外部对照','amber'):''}<small>${esc(f.path)}</small></div>`).join('')||'<p class="dim">尚无可下载文件</p>'}</div>`
+}
+export function page(p,title,action,content) {
+  return `<main class="page">
+    <header class="page-top row between">
+      <div>
+        <div class="crumb">${esc(p.name)} · ${esc(p.direction)}</div>
+        <h1 tabindex="-1">${title}</h1>
+      </div>
+      <div class="row actions">${action}</div>
+    </header>
+    ${p.warnings?.length?`<details class="cautions"><summary>${icon('warn',16)} 项目提示与限制（${p.warnings.length}）</summary>${warnings(p.warnings)}</details>`:''}
+    ${content}
+  </main>`
+}
+
+export function plansView({project:p,focus,boot}) {
+  const plans=p.plans,plan=plans[focus]
+  const structures = btn('structures','检查结构','cube','outline')
+  if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${go(0,'返回编辑')}</div>`)
+  const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
+  const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
+  return page(p,'方案对比',structures+action,`
+    <div class="plan-guide row between">
+      <span>选择一行查看方法取舍。配置状态以本机设置为准，运行前仍需授权。</span>
+      <div class="chips">${[...new Set(status)].map(t=>chip(`${t} ${status.filter(v=>v===t).length}`,t==='本机已配置'?'':'neutral')).join('')}</div>
+    </div>
+    <div class="plans pane">
+      <div class="plan-row row-head"><span>研究路线</span><span>方法</span><span>基组</span><span>相对成本</span><span>引擎或状态</span></div>
+      ${plans.map((x,i)=>`<button type="button" data-act="focus" data-i="${i}" class="plan-row" aria-pressed="${i===focus}">
+        <span class="name"><i></i><span>${esc(x.title)} ${p.selected_plan_id===x.id?chip('已选'):''}</span></span>
+        <span data-label="方法">${esc(x.method||'待定')}</span>
+        <span data-label="基组">${esc(x.basis||'待定')}</span>
+        <span data-label="相对成本">${esc(x.cost)}</span>
+        <span class="chips">${ready(x)}${x.ready?`<small class="setup ${status[i]==='本机已配置'?'configured':''}">${status[i]}</small>`:''}</span>
+      </button>`).join('')}
+    </div>
+    <section class="pane plan-info">
+      <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
+      <p>${esc(plan.summary)}</p>
+      <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
+      ${warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
+      <div class="columns">
+        <div><h3>方法与基组的取舍</h3><p>${esc(plan.rationale)}</p>${list(plan.tradeoffs)}</div>
+        <div><h3>分析步骤</h3>${list(plan.steps,'ol')}</div>
+      </div>
+      <div class="row between end">${btn('compare','并列阅读方案','layers','outline')}${action}</div>
+    </section>`)
+}
+
+export function compareContent(p) {
+  return `<div class="compare">${p.plans.map((x,i)=>`<article>
+    <div class="compare-heading"><h3>${esc(x.title)}</h3>${btn('compareFocus','查看该方案','eye','text',`data-i="${i}"`)}</div>
+    <strong>${method(x)}</strong><div class="chips">${cost(x)} ${ready(x)}</div>
+    <p>${esc(x.summary)}</p><h4>选择依据</h4><p>${esc(x.rationale)}</p><h4>取舍</h4>${list(x.tradeoffs)}
+    <h4>分析步骤</h4>${list(x.steps,'ol')}${warnings(x.warnings)}</article>`).join('')}</div>`
+}
+const renderers=['pymol','vmd']
+export function canRun(p,capabilities,id) {
+  const plan=selected(p)
+  return Boolean(plan?.ready&&p.structures.length&&capabilities[id]?.available&&
+    (renderers.includes(id)||plan.engines.includes(id)))
+}
+function enginePanel(p,caps,engine) {
+  const cap=caps[engine],plan=selected(p)
+  const ok=canRun(p,caps,engine)
+  const drawing=renderers.includes(engine)
+  const support=drawing?p.structures.length:plan.engines.includes(engine)
+  const explanation=!plan.ready?'此路线仅供规划':!support?(drawing?'缺少可视化结构':'该方法不支持此引擎'):
+    (!cap?.available?'本机不可用':'已配置')
+  return `<div class="engine row between"><div><div class="row"><b>${esc(engineName(engine))}</b> ${chip(explanation,ok?'':'neutral')}</div>
+    <small>${esc(cap?.detail||'未收到能力信息')}</small></div>
+    ${btn('run',drawing?'渲染':'运行','play','outline',`data-engine="${engine}" ${ok?'':'disabled'}`)}</div>`
+}
+export function runView({project:p,boot,job,advice}) {
+  const plan=selected(p)
+  const records=p.files.filter(f=>!['ris','enw'].includes(f.kind))
+    .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
+  const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
+  const drawTools=renderers.filter(e=>boot.capabilities[e])
+  const choices=p.systems.map(s=>option(s.id,s.name)).join('')
+  const xyzSystems=p.structures.filter(s=>!s.periodic&&s.role!=='macromolecule')
+  const example=boot.trajectory_example
+  const isWater=example?.text&&xyzSystems.some(s=>s.id===example.system_id)&&
+    p.systems.find(s=>s.id===example.system_id)?.text===boot.examples[0]?.systems[0]?.text
+  const logs=`<section class="pane imports">
+    <h2>导入本机文件</h2>
+    <div class="tabs">
+      ${['计算日志','Cube 截面','多帧 XYZ'].map((x,i)=>btn('fileTab',x,'',i?'':'active',`data-i="${i}" aria-pressed="${!i}"`)).join('')}
+    </div>
+    <div class="stack" data-import>
+      <p>解析 .log 或 .out 文件（最大 10 MiB）。Gaussian 日志可在确认时选择仅作外部对照。</p>
+      <label>日志格式<select id="log-engine">${option('gaussian','Gaussian',plan.engines.includes('cp2k')?'':'gaussian')}${option('cp2k','CP2K',plan.engines.includes('cp2k')?'cp2k':'')}</select></label>
+      <label>对应体系<select id="log-system">${choices}</select></label>
+      <div class="row end">${btn('importLog','选择日志并解析','upload','outline')}</div>
+    </div>
+    <div class="stack" data-import hidden>
+      <p>从 Gaussian Cube 单个标量场绘制 xy 截面，保留原始样点和 CSV。上限 16 MiB。</p>
+      <label>对应体系<select id="cube-system">${choices}</select></label>
+      <div class="line">
+        <label>物理量<select id="quantity"><option value="orbital">轨道振幅</option><option value="density">总电子密度</option></select></label>
+        <label>切片序号<input id="slice" type="number" min="1" max="2000000" placeholder="自动选择"></label>
+      </div>
+      <small>从第 1 层起算。请确认坐标以 bohr 表示，物理量及单位与来源一致。</small>
+      <div class="row end">${btn('importCube','选择 Cube 文件','upload','outline')}</div>
+    </div>
+    <div class="stack" data-import hidden>
+      <p>统计已有多帧 XYZ 的结构变化，不启动动力学模拟。仅限非生物体系，最大 16 MiB。请先展开周期边界，逐帧核对原子顺序与元素。</p>
+      ${xyzSystems.length?`<label>对应非周期体系<select id="trajectory-system">${xyzSystems.map(s=>option(s.id,s.name)).join('')}</select></label>
+        <div class="row end">${btn('trajectory','导入多帧 XYZ','upload','outline')}</div>`:
+        '<p class="dim">此项目缺少可匹配的非周期几何，请先补充参考结构。</p>'}
+      ${isWater?`<div class="demo">
+        <strong>水二聚体 · 多帧示例</strong>
+        <p>${esc(example.description)}</p>
+        <small>仅含手工几何变化，不是动力学模拟数据。</small>
+        <div class="row between">${btn('trajectoryFile','下载 XYZ','download','text')}${btn('trajectoryDemo','用示例统计','layers','text')}</div>
+      </div>`:''}
+    </div>
+  </section>`
+  return page(p,'计算与导入',aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
+    <div class="route pane">
+      <div class="row between"><h2>${esc(plan.title)}</h2>${btn('go','更换方案','back','text','data-i="1"')}</div>
+      <p>${method(plan)}</p>
+      ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p):''}
+      ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
+      ${engines.includes('cp2k')&&plan.ready?'<p>CP2K 可下载输入文件，配置后也可在此授权运行。运行前请检查周期边界、基组、势函数与收敛条件。</p>':''}
+      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。</p>':''}
+      <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
+    </div>
+    <div class="columns">
+      <section class="pane">
+        <h2>本机软件</h2>
+        <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
+        ${job?`<p class="job">${esc(job.message)}</p>`:''}
+        ${engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
+        ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?`<details class="setup-help"><summary>如何启用本机 GFN2-xTB</summary><p>请在独立环境安装 tblite，再将 MOLWEAVE_XTB_PYTHON 设为该环境的 Python 解释器绝对路径并重启工作台。可先下载参数与坐标核对。</p></details>`:''}
+        ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
+        ${p.structures.length&&drawTools.length?`<details class="renderer">
+          <summary>外部渲染 · ${drawTools.map(engineName).join(' / ')}</summary>
+          <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
+          ${drawTools.map(e=>enginePanel(p,boot.capabilities,e)).join('')}
+        </details>`:''}
+      </section>${logs}
+    </div>
+    <section class="pane records"><h2>输入与项目文件</h2>
+      <p>按需下载，在自己的计算环境中打开。VMD 脚本需配套结构文件。</p>
+      ${filesList(records)}</section>`)
+}
+export function formatValue(value) {
+  if(!Number.isFinite(value)) return '—'
+  if(value===0) return '0'
+  const rounded=Number(value.toPrecision(8))
+  const size=Math.abs(rounded)
+  return size<1e-4||size>=1e9?rounded.toExponential():String(rounded)
+}
+function quantities(values) {
+  if(!values.length) return ''
+  const rows=values.map(v=>({...v,display:formatValue(v.value),raw:String(v.value)}))
+  const list=key=>`<dl>${rows.map(v=>`<div class="row between">
+    <dt>${esc(v.label)}</dt>
+    <dd title="原始值 ${esc(v.raw)} ${esc(v.unit)}">${esc(v[key])} <span>${esc(v.unit)}</span></dd>
+  </div>`).join('')}</dl>`
+  return list('display')+(rows.some(v=>v.display!==v.raw)?
+    `<details class="raw-values"><summary>查看原始数值</summary>${list('raw')}</details>`:'')
+}
+export function resultView({project:p,figure}) {
+  const fig=p.figures[figure]
+  const vector=fig?.path&&p.files.find(f=>f.kind==='svg'&&f.path===fig.path.replace(/\.png$/i,'.svg'))
+  const related=fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
+  const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
+    <div class="row between">
+      <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
+      ${chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
+    </div>
+    <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small><p>${esc(r.summary)}</p>
+    ${quantities(r.values)}
+    ${atomicResults(r,p,p.results.length-i-1)}
+    ${warnings(r.warnings)}
+  </article>`).join('')
+  const figures=!fig?`<div class="no-results">${icon('cube',40)}<h3>暂无可显示的图像</h3>
+    <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
+    <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
+    <button type="button" class="figure" data-act="lightbox" title="放大查看"><img src="${esc(localURL(fig.url))}" alt="${esc(fig.title)}"></button>
+    <div class="thumbs">${p.figures.map((x,i)=>`<button type="button" data-act="figure" data-i="${i}" aria-pressed="${i===figure}" title="${esc(x.title)}">
+      <img loading="lazy" src="${esc(localURL(x.url))}" alt="${esc(x.title)}"></button>`).join('')}</div>
+    <small>${esc(fig.caption)}</small>
+    <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
+    ${related.length?filesList(related):''}`
+  return page(p,'结果图谱',btn('structures','三维结构','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+    <div class="columns results">
+      <section class="pane">${figures}</section>
+      <section class="pane"><h2>计算记录</h2>
+        ${cards||`<div class="no-results">${icon('lab',38)}<h3>暂无计算结果</h3>
+          <p>输入几何仅供检查，不能据此判断稳定性或能量。</p>${go(2,'运行或导入日志')}</div>`}
+      </section>
+    </div>`)
+}
+
+// Status is independent of method cost and does not count a renderer as a solver.
+export function planStatus(p,plan,caps) {
+  if(!plan.ready) return '仅规划'
+  return p.structures.length&&plan.engines.some(id=>caps?.[id]?.available)?'本机已配置':'需外部环境'
+}
+
+export function xtbInputs(p) {
+  const s=p.systems[0],geometry=p.structures.find(g=>g.id===s.id)
+  const fields=[
+    ['结构',geometry?`${geometry.formula} · ${geometry.atoms.length} 原子`:'待检查'],
+    ['总电荷',s.charge==null?'未知':`${s.charge>0?'+':''}${s.charge} e`],
+    ['自旋多重度',s.multiplicity??'未知'],
+    ['环境',p.solvent||'无隐式溶剂']
+  ]
+  return `<dl class="xtb-input">${fields.map(([name,value])=>`<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+    <p>固定构型单点初筛，采用内置参数。输入坐标用 Å，总能用 Eₕ，原子力为负梯度（Eₕ/bohr），部分电荷用 e。只计算整套结构，不做优化，单个总能不能给出结合自由能。</p>`
+}
+
+export function atomRows(result,p) {
+  const {force_vectors_au:forces,atomic_charges_e:charges,atom_count:n}=result
+  const atoms=p.structures.find(g=>g.id===result.system_id)?.atoms
+  if(result.status!=='success'||result.engine!=='xtb'||!n||atoms?.length!==n||
+    !Array.isArray(forces)||forces.length!==n||!Array.isArray(charges)||charges.length!==n||
+    forces.some(v=>!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite))||
+    !charges.every(Number.isFinite)) return []
+  return atoms.map((a,i)=>({number:i+1,element:a.element,charge:charges[i],force:Math.hypot(...forces[i]),vector:forces[i]}))
+}
+function bar(value,max,signed) {
+  const span=max?Math.abs(value)/max*(signed?49:99):0,origin=signed?50:0
+  const start=origin-(value<0?span:0)
+  return `<svg class="atom-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+    <rect width="100" height="12" fill="#f0f4f6"/>
+    <rect x="${start}" width="${span}" height="12" fill="${!signed?'#367bb0':value<0?'#008478':'#bb7234'}"/>
+    ${signed?'<path d="M50 0v12" stroke="#657983"/>':''}</svg>`
+}
+export function atomicTable(rows,order='number') {
+  const sorted=rows.slice().sort((a,b)=>order==='force'?b.force-a.force:order==='charge'?b.charge-a.charge:a.number-b.number)
+  const maxF=Math.max(...rows.map(r=>r.force)),maxQ=Math.max(...rows.map(r=>Math.abs(r.charge)))
+  const cell=(v,max,signed)=>`<td title="${v}">${formatValue(v)}${bar(v,max,signed)}</td>`
+  return `<table><thead><tr><th>原子</th><th>|F| · Eₕ/bohr</th><th>q · e</th></tr></thead>
+    <tbody>${sorted.map(r=>`<tr><th scope="row">${r.number} ${esc(r.element)}</th>${cell(r.force,maxF,false)}${cell(r.charge,maxQ,true)}</tr>`).join('')}</tbody></table>`
+}
+function atomicResults(result,p,index) {
+  const rows=atomRows(result,p)
+  if(!rows.length) return ''
+  return `<details class="atom-data" open>
+    <summary>逐原子结果 · ${rows.length} 个原子</summary>
+    <label class="row between">排序方式<select data-atoms="${index}">
+      <option value="number">输入序号</option><option value="force">力的大小 ↓</option><option value="charge">部分电荷 ↓</option>
+    </select></label>
+    <div class="atom-table" role="region" tabindex="0" aria-label="逐原子力与部分电荷">${atomicTable(rows)}</div>
+    <small>蓝条为力的大小，电荷以中线为零，左负右正。长度按本次各列最大绝对值缩放。部分电荷依赖模型，力的分量与原始值见 CSV。</small>
+  </details>`
+}

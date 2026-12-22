@@ -1,0 +1,87 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（RKS）单点收敛。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -76.27625595926906,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.30544828636363075,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.06535446458933514,
+      "unit": "Eh"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。"
+  ],
+  "energy_eh": -76.27625595926906,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "libxc": "7.1.2"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -76.27625595926906,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": false,
+      "basis_functions": 24,
+      "electrons": 10,
+      "reference": "RKS",
+      "homo_eh": -0.30544828636363075,
+      "lumo_eh": 0.06535446458933514
+    }
+  ],
+  "grid_level": 3,
+  "xc": "PBE0",
+  "scf_history_eh": [
+    -76.19787142676154,
+    -76.15068296673712,
+    -76.2761680762726,
+    -76.27625467510454,
+    -76.27625593647097,
+    -76.27625595923104,
+    -76.27625595926861
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ]
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 5
+    }
+  },
+  "input_sha256": "269f6dd2b1731c43fae0973e0b068778c53a4d9544d9508e0061dead5d85010d",
+  "output_sha256": "5bb81bfc1d5ef282db4163121dc2ff6d032bb62138af43b45c5da470dfcc1bee",
+  "job_label": "s1-pyscf"
+}

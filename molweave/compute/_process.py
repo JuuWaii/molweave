@@ -1,0 +1,192 @@
+"""Explicit, local CLI configuration and bounded child processes."""
+
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from ._common import MAX_LOG
+
+_KEYS = {
+    "gaussian": "MOLWEAVE_GAUSSIAN_EXE",
+    "pyscf": "MOLWEAVE_PYSCF_PYTHON",
+    "xtb": "MOLWEAVE_XTB_PYTHON",
+}
+_WORKERS = {"pyscf": "_worker.py", "xtb": "_xtb_worker.py"}
+_WINDOWS = os.name == "nt"
+
+
+def _executable(engine):
+    raw = os.environ.get(_KEYS[engine], "")
+    path = Path(raw)
+    if not raw or not path.is_absolute() or raw.startswith(("//", "\\\\")):
+        return None
+    if _WINDOWS and (path.suffix.lower() != ".exe" or path.stem.lower() in ("g09w", "g16w")):
+        return None
+    # Do not resolve Python symlinks; that would bypass its virtual environment.
+    if path.is_file() and os.access(path, os.X_OK):
+        return path
+    return None
+
+
+def capabilities() -> dict:
+    result = {}
+    for engine, key in _KEYS.items():
+        present = _executable(engine) is not None
+        detail = (
+            "已指定命令行程序，未启动探测，须授权后验证运行环境。"
+            if present
+            else f"未找到有效的本地可执行文件，请管理员设置 {key}。"
+        )
+        if engine == "gaussian":
+            detail += "需本地许可，可单独导出输入或导入日志。"
+        elif engine == "xtb":
+            detail += (
+                "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、力与部分电荷，可独立导出输入。"
+            )
+        else:
+            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。"
+        result[engine] = {"available": present, "detail": detail}
+    return result
+
+
+def executable(engine):
+    exe = _executable(engine)
+    if exe is None:
+        raise RuntimeError(capabilities()[engine]["detail"])
+    return exe
+
+
+def _environment(work, engine):
+    inherit = ["PATH", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE"]
+    if engine == "gaussian":
+        inherit += [
+            "g09root",
+            "g16root",
+            "GAUSS_EXEDIR",
+            "GAUSS_ARCHDIR",
+            "GAUSS_BSDDIR",
+            "GAUSS_LEXEDIR",
+            "GAUSS_LIBDIR",
+            "LD_LIBRARY_PATH",
+            "DYLD_LIBRARY_PATH",
+        ]
+    env = {key: os.environ[key] for key in inherit if key in os.environ}
+    for key in ("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "PYSCF_TMPDIR", "GAUSS_SCRDIR"):
+        env[key] = str(work)
+    for key in (
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "BLIS_NUM_THREADS",
+    ):
+        env[key] = "1"
+    env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
+    if engine == "xtb":
+        env["OMP_THREAD_LIMIT"] = "1"
+    return env
+
+
+def _stop(process):
+    if _WINDOWS:
+        # Gaussian can have active links when its driver has not yet exited.
+        killer = Path(os.environ["SYSTEMROOT"]) / "System32" / "taskkill.exe"
+        try:
+            subprocess.run(
+                [str(killer), "/PID", str(process.pid), "/T", "/F"],
+                check=False,
+                shell=False,
+                timeout=5,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if process.poll() is None:
+            process.kill()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait(timeout=5)
+
+
+def _capture(path, limit):
+    if not path.is_file() or path.is_symlink():
+        return b""
+    with path.open("rb") as fp:
+        return fp.read(limit + 1)
+
+
+def execute(engine, exe, work, deadline):
+    """Return bounded raw output, diagnostics and a nonempty message on failure."""
+    if time.monotonic() >= deadline:
+        return b"", b"", "本批次超过时限，未启动本项。"
+    stdout = work / "stdout.txt"
+    stderr = work / "stderr.txt"
+    native = work / "output.log"
+    command = [str(exe)]
+    use_stdin = engine == "gaussian" and not _WINDOWS
+    if engine in _WORKERS:
+        command += ["-I", "-B", "-u", str(Path(__file__).with_name(_WORKERS[engine]).absolute())]
+    elif _WINDOWS:
+        command += ["input.gjf", "output.log"]
+    failure = ""
+    with (
+        open(work / "input.gjf" if use_stdin else os.devnull, "rb") as inp,
+        stdout.open("xb") as out,
+        stderr.open("xb") as err,
+    ):
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=work,
+                env=_environment(work, engine),
+                shell=False,
+                stdin=inp,
+                stdout=out,
+                stderr=err,
+                start_new_session=not _WINDOWS,
+                creationflags=subprocess.CREATE_NO_WINDOW if _WINDOWS else 0,
+            )
+        except OSError as exc:
+            raise RuntimeError("本地程序启动失败，请检查可执行文件和运行环境。") from exc
+        try:
+            while process.poll() is None:
+                if time.monotonic() >= deadline:
+                    failure = "任务运行超时，已中止。"
+                    break
+                if any(p.exists() and p.stat().st_size > MAX_LOG for p in (stdout, stderr, native)):
+                    failure = "程序输出超过日志上限，已中止。"
+                    break
+                time.sleep(0.05)
+        finally:
+            if process.returncode is None:
+                _stop(process)
+    log = _capture(stdout, MAX_LOG)
+    diag = _capture(stderr, MAX_LOG)
+    if engine == "gaussian" and _WINDOWS and native.exists():
+        diag = log + diag
+        log = _capture(native, MAX_LOG)
+    if max(len(log), len(diag)) > MAX_LOG:
+        failure = "输出超过 16 MiB，保留截断日志，计算不可采信。"
+    if process.returncode and not failure:
+        failure = f"程序异常退出（代码 {process.returncode}），请核查诊断日志。"
+        if engine == "xtb":
+            messages = {
+                b"XTB_SCC_NOT_CONVERGED": "GFN2-xTB 电荷自洽迭代未收敛，未采纳数值。",
+                b"TBLITE_VERSION_MISMATCH": "tblite 版本不匹配，请配置 0.8.0。",
+                b"TBLITE_INSTALLATION_ERROR": "无法加载 tblite 或依赖库，请检查独立 Python 环境和磁盘权限。",
+                b"TBLITE_CALCULATION_ERROR": "GFN2-xTB 计算失败，请核查几何、电荷和计算环境。",
+            }
+            failure = messages.get(diag.strip(), failure)
+        elif b"SCF_NOT_CONVERGED" in diag:
+            failure = "SCF 未收敛，未采纳数值。"
+        elif b"No module named 'pyscf'" in diag:
+            failure = "指定的 Python 未安装 PySCF，请检查计算环境。"
+    return log[:MAX_LOG], diag[:MAX_LOG], failure

@@ -1,0 +1,2 @@
+# Python 3.11+ standard library. Uses the shared molweave.chemistry input writer.
+# CP2K is an optional, administrator-provided command-line program.

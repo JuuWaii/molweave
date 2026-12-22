@@ -1,0 +1,41 @@
+{"versions": {"pyscf": "2.15.0", "numpy": "2.4.6", "scipy": "1.17.1"}, "threads": 1, "steps": []}
+
+system STO-3G active=[1, 2, 3] ghost=False charge=0 mult=1
+
+
+******** <class 'pyscf.scf.hf.RHF'> ********
+method = RHF
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-10
+SCF conv_tol_grad = None
+SCF max_cycles = 80
+direct_scf = True
+direct_scf_tol = 1e-13
+max_memory 512 MB (current use 0 MB)
+Set gradient conv threshold to 1e-05
+Initial guess from minao.
+init E= -74.8374791190073
+  HOMO = -0.39327571048552  LUMO = 0.427019428837496  gap/eV = 22.32137
+cycle= 1 E= -74.9128009077998  delta_E= -0.0753  |g|= 0.37  |ddm|= 1.69
+  HOMO = -0.267893848844451  LUMO = 0.644614636527749  gap/eV = 24.83062
+cycle= 2 E= -74.9624275467837  delta_E= -0.0496  |g|= 0.0424  |ddm|= 0.56
+  HOMO = -0.390879566012309  LUMO = 0.605499079609799  gap/eV = 27.11284
+cycle= 3 E= -74.962929664168  delta_E= -0.000502  |g|= 0.00832  |ddm|= 0.0432
+  HOMO = -0.391293595147864  LUMO = 0.605806948912373  gap/eV = 27.13249
+cycle= 4 E= -74.9629558752834  delta_E= -2.62e-05  |g|= 6.15e-05  |ddm|= 0.015
+  HOMO = -0.391285585119131  LUMO = 0.605720910963637  gap/eV = 27.12993
+cycle= 5 E= -74.9629558767926  delta_E= -1.51e-09  |g|= 1.36e-05  |ddm|= 9.59e-05
+  HOMO = -0.391287467861688  LUMO = 0.605728389683551  gap/eV = 27.13018
+cycle= 6 E= -74.9629558769281  delta_E= -1.36e-10  |g|= 3.4e-06  |ddm|= 3.87e-05
+  HOMO = -0.391288885826742  LUMO = 0.605730536703487  gap/eV = 27.13028
+cycle= 7 E= -74.9629558769371  delta_E= -8.94e-12  |g|= 1.31e-09  |ddm|= 1.26e-05
+  HOMO = -0.391288886883436  LUMO = 0.605730534330523  gap/eV = 27.13028
+Extra cycle  E= -74.9629558769371  delta_E= -1.42e-14  |g|= 3.94e-10  |ddm|= 2.09e-09
+converged SCF energy = -74.9629558769371
+{"label": "system", "energy_eh": -74.96295587693709, "converged": true, "active": [1, 2, 3], "ghost_basis": false, "basis_functions": 7, "electrons": 10, "reference": "RHF", "homo_eh": -0.3912888868834363, "lumo_eh": 0.6057305343305226}

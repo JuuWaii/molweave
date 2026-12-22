@@ -1,0 +1,96 @@
+"""Offline import of tagged bibliographies. No paths, network, macros or trust fields."""
+
+from __future__ import annotations
+
+import codecs
+import re
+import unicodedata
+
+from ._bibtex import Reader
+from ._normalize import normalize
+from ._tagged import detect, tagged
+
+__all__ = ["decode_text", "parse"]
+
+_MAX_CHARS = 2_000_000
+_MAX_RECORDS = 500
+_FORMATS = ("auto", "refworks", "noteexpress", "ris", "endnote", "bibtex")
+_SOURCES = ("auto", "cnki", "wanfang", "vip", "import")
+_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffd]")
+
+
+def _validated(text):
+    if not isinstance(text, str) or len(text) > _MAX_CHARS or not text.strip():
+        raise ValueError("请提供非空题录文本，最多 200 万字符。")
+    text = (
+        text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n").replace("\n\ufeff", "\n")
+    )
+    if _BAD.search(text) or any(unicodedata.category(c) == "Cf" for c in text if not c.isascii()):
+        raise ValueError("题录包含非法控制字符或解码错误，请核对编码。")
+    return text
+
+
+def decode_text(data: bytes, *, encoding: str = "auto") -> str:
+    """Optional strict decoder for local Python callers. The web entry point supplies Unicode."""
+    if not isinstance(data, bytes) or not data or len(data) > 4 * _MAX_CHARS:
+        raise ValueError("需要非空的题录原始字节，最多 800 万字节。")
+    if not isinstance(encoding, str) or encoding.lower() not in (
+        "auto",
+        "utf-8",
+        "utf-8-sig",
+        "gb18030",
+        "utf-16",
+    ):
+        raise ValueError("请指定 UTF-8、GB18030、带 BOM 的 UTF-16 或自动识别。")
+    enc = encoding.lower()
+    if enc == "utf-16" and not data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        raise ValueError("UTF-16 题录必须带 BOM。")
+    if enc == "auto":
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            enc = "utf-16"
+        elif data.startswith(codecs.BOM_UTF8):
+            enc = "utf-8-sig"
+    for codec in ("utf-8", "gb18030") if enc == "auto" else (enc,):
+        try:
+            value = data.decode(codec)
+        except UnicodeError:
+            continue
+        return _validated(value)
+    raise ValueError("题录解码失败，请使用 UTF-8 或 GB18030 纯文本。")
+
+
+def parse(text: str, *, source: str = "auto", format: str = "auto") -> dict:
+    """Parse one local batch and leave all evidence decisions and deduplication to literature."""
+    text = _validated(text)
+    if source not in _SOURCES or format not in _FORMATS:
+        raise ValueError("不支持的题录来源或格式。")
+    kind = detect(text) if format == "auto" else format
+    items = Reader(text).records() if kind == "bibtex" else tagged(text, kind)
+    records = []
+    notices = {}
+    total = 0
+    for total, fields in enumerate(items, 1):
+        if total > _MAX_RECORDS:
+            raise ValueError("单次最多导入 500 条题录，请拆分后再试。")
+        row, notice = normalize(fields, kind, source)
+        if row:
+            records.append(row)
+        if notice:
+            notices.setdefault((bool(row), notice), []).append(total)
+    if not records:
+        raise ValueError("没有有效题录，请核对导出格式及每条的题名、期刊或其他载体、年份。")
+    sources = {r["source"] for r in records}
+    warnings = []
+    for (retained, notice), numbers in notices.items():
+        prefix = "第 " + "、".join(map(str, numbers[:8])) + " 条"
+        if len(numbers) > 8:
+            prefix += f"等共 {len(numbers)} 条"
+        warnings.append(prefix + ("，" if retained else "已跳过，") + notice + "。")
+    return {
+        "records": records,
+        "warnings": warnings,
+        "format": kind,
+        "source": next(iter(sources)) if len(sources) == 1 else "import",
+        "total": total,
+        "skipped": total - len(records),
+    }

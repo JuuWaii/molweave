@@ -1,0 +1,174 @@
+"""UTF-8 EndNote Tagged and RIS. Notes keep the claim and its evidence together."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .online import doi_key
+from .records import reference_key
+
+
+def _line(value):
+    # Untrusted CSV and external title data must never start a new tag.
+    return " ".join(str(value or "").replace("\x00", "").split())
+
+
+def _record(r, doi, *, candidate=False, general=False):
+    pages = _line(r.get("pages") or r.get("page"))
+    number = _line(r.get("article_number"))
+    pieces = re.split(r"\s*[-–—]\s*", pages, maxsplit=1)
+    url = "https://doi.org/" + doi if doi else ""
+    typ = r.get("document_type", "journal-article")
+    ris_type, enw_type, ris_field, enw_field = {
+        "book": ("BOOK", "Book", "PB", "I"),
+        "thesis": ("THES", "Thesis", "PB", "I"),
+        "conference": ("CPAPER", "Conference Paper", "T2", "B"),
+        "other": ("GEN", "Generic", "T2", "B"),
+    }.get(typ, ("JOUR", "Journal Article", "JF", "J"))
+    note = " · ".join(filter(None, [_line(r.get(k)) for k in ("plan_id", "relevance", "evidence")]))
+    marker = "MolWeave 待核实候选" if candidate else ""
+    if candidate:
+        note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
+    if general:
+        marker = "MolWeave 普通书目"
+        status = "另有经核查的方法步骤" if r.get("verified") else "未核实或不符合严格筛选"
+        note = f"{marker}，{status}。此处为独立书目，不作为严格引用。{note}"
+    if r.get("sources"):
+        note += " · 来源 " + " / ".join(r["sources"])
+    if r.get("search_terms"):
+        note += " · 检索词 " + " | ".join(r["search_terms"])
+        note += " · 检索时间 " + _line(r.get("searched_at"))
+    authors = [_line(a) for a in r["authors"]]
+    ris = [
+        ("TY", ris_type),
+        *(("AU", a) for a in authors),
+        ("PY", r["year"]),
+        ("TI", r["title"]),
+        (ris_field, r["journal"]),
+        ("VL", r.get("volume")),
+        ("IS", r.get("issue")),
+        ("SP", pieces[0]),
+        ("EP", pieces[1] if len(pieces) == 2 else ""),
+        ("C7", number),
+        ("SN", r.get("issn")),
+        ("DO", doi),
+        ("UR", url),
+        ("KW", marker),
+        *(("KW", v) for v in r.get("keywords", [])),
+        ("N1", note),
+    ]
+    enw = [
+        ("0", enw_type),
+        *(("A", a) for a in authors),
+        ("D", r["year"]),
+        ("T", r["title"]),
+        (enw_field, r["journal"]),
+        ("V", r.get("volume")),
+        ("N", r.get("issue")),
+        ("P", pages),
+        ("]", number),
+        ("@", r.get("issn")),
+        ("R", doi),
+        ("U", url),
+        ("K", marker),
+        *(("K", v) for v in r.get("keywords", [])),
+        ("Z", note),
+    ]
+    return (
+        "".join(f"{tag}  - {_line(v)}\r\n" for tag, v in ris if _line(v)) + "ER  - \r\n\r\n",
+        "".join(f"%{tag} {_line(v)}\r\n" for tag, v in enw if _line(v)) + "\r\n",
+    )
+
+
+def bibliography_exportable(r):
+    return bool(
+        not r.get("metadata_incomplete")
+        and isinstance(r.get("authors"), list)
+        and r["authors"]
+        and all(isinstance(a, str) and _line(a) for a in r["authors"])
+        and _line(r.get("title"))
+        and _line(r.get("journal"))
+        and re.fullmatch(r"[12][0-9]{3}", _line(r.get("year")))
+    )
+
+
+def candidate_exportable(ref):
+    return bool(
+        ref.get("verified") is False
+        and not any(ref.get("eligible", {}).values())
+        and not ref.get("metadata_incomplete")
+        and bibliography_exportable(ref)
+    )
+
+
+def export_candidates(references: list[dict], out_dir: Path) -> dict:
+    """A separate, explicitly marked temporary library. Never mix in approved records."""
+    return _export(references, out_dir, candidate=True)
+
+
+def export_endnote(references: list[dict], out_dir: Path) -> dict:
+    return _export(references, out_dir, candidate=False)
+
+
+def export_bibliography(references: list[dict], out_dir: Path) -> dict:
+    """Explicitly selected general references, including citations without a DOI."""
+    return _export(references, out_dir, candidate=False, general=True)
+
+
+def _export(references, out_dir, *, candidate, general=False):
+    if not isinstance(references, list) or not all(isinstance(r, dict) for r in references):
+        raise ValueError("请提供已确认的文献列表")
+    rows, warnings = {}, []
+    for r in references:
+        if general:
+            if not bibliography_exportable(r):
+                warnings.append("题录缺少可导入的作者、题名、载体或年份，已跳过。")
+                continue
+        elif candidate:
+            if not candidate_exportable(r):
+                warnings.append("跳过已合格或题录不完整的条目。")
+                continue
+        elif (
+            r.get("verified") is not True
+            or any(
+                r.get(key) is False
+                for key in ("in_window", "metadata_verified", "method_verified", "scie")
+            )
+            or r.get("metadata_incomplete")
+            or ("eligible" in r and not any(r["eligible"].values()))
+        ):
+            warnings.append("跳过未核准或已过期的文献。")
+            continue
+        key = reference_key(r)
+        doi = doi_key(r.get("doi"))
+        if not bibliography_exportable(r) or (not doi and not (general or candidate)):
+            raise ValueError("已选题录缺少可导入的作者、标题、刊名、年份或 DOI")
+        if key in rows:
+            warnings.append("重复题录只导出一次。")
+            continue
+        rows[key] = _record(r, doi, candidate=candidate, general=general)
+    if not rows:
+        msg = "没有可导出的候选题录。" if candidate else "没有选中已核验的文献，未写入题录。"
+        return {"files": [], "warnings": warnings or ["未选择普通书目。" if general else msg]}
+    folder = Path(out_dir)
+    stem = "bibliography" if general else "candidates" if candidate else "references"
+    label = "普通书目" if general else "待核实候选" if candidate else "EndNote"
+    files = [
+        {"path": stem + ".ris", "label": label + " · Reference Manager (RIS)", "kind": "ris"},
+        {"path": stem + ".enw", "label": label + " · EndNote Import", "kind": "enw"},
+    ]
+    paths = [folder / f["path"] for f in files]
+    if folder.is_symlink() or not folder.is_dir() or any(p.exists() or p.is_symlink() for p in paths):
+        raise ValueError("请提供独立的真实输出目录，文件不能已存在或为符号链接")
+    created = []
+    try:
+        for i, path in enumerate(paths):
+            with path.open("xb") as out:
+                created.append(path)
+                out.write("".join(pair[i] for pair in rows.values()).encode("utf-8"))
+    except OSError as exc:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise RuntimeError("文献写入失败，请检查目录权限和剩余空间") from exc
+    return {"files": files, "warnings": warnings}

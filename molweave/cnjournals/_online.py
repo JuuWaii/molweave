@@ -1,0 +1,268 @@
+"""One bounded request for journal metadata. No cookies, redirects, API keys or full text."""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from datetime import date
+from html import unescape
+from http.client import HTTPException, HTTPSConnection
+from time import monotonic
+from urllib.parse import urlencode, urlsplit
+
+from ._catalog import catalog, edition_matches
+from ._query import HOST, PATH, _key, _variants
+
+_MAX_BYTES = 2_500_000
+_CJK = re.compile(r"[\u3400-\u9fff]")
+_DOI = re.compile(r"10\.[0-9]{4,9}/[a-z0-9._;()/:+-]{1,230}")
+# Only bibliographic landing pages, used as text, never as outbound request targets.
+_PUBLISHERS = {
+    "1000-6818": ("www.whxb.pku.edu.cn", "/CN/"),
+    "0567-7351": ("sioc-journal.cn", "/Jwk_hxxb/"),
+    "0253-2786": ("sioc-journal.cn", "/Jwk_yjhx/"),
+    "0251-0790": ("cjournal.hep.com.cn", "/0251-0790/"),
+    "1000-6613": ("hgjz.cip.com.cn", "/"),
+    "0253-9837": ("www.cjcatal.com", "/"),
+    "1000-3304": ("www.gfzxb.org", "/"),
+    "1000-324X": ("www.jim.org.cn", "/"),
+    "1005-3093": ("www.cjmr.org", "/"),
+    "0412-1961": ("www.ams.org.cn", "/"),
+    "1000-3290": ("wulixb.iphy.ac.cn", "/article/"),
+    "1001-8417": ("www.chinchemlett.com.cn", "/"),
+}
+
+
+class Records(list):
+    def __init__(self, rows=(), *, status="ok", message=""):
+        super().__init__(rows)
+        self.status = status
+        self.warnings = [message] if message else []
+
+
+class _RateLimited(Exception):
+    pass
+
+
+def _request(params):
+    deadline = monotonic() + 10
+    conn = HTTPSConnection(HOST, timeout=8)
+    try:
+        conn.request(
+            "GET",
+            PATH + "?" + urlencode(params),
+            headers={"User-Agent": "MolWeave/0.2", "Accept": "application/json"},
+        )
+        response = conn.getresponse()
+        if response.status == 429:
+            raise _RateLimited
+        if response.status != 200 or response.headers.get_content_type() != "application/json":
+            raise ValueError("服务未返回题录")
+        body = bytearray()
+        while len(body) <= _MAX_BYTES:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            if conn.sock:
+                conn.sock.settimeout(min(remaining, 8))
+            block = response.read1(min(65536, _MAX_BYTES + 1 - len(body)))
+            if not block:
+                data = json.loads(body)
+                if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+                    raise ValueError("未识别的题录响应")
+                return data["results"][: params["per_page"]]
+            body.extend(block)
+        raise ValueError("响应过长")
+    finally:
+        conn.close()
+
+
+def _text(value):
+    if value is None:
+        return ""
+    if type(value) not in (str, int) or len(str(value)) > 4096:
+        raise ValueError("题录字段异常")
+    # Preserve chemical formulas across inline formatting. Never return active markup.
+    plain = unescape(str(value))
+    plain = re.sub(r"</?(?:sub|sup|i|b|em|strong|italic|bold)>", "", plain, flags=re.IGNORECASE)
+    plain = " ".join(plain.split())
+    if (
+        len(plain) > 600
+        or re.search(r"(?i)<[^>]+>|https?://|\S@\S", plain)
+        or any(unicodedata.category(c) in {"Cc", "Cs", "Cf"} for c in plain)
+    ):
+        raise ValueError("题录含异常文本")
+    return plain
+
+
+def _doi(value):
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str):
+        raise TypeError("无效 DOI")
+    doi = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", value.strip().lower())
+    if not _DOI.fullmatch(doi) or any(part in ("", ".", "..") for part in doi.split("/")):
+        raise ValueError("无效 DOI")
+    return doi
+
+
+def _landing(issn, location, work_url, doi):
+    raw = location.get("landing_page_url")
+    if not isinstance(raw, str) or len(raw) > 600 or issn not in _PUBLISHERS:
+        return work_url
+    host, prefix = _PUBLISHERS[issn]
+    if not raw.startswith("https://" + host + prefix) or not re.fullmatch(r"[A-Za-z0-9.:/()_+-]+", raw):
+        return work_url
+    path = urlsplit(raw).path
+    path_doi = _DOI.search(path.lower())
+    if path_doi and doi and path_doi[0] != doi:
+        return work_url
+    if ".." in path or path.lower().endswith((".pdf", ".zip", ".exe")) or "/pdf/" in path.lower():
+        return work_url
+    return raw
+
+
+def _author(row):
+    name = _text(row.get("raw_author_name") or (row.get("author") or {}).get("display_name"))
+    if not name or _CJK.search(name) or "," in name:
+        return name
+    # Some publishers use an unambiguous uppercase surname. Never guess Chinese/Western name order.
+    words = name.split()
+    family = [w for w in words if len(w) >= 2 and w.isupper() and w.isalpha()]
+    if len(words) > 1 and len(family) == 1 and family[0] in (words[0], words[-1]):
+        words.remove(family[0])
+        return family[0] + ", " + " ".join(words)
+    return name
+
+
+def _record(item, selected, query, start, end):
+    kind = {"article": "journal-article", "review": "review"}.get(item.get("type"))
+    if not kind or item.get("is_retracted") is not False or item.get("language") not in ("zh", "en"):
+        return None
+    work_url = item["id"]
+    if not re.fullmatch(r"https://openalex\.org/W[0-9]{1,16}", work_url):
+        return None
+    location = item["primary_location"]
+    src = location["source"]
+    if (
+        src.get("type") != "journal"
+        or src.get("is_suspected_hijacked")
+        or src.get("country_code") not in (None, "", "CN")
+    ):
+        return None
+    codes = src.get("issn") or []
+    if not isinstance(codes, list) or len(codes) > 12:
+        return None
+    reported = {v.upper() for v in [*codes, src.get("issn_l")] if isinstance(v, str)}
+    year = item["publication_year"]
+    if type(year) is not int or not 1000 <= year <= 2999:
+        return None
+    matches = {v for v in reported.intersection(selected) if edition_matches(v, year)}
+    if len(matches) != 1:
+        return None
+    issn = matches.pop()
+    if issn not in query["issns"]:
+        return None
+    journal = selected[issn]
+    day = item.get("publication_date") or str(year)
+    if day != str(year):
+        if date.fromisoformat(day).isoformat() != day or not day.startswith(str(year) + "-"):
+            return None
+        # OpenAlex can supply Jan 1 as a placeholder for a year-only record.
+        if day.endswith("-01-01"):
+            day = str(year)
+    if len(day) == 4 and (start > f"{day}-01-01" or end < f"{day}-12-31"):
+        return None
+    if not start[: len(day)] <= day <= end[: len(day)]:
+        return None
+    title = _text(item["title"])
+    if not title or re.match(r"(?i)^(?:retract(?:ed|ion)\b|撤稿|撤回声明)", title):
+        return None
+    authorships = item.get("authorships") or []
+    if not isinstance(authorships, list):
+        return None
+    authors = [name for a in authorships[:100] if (name := _author(a))]
+    bibliographic = item.get("biblio") or {}
+    volume = _text(bibliographic.get("volume"))
+    issue = _text(bibliographic.get("issue"))
+    first, last = (_text(bibliographic.get(k)) for k in ("first_page", "last_page"))
+    pages = f"{first}-{last}" if first and last and last != first else first
+    doi = _doi(item.get("doi"))
+    landing = _landing(issn, location, work_url, doi)
+    topics = query["topics"]
+    hits = [t for t in topics if _key(t) in _key(title)]
+    equivalents = [w for t in topics for w in _variants(t)[1:] if w in title]
+    # Original bibliographic data only. No abstracts, affiliations, API notices or personal contacts.
+    return {
+        "title": title,
+        "year": year,
+        "date": day,
+        "journal": journal["name"],
+        "issn": issn,
+        "issns": [issn],
+        "authors": authors,
+        "doi": doi,
+        "volume": volume if volume != "0" else "",
+        "issue": issue if issue != "0" else "",
+        "pages": pages,
+        "article_number": "",
+        "document_type": kind,
+        "source": "cnjournals",
+        "source_id": work_url.rsplit("/", 1)[1],
+        "source_url": landing,
+        "metadata_url": work_url,
+        "journal_evidence": journal["evidence_url"],
+        "language": item["language"],
+        "country": "CN",
+        "domestic": True,
+        "classifications": [journal["category"]],
+        "title_hits": hits,
+        "abstract_hits": [],
+        "equivalent_hits": equivalents,
+        "metadata_incomplete": len(authors) != len(authorships) or len(authors) >= 100,
+        "relevance": f"OpenAlex 主刊 ISSN {issn} 与国内期刊目录一致，题录尚未核对原文、方法及分区。",
+    }
+
+
+def retrieve(query, start, end):
+    try:
+        items = _request(query["params"])
+    except TimeoutError:
+        return Records(status="timeout", message="国内期刊检索超时，请稍后重新预览。")
+    except _RateLimited:
+        return Records(status="error", message="国内期刊的 OpenAlex 公共查询额度受限，请稍后重新预览。")
+    except (OSError, HTTPException, ValueError, TypeError, RecursionError, OverflowError):
+        return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
+    selected = {j["issn"]: j for j in catalog()}
+    rows, seen = [], set()
+    for item in items:
+        try:
+            row = _record(item, selected, query, start, end)
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError, IndexError):
+            continue
+        if not row:
+            continue
+        key = row["doi"] or row["source_id"]
+        if key not in seen:
+            rows.append(row)
+            seen.add(key)
+    if not rows and items:
+        return Records(status="error", message="本次返回的记录均未通过主刊、日期或题录完整性检查。")
+    if not rows:
+        return Records(status="empty")
+    prefer_zh = any(_CJK.search(t) for t in query["topics"])
+    if query["topics"]:
+        rows.sort(
+            key=lambda r: (
+                bool(_CJK.search(r["title"])) == prefer_zh,
+                len(r["title_hits"]),
+                len(r["equivalent_hits"]),
+            ),
+            reverse=True,
+        )
+    if len(rows) < len(items):
+        return Records(
+            rows, status="partial", message=f"已跳过 {len(items) - len(rows)} 条重复或不匹配的记录。"
+        )
+    return Records(rows)

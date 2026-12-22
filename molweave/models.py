@@ -1,0 +1,202 @@
+"""Browser payloads use strict types. Never accept an executable, command, plan, or path."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def valid_text(cls, v):
+        if isinstance(v, str):
+            if "\x00" in v:
+                raise ValueError("文本含空字符")
+            v.encode("utf-8", errors="strict")
+        return v
+
+
+class Molecule(Payload):
+    name: str = Field(min_length=1, max_length=128)
+    role: Literal[
+        "primary",
+        "complex",
+        "fragment",
+        "reactant",
+        "product",
+        "ts",
+        "reference",
+        "surface",
+        "adsorbate",
+        "bulk",
+        "polymer",
+        "macromolecule",
+    ] = "primary"
+    format: Literal["description", "xyz", "smiles", "pdb", "cif", "poscar"] = "description"
+    text: str = Field(default="", max_length=4_000_000)
+    charge: int | None = Field(default=None, ge=-999, le=999)
+    multiplicity: int | None = Field(default=None, ge=1, le=999)
+    fragments: list[list[int]] = Field(default_factory=list, max_length=128)
+
+    @model_validator(mode="after")
+    def structure_input(self):
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("需填写体系名称")
+        if not self.text.strip():
+            if self.format != "description":
+                raise ValueError("结构文本为空，请补齐或改为文字描述")
+            self.text = self.name
+        if self.format == "smiles" and len(self.text) > 4096:
+            raise ValueError("SMILES 太长，可改用结构文件")
+        seen = set()
+        for group in self.fragments:
+            if not group:
+                raise ValueError("分片不能为空")
+            for n in group:
+                if n <= 0 or n > 100000 or n in seen:
+                    raise ValueError("片段原子序号从 1 起且不能重复")
+                seen.add(n)
+        return self
+
+
+class NewProject(Payload):
+    name: str = Field(min_length=1, max_length=128)
+    direction: str = Field(min_length=1, max_length=1200)
+    solvent: str = Field(default="", max_length=100)
+    systems: list[Molecule] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def project_text(self):
+        self.name, self.direction, self.solvent = (
+            self.name.strip(),
+            self.direction.strip(),
+            self.solvent.strip(),
+        )
+        if not self.name or not self.direction:
+            raise ValueError("请填写体系和研究方向")
+        if not self.systems:
+            self.systems.append(Molecule(name=self.name, text=self.name))
+        return self
+
+
+class PlanChoice(Payload):
+    plan_id: str = Field(min_length=1, max_length=128)
+
+
+class SearchOptions(Payload):
+    terms: list[Annotated[str, Field(min_length=1, max_length=96)]] | None = Field(
+        default=None, min_length=1, max_length=12
+    )
+    sources: list[Literal["crossref", "europe_pmc", "openalex", "cnjournals"]] | None = Field(
+        default=None, min_length=1, max_length=4
+    )
+    date_from: str | None = Field(default=None, max_length=10)
+    date_to: str | None = Field(default=None, max_length=10)
+    limit: int = Field(default=15, ge=1, le=50)
+
+    def options(self):
+        return self.model_dump(include=set(SearchOptions.model_fields))
+
+
+class SearchPreview(SearchOptions, PlanChoice):
+    pass
+
+
+class Lookup(SearchOptions):
+    online: bool
+    consent: bool
+    plan_id: str | None = Field(default=None, max_length=128)
+    preview_id: str | None = Field(default=None, max_length=128)
+
+
+class ImportBibliography(PlanChoice):
+    text: str = Field(min_length=1, max_length=2_000_000)
+    source: Literal["auto", "cnki", "wanfang", "vip", "import"] = "auto"
+    format: Literal["auto", "ris", "endnote", "noteexpress", "refworks", "bibtex"] = "auto"
+
+
+class BibliographyChoice(PlanChoice):
+    ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(max_length=5000)
+
+    @field_validator("ids")
+    @classmethod
+    def unique(cls, items):
+        if len(set(items)) != len(items):
+            raise ValueError("请移除重复书目")
+        return items
+
+
+class AssistantPreview(PlanChoice):
+    include_system: bool = False
+
+
+class Advice(AssistantPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+    api_key: SecretStr | None = Field(default=None, exclude=True, repr=False, max_length=4096)
+
+
+class ImportLog(Payload):
+    engine: Literal["gaussian", "cp2k"] = "gaussian"
+    comparison: bool = False
+    system_id: str = Field(pattern="^s[1-8]$")
+    text: str = Field(min_length=1, max_length=10 * 1024**2)
+
+
+class ImportCube(Payload):
+    system_id: str = Field(pattern="^s[1-8]$")
+    quantity: Literal["orbital", "density"]
+    text: str = Field(min_length=1, max_length=16 * 1024**2)
+    slice_index: int | None = Field(default=None, ge=1, le=2_000_000)
+
+
+class Trajectory(Payload):
+    system_id: str = Field(pattern="^s[1-8]$")
+    text: str = Field(min_length=1, max_length=16 * 1024**2)
+
+
+class StartJob(Payload):
+    engine: Literal["gaussian", "pyscf", "vmd", "cp2k", "rdkit", "pymol", "xtb"]
+    plan_id: str | None = Field(default=None, max_length=128)
+    consent: bool
+
+
+Scheme = Literal["jcr", "cas"]
+RANKS = {"jcr": ["Q1", "Q2"], "cas": ["1", "2"]}
+
+
+class ImportTable(Payload):
+    scheme: Scheme
+    trusted: bool
+    text: str = Field(max_length=12_000_000)
+
+
+class ReviewKey(PlanChoice):
+    reference_id: str = Field(min_length=1, max_length=128)
+
+
+class ArticleReview(ReviewKey):
+    doi: str = Field(min_length=1, max_length=256)
+    source_url: str = Field(min_length=1, max_length=2048)
+    method: str = Field(min_length=1, max_length=500)
+    basis: str = Field(min_length=1, max_length=500)
+    locator: str = Field(min_length=1, max_length=500)
+    relevance: str = Field(min_length=1, max_length=2000)
+    confirmed: bool
+
+
+class References(Payload):
+    ids: list[str] = Field(max_length=300)
+    scheme: Scheme = "jcr"
+    ranks: list[str] = Field(default_factory=lambda: ["Q1", "Q2"], min_length=1, max_length=2)
+
+    @model_validator(mode="after")
+    def validate_filter(self):
+        if len(set(self.ids)) != len(self.ids) or len(set(self.ranks)) != len(self.ranks):
+            raise ValueError("请移除重复选择")
+        if set(self.ranks) - set(RANKS[self.scheme]):
+            raise ValueError("分区条件与体系不符")
+        return self

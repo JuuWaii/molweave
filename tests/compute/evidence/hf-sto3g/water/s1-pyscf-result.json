@@ -1,0 +1,84 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "HF",
+  "basis": "STO-3G",
+  "status": "success",
+  "summary": "PySCF HF/STO-3G（RHF）单点收敛。",
+  "values": [
+    {
+      "label": "HF 总能",
+      "value": -74.96295587693709,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.3912888868834363,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.6057305343305226,
+      "unit": "Eh"
+    }
+  ],
+  "warnings": [
+    "气相冻结几何单点。HF/STO-3G 忽略电子相关且基组很小，仅作教学对照，不能替代高精度结果。"
+  ],
+  "energy_eh": -74.96295587693709,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -74.96295587693709,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "ghost_basis": false,
+      "basis_functions": 7,
+      "electrons": 10,
+      "reference": "RHF",
+      "homo_eh": -0.3912888868834363,
+      "lumo_eh": 0.6057305343305226
+    }
+  ],
+  "scf_history_eh": [
+    -74.91280090779983,
+    -74.96242754678366,
+    -74.96292966416796,
+    -74.96295587528336,
+    -74.96295587679256,
+    -74.96295587692813,
+    -74.96295587693707
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ]
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 5
+    }
+  },
+  "input_sha256": "0ac8f4eb0f0f0db5552f2e622adc207ee80337013d014270412262ac3c813a09",
+  "output_sha256": "3826d1829ff1c687c1cd304b40ab422c7ac8ea5eb5bd0742323fd8e52071f379",
+  "job_label": "s1-pyscf"
+}

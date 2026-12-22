@@ -1,0 +1,7 @@
+# Python 3.11 or 3.12. Offline application dependencies.
+fastapi>=0.115,<1
+uvicorn>=0.32,<1
+pydantic>=2.10,<3
+numpy>=1.26,<3
+rdkit>=2024.9
+pillow>=10

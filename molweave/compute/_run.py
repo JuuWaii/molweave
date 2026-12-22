@@ -1,0 +1,526 @@
+"""Run only selected local jobs. No input decks or paths from the request body."""
+
+import json
+import math
+import re
+import sys
+import time
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import _xtb
+from ._common import EH_KJ, ELEMENTS, valid_id, value
+from ._gaussian import parse_gaussian_log
+from ._process import executable, execute
+
+
+def _json(data):
+    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+
+
+def _safe_path(path):
+    if (
+        not isinstance(path, Path)
+        or not path.is_absolute()
+        or ".." in path.parts
+        or str(path).startswith(("//", "\\\\"))
+    ):
+        return False
+    # macOS returns /var/folders/... from tempfile; /var itself is a system alias.
+    for p in (path, *path.parents):
+        if (
+            sys.platform == "darwin"
+            and p in (Path("/var"), Path("/tmp"))
+            and p.resolve() == Path("/private") / p.name
+        ):
+            continue
+        if p.is_symlink() or (p.exists() and getattr(p.lstat(), "st_file_attributes", 0) & 0x400):
+            return False
+    return True
+
+
+def _structures(project, plan, engine):
+    if (
+        engine not in ("gaussian", "pyscf", "xtb")
+        or not isinstance(plan.get("engines"), list)
+        or engine not in plan["engines"]
+    ):
+        raise ValueError("当前方案未启用此计算引擎。")
+    if (
+        plan.get("ready") is not True
+        or not plan.get("id")
+        or project.get("selected_plan_id") != plan["id"]
+    ):
+        raise ValueError("请先选择已就绪的计算方案。")
+    structures = project.get("structures", [])
+    systems = project.get("systems", [])
+    if any(
+        not isinstance(seq, list) or not all(isinstance(s, dict) for s in seq)
+        for seq in (structures, systems)
+    ):
+        raise ValueError("体系或三维结构列表无效。")
+    ids = plan.get("system_ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 8:
+        raise ValueError("须指定 1 至 8 个计算体系。")
+    if len({valid_id(sid) for sid in ids}) != len(ids):
+        raise ValueError("计算体系编号重复。")
+    found = {}
+    for sid in ids:
+        matches = [s for s in structures if s.get("id") == sid]
+        sources = [s for s in systems if s.get("id") == sid]
+        if len(matches) != 1 or len(sources) != 1:
+            raise ValueError(f"{sid} 需有唯一对应的体系和三维结构。")
+        st, src = matches[0], sources[0]
+        if (
+            st.get("periodic")
+            or st.get("cell")
+            or src.get("format") in ("poscar", "cif", "description")
+            or st.get("role") in ("bulk", "surface", "macromolecule")
+        ):
+            raise ValueError(f"{sid} 需要单独的周期、大分子或结构建模方案。")
+        q, m = st.get("charge"), st.get("multiplicity")
+        if type(q) is not int or type(m) is not int or not 1 <= m <= 100 or abs(q) > 100:
+            raise ValueError(f"{sid} 需提供合理的整数电荷和多重度。")
+        if any(src[k] != st.get(k, []) for k in ("charge", "multiplicity", "fragments") if k in src):
+            raise ValueError(f"{sid} 体系与结构的电荷、多重度或片段不一致。")
+        atoms = st.get("atoms")
+        limit = {"pyscf": 12 if plan["id"] == "hf-sto3g" else 24, "xtb": 256, "gaussian": 80}[engine]
+        minimum = 2 if engine == "xtb" else 1
+        if not isinstance(atoms, list) or not minimum <= len(atoms) <= limit:
+            raise ValueError(f"{sid} 此本地计算仅接受 {minimum} 至 {limit} 个原子的明确坐标。")
+        sites = []
+        for atom in atoms:
+            if not isinstance(atom, dict):
+                raise ValueError(f"{sid} 原子记录格式不正确。")  # noqa: TRY004 - shared API
+            el = atom.get("element")
+            xyz = [atom.get(k) for k in "xyz"]
+            allowed = ELEMENTS[1:19] if engine == "pyscf" else ELEMENTS[1:]
+            if el not in allowed or not all(type(x) in (int, float) and -1e5 < x < 1e5 for x in xyz):
+                raise ValueError(f"{sid} 元素超出计算范围或坐标不正确。")
+            if any(math.dist(xyz, other) < 0.35 for _, other in sites):
+                raise ValueError(f"{sid} 原子间距过小，请核对单位。")
+            sites.append((el, xyz))
+        electrons = sum(ELEMENTS.index(el) for el, _ in sites) - q
+        if electrons < 1 or electrons < m - 1 or (electrons - m + 1) % 2:
+            raise ValueError(f"{sid} 电子数和多重度不匹配。")
+        found[sid] = (sites, q, m, st.get("fragments", []))
+    return found
+
+
+def _open_jobs(project, plan, structures):
+    from molweave.chemistry import propose_plans
+
+    canonical = next((p for p in propose_plans(project) if p["id"] == plan["id"]), None)
+    keys = ("ready", "method", "basis", "system_ids", "engines", "solvent_model", "task")
+    if not canonical or any(plan.get(k) != canonical.get(k) for k in keys):
+        raise ValueError("当前体系与已选择的 PySCF 方案不匹配，请重新生成并选择。")
+    level = (str(plan.get("method")).upper(), str(plan.get("basis")).upper())
+    if plan["id"] == "hf-sto3g" and level == ("HF", "STO-3G"):
+        method, basis = "HF", "STO-3G"
+    elif plan["id"] == "pbe0-svp" and level == ("PBE0", "DEF2-SVP"):
+        method, basis = "PBE0", "def2-SVP"
+    else:
+        raise ValueError("PySCF 仅提供 HF/STO-3G 或 PBE0/def2-SVP 固定几何单点。")
+    if (project.get("solvent") or "").strip().lower() not in (
+        "",
+        "气相",
+        "真空",
+        "无",
+        "无溶剂",
+        "gas",
+        "vacuum",
+        "gas phase",
+        "none",
+    ) or plan.get("solvent_model"):
+        raise ValueError("当前 PySCF 对照只支持气相，不可代替溶剂模型。")
+    jobs = []
+    for sid, (sites, q, m, groups) in structures.items():
+        if any(el not in {"H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl"} for el, _ in sites):
+            raise ValueError("当前方案仅覆盖已核对的轻主族元素。")
+        if not isinstance(groups, list):
+            raise ValueError("片段必须是原子序号分组。")  # noqa: TRY004 - shared API
+        if groups:
+            if (
+                q
+                or m != 1
+                or not 2 <= len(groups) <= 8
+                or not all(isinstance(g, list) and g and all(type(x) is int for x in g) for g in groups)
+                or sorted(i for g in groups for i in g) != list(range(1, len(sites) + 1))
+            ):
+                raise ValueError("片段计算须为中性单重态，2 至 8 组原子应无重叠且覆盖全体系。")
+            for g in groups:
+                group = [sites[i - 1] for i in g]
+                if sorted(el for el, _ in group) != ["H", "H", "O"]:
+                    raise ValueError("片段电子态未指定，仅允许按水分子组成核对中性单重态。")
+                center = next(xyz for el, xyz in group if el == "O")
+                if any(not 0.75 < math.dist(center, xyz) < 1.2 for el, xyz in group if el == "H"):
+                    raise ValueError("水片段 O–H 距离异常，请核对质子和原子分组。")
+        job = {
+            "atoms": sites,
+            "charge": q,
+            "multiplicity": m,
+            "fragments": groups,
+            "unit": "Angstrom",
+            "method": method,
+            "basis": basis,
+            "conv_tol": 1e-10,
+            "max_cycle": 80,
+            "cube_grid": 49,
+        }
+        if method == "PBE0":
+            job["grid_level"] = 3
+        jobs.append((sid, f"{sid}-pyscf", _json(job)))
+    return jobs
+
+
+def _decks(project, plan, structures, inputs):
+    # Use only a trusted fresh rendering. A previously exported file must match it byte for byte.
+    from molweave.chemistry import write_gaussian_inputs
+
+    if not isinstance(inputs, list) or not 1 <= len(inputs) <= 64:
+        raise ValueError("Gaussian 运行需传入方案生成的完整 .gjf 列表。")
+    supplied = {}
+    for path in inputs:
+        if (
+            not _safe_path(path)
+            or path.suffix.lower() != ".gjf"
+            or not path.is_file()
+            or path.stat().st_nlink != 1
+            or path.stat().st_size > 262144
+        ):
+            raise ValueError("输入必须是本地、无链接的 .gjf 常规文件绝对路径。")
+        with path.open("rb") as fp:
+            data = fp.read(262145)
+        if data in supplied or not data:
+            raise ValueError("不允许空白或重复的 Gaussian 输入。")
+        supplied[data] = path.name
+    jobs = []
+    with TemporaryDirectory(prefix="mw-decks-") as tmp:
+        info = write_gaussian_inputs(project, plan, Path(tmp))
+        for item in info["files"]:
+            if item["kind"] != "gjf":
+                continue
+            sid = valid_id(item.get("system_id") or item["path"].split("-")[0])
+            if sid not in structures or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}\.gjf", item["path"]):
+                raise ValueError("生成文件未匹配本次结构或文件命名约定。")
+            data = (Path(tmp) / item["path"]).read_bytes()
+            if data not in supplied:
+                raise ValueError("Gaussian 文件内容与当前选定方案不符，请重新生成。")
+            del supplied[data]
+            _check_deck(data)
+            jobs.append((sid, Path(item["path"]).stem, data))
+    # CP reference systems and QST2 endpoints may share a generated deck.
+    if supplied or not jobs:
+        raise ValueError("Gaussian 输入列表与方案不符。")
+    return jobs
+
+
+def _check_deck(data):
+    # Defence in depth even if a future renderer introduces new Link 0 directives.
+    if not data.isascii() or b"\0" in data or b"@" in data or b"\\" in data:
+        raise ValueError("不支持外部引用或特殊控制符。")
+    deck = data.decode("ascii").lower()
+    if re.search(
+        r"\b(?:external|substitute|linda|include|output|oldchk|rwf)\b|--link1--|[!$<>|;&]", deck
+    ):
+        raise ValueError("不支持外部指令、文件读写或串接作业。")
+    for raw in deck.splitlines():
+        line = raw.strip()
+        if "%" in line and not re.fullmatch(
+            r"%(?:chk=[a-z0-9_-]{1,120}\.chk|mem=(?:[1-4]gb|[1-9]\d{1,2}mb|[1-3]\d{3}mb|4096mb)|nproc(?:shared)?=[1-4])",
+            line,
+        ):
+            raise ValueError("不允许该 Gaussian 资源或路径指令。")
+
+
+def _open_result(sid, job, raw):
+    steps = raw["steps"]
+    if raw["threads"] != 1 or len(steps) != 1 + 2 * len(job["fragments"]):
+        raise ValueError
+    if not all(s["converged"] is True and math.isfinite(s["energy_eh"]) for s in steps):
+        raise ValueError
+    energy = steps[0]["energy_eh"]
+    method = job["method"]
+    values = [value(f"{method} 总能", energy)]
+    if method == "PBE0":
+        if raw.get("xc") != method or raw.get("grid_level") != job["grid_level"]:
+            raise ValueError
+        warnings = [
+            "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。"
+        ]
+    else:
+        warnings = [
+            "气相冻结几何单点。HF/STO-3G 忽略电子相关且基组很小，仅作教学对照，不能替代高精度结果。"
+        ]
+    result = dict(
+        engine="pyscf",
+        system_id=sid,
+        method=method,
+        basis=job["basis"],
+        status="success",
+        summary=f"PySCF {method}/{job['basis']}（{steps[0]['reference']}）单点收敛。",
+        values=values,
+        warnings=warnings,
+        energy_eh=energy,
+        **raw,
+    )
+    if "s2" in steps[0]:
+        values.append(value("自旋平方期望值", steps[0]["s2"], "ℏ²"))
+        warnings.append("采用非限制参考态，请核对自旋污染和电子态。")
+    if "homo_eh" in steps[0]:
+        values.extend(
+            [value("Alpha HOMO", steps[0]["homo_eh"]), value("Alpha LUMO", steps[0]["lumo_eh"])]
+        )
+    if job["fragments"]:
+        plain = math.fsum(s["energy_eh"] for s in steps[1::2])
+        ghost = math.fsum(s["energy_eh"] for s in steps[2::2])
+        interaction, cp, bsse = (
+            (energy - plain) * EH_KJ,
+            (energy - ghost) * EH_KJ,
+            (plain - ghost) * EH_KJ,
+        )
+        result.update(
+            interaction_kj_mol=interaction,
+            interaction_cp_kj_mol=cp,
+            bsse_kj_mol=bsse,
+            eh_to_kj_mol=EH_KJ,
+        )
+        result["summary"] += f"冻结几何相互作用能 {interaction:.3f}，CP 校正后 {cp:.3f} kJ/mol。"
+        values.extend(
+            [
+                value("片段自身基组能量和", plain),
+                value("片段全体系基组能量和", ghost),
+                value("未校正相互作用能", interaction, "kJ/mol"),
+                value("BSSE 校正量", bsse, "kJ/mol"),
+                value("CP 校正相互作用能", cp, "kJ/mol"),
+            ]
+        )
+        warnings.append(
+            "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+        )
+    return result
+
+
+def _save(directory, sid, name, data, kind, label):
+    try:
+        with (directory / name).open("xb") as fp:
+            fp.write(data)
+    except FileExistsError as exc:
+        raise ValueError("输出文件已存在或为链接，请使用新的任务目录。") from exc
+    return {
+        "path": name,
+        "kind": kind,
+        "label": label,
+        "system_id": sid,
+        "sha256": sha256(data).hexdigest(),
+    }
+
+
+def _check_gaussian_run(result, plan, stem, work, out_dir, files):
+    """Verify the selected level and preserve TS checkpoints for manual IRC."""
+    if result["status"] != "success":
+        return
+    method = plan["method"].lower()
+    actual = result["method"].lower()
+    task = plan.get("task")
+    evidence = result.get("steps", [result])
+    missing = []
+    if (
+        actual not in (method, "u" + method, "r" + method)
+        or result["basis"].lower() != plan["basis"].lower()
+    ):
+        missing.append("方法或基组")
+    if task in ("opt", "raman", "ts", "qst2"):
+        if not any(step.get("optimization_converged") for step in evidence):
+            missing.append("优化收敛")
+        if not result.get("frequencies"):
+            missing.append("振动分析")
+        expected = 1 if stem.endswith(("-ts", "-qst2")) else 0
+        if result.get("imaginary_count") != expected:
+            missing.append(f"{expected} 个虚频")
+    for key, field in (
+        ("raman", "raman_activities"),
+        ("td", "excited_states"),
+        ("nmr", "nmr"),
+        ("polar", "polarizability_bohr3"),
+    ):
+        if task == key and field not in result:
+            missing.append(field)
+    if stem.endswith("-cp") and "interaction_cp_kj_mol" not in result:
+        missing.append("反平衡校正")
+    if missing:
+        result.update(status="partial", summary=f"{stem} · 不能确认方案要求的结果。")
+        result["warnings"].append("待核对：" + "、".join(missing) + "。")
+    if stem.endswith(("-ts", "-qst2")):
+        check = work / (stem + ".chk")
+        if (
+            check.is_file()
+            and not check.is_symlink()
+            and check.stat().st_nlink == 1
+            and 0 < check.stat().st_size <= 64 * 1024 * 1024
+        ):
+            files.append(
+                _save(
+                    out_dir,
+                    result["system_id"],
+                    check.name,
+                    check.read_bytes(),
+                    "chk",
+                    "Gaussian 驻点检查点，须人工核对振型后用于 IRC",
+                )
+            )
+        else:
+            result["warnings"].append(
+                "未取得 64 MiB 以内的检查点，若要使用 IRC 模板请在授权环境重新运行。"
+            )
+
+
+def _check_output(out_dir):
+    if not isinstance(out_dir, Path) or not _safe_path(out_dir.absolute()) or not out_dir.is_dir():
+        raise ValueError("输出目录须为已存在且无链接的本地目录。")
+
+
+def write_xtb_inputs(project: dict, plan: dict, out_dir: Path) -> dict:
+    """Export the exact input without probing or launching the optional interpreter."""
+    _check_output(out_dir)
+    job = _xtb.job(project, plan, _structures(project, plan, "xtb"))
+    files = [
+        _save(out_dir, "s1", "s1-xtb-job.json", _json(job), "json", "GFN2-xTB 复算参数与坐标"),
+        _save(out_dir, "s1", "s1-xtb.xyz", _xtb.xyz(job).encode(), "xyz", "GFN2-xTB 初始几何（Å）"),
+        _save(
+            out_dir, "s1", "s1-xtb-readme.txt", _xtb.instructions("s1-xtb"), "txt", "GFN2-xTB 复算说明"
+        ),
+    ]
+    return {"files": files, "warnings": _xtb.NOTES.copy()}
+
+
+def _worker_output(work):
+    path = work / "done.json"
+    if not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1:
+        raise ValueError("未获得有效计算记录。")
+    with path.open("rb") as stream:
+        data = stream.read(1024**2 + 1)
+    if len(data) > 1024**2:
+        raise ValueError("计算记录超出容量限制。")
+    return data
+
+
+def run_calculation(
+    project: dict, plan: dict, out_dir: Path, *, engine: str, inputs: list[Path], timeout: int = 300
+) -> dict:
+    """Called by the host after per-run consent. The timeout covers the whole batch."""
+    if type(timeout) is not int or not 1 <= timeout <= 86400:
+        raise ValueError("超时须为 1 至 86400 秒的整数。")
+    _check_output(out_dir)
+    structures = _structures(project, plan, engine)
+    if engine == "xtb":
+        if inputs != []:
+            raise ValueError("GFN2-xTB 只使用已选体系的坐标，不接受外部文件或命令。")
+        jobs = [("s1", "s1-xtb", _json(_xtb.job(project, plan, structures)))]
+    elif engine == "pyscf":
+        jobs = _open_jobs(project, plan, structures)
+    else:
+        jobs = _decks(project, plan, structures, inputs)
+    exe = executable(engine)
+    results, files, warnings = [], [], []
+    deadline = time.monotonic() + timeout
+    for sid, stem, payload in jobs:
+        with TemporaryDirectory(prefix="mw-run-") as scratch:
+            work = Path(scratch)
+            source = "input.gjf" if engine == "gaussian" else "job.json"
+            (work / source).write_bytes(payload)
+            if engine != "gaussian":
+                title = "PySCF" if engine == "pyscf" else "GFN2-xTB"
+                files.append(
+                    _save(out_dir, sid, stem + "-job.json", payload, "json", title + " 复算输入")
+                )
+            log, diag, failure = execute(engine, exe, work, deadline)
+            if log:
+                files.append(_save(out_dir, sid, stem + ".out", log, "log", stem + " 原始输出"))
+            if diag:
+                files.append(_save(out_dir, sid, stem + "-stderr.txt", diag, "txt", stem + " 诊断"))
+            result = None
+            try:
+                if engine == "gaussian" and log:
+                    result = parse_gaussian_log(log.decode("utf-8", "replace"), system_id=sid)
+                    result["summary"] = f"{stem} · " + result["summary"]
+                elif engine == "pyscf" and not failure:
+                    raw = json.loads(_worker_output(work))
+                    result = _open_result(sid, json.loads(payload), raw)
+                elif engine == "xtb" and not failure:
+                    data = _worker_output(work)
+                    result = _xtb.result(payload, data, log)
+            except (
+                ValueError,
+                TypeError,
+                OSError,
+                KeyError,
+                IndexError,
+                OverflowError,
+                RecursionError,
+            ):
+                failure = failure or "未取得完整计算记录，请核查原始输出。"
+            if result is None:
+                failure = failure or "程序未输出可用日志。"
+                result = {
+                    "engine": engine,
+                    "system_id": sid,
+                    "method": plan["method"],
+                    "basis": plan["basis"],
+                    "values": [],
+                    "warnings": [],
+                }
+            if failure:
+                result.update(status="failed", summary=failure)
+                result["warnings"].append(failure)
+            elif engine == "gaussian":
+                _check_gaussian_run(result, plan, stem, work, out_dir, files)
+            elif engine == "xtb":
+                files.append(_save(out_dir, sid, stem + "-raw.json", data, "json", "tblite 原始数值"))
+                files.append(
+                    _save(
+                        out_dir,
+                        sid,
+                        stem + "-atoms.csv",
+                        _xtb.atom_table(payload, result),
+                        "csv",
+                        "坐标、梯度、力和部分电荷",
+                    )
+                )
+            else:
+                for field, label in (("density", "总电子密度"), ("homo", "闭壳层 HOMO 振幅")):
+                    if field == "homo" and structures[sid][2] != 1:
+                        continue
+                    cube = work / (field + ".cube")
+                    if (
+                        field in result.get("cube_fields", {})
+                        and cube.is_file()
+                        and not cube.is_symlink()
+                        and cube.stat().st_nlink == 1
+                        and 0 < cube.stat().st_size <= 4 * 1024**2
+                    ):
+                        item = _save(
+                            out_dir,
+                            sid,
+                            stem + "-" + cube.name,
+                            cube.read_bytes(),
+                            "cube",
+                            label + " · Cube 预览网格",
+                        )
+                        item["quantity"] = "density" if field == "density" else "orbital"
+                        files.append(item)
+                    else:
+                        result["warnings"].append(f"未能导出{label}网格。")
+            if result["status"] != "success":
+                warnings.append(f"{stem} 未通过计算完整性检查。{failure}")
+            result.update(
+                input_sha256=sha256(payload).hexdigest(),
+                output_sha256=sha256(log).hexdigest(),
+                job_label=stem,
+            )
+            files.append(
+                _save(out_dir, sid, stem + "-result.json", _json(result), "json", stem + " 计算记录")
+            )
+            results.append(result)
+    return {"results": results, "files": files, "warnings": warnings}

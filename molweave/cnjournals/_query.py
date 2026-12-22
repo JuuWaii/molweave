@@ -1,0 +1,173 @@
+"""Deterministic, offline construction of a single public metadata query."""
+
+import re
+import unicodedata
+from datetime import date
+from urllib.parse import urlencode
+
+from ._catalog import catalog
+
+HOST = "api.openalex.org"
+PATH = "/works"
+_FIELDS = (
+    "id,doi,title,publication_date,publication_year,language,type,primary_location,"
+    "biblio,authorships,is_retracted"
+)
+
+# Add Chinese equivalents of common English workbench concepts. Chinese queries stay in Chinese
+# so English translations do not displace original-language records from a short result page.
+_EQUIVALENTS = {
+    "hydrogen bond": "氢键",
+    "hydrogen bonding": "氢键",
+    "water dimer": "水二聚体",
+    "water cluster": "水团簇",
+    "diglyme": ("二甘醇二甲醚", "二乙二醇二甲醚"),
+    "glyme": "乙二醇二甲醚",
+    "lithium ion": "锂离子",
+    "lithium ions": "锂离子",
+    "lithium-ion": "锂离子",
+    "lithium ion battery": "锂离子电池",
+    "lithium-ion batteries": "锂离子电池",
+    "lithium salt": "锂盐",
+    "lithium coordination": "锂离子配位",
+    "sodium ion": "钠离子",
+    "electrolyte": ("电解液", "电解质"),
+    "ion transport": "离子输运",
+    "ion solvation": "离子溶剂化",
+    "ionic conductivity": "离子电导率",
+    "coordination": "配位",
+    "polyether": "聚醚",
+    "polyether coordination": "聚醚配位",
+    "polyethylene glycol": "聚乙二醇",
+    "polyethylene oxide": ("聚氧化乙烯", "聚环氧乙烷"),
+    "polymer": "聚合物",
+    "adsorption": "吸附",
+    "solvation": "溶剂化",
+    "solvation free energy": "溶剂化自由能",
+    "redox potential": "氧化还原电位",
+    "solvent effect": "溶剂效应",
+    "density functional theory": "密度泛函理论",
+    "dft": "密度泛函理论",
+    "first principles": "第一性原理",
+    "first-principles": "第一性原理",
+    "molecular dynamics": "分子动力学",
+    "transition state": "过渡态",
+    "proton transfer": "质子转移",
+    "electron transfer": "电子转移",
+    "charge transfer": "电荷转移",
+    "catalysis": "催化",
+    "electronic structure": "电子结构",
+    "graphene": "石墨烯",
+    "graphene oxide": "氧化石墨烯",
+    "graphite": "石墨",
+    "perovskite": "钙钛矿",
+    "metal organic framework": ("金属有机框架", "金属有机骨架"),
+    "infrared spectroscopy": "红外光谱",
+    "raman spectroscopy": "拉曼光谱",
+    "silicon": "硅",
+    "silica": "二氧化硅",
+    "carbon dioxide": "二氧化碳",
+    "band structure": "能带结构",
+    "defect formation energy": "缺陷形成能",
+    "conformation": "构象",
+    "diffusion": "扩散",
+}
+_INVALID = re.compile(
+    r'[:@"<>\\`{}|;&?#=]|\.\.|//|(?:^|\s)/|\.(?:xyz|pdb|cif|sdf|mol2?|log|gjf|key|pem|txt|pdf)$'
+    r"|(?:api[ _-]?key|authorization|bearer\s|access[ _-]?token|password|sk-[a-z0-9]{12,}"
+    r"|gh[pousr]_[a-z0-9]{10,}|\b(?:smiles|inchi)\b)"
+    r"|\b[A-Za-z]{1,2}\s+(?:[-+]?\d+(?:\.\d*)?\s+){2}[-+]?\d",
+    re.IGNORECASE,
+)
+
+
+def _day(value):
+    try:
+        if type(value) is str and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            return date.fromisoformat(value)
+    except ValueError:
+        pass
+    raise ValueError("期刊检索日期须为有效的 YYYY-MM-DD。")
+
+
+def _key(value):
+    return unicodedata.normalize("NFKC", value).casefold()
+
+
+def _scope(terms):
+    if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
+        raise ValueError("请提供 1 至 12 个公开检索词。")
+    journals = catalog()
+    index = {_key(j[k]): j["issn"] for j in journals for k in ("name", "english_name", "issn")}
+    wanted, topics = [], []
+    for term in terms:
+        if (
+            not isinstance(term, str)
+            or not 1 <= len(term) <= 96
+            or not any(c.isalnum() for c in term)
+            or any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zp", "Zl"} for c in term)
+        ):
+            raise ValueError("期刊检索词须为 1 至 96 个可见字符。")
+        term = " ".join(term.split())
+        journal_only = term.startswith("《") and term.endswith("》")
+        alias = _key(term[1:-1].strip() if journal_only else term)
+        if code := re.fullmatch(r"(?:issn\s*)?([0-9]{4})-?([0-9]{3}[0-9x])", alias):
+            alias = f"{code[1]}-{code[2]}"
+            if alias not in index:
+                raise ValueError("该 ISSN 未列入国内期刊目录，请改用通用来源。")
+        if alias in index:
+            wanted.append(index[alias])
+        elif journal_only:
+            raise ValueError("该刊名未列入国内期刊目录，请核对刊名或改用通用来源。")
+        elif _INVALID.search(_key(term)):
+            raise ValueError("检索词不能包含链接、凭据、结构或文件路径。")
+        elif term not in topics:
+            topics.append(term)
+    return [j for j in journals if not wanted or j["issn"] in wanted], topics
+
+
+def _variants(term):
+    extra = _EQUIVALENTS.get(_key(term))
+    if isinstance(extra, tuple):
+        return [term, *extra]
+    return [term, extra] if extra else [term]
+
+
+def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+    """No I/O. The caller binds the complete preview to a single consent before calling search."""
+    journals, topics = _scope(terms)
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("国内期刊检索上限为 1 至 50 条。")
+    if not date(1000, 1, 1) <= _day(date_from) <= _day(date_to):
+        raise ValueError("起始日期不能早于 1000 年或晚于结束日期。")
+    issns = [j["issn"] for j in journals]
+    params = {
+        "filter": "primary_location.source.issn:"
+        + "|".join(issns)
+        + ",language:zh|en,type:article|review,is_retracted:false"
+        + f",from_publication_date:{date_from},to_publication_date:{date_to}",
+        "per_page": limit,
+        "select": _FIELDS,
+    }
+    if topics:
+        primary = _variants(topics[0])
+        others = list(dict.fromkeys(v for t in topics[1:] for v in _variants(t) if v not in primary))
+        params["search"] = " OR ".join(f'"{word}"' for word in primary)
+        if others:
+            secondary = " OR ".join(f'"{word}"' for word in others)
+            params["search"] = f"({params['search']}) AND ({secondary})"
+    else:
+        params["sort"] = "publication_date:desc"
+    if len(urlencode(params)) > 7500:
+        raise ValueError("期刊检索式编码过长，请减少检索词。")
+    target = f"https://{HOST}{PATH}"
+    query = " · ".join(f"{key}={value}" for key, value in params.items())
+    return {
+        "source": "cnjournals",
+        "query": f"国内期刊 · OpenAlex 主刊 ISSN 专查（与通用 OpenAlex 共用数据） · GET {target} · {query}",
+        "params": params,
+        "endpoint": target,
+        "url": target + "?" + urlencode(params),
+        "issns": issns,
+        "topics": topics,
+    }

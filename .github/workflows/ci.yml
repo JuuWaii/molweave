@@ -1,0 +1,181 @@
+name: MolWeave tests and native packages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 已验收的完整 40 位提交 SHA，需与选择的分支或标签一致
+        type: string
+        required: true
+      xtb:
+        description: 四平台独立实算 GFN2-xTB，全部通过后汇总发行资产。关闭时仅生成诊断包
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: molweave-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.11"
+            lock: test-311
+          - python: "3.12"
+            lock: test-312
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Require the exact accepted commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ACCEPTED: ${{ inputs.commit }}
+        run: python -IB packaging/release.py --commit "$ACCEPTED"
+      - name: Install locked test wheels
+        run: |
+          python -Im pip --isolated install --disable-pip-version-check --require-hashes --only-binary=:all: -r "tests/ci/${{ matrix.lock }}.txt"
+          python -Im pip check
+      - name: Python regression
+        run: python -B -m pytest -q
+      - name: Static analysis
+        if: matrix.python == '3.11'
+        run: python -Im ruff check .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.python == '3.11'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Web components
+        if: matrix.python == '3.11'
+        run: node --test web/tests/*.test.mjs
+
+  native:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix: &platforms
+        include:
+          - target: linux-x86_64
+            os: ubuntu-24.04
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+          - target: windows-x64
+            os: windows-2025
+          - target: macos-arm64
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Fetch checked inputs and build from this commit
+        run: |
+          python -IB -X utf8 packaging/release.py --commit "$GITHUB_SHA"
+          python -IB -X utf8 packaging/bundle.py fetch --target "$TARGET"
+          python -IB -X utf8 packaging/bundle.py build --target "$TARGET"
+      - name: Build the application source ZIP once
+        if: matrix.target == 'linux-x86_64'
+        run: python -IB packaging/bundle.py build --target source
+      - name: Verify, extract and exercise the actual launchers
+        run: |
+          python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
+          python -IB -X utf8 tests/ci/check_portable.py dist/bundles "$GITHUB_SHA"
+          python -IB -X utf8 tests/release/native.py dist/bundles --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: checked-${{ github.sha }}-${{ matrix.target }}
+          path: |
+            dist/bundles/*.zip
+            dist/bundles/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  xtb:
+    needs: native
+    if: github.event_name == 'workflow_dispatch' && inputs.xtb
+    strategy:
+      fail-fast: false
+      matrix: *platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked-${{ github.sha }}-${{ matrix.target }}
+          path: dist/bundles
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.target == 'linux-x86_64'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Prepare headless Chrome tests for the packaged UI
+        if: matrix.target == 'linux-x86_64'
+        run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
+      - name: Verify and run lithium coordination with a disposable tblite interpreter
+        run: |
+          python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
+          python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}
+
+  collect:
+    needs: [native, xtb]
+    if: github.event_name == 'workflow_dispatch' && inputs.xtb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: checked-${{ github.sha }}-*
+          path: dist/bundles
+          merge-multiple: true
+      - name: Recheck all payloads against the accepted Git tree
+        env:
+          ACCEPTED: ${{ inputs.commit }}
+        run: python -IB packaging/release.py --commit "$ACCEPTED" --collect dist/bundles
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MolWeave-${{ github.sha }}
+          path: dist/bundles/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true

@@ -1,0 +1,609 @@
+"""Core project transitions. Neither commands nor plan definitions come from the client."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+
+from . import (
+    __version__,
+    assistant,
+    bibliography,
+    chemistry,
+    compute,
+    ensemble,
+    literature,
+    records,
+    rendering,
+    solid,
+    visual,
+)
+from .models import References
+from .storage import Conflict, Forbidden, Missing, safe_path, timestamp, uid
+
+
+def capabilities():
+    return {
+        **compute.capabilities(),
+        **solid.capabilities(),
+        "rdkit": {
+            "available": hasattr(ensemble, "run_calculation"),
+            "detail": "内置 ETKDGv3 + MMFF94s，仅筛查构象和相对势能。",
+        },
+        **rendering.capabilities(),
+    }
+
+
+def find(items, item_id):
+    for item in items:
+        if item["id"] == item_id:
+            return item
+    raise Missing("未在此项目中找到指定内容")
+
+
+def selected(p):
+    if not p["selected_plan_id"]:
+        raise Conflict("请先选择一个方案")
+    return find(p["plans"], p["selected_plan_id"])
+
+
+def event(p, action, **fields):
+    p["events"].append({"time": timestamp(), "action": action, **fields})
+    p["warnings"] = list(dict.fromkeys(p["warnings"]))
+    if action in {"select", "search", "references", "review", "unreview", "rankings"}:
+        gap = "当前方向和方法尚无满足全部条件的近两年论文。待核实项不作为合格引用。"
+        p["warnings"] = [w for w in p["warnings"] if w != gap]
+        if not any(r["verified"] for r in p["literature"]):
+            p["warnings"].append(gap)
+
+
+def create(store, data):
+    p = data.model_dump()
+    p.update(
+        id=uid(),
+        created_at=timestamp(),
+        version=__version__,
+        schema_version=1,
+        selected_plan_id=None,
+        selected_literature_ids=[],
+        selected_bibliography_ids=[],
+        literature=[],
+        review_originals={},
+        search_history=[],
+        rankings={"jcr": [], "cas": []},
+        reference_filter={"scheme": "jcr", "ranks": ["Q1", "Q2"]},
+        structures=[],
+        plans=[],
+        results=[],
+        files=[],
+        figures=[],
+        warnings=[],
+        events=[],
+    )
+    for n, s in enumerate(p["systems"], 1):
+        s["id"] = f"s{n}"
+        if s["format"] == "description":
+            continue
+        try:
+            structure = visual.prepare_structure(s)
+        except ValueError as e:
+            p["warnings"].append(f"{s['name']}（{s['id']}）未能解析，仅供规划。{e}")
+            continue
+        p["structures"].append(structure)
+        p["warnings"].extend(structure.get("warnings", []))
+    p["plans"] = chemistry.propose_plans(p)
+    if not p["plans"]:
+        raise ValueError("无法匹配方案，请进一步说明研究方向")
+    with store.transaction(p, new=True) as bundle:
+        for st in p["structures"]:
+            bundle.collect(
+                f"structures/{st['id']}",
+                "structure",
+                lambda directory, s=st: visual.render_structure(s, directory),
+            )
+        event(p, "create")
+        p["structure_warnings"] = list(p["warnings"])
+    return p
+
+
+def select(store, p, request):
+    plan = find(p["plans"], request.plan_id)
+    if p["selected_plan_id"] == plan["id"]:
+        return p
+    for key in ("files", "figures"):
+        p[key] = [f for f in p[key] if f["scope"] == "structure"]
+    p.update(
+        selected_plan_id=plan["id"],
+        literature=[],
+        review_originals={},
+        search_history=[],
+        results=[],
+        selected_literature_ids=[],
+        selected_bibliography_ids=[],
+        warnings=list(p["structure_warnings"]),
+    )
+    with store.transaction(p) as bundle:
+        if plan["ready"]:
+            if "xtb" in plan["engines"]:
+                bundle.collect("inputs/xtb", "plan", lambda out: compute.write_xtb_inputs(p, plan, out))
+            for engine, writer in (
+                ("gaussian", chemistry.write_gaussian_inputs),
+                ("cp2k", chemistry.write_periodic_inputs),
+            ):
+                if engine in plan["engines"]:
+                    bundle.collect(
+                        f"inputs/{engine}", "plan", lambda directory, fn=writer: fn(p, plan, directory)
+                    )
+        p["literature"] = literature.search_literature(p, plan, online=False)
+        p["warnings"].extend(getattr(p["literature"], "warnings", []))
+        event(p, "select", plan_id=plan["id"], online=False)
+    return p
+
+
+def same_plan(p, request):
+    plan = selected(p)
+    if plan["id"] != request.plan_id:
+        raise Conflict("当前方案已变更，请重新选择并预览")
+    return plan
+
+
+def search_preview(p, request):
+    return literature.preview_search(p, same_plan(p, request), **request.options())
+
+
+def lookup(store, p, request, previews):
+    plan = selected(p)
+    if not request.consent or not request.online:
+        raise Forbidden("在线扩展需要单次明确授权")
+    if request.model_fields_set == {"online", "consent"}:
+        # 0.1 clients only. This path is restricted to the original fixed-vocabulary provider.
+        refs = literature.search_literature(p, plan, online=True)
+        view = {"sources": ["crossref"], "terms": [], "queries": []}
+    else:
+        if not request.preview_id or not request.terms or not request.sources:
+            raise Forbidden("请先核对检索词和来源，再单独确认本次联网")
+        view = search_preview(p, request)
+        previews.consume("literature", p, view, request.preview_id)
+        params = {key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit")}
+        refs = literature.search_literature(p, plan, online=True, **params)
+    result = records.add_search(p, refs, view)
+    event(
+        p, "search", plan_id=plan["id"], online=True, sources=result["sources"], added=result["added"]
+    )
+    store.save(p)
+    return p
+
+
+def import_bibliography(store, p, request):
+    plan = same_plan(p, request)
+    content = bibliography.parse(request.text, source=request.source, format=request.format)
+    source = content["source"] if content["source"] not in {"auto", ""} else "import"
+    items = content["records"]
+    if not 1 <= len(items) <= 500:
+        raise ValueError("每次请导入 1 至 500 条书目")
+    refs = literature.normalize_references(items, plan, source=source, rankings=p["rankings"])
+    if not refs:
+        raise ValueError("没有可加入当前项目的有效题录，请核对格式、题名、刊名与年份")
+    result = records.add_search(
+        p,
+        refs,
+        {"sources": [source], "terms": [], "queries": [], "format": content["format"]},
+        imported=len(items),
+        warnings=content["warnings"],
+    )
+    event(p, "search", plan_id=plan["id"], online=False, sources=[source], added=result["added"])
+    store.save(p)
+    return p
+
+
+def select_bibliography(store, p, request):
+    plan = same_plan(p, request)
+    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
+    p["selected_bibliography_ids"] = request.ids
+    rows = records.selected_bibliography(p)
+    event(p, "bibliography", plan_id=plan["id"], count=len(rows))
+    store.save(p)
+    return p
+
+
+def assistant_preview(p, request):
+    plan = same_plan(p, request)
+    # Recheck the rolling time window and rankings even when reopening an older project.
+    current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
+    return assistant.preview(current, plan, include_system=request.include_system)
+
+
+def explain(p, request, previews):
+    if not request.consent:
+        raise Forbidden("解释方案需要本次单独授权")
+    view = assistant_preview(p, request)
+    previews.consume("assistant", p, view, request.preview_id)
+    key = request.api_key.get_secret_value() if request.api_key else None
+    try:
+        result = assistant.advise(view, api_key=key, timeout=45)
+    except (RuntimeError, ValueError) as exc:
+        if key and key in str(exc):
+            raise RuntimeError("解释服务未返回有效结果，请核对配置后重新预览") from None
+        raise
+    if not set(result.get("evidence_ids", [])).issubset(view.get("evidence_ids", [])):
+        raise ValueError("解释包含预览以外的证据，已拒绝")
+    answer = {k: result[k] for k in ("explanation", "terms", "warnings", "evidence_ids") if k in result}
+    if key and key in str(answer):
+        raise ValueError("响应含有敏感信息，已拒绝")
+    return answer
+
+
+def import_table(store, p, request):
+    selected(p)
+    if not request.trusted:
+        raise Forbidden("请确认授权来源、版本及表格内容可信")
+    scheme = request.scheme
+    rows = literature.import_rankings(request.text, scheme=scheme) if request.text.strip() else []
+    if scheme == "cas" and any(int(row["year"]) > 2025 for row in rows):
+        raise ValueError("中科院分区表自 2026 年起停更，仅支持不晚于 2025 年的历史版本")
+    p["rankings"][scheme] = rows
+    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
+    p["selected_literature_ids"] = []
+    event(p, "rankings", scheme=scheme, count=len(rows))
+    store.save(p)
+    return p
+
+
+def replace_reference(store, p, ref, action):
+    updated = [ref if r["id"] == ref["id"] else r for r in p["literature"]]
+    p["literature"] = literature.apply_rankings(updated, p["rankings"])
+    p["selected_literature_ids"] = [rid for rid in p["selected_literature_ids"] if rid != ref["id"]]
+    event(p, action, plan_id=p["selected_plan_id"], reference_id=ref["id"])
+    store.save(p)
+    return p
+
+
+def review(store, p, request):
+    plan = selected(p)
+    if request.plan_id != plan["id"]:
+        raise Conflict("已切换研究方案，请刷新再核对")
+    if not request.confirmed:
+        raise Forbidden("请在逐项核对原文和题录后明确确认")
+    original = find(p["literature"], request.reference_id)
+    if original.get("user_review") or original.get("method_verified"):
+        raise Conflict("此条已有核对依据。内置证据不能替换，手工证据可先撤回。")
+    if original.get("doi") != request.doi or original.get("plan_id") != plan["id"]:
+        raise Conflict("文献与方案或 DOI 不符，请重新核查")
+    reviewed = literature.review_reference(deepcopy(original), plan, request.model_dump())
+    reviewed["user_review"]["recorded_at"] = timestamp()
+    p.setdefault("review_originals", {})[request.reference_id] = original
+    return replace_reference(store, p, reviewed, "review")
+
+
+def unreview(store, p, request):
+    if request.plan_id != selected(p)["id"]:
+        raise Conflict("当前方案已变更，请刷新页面")
+    original = p.get("review_originals", {}).pop(request.reference_id, None)
+    if original is None:
+        raise Conflict("此条没有可撤回的手工核对记录")
+    return replace_reference(store, p, original, "unreview")
+
+
+def matching_references(p, selection=None):
+    """Recheck on both save and export, including scheme, provenance and selected rank."""
+    selected(p)
+    if selection is None:
+        selection = References(ids=p["selected_literature_ids"], **p["reference_filter"])
+    scheme = selection.scheme
+    chosen = []
+    for rid in selection.ids:
+        ref = find(p["literature"], rid)
+        matches = [
+            row
+            for row in ref["rankings"][scheme]
+            if str(row["rank"]) in selection.ranks
+            and row.get("category")
+            and row.get("source")
+            and row.get("year")
+            and (scheme != "cas" or int(row["year"]) <= 2025)
+        ]
+        if (
+            ref.get("plan_id") != p["selected_plan_id"]
+            or ref.get("verified") is not True
+            or ref["eligible"][scheme] is not True
+            or not matches
+        ):
+            raise ValueError("文献未核实或不符合当前分区条件，请重新筛选")
+        chosen.append(ref)
+    return chosen
+
+
+def references(store, p, request):
+    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
+    chosen = matching_references(p, request)
+    p.update(
+        selected_literature_ids=[r["id"] for r in chosen],
+        reference_filter={"scheme": request.scheme, "ranks": request.ranks},
+    )
+    event(p, "references", **p["reference_filter"], count=len(chosen))
+    store.save(p)
+    return p
+
+
+def record_results(p, plan, bundle, results, run_id, source):
+    for result in results:
+        result.update(source=source, run_id=run_id, plan_id=plan["id"], recorded_at=timestamp())
+        if source == "import":
+            result.setdefault("warnings", []).append(
+                "外部日志由用户关联，程序终止状态不能证明体系、几何、方法或基组与所选方案一致。"
+            )
+        p["results"].append(result)
+    if source == "import" and results[0].get("comparison"):
+        bundle.collect(
+            f"results/{run_id}/comparison",
+            "result",
+            lambda out: rendering.comparison_plots(p, results[0], out),
+            run_id=run_id,
+            comparison=True,
+        )
+    elif results and source not in {"rdkit", "trajectory"}:
+        bundle.collect(
+            f"results/{run_id}/figures",
+            "result",
+            lambda out: rendering.result_plots(p, plan, results, out),
+            run_id=run_id,
+        )
+    event(p, source, plan_id=plan["id"], run_id=run_id, statuses=[r["status"] for r in results])
+
+
+def assess_import(p, plan, result):
+    """Retain the parser verdict separately from compatibility with this project's inputs."""
+    sid = result["system_id"]
+    st = next((s for s in p["structures"] if s["id"] == sid), None)
+    source = find(p["systems"], sid)
+    issues = []
+    if st:
+        if result.get("atom_count") and result["atom_count"] != len(st["atoms"]):
+            issues.append("原子数")
+        elif result.get("xyz"):
+            elements = [line.split()[0] for line in result["xyz"].splitlines()[2:] if line.strip()]
+            if elements != [a["element"] for a in st["atoms"]]:
+                issues.append("元素或排列顺序")
+    for key, label in (("charge", "电荷"), ("multiplicity", "多重度")):
+        if source[key] is not None and result.get(key) is not None and source[key] != result[key]:
+            issues.append(label)
+    if result["engine"] == "gaussian":
+        for key, label in (("method", "方法"), ("basis", "基组")):
+            obtained = (result.get(key) or "").lower().replace("pbe1pbe", "pbe0")
+            expected = plan[key].lower().replace("pbe1pbe", "pbe0")
+            allowed = {expected, "r" + expected, "u" + expected} if key == "method" else {expected}
+            if obtained not in {"", "unknown"} and obtained not in allowed:
+                issues.append(label + "标记")
+    elif result["engine"] == "cp2k" and plan["id"] in {"cp2k-pbe", "cp2k-pbe-d3"}:
+        method = (result.get("method") or "").upper()
+        if ("DFT-D3" in method) != (plan["id"] == "cp2k-pbe-d3"):
+            issues.append("D3 色散标记")
+        if "日志列出" in method and "PBE" not in method:
+            issues.append("泛函标记")
+    result["parser_status"] = result["status"]
+    result["association"] = "mismatch" if issues else "user_assigned"
+    if issues:
+        warning = (
+            "日志与当前体系或方案的" + "、".join(issues) + "不符。保留原始记录，不能作为本方案的验证。"
+        )
+        result.setdefault("warnings", []).append(warning)
+        p["warnings"].append(warning)
+        if result["status"] == "success":
+            result["status"] = "partial"
+            result["summary"] += " 关联不一致，仅保留记录。"
+
+
+def validate_comparison(p, plan, result):
+    if result["engine"] != "gaussian":
+        raise ValueError("独立外部对照仅适用于 Gaussian 日志")
+    if result["status"] != "success" or not result.get("normal_termination"):
+        raise ValueError("日志未正常终止、未收敛或数据不完整，不能作为外部对照")
+    sid = result["system_id"]
+    st = next((s for s in p["structures"] if s["id"] == sid), None)
+    if (
+        not st
+        or st.get("cell")
+        or st.get("periodic")
+        or plan["id"].startswith("macro-")
+        or st["role"] in {"surface", "macromolecule", "bulk"}
+    ):
+        raise ValueError("外部对照需项目中已解析的非周期分子结构")
+    source = find(p["systems"], sid)
+    for key, label in (("charge", "电荷"), ("multiplicity", "多重度")):
+        if source[key] is None or source[key] != result.get(key):
+            raise ValueError("外部对照须有一致且已知的" + label)
+    if not result.get("xyz") or result.get("atom_count") != len(st["atoms"]):
+        raise ValueError("外部对照缺少完整坐标或原子数与项目不符")
+    symbols = [line.split()[0] for line in result["xyz"].splitlines()[2:] if line.strip()]
+    if symbols != [a["element"] for a in st["atoms"]]:
+        raise ValueError("外部对照的元素或原子顺序与项目不符")
+    if any((result.get(k) or "").lower() in {"", "unknown", "未识别"} for k in ("method", "basis")):
+        raise ValueError("外部对照须从日志识别实际方法与基组")
+    if not result.get("values"):
+        raise ValueError("缺少可核实的计算数据，不生成对照图")
+    result.update(
+        parser_status=result["status"],
+        status="partial",
+        association="comparison",
+        comparison=True,
+        summary=rendering.COMPARISON + "。" + result["summary"],
+    )
+    result["warnings"].append(
+        rendering.COMPARISON + "。图仅依据该日志，未验证同种原子的映射或研究条件，文献仅对应所选方案。"
+    )
+
+
+def import_log(store, p, request):
+    plan = selected(p)
+    sid = find(p["systems"], request.system_id)["id"]
+    if len(request.text.encode()) > 10 * 1024**2:
+        raise ValueError("日志上限为 10 MiB")
+    if request.engine == "cp2k":
+        result = solid.parse_cp2k_log(request.text, system_id=sid)
+    else:
+        result = compute.parse_gaussian_log(request.text, system_id=sid)
+    if request.comparison:
+        validate_comparison(p, plan, result)
+    else:
+        assess_import(p, plan, result)
+    filename = request.engine + ".log"
+    run_id = uid()[:12]
+
+    def write(out):
+        (out / filename).write_bytes(request.text.encode())
+        label = rendering.COMPARISON + " · 日志原文" if request.comparison else "外部日志原文"
+        return {
+            "files": [
+                {
+                    "path": filename,
+                    "kind": "log",
+                    "system_id": sid,
+                    "label": label,
+                    "comparison": request.comparison,
+                }
+            ]
+        }
+
+    with store.transaction(p) as bundle:
+        bundle.collect(f"results/{run_id}/source", "result", write, run_id=run_id)
+        record_results(p, plan, bundle, [result], run_id, "import")
+    return p
+
+
+def import_cube(store, p, request):
+    plan = selected(p)
+    sid = find(p["systems"], request.system_id)["id"]
+    raw = request.text.encode()
+    if len(raw) > 16 * 1024**2:
+        raise ValueError("Cube 文件上限为 16 MiB")
+    rid = uid()[:12]
+
+    def write(out):
+        info = visual.render_cube(
+            request.text, out, system_id=sid, quantity=request.quantity, slice_index=request.slice_index
+        )
+        filename = f"{sid}.cube"
+        (out / filename).write_bytes(raw)
+        info["files"].append(
+            {"path": filename, "kind": "cube", "label": "导入的 Cube 原文", "system_id": sid}
+        )
+        info["warnings"].append("外部 Cube 由用户关联，请核对原子顺序、坐标、标量场含义和单位。")
+        return info
+
+    with store.transaction(p) as bundle:
+        bundle.collect(f"results/{rid}/cube", "result", write, run_id=rid)
+        event(
+            p,
+            "import_cube",
+            plan_id=plan["id"],
+            run_id=rid,
+            system_id=sid,
+            quantity=request.quantity,
+            slice_index=request.slice_index,
+        )
+    return p
+
+
+def trajectory(store, p, request):
+    plan = selected(p)
+    sid = request.system_id
+    st = find(p["structures"], sid)
+    if st.get("cell") or st.get("periodic") or st["role"] in {"surface", "macromolecule", "bulk"}:
+        raise ValueError("多帧统计仅支持已展开的非周期普通分子及聚合物结构")
+    if not hasattr(ensemble, "analyze_trajectory"):
+        raise RuntimeError("多帧结构统计未安装")
+    raw = request.text.encode()
+    if len(raw) > 16 * 1024**2:
+        raise ValueError("多帧 XYZ 文件上限为 16 MiB")
+    rid = uid()[:12]
+
+    def analyze(out):
+        info = ensemble.analyze_trajectory(p, plan, out, system_id=sid, text=request.text)
+        with (out / "trajectory.xyz").open("xb") as file:
+            file.write(raw)
+        info["files"].append(
+            {"path": "trajectory.xyz", "kind": "xyz", "label": "多帧 XYZ 原文", "system_id": sid}
+        )
+        info["warnings"].append("多帧 XYZ 来自导入。请核对是否已展开周期边界，不根据几何序列推断速率。")
+        if "Illustrative geometry 1 - manual displacement, not MD" in request.text:
+            info["warnings"].append("这是手工位移演示，未进行分子动力学模拟。")
+        return info
+
+    with store.transaction(p) as bundle:
+        data = bundle.collect(f"results/{rid}/trajectory", "result", analyze, run_id=rid)
+        record_results(p, plan, bundle, data["results"], rid, "trajectory")
+    return p
+
+
+def authorize(p, request):
+    plan = selected(p)
+    engine = request.engine
+    if not request.consent:
+        raise Forbidden("每次启动本地计算或渲染都需要单独授权")
+    if request.plan_id is not None and request.plan_id != plan["id"]:
+        raise Conflict("当前方案已变更，请刷新并重新确认")
+    if not plan["ready"] or (engine not in {"vmd", "pymol"} and engine not in plan["engines"]):
+        raise Conflict("计划条件尚未满足，或此引擎与所选方案不匹配")
+    if not capabilities()[engine]["available"]:
+        raise Conflict("当前环境尚未配置所需程序，请检查本地引擎设置")
+    if not p["structures"]:
+        raise Conflict("缺少必要的三维结构")
+    return plan
+
+
+def local_grids(p, bundle, rid, results):
+    successful = {r["system_id"] for r in results if r["status"] == "success"}
+    for f in list(p["files"]):
+        if f.get("run_id") != rid or f["kind"] != "cube" or f["system_id"] not in successful:
+            continue
+        sid, quantity = f["system_id"], f["quantity"]
+        if quantity not in {"orbital", "density"}:
+            continue
+        label = "总电子密度" if quantity == "density" else "闭壳层 HOMO 振幅"
+        text = safe_path(bundle.root, f["path"]).read_text(encoding="utf-8")
+
+        def draw(out, sid=sid, quantity=quantity, label=label, text=text):
+            try:
+                info = visual.render_cube(text, out, system_id=sid, quantity=quantity)
+            except ValueError as err:
+                return {"warnings": [f"{sid} 的{label}截面无法绘制，已保留网格文件。{err}"]}
+            for fig in info["figures"]:
+                fig["title"] = f"{sid} · {label}截面"
+                fig["caption"] = (
+                    "本机 PySCF 输出的预览网格。取绝对值峰值所在的首个 xy 截面，线性色标。不能用于精确积分。"
+                )
+            return info
+
+        bundle.collect(f"results/{rid}/fields/{sid}-{quantity}", "result", draw, run_id=rid)
+
+
+def run(store, p, request):
+    plan = authorize(p, request)
+    engine, rid = request.engine, uid()[:12]
+    with store.transaction(p) as bundle:
+        if engine in {"vmd", "pymol"}:
+            rendering.render(store, p, engine, bundle, rid)
+            event(p, engine, plan_id=plan["id"], run_id=rid, geometry_source="input")
+            return True
+        periodic = engine == "cp2k"
+        runner = {"cp2k": solid, "rdkit": ensemble}.get(engine, compute)
+        suffix = ".inp" if periodic else ".gjf"
+        inputs = [
+            store.file(p, f)
+            for f in p["files"]
+            if f["scope"] == "plan" and f["kind"] == suffix[1:] and f["path"].lower().endswith(suffix)
+        ]
+        if engine in {"rdkit", "xtb"}:
+            inputs = []
+        if engine in {"gaussian", "cp2k"} and not inputs:
+            raise Conflict(f"缺少本方案生成的 {suffix} 输入文件")
+        data = bundle.collect(
+            f"results/{rid}/output",
+            "result",
+            lambda out: runner.run_calculation(p, plan, out, engine=engine, inputs=inputs, timeout=300),
+            run_id=rid,
+        )
+        results = data["results"]
+        if engine == "pyscf":
+            local_grids(p, bundle, rid, results)
+        record_results(p, plan, bundle, results, rid, engine)
+    return bool(results) and all(r["status"] == "success" for r in results)

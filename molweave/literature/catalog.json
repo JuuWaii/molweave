@@ -1,0 +1,3604 @@
+[
+  {
+    "doi": "10.3390/molecules30234525",
+    "pmcid": "PMC12692938",
+    "title": "Hydrogen Bonding in Chloro- and Hydroxy-7-Azaindoles: Insights from X-Ray, Vibrational Spectroscopy, and DFT Studies",
+    "authors": [
+      "Dysz, Karolina",
+      "Bąkowicz, Julia",
+      "Szmigiel-Bakalarz, Ksenia",
+      "Rydz, Magdalena",
+      "Morzyk-Ociepa, Barbara"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-11-23",
+    "volume": "30",
+    "issue": "23",
+    "article_number": "4525",
+    "support": [
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster",
+          "ir",
+          "raman"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31++G(d,p)",
+        "description": "论文计算氢键二聚体的几何与振动，并报告四聚体存在虚频。相同方法不能保证所有簇都是极小点。"
+      },
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster",
+          "ir",
+          "raman"
+        ],
+        "method": "B3LYP-D3",
+        "basis": "6-31++G(d,p)",
+        "description": "论文比较了含色散修正的结构和振动频率，频率缩放因子依赖方法。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30142941",
+    "pmcid": "PMC12300768",
+    "title": "Insights from the Absorption Coefficient for the Development of Polarizable (Multipole) Force Fields",
+    "authors": [
+      "Sappl, Marion",
+      "Szabadi, András",
+      "Honegger, Philipp",
+      "König, Franziska",
+      "Steinhauser, Othmar",
+      "Schröder, Christian"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-07-11",
+    "volume": "30",
+    "issue": "14",
+    "article_number": "2941",
+    "support": [
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster",
+          "vibration",
+          "charge"
+        ],
+        "method": "B3LYP",
+        "basis": "6-311G(d,p)",
+        "description": "文中图 4 附近用水二聚体优化和频率分析解释 THz 谱，并用 CHELPG 求电荷。文中采用水溶剂模型。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms27219436",
+    "pmcid": "PMC13762498",
+    "title": "Influence of Small Changes in Intermolecular Distances on Results of Interaction Energy Decomposition for Stacking Interactions, Hydrogen Bonds, and Antiparallel Interactions",
+    "authors": [
+      "Blagojević Filipović, Jelena P.",
+      "Zarić, Snežana D."
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2026-10-23",
+    "volume": "27",
+    "issue": "21",
+    "article_number": "9436",
+    "support": [
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "def2-TZVP",
+        "description": "对包括水二聚体在内的模型，优化相互作用势能曲线极小值附近的几何。"
+      },
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster"
+        ],
+        "method": "SAPT2+3",
+        "basis": "def2-TZVPPD",
+        "description": "以水二聚体等刚性单体扫描相对位置，按 SAPT 分解相互作用能。单体的 MP2 几何不是 MP2 结合能。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms26125806",
+    "pmcid": "PMC12192813",
+    "title": "Probing Hydrogen-Bonding Preferences and Methyl Internal Rotation in Sotolon and Sotolon-(H2O)1,2",
+    "authors": [
+      "Verde, Andrés",
+      "López, Juan Carlos",
+      "Blanco, Susana"
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2025-06-17",
+    "volume": "26",
+    "issue": "12",
+    "article_number": "5806",
+    "support": [
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster",
+          "conformer"
+        ],
+        "method": "MP2",
+        "basis": "6-311++G(d,p)",
+        "description": "对葫芦巴内酯及水合簇的构象稳定性做 MP2 复核。文中反平衡解离能使用 B3LYP-D3。"
+      },
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "cluster",
+          "conformer",
+          "cp"
+        ],
+        "method": "B3LYP-D3",
+        "basis": "6-311++G(d,p)",
+        "description": "表 2 的解离能计算包含反平衡校正，体系为内酯及其一水、二水复合物。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-64104-8",
+    "pmcid": "PMC12521354",
+    "title": "Understanding discrepancies in noncovalent interaction energies from wavefunction theories for large molecules",
+    "authors": [
+      "Schäfer, Tobias",
+      "Irmler, Andreas",
+      "Gallo, Alejandro",
+      "Grüneis, Andreas"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-10-14",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "9108",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "cp"
+        ],
+        "method": "MP2",
+        "basis": "aug-cc-pVTZ / aug-cc-pVQZ",
+        "description": "文中比较有无反平衡校正的分子间相互作用能，并用更大基组外推。不能由此保证双 ζ 基组收敛。"
+      },
+      {
+        "topics": [
+          "noncovalent",
+          "cp"
+        ],
+        "method": "CCSD(T)",
+        "basis": "aug-cc-pVTZ / aug-cc-pVQZ",
+        "description": "高阶相关能与基组外推可用于核查分子间作用能的计算差异。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30132685",
+    "pmcid": "PMC12251109",
+    "title": "Vibrational Spectroscopic and Quantum-Chemical Study of Indole–Ketone Hydrogen-Bonded Complexes",
+    "authors": [
+      "Jović, Branislav",
+      "Negru, Nataša",
+      "Dimić, Dušan",
+      "Kordić, Branko"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-06-21",
+    "volume": "30",
+    "issue": "13",
+    "article_number": "2685",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "hbond",
+          "cp",
+          "ir",
+          "cluster"
+        ],
+        "method": "M06-2X",
+        "basis": "6-311++G(d,p)",
+        "description": "吲哚–酮氢键复合物的优化、振动频移和结合能分析包含 BSSE 反平衡校正。"
+      },
+      {
+        "topics": [
+          "conformer",
+          "hbond",
+          "noncovalent"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "",
+        "description": "文中用半经验方法预筛氢键复合物构象，再用 M06-2X 优化，预筛能量不直接作为结合能。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31111871",
+    "pmcid": "PMC13258039",
+    "title": "Comparative Adsorption of Phenol and p-Chlorophenol on a Chitosan–Cellobiose Dimer in an Aqueous Medium: A DFT Study of Hydrogen Bonding and Noncovalent Interactions",
+    "authors": [
+      "Palomo, Jose Alfonso Prieto",
+      "Carrascal, Juan Jose",
+      "Fernández, Joaquín Alejandro Hernández"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-05-29",
+    "volume": "31",
+    "issue": "11",
+    "article_number": "1871",
+    "support": [
+      {
+        "topics": [
+          "adsorption",
+          "hbond",
+          "noncovalent",
+          "charge",
+          "electronic"
+        ],
+        "method": "wB97XD",
+        "basis": "def2-TZVP",
+        "description": "苯酚类在壳聚糖–纤维二糖二聚体上的吸附模型用于比较弱相互作用与电子性质。该有限模型没有周期晶胞。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-62449-8",
+    "pmcid": "PMC12307801",
+    "title": "Bridging small molecule calculations and predictable polymer mechanical properties",
+    "authors": [
+      "Wang, Luping",
+      "Zhang, Kaiqiang",
+      "Hou, Kaiyang",
+      "Xia, Yuguo",
+      "Wang, Xu"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-07-29",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "6957",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "noncovalent",
+          "hbond",
+          "cluster",
+          "vibration"
+        ],
+        "method": "B3LYP",
+        "basis": "def2-SVP",
+        "description": "方法段给出二聚体优化及频率层级，另以 def2-TZVP 算单点。另列有 D3(BJ) 和几何反平衡 gCP，不能据此验证未修正的结果或标准反平衡法。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72658-4",
+    "pmcid": "PMC13385818",
+    "title": "A multiscale structure enabled strong, ultra-tough and sustainable polyurethane adhesives",
+    "authors": [
+      "Fu, Yubing",
+      "Chen, Xinyu",
+      "Lu, Liwei",
+      "Yang, Wenwei",
+      "Gan, Siyu",
+      "Yan, Xueling",
+      "Liu, Lan"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-06",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "6091",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "noncovalent",
+          "hbond",
+          "cluster",
+          "cp"
+        ],
+        "method": "B3LYP",
+        "basis": "def2-TZVP / SDD",
+        "description": "聚氨酯界面模型研究比较二聚体和四聚体，结合能包含标准反平衡校正。优化和单点使用不同层级。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-64965-z",
+    "pmcid": "PMC12618507",
+    "title": "Spirocyclic poly(vinylene ether ketone) membranes with enhanced microporosity for energy-efficient alcohol-hydrocarbon azeotrope separation",
+    "authors": [
+      "Li, Jiaqi",
+      "Fang, Yijie",
+      "Xiong, Ruiyan",
+      "Feng, Weilin",
+      "Guo, Hukang",
+      "Li, Fupeng",
+      "Zhang, Mengxiao",
+      "Wang, Shuai",
+      "Fang, Chuanjie",
+      "Zhu, Baoku",
+      "Lee, Young Moo",
+      "Zhu, Liping"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-11-14",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10000",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "noncovalent",
+          "cp"
+        ],
+        "method": "B3LYP",
+        "basis": "6-311++G(d,p)",
+        "description": "膜材料研究分别计算片段相互作用能和聚合物动力学。这里只关联分子相互作用能步骤。"
+      },
+      {
+        "topics": [
+          "polymer",
+          "md",
+          "rdf"
+        ],
+        "method": "MD",
+        "basis": "GROMACS",
+        "description": "文中对聚合物膜重复构建模型，分析分布及配位数。需另核实际力场和输运边界。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30153147",
+    "pmcid": "PMC12348342",
+    "title": "An Ab Initio Study of Aqueous Copper(I) Speciation in the Presence of Chloride",
+    "authors": [
+      "Whynot, Daniel C. M.",
+      "Corbeil, Christopher R.",
+      "Mercer, Darren J. W.",
+      "Pye, Cory C."
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-07-27",
+    "volume": "30",
+    "issue": "15",
+    "article_number": "3147",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "cluster",
+          "geometry"
+        ],
+        "method": "HF",
+        "basis": "STO-3G",
+        "description": "水合亚铜体系按基组逐级优化，HF/STO-3G 仅用于起始几何，不能支持二聚体单点差或定量结合能。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-77230-8",
+    "pmcid": "PMC13616924",
+    "title": "Automated transition state generation for mechanistic exploration in organic synthesis",
+    "authors": [
+      "Xu, Li-Cheng",
+      "An, Junyi",
+      "Liu, Weiqi",
+      "Shi, Yun-Fei",
+      "Ji, Chong-Lei",
+      "Cao, Fenglei",
+      "Qi, Yuan"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-08-27",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "10254",
+    "support": [
+      {
+        "topics": [
+          "transition",
+          "irc"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "def2-SVP",
+        "description": "文中使用同层级优化与频率分析，另以 IRC 检查过渡态连接的端点，区分收敛和正确连通。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms27209223",
+    "pmcid": "PMC13705300",
+    "title": "A Comprehensive View on the Molecular Mechanism of the Diels–Alder Reaction Between 2,3-Dimethylbutadiene and E-2-Phenyl-1-Nitroethene: CDFT/ELF, 14C Kinetic Isotope Effects, Electron Density Transfers, Reaction Profiles and BET Analyses",
+    "authors": [
+      "Woliński, Przemysław",
+      "Łącka, Weronika",
+      "Jasiński, Radomir"
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2026-10-17",
+    "volume": "27",
+    "issue": "20",
+    "article_number": "9223",
+    "support": [
+      {
+        "topics": [
+          "transition",
+          "irc"
+        ],
+        "method": "wB97XD",
+        "basis": "6-311G(d)",
+        "description": "Diels–Alder 反应使用 ωB97X-D 优化并检查 IRC 轨迹。具体势垒与底物、基组相关。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31173114",
+    "pmcid": "PMC13567624",
+    "title": "Computational Thermodynamic and Kinetic Analysis of Meisenheimer Intermediate Formation in Aromatic Nucleophilic Addition",
+    "authors": [
+      "Wang, Cheng",
+      "Liu, Rui",
+      "Zhang, Shuo-Qing",
+      "Hong, Xin"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-09-05",
+    "volume": "31",
+    "issue": "17",
+    "article_number": "3114",
+    "support": [
+      {
+        "topics": [
+          "transition",
+          "thermo",
+          "irc"
+        ],
+        "method": "M06-2X",
+        "basis": "def2-SVP",
+        "description": "反应路径优化、振动及热校正采用 PCM，扩大基组复核单点，讨论标准态对自由能的影响。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31213963",
+    "pmcid": "PMC13765349",
+    "title": "A C2-Symmetric Biphenyl-Bridged Bis-Aurone: Synthesis, Z/E Photoisomerization, and Conformational Insights from NMR Spectroscopy and DFT Analysis",
+    "authors": [
+      "Dettori, Maria Antonietta",
+      "Fabbri, Davide",
+      "Dallocchio, Roberto",
+      "Culeddu, Nicola",
+      "Azara, Emanuela",
+      "Carta, Paola"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-11-03",
+    "volume": "31",
+    "issue": "21",
+    "article_number": "3963",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "thermo",
+          "transition"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "def2-SVP",
+        "description": "双橙酮构象的溶液优化、相对自由能和转动势垒分析，另以更大基组复核，注意低频修正。"
+      },
+      {
+        "topics": [
+          "nmr"
+        ],
+        "method": "B3LYP",
+        "basis": "pcS-1",
+        "description": "在多种构象上用 GIAO 计算氢、碳化学位移，采用 SMD 溶剂模型。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31234392",
+    "pmcid": "PMC13860680",
+    "title": "Comparative Methine NMR Responses in Azaaryl-Substituted Pyrazoloquinolinone and Quinazolinone Series",
+    "authors": [
+      "Gümüş, Mustafa Kemal",
+      "Özokan, Gökhan",
+      "Ozturkcan, Arda"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-12-01",
+    "volume": "31",
+    "issue": "23",
+    "article_number": "4392",
+    "support": [
+      {
+        "topics": [
+          "nmr"
+        ],
+        "method": "B3LYP",
+        "basis": "6-311+G(2d,p)",
+        "description": "文中用 GIAO 计算质子屏蔽常数及同层级 TMS 参照，几何优化另含 D3(BJ)。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-75743-w",
+    "pmcid": "PMC13500706",
+    "title": "Quantitative Prediction of Exchangeable Proton Chemical Shifts",
+    "authors": [
+      "Socha, Ondřej",
+      "Pavlišová, Jana",
+      "Manna, Debashree",
+      "Dračínský, Martin"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-07-20",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "8842",
+    "support": [
+      {
+        "topics": [
+          "nmr"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "文中用 PCM 隐式溶剂 DFT 作可交换质子化学位移的对照，讨论溶剂与构象平均效应。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-69109-5",
+    "pmcid": "PMC12963438",
+    "title": "Fluorescence mapping of atropisomer populations enabled by through-space conjugation",
+    "authors": [
+      "Xu, Qingyang",
+      "Luo, Kangwei",
+      "Wang, Yipu",
+      "Wu, Jiajie",
+      "Lu, Hongwei",
+      "Chen, Manyu",
+      "Xiong, Zuping",
+      "Sun, Jing Zhi",
+      "Zhang, Jianyu",
+      "Huang, Feihe",
+      "Tang, Ben Zhong",
+      "Zhang, Haoke"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-01-31",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "2211",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "vibration"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "6-31G(d,p)",
+        "description": "阻转异构体的构象几何经同级频率分析验证，另进行激发态研究。"
+      },
+      {
+        "topics": [
+          "uv",
+          "fluorescence"
+        ],
+        "method": "TD-B3LYP-D3(BJ)",
+        "basis": "6-31G(d,p)",
+        "description": "用 TD-DFT 对阻转异构体的激发单重态进行几何及光物理分析。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-69664-x",
+    "pmcid": "PMC13031415",
+    "title": "Polymer matrix drives thermal stimulation-caused dynamic phosphorescence in dispersed chromophores",
+    "authors": [
+      "Ghosh, Subhajit",
+      "Nandi, Rajendra Prasad",
+      "R, Shamil",
+      "Lakshmanna, Yapamanu Adithya",
+      "Geremia, Silvano",
+      "Hickey, Neal",
+      "Sirohiwal, Abhishek",
+      "Thilagar, Pakkirisamy"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-02-19",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "2936",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "conformer"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "",
+        "description": "聚合物环境下发光分子的构象研究使用 CREST 搜索，区分基态与三重态。"
+      },
+      {
+        "topics": [
+          "conformer",
+          "geometry"
+        ],
+        "method": "B3LYP",
+        "basis": "def2-TZVP",
+        "description": "作者将发光客体的优化几何与 GFN2-xTB 结果比较。该比较不代表聚合物整体量化。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-69348-6",
+    "pmcid": "PMC13013925",
+    "title": "Fluorescence-free single-molecule microscopy via electronic resonance stimulated Raman scattering",
+    "authors": [
+      "Oh, Sumin",
+      "Eom, Yunji",
+      "Kim, Ha Yeon",
+      "Tripathi, Ayushi",
+      "Park, Sungnam",
+      "Woo, Han Young",
+      "Shim, Sang-Hee"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-02-13",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "2720",
+    "support": [
+      {
+        "topics": [
+          "electronic",
+          "raman",
+          "geometry"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "单分子拉曼研究计算基态优化结构及前线轨道，电子共振的处理另含激发态近似。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms262010237",
+    "pmcid": "PMC12564597",
+    "title": "Decomposition Analysis of Theoretical Raman Spectra for Efficient Interpretation of Experimental Spectra of Thin-Film Functional Materials",
+    "authors": [
+      "Doskocz, Marek",
+      "Laskowski, Łukasz",
+      "Kujawski, Jacek",
+      "Karczmarska, Agnieszka",
+      "Cpałka, Krzysztof",
+      "Lipiec, Ewelina",
+      "Laskowska, Magdalena"
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2025-10-21",
+    "volume": "26",
+    "issue": "20",
+    "article_number": "10237",
+    "support": [
+      {
+        "topics": [
+          "raman",
+          "vibration"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d)",
+        "description": "拉曼谱模拟比较小基组、D3(BJ) 和 def2-TZVP 选择对成本及谱带的影响。"
+      },
+      {
+        "topics": [
+          "raman",
+          "vibration"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "6-31G(d)",
+        "description": "文中直接对照有无色散修正的拉曼模拟，另考察谱带展宽。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31061055",
+    "pmcid": "PMC13029044",
+    "title": "Molecular Structure, Theoretical NBO Analysis, Vibrational Spectrum of CO2-Responsive Hydroxyamidine-Based Ionic Liquid: A Combined Computational and Experimental Approach",
+    "authors": [
+      "Abulyaissova, Lyazzat",
+      "Barashkov, Nikolay",
+      "Irgibaeva, Irina",
+      "Tashenov, Yerbolat"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-03-23",
+    "volume": "31",
+    "issue": "6",
+    "article_number": "1055",
+    "support": [
+      {
+        "topics": [
+          "ir",
+          "electronic",
+          "vibration",
+          "charge",
+          "nbo"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "文中给出红外振动归属、频率缩放、轨道与 NBO 分析，另有溶剂模型对照。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31040681",
+    "pmcid": "PMC12942992",
+    "title": "Simple Substitutions into Donor–Acceptor Radicals to Construct Highly Luminescent Radicals and Solvent-Responsive Ionic Radical Polymers",
+    "authors": [
+      "He, Shenghui",
+      "Li, Zhenyu",
+      "Zhang, Lintao"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-02-16",
+    "volume": "31",
+    "issue": "4",
+    "article_number": "681",
+    "support": [
+      {
+        "topics": [
+          "radical",
+          "electronic",
+          "geometry"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "文中优化给受体自由基的几何并考察电子结构，开壳层计算还须检查自旋污染。"
+      },
+      {
+        "topics": [
+          "radical",
+          "uv",
+          "fluorescence"
+        ],
+        "method": "TD-B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "文中通过 TD-DFT 解析双重态激发组分，不能直接沿用闭壳层单重态设定。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-73357-w",
+    "pmcid": "PMC13389538",
+    "title": "A persistent germylyne radical enabling reversible σ-dimerization and diverse bond activation",
+    "authors": [
+      "Yang, Xingyu",
+      "Song, Meirong",
+      "He, Liancheng",
+      "Kong, Shanshan",
+      "Pei, Runbo",
+      "Sun, Quanchun",
+      "Jia, Wanwan",
+      "Tang, Shuxuan",
+      "Xue, Xiao-Song",
+      "Wang, Xinping"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-28",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "6916",
+    "support": [
+      {
+        "topics": [
+          "radical",
+          "electronic",
+          "spin"
+        ],
+        "method": "UB3LYP-D3",
+        "basis": "def2-TZVPP",
+        "description": "锗自由基的自旋密度和轨道分析用非限制性含色散泛函，重元素基组及溶剂须另核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-69607-6",
+    "pmcid": "PMC12923815",
+    "title": "Isolable radical cation and dication of dialumene",
+    "authors": [
+      "Liu, Xufang",
+      "Kostenko, Arseni",
+      "Körber, Eva",
+      "Zhu, Huaiyuan",
+      "Meyer, Karsten",
+      "Inoue, Shigeyoshi"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-02-18",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "1937",
+    "support": [
+      {
+        "topics": [
+          "radical",
+          "electronic",
+          "spin",
+          "charge"
+        ],
+        "method": "PBE0",
+        "basis": "def2-TZVP",
+        "description": "图 3 展示自由基阳离子的前线轨道及自然布居，几何来自 B97-3c。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30214158",
+    "pmcid": "PMC12608324",
+    "title": "Isomers of Iron(III) Oxides and Cobalt(III) Oxides and Their Redox Properties: Quantum-Chemical Insights",
+    "authors": [
+      "Ibragimov, Sapajan",
+      "Komando, Leonard",
+      "Bobrowski, Maciej"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-10-22",
+    "volume": "30",
+    "issue": "21",
+    "article_number": "4158",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "cluster",
+          "charge",
+          "radical",
+          "spin",
+          "electronic"
+        ],
+        "method": "UB3LYP",
+        "basis": "aug-cc-pVTZ",
+        "description": "铁钴氧化物团簇研究比较不同自旋和氧化还原态，文中另作不同泛函对照。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-71747-8",
+    "pmcid": "PMC13223264",
+    "title": "Site-selective valence isomerism as a unified electronic trigger for magnetism, chirality, and catalysis in Ni–carboxylate MOFs",
+    "authors": [
+      "Peng, Jin-Huang",
+      "Zhang, Haitao",
+      "Wei, Zhenwei",
+      "Cao, Yang",
+      "Zhang, Jun"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-04-09",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "4837",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "spin",
+          "electronic"
+        ],
+        "method": "B3LYP",
+        "basis": "def2-TZVP",
+        "description": "价态异构研究使用 B3LYP 分析磁性，激发态圆二色谱另用 CAM-B3LYP。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-74967-0",
+    "pmcid": "PMC13462290",
+    "title": "Rotational observation of kinetically hindered neutral radical pairs",
+    "authors": [
+      "Wang, Yongtao",
+      "Li, Wenqin",
+      "Yi, Xiaolong",
+      "Wang, Xinyu",
+      "Li, Meng",
+      "Grabow, Jens-Uwe",
+      "Cabezas, Carlos",
+      "Alkorta, Ibon",
+      "Pérez, Cristóbal",
+      "Lesarri, Alberto",
+      "Li, Haoran"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-07-01",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "8206",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "radical",
+          "conformer",
+          "cluster"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "",
+        "description": "对非共价自由基对用 CREST 搜索构象，后续另用量化方法检查几何和振动。"
+      },
+      {
+        "topics": [
+          "noncovalent",
+          "radical",
+          "conformer",
+          "cluster"
+        ],
+        "method": "B3LYP-D3(BJ)",
+        "basis": "def2-TZVP",
+        "description": "作者用含色散修正的杂化泛函做比较计算，并检查非限制及破缺对称解。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-76914-5",
+    "pmcid": "PMC13586258",
+    "title": "Germanium-integrated exciplex host for high-performance narrowband OLEDs with mitigated efficiency roll-off",
+    "authors": [
+      "Zhang, Xu",
+      "Chen, Zhanxiang",
+      "Huang, Manli",
+      "Liu, Jiahui",
+      "He, Siyuan",
+      "Zhong, Cheng",
+      "Miao, Jingsheng",
+      "Zhou, Xue",
+      "Gu, Yu",
+      "Yang, Chuluo"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-08-20",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "9942",
+    "support": [
+      {
+        "topics": [
+          "uv"
+        ],
+        "method": "TD-CAM-B3LYP",
+        "basis": "6-31G(d) / SDD",
+        "description": "发光材料的激发态研究采用 CAM-B3LYP 并比较双分子构象，部分激发态采用 TDA。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-70247-z",
+    "pmcid": "PMC13111590",
+    "title": "Water-generated dangling linkers in a metal-organic framework",
+    "authors": [
+      "Fu, Yao",
+      "Yao, Yifeng",
+      "Paul, Subhradip",
+      "Mochizuki, Kenji",
+      "De Paëpe, Gaël"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-03-11",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "3805",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "adsorption"
+        ],
+        "method": "PBE-D3",
+        "basis": "DZVP-MOLOPT-SR-GTH",
+        "description": "文中用 CP2K 对水与金属有机框架的周期模型做 PBE 及 D3 计算，截断和晶胞需自行收敛。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-78532-7",
+    "pmcid": "PMC13812092",
+    "title": "Hydrogen-bond-mediated quasi-two-dimensional covalent organic frameworks for ultrahigh gold extraction",
+    "authors": [
+      "Zhu, Zhigao",
+      "Wang, Yuanhuai",
+      "Zhou, Hanyu",
+      "Qi, Junwen",
+      "Yang, Yue",
+      "Zhou, Yujun",
+      "Zeng, Gaofeng",
+      "Xu, Qing",
+      "Li, Jiansheng"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-10-30",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "12073",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "adsorption"
+        ],
+        "method": "PBE-D3",
+        "basis": "DZVP-MOLOPT-SR-GTH",
+        "description": "共价有机框架吸附研究使用 CP2K、GTH 赝势和 D3 修正，假设依赖具体周期模型。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72608-0",
+    "pmcid": "PMC13376162",
+    "title": "Origins of the hydrogen spillover effect in d-block metals",
+    "authors": [
+      "Li, Yang",
+      "Zhang, Yuanming",
+      "Zeng, Zhaojian",
+      "Chen, Yong",
+      "Xu, Xiaoming",
+      "Zou, Zhigang",
+      "Li, Zhaosheng"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-11",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "6317",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "adsorption",
+          "metal"
+        ],
+        "method": "PBE-D3",
+        "basis": "平面波 PAW",
+        "description": "金属表面吸附研究使用 VASP、PBE、D3 并考虑自旋极化。平面波结果不能直接验证局域基组。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-78736-x",
+    "pmcid": "PMC13881698",
+    "title": "SimPoly: Simulation of polymers with machine learning force fields derived from first principles",
+    "authors": [
+      "Simm, Gregor N. C.",
+      "Hélie, Jean",
+      "Schulz, Hannes",
+      "Chen, Yicheng",
+      "Simeon, Guillem",
+      "Kuzina, Anna",
+      "Martinez-Baez, Ernesto",
+      "Gasparotto, Piero",
+      "Tocci, Gabriele",
+      "Chen, Chi",
+      "Li, Yatao",
+      "Cheng, Lixue",
+      "Wang, Zun",
+      "Nguyen, Bichlien H.",
+      "Smith, Jake A.",
+      "Sun, Lixin"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-11-09",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "12509",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "md",
+          "glass"
+        ],
+        "method": "MD",
+        "basis": "LAMMPS",
+        "description": "聚合物密度基准研究比较经典与机器学习力场，在 LAMMPS 等引擎中运行分子动力学。"
+      },
+      {
+        "topics": [
+          "singlepoint",
+          "cluster",
+          "polymer"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "description": "SimPoly 的 PolyCrop 方法段对部分真空聚合物片段构型使用 GFN2-xTB 标注。仅支持大分子片段的半经验初筛，不能由此保证离子簇精度、受力收敛或分子动力学性能。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-76816-6",
+    "pmcid": "PMC13601557",
+    "title": "Slow-water strategy for fracture-resistant hydrogels",
+    "authors": [
+      "Han, Zilong",
+      "Lu, Yuchen",
+      "Yang, Hua",
+      "Mu, Yan",
+      "Li, Siming",
+      "Wang, Jiahao",
+      "Yang, Wei",
+      "Qu, Shaoxing"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-08-25",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "10161",
+    "support": [
+      {
+        "topics": [
+          "polymer",
+          "md"
+        ],
+        "method": "MD",
+        "basis": "OPLS-AA",
+        "description": "含水凝胶研究采用全原子力场和显式水模型，通过动力学观察水与聚合物的作用。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-65603-4",
+    "pmcid": "PMC12658220",
+    "title": "Optimized protein-water interactions and torsional refinements yield balanced atomistic protein force fields",
+    "authors": [
+      "Phan, Tien Minh",
+      "Mohanty, Priyesh",
+      "Mittal, Jeetain"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-11-26",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10562",
+    "support": [
+      {
+        "topics": [
+          "macromolecule",
+          "md"
+        ],
+        "method": "MD",
+        "basis": "AMBER",
+        "description": "蛋白质构象稳定性研究比较多条轨迹的主链 RMSD、RMSF 和力场差异，仅关联常规物化表征。"
+      },
+      {
+        "topics": [
+          "shape"
+        ],
+        "method": "Rg",
+        "basis": "",
+        "description": "文中以回转半径评价结构紧致程度，未据此推断功能，不覆盖主轴比。"
+      },
+      {
+        "topics": [
+          "pca",
+          "rmsd"
+        ],
+        "method": "RMSD",
+        "basis": "",
+        "description": "作者比较蛋白质集合的主链 RMSD 和 RMSF。该证据仅支持构象偏差和波动统计，不支持主成分分析或指定的对齐算法。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-58313-4",
+    "pmcid": "PMC12006493",
+    "title": "Bis-indole chiral architectures for asymmetric catalysis",
+    "authors": [
+      "Lai, Junshan",
+      "List, Benjamin",
+      "Reid, Jolene P."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-04-17",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "3676",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "hbond",
+          "conformer"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d) / 6-31G(d,p)",
+        "description": "作者比较非对映复合物的低能排列，采用不同基组优化与单点，并考虑隐式溶剂。仅支撑构型与非共价作用分析。"
+      },
+      {
+        "topics": [
+          "solvation"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "文中对非对映复合物采用 IEFPCM 四氢呋喃单点。仅支持介质模型的应用，不支持完整溶剂化自由能。",
+        "model": "IEFPCM"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-61031-6",
+    "pmcid": "PMC12215690",
+    "title": "Simultaneous chirality and energy transfer of donor–acceptor chromophores via bio-inspired supramolecular light-harvesting",
+    "authors": [
+      "Zhang, Yifei",
+      "Han, Yunxia",
+      "Yuan, Shou",
+      "Liao, Rui",
+      "Chen, Jinquan",
+      "Wang, Feng"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-07-01",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "5862",
+    "support": [
+      {
+        "topics": [
+          "uv"
+        ],
+        "method": "TD-wB97XD",
+        "basis": "6-31G(d)",
+        "description": "给受体发色团的激发态用同层级 TD-DFT，研究采用简化结构且未加溶剂。"
+      },
+      {
+        "topics": [
+          "electronic"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d)",
+        "description": "作者在简化的发色团模型上计算分子轨道，并独立处理电子激发。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-66469-2",
+    "pmcid": "PMC12669634",
+    "title": "Straightforward construction of functionalized γ-lactams via conjugated-engineered covalent organic framework photocatalysed cascade reactions",
+    "authors": [
+      "Lin, Xiangfeng",
+      "Li, Jianguo",
+      "Zheng, Jiaxian",
+      "Cai, Xiaowei",
+      "Wang, Liwei",
+      "Sa, Rongjian",
+      "Si, Chuanling",
+      "Jiang, Dong",
+      "Kang, Yunqing",
+      "Wang, Jie",
+      "Yamauchi, Yusuke",
+      "Yuan, Zhanhui"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-12-01",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10818",
+    "support": [
+      {
+        "topics": [
+          "transition",
+          "irc",
+          "geometry",
+          "vibration"
+        ],
+        "method": "PBE0-D3",
+        "basis": "6-311G(d,p)",
+        "description": "优化后按频率判定驻点并通过 IRC 核验过渡态，另用 M06-2X-D3 单点。这里关联 PBE0 的几何和连通性部分。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72230-0",
+    "pmcid": "PMC13315929",
+    "title": "Stabilizing [Ru(bpy)3]3+ at room-temperature in a hybrid crystal with unusual luminescence and ultralow thermal conductivity",
+    "authors": [
+      "Hassan, Nahid",
+      "Ananthram, Kekkar Subray",
+      "Jose, Therese Mariya",
+      "Acharya, Aradhana",
+      "Saha, Sauvik",
+      "Bhoi, Umashis",
+      "Tarafder, Kartick",
+      "Ballav, Nirmalya"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-04-22",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "5598",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "electronic",
+          "spin",
+          "radical"
+        ],
+        "method": "PBE0",
+        "basis": "ZORA-def2-TZVP",
+        "description": "钌配合物的自旋密度图使用 PBE0 和相对论处理。需另核基组、相对论与自旋耦合。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31050897",
+    "pmcid": "PMC12985530",
+    "title": "Engineering Correlation-Driven Magnetism by Atomic Substitution in Metal-Free Phenalenyl-Based Two-Dimensional Polymers",
+    "authors": [
+      "Yang, Shiru",
+      "Guo, Xin",
+      "Wang, Jing",
+      "Shao, Bin",
+      "Zuo, Xu"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-03-08",
+    "volume": "31",
+    "issue": "5",
+    "article_number": "897",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "spin",
+          "radical"
+        ],
+        "method": "PBE",
+        "basis": "平面波",
+        "description": "文中用 PBE 讨论有机自由基晶格磁序，并在部分模型中以 PBE0 复核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms27146519",
+    "pmcid": "PMC13410908",
+    "title": "Negative σ-Holes on Fluorine in Molecules Revisited: Halogen Bonding or Counterintuitive, Anti-Electrostatic Interactions?",
+    "authors": [
+      "Varadwaj, Pradeep R.",
+      "Marques, Helder M.",
+      "Grabowski, Ireneusz",
+      "Husain, Mohd. Mudassir"
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2026-07-22",
+    "volume": "27",
+    "issue": "14",
+    "article_number": "6519",
+    "support": [
+      {
+        "topics": [
+          "noncovalent"
+        ],
+        "method": "MP2",
+        "basis": "cc-pVTZ",
+        "description": "文中比较含氟苯二聚体的 MP2 相互作用能与基组重叠误差修正。没有核实具体反平衡校正方案，不能外推其他接触类型的误差。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms26146930",
+    "pmcid": "PMC12296128",
+    "title": "A Quest for Effective 19F NMR Spectra Modeling: What Brings a Good Balance Between Accuracy and Computational Cost in Fluorine Chemical Shift Calculations?",
+    "authors": [
+      "Ukhanev, Stepan A.",
+      "Rusakov, Yuriy Yu.",
+      "Rusakova, Irina L."
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2025-07-18",
+    "volume": "26",
+    "issue": "14",
+    "article_number": "6930",
+    "support": [
+      {
+        "topics": [
+          "nmr"
+        ],
+        "method": "PBE0",
+        "basis": "多基组比较",
+        "description": "GIAO 屏蔽常数基准测试比较 PBE0 与其他泛函。核种是 ¹⁹F，精度结论不能照搬至氢、碳。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31071167",
+    "pmcid": "PMC13074656",
+    "title": "DFT Investigation into the Role of Superbases as the Auxiliary Groups in CO2 Reduction",
+    "authors": [
+      "Glasovac, Zoran",
+      "Kovačević, Borislav",
+      "Margetić, Davor"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-04-01",
+    "volume": "31",
+    "issue": "7",
+    "article_number": "1167",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "thermo",
+          "geometry"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31+G(d,p)",
+        "description": "在乙腈的 CPCM 模型下重新优化低能构象，以更大基组讨论反应自由能及势垒。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31193422",
+    "pmcid": "PMC13666422",
+    "title": "Accounting for Thermal Effects in the Charge-Transfer Properties of Dipolar Organic Dyes for Dye-Sensitized Solar Cells",
+    "authors": [
+      "Souza-Junior, Pierre C.",
+      "Barbosa, Mateus R.",
+      "Matos, Guilherme D. R.",
+      "Sanches-Neto, Flávio O.",
+      "Martins, João B. L.",
+      "Scalabrini-Machado, Daniel F."
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-09-26",
+    "volume": "31",
+    "issue": "19",
+    "article_number": "3422",
+    "support": [
+      {
+        "topics": [
+          "uv"
+        ],
+        "method": "TD-wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "第 3 节以 SMD 乙腈模型计算多构象激发态，比较长程修正对电荷转移的影响。"
+      },
+      {
+        "topics": [
+          "uv"
+        ],
+        "method": "TD-B3LYP",
+        "basis": "6-31G(d,p)",
+        "description": "同一组染料的 TD-DFT 激发态计算比较 B3LYP、CAM-B3LYP 与 ωB97XD，讨论热平均影响。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30143021",
+    "pmcid": "PMC12298378",
+    "title": "Photophysical Properties of 1,3-Diphenylisobenzofuran as a Sensitizer and Its Reaction with O2",
+    "authors": [
+      "Stan, Ștefan",
+      "Ramalho, João P. Prates",
+      "Holca, Alexandru",
+      "Chiș, Vasile"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-07-18",
+    "volume": "30",
+    "issue": "14",
+    "article_number": "3021",
+    "support": [
+      {
+        "topics": [
+          "geometry",
+          "vibration"
+        ],
+        "method": "wB97XD",
+        "basis": "6-311+G(d,p)",
+        "description": "文章比较含长程修正等多种泛函的优化几何与简正振动，激发态另用 TD-DFT。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-79262-6",
+    "pmcid": "PMC13768331",
+    "title": "Sublevel-selective electron spin hyperpolarization of triplet radical pairs in metal–organic frameworks",
+    "authors": [
+      "Hamachi, Tomoyuki",
+      "Huang, Yuheng",
+      "Eckvahl, Hannah J.",
+      "Carella, Angelo",
+      "Peinkofer, Kathryn R.",
+      "Young, Ryan M.",
+      "Krzyaniak, Matthew D.",
+      "Ito, Takuma",
+      "Kurashige, Yuki",
+      "Yabuki, Reiya",
+      "Wasielewski, Michael R.",
+      "Yanai, Nobuhiro"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-11-13",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "11489",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "spin",
+          "radical"
+        ],
+        "method": "SA-CASSCF/NEVPT2",
+        "basis": "def2-TZVP",
+        "description": "表 3 的金属有机框架能隙计算使用态平均 CASSCF 与强收缩 NEVPT2，活性空间和态数必须独立验证。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31050774",
+    "pmcid": "PMC12986055",
+    "title": "Impact of Electrostatic Disorder on Intramolecular Electronic Coupling in Organic Mixed Ionic–Electronic Conductors: A Combined GRRM, MD, and QM/MM-CDFT Study",
+    "authors": [
+      "Gao, Zhanglei",
+      "Xiao, Bowen",
+      "Kishimoto, Naoki",
+      "Murashima, Takahiro"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-02-25",
+    "volume": "31",
+    "issue": "5",
+    "article_number": "774",
+    "support": [
+      {
+        "topics": [
+          "qmmm",
+          "md",
+          "polymer"
+        ],
+        "method": "QM/MM",
+        "basis": "CP2K",
+        "description": "有机混合体系从动力学快照中取样，用静电嵌入 QM/MM 计算局部电子耦合，具体 QM 层另核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72484-8",
+    "pmcid": "PMC13347051",
+    "title": "Rotor-stator repulsion and medium-induced dephasing enhance and equalise the quantum efficiency of a fluorinated photon-only rotary motor",
+    "authors": [
+      "Filatov Gulak, Michael",
+      "Bezabih, Meseret Simachew",
+      "Cabral, Sabrina M. E.",
+      "Paolino, Marco",
+      "Olivucci, Massimo",
+      "Min, Seung Kyu"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-04",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "6008",
+    "support": [
+      {
+        "topics": [
+          "qmmm",
+          "md"
+        ],
+        "method": "QM/MM",
+        "basis": "显式溶剂",
+        "description": "分子转子研究在 QM/MM 计算中将环境电荷纳入量化计算，仅支持静电嵌入步骤。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-59809-9",
+    "pmcid": "PMC12126555",
+    "title": "Photochemical C3-amination of pyridines via Zincke imine intermediates",
+    "authors": [
+      "Szabó, Kitti Franciska",
+      "Banachowicz, Piotr",
+      "Powała, Antoni",
+      "Lunic, Danijela",
+      "Ardoiz, Ignacio Funes",
+      "Gryko, Dorota"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-05-31",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "5072",
+    "support": [
+      {
+        "topics": [
+          "transition",
+          "irc",
+          "vibration",
+          "geometry"
+        ],
+        "method": "wB97XD",
+        "basis": "def2-SVP",
+        "description": "优化后通过虚频数目和 IRC 核实过渡态及其端点。最终能量层级不同于优化层级。"
+      },
+      {
+        "topics": [
+          "solvation"
+        ],
+        "method": "wB97XD",
+        "basis": "def2-TZVPP",
+        "description": "溶剂化自由能采用 SMD 乙腈与气相单点差，并讨论了标准态变换。",
+        "model": "SMD"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-71201-9",
+    "pmcid": "PMC13201766",
+    "title": "Pillar[5]arene-catalyzed anti-Markovnikov halogenations through cationic intermediates stabilization in confined spaces",
+    "authors": [
+      "Xu, Tianyue",
+      "Lai, Shengtian",
+      "Ajitha, Manjaly J.",
+      "Huang, Kuo-Wei",
+      "Yeung, Ying-Yeung"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-04-01",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "4668",
+    "support": [
+      {
+        "topics": [
+          "thermo",
+          "solvation"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "文中用 SMD 做溶液单点校正、另以更大基组复核相对自由能。",
+        "model": "SMD"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31111779",
+    "pmcid": "PMC13257531",
+    "title": "Investigation of γ-Polyglutamic Acid for Heavy Metal Decontamination from Coal Gangue-Based Soil: Quantum Chemical Analysis and Experimental Investigation",
+    "authors": [
+      "Shi, Jing",
+      "Li, Xiang",
+      "Song, Shuo-Jiang",
+      "Feng, Li"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-05-22",
+    "volume": "31",
+    "issue": "11",
+    "article_number": "1779",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "cp",
+          "metal",
+          "adsorption",
+          "polymer"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "def2-TZVP",
+        "description": "聚合物片段与金属的结合能用 PBE0、D3(BJ)、水环境和 Boys–Bernardi 反平衡校正。与无色散的水二聚体仅有方法步骤重合。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-70618-6",
+    "pmcid": "PMC13171995",
+    "title": "Hydrogen bonding mediated electron donor-acceptor acceptor catalysis in hydrosulfonylation and sulfonyl dehydrogenation of olefins",
+    "authors": [
+      "Hu, Qiang",
+      "Li, Ying",
+      "Zeng, Tianlong",
+      "Wu, Jiacheng",
+      "Zhang, Sheng-Ye",
+      "Chen, Li",
+      "Zhu, Jun"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-03-23",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "4350",
+    "support": [
+      {
+        "topics": [
+          "hbond",
+          "noncovalent",
+          "geometry"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "def2-SVP",
+        "description": "图 5 研究含氢键复合物，几何层采用 SMD 和色散修正，激发态计算另用其他泛函。不支持无色散单点或反平衡校正。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-55842-w",
+    "pmcid": "PMC11704187",
+    "title": "Aurophilic interaction-based aggregation of gem-digold(I) aryls towards high spin-orbit coupling and strong phosphorescence",
+    "authors": [
+      "Zhai, Xiao-Yi",
+      "Zhao, Liang"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-01-06",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "405",
+    "support": [
+      {
+        "topics": [
+          "metal",
+          "noncovalent",
+          "cluster",
+          "cp"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "def2-TZVP",
+        "description": "金配合物二聚体在气相以 PBE0-D3(BJ) 做反平衡校正。只支持 CP 与杂化泛函的组合，不验证无色散的小基组或氢键精度。"
+      },
+      {
+        "topics": [
+          "thermo",
+          "geometry",
+          "vibration"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "def2-SVP",
+        "description": "金配合物二聚体的 Gaussian 09 研究以含 D3(BJ) 的 PBE0 进行优化、频率与热校正，反平衡单点另用更大基组。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-70901-6",
+    "pmcid": "PMC13031845",
+    "title": "Prediction of strong Cu(I)–He interaction at open metal sites enables isotope-selective helium adsorption",
+    "authors": [
+      "Dongmo, Elvira Gouatieu",
+      "Das, Shubhajit",
+      "Moncada, Felix",
+      "Riemer-Wulf, Toshiki",
+      "Heine, Thomas"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-03-26",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "2952",
+    "support": [
+      {
+        "topics": [
+          "adsorption",
+          "metal",
+          "noncovalent",
+          "cluster"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "TZ2P",
+        "description": "文中在吸附模型上用 PBE0-D3(BJ) 及 Slater 基组检查电荷和密度拓扑。高精度吸附能来自另一个理论层级。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72569-4",
+    "pmcid": "PMC13334025",
+    "title": "Mechanochemical synthesis of pincer nanotraps for efficient rhodium recovery",
+    "authors": [
+      "Song, Yanpei",
+      "Ren, Junyu",
+      "Wang, Hui",
+      "Fan, Wenlu",
+      "Wright, Joshua T.",
+      "Meulenberg, Robert W.",
+      "Wang, Ning",
+      "AlShahrani, Thamraa",
+      "Ma, Shengqian"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-04-29",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "5852",
+    "support": [
+      {
+        "topics": [
+          "adsorption",
+          "metal",
+          "noncovalent"
+        ],
+        "method": "PBE0",
+        "basis": "def2-SVP / SDD",
+        "description": "铑结合体系使用 PBE0，轻元素与铑分别采用 def2-SVP 和 SDD。不能视为全体系单一基组的基准。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72487-5",
+    "pmcid": "PMC13396479",
+    "title": "Coulombic control of charge transfer in radicals with quartet recycling luminescence",
+    "authors": [
+      "Matasovic, Lujo",
+      "Murto, Petri",
+      "Yu, Shilong",
+      "Wang, Wenzhao",
+      "Green, James D.",
+      "Londi, Giacomo",
+      "Zeng, Weixuan",
+      "Brown, Laura",
+      "Myers, William K.",
+      "van Turnhout, Lars",
+      "Armadorou, Konstantina",
+      "Bhanja, Avik",
+      "Petrusca, Sergiu",
+      "Beljonne, David",
+      "Olivier, Yoann",
+      "Li, Feng",
+      "Bronstein, Hugo",
+      "Hele, Timothy J. H.",
+      "Friend, Richard H.",
+      "Gorgon, Sebastian"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-22",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "7203",
+    "support": [
+      {
+        "topics": [
+          "radical",
+          "electronic",
+          "spin"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "作者对自由基双重基态用非限制 Kohn–Sham 形式优化，激发态另用调参泛函。这里只支持基态方法。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-80034-5",
+    "pmcid": "PMC13882100",
+    "title": "Designing charge carrier and exciton dynamics for efficient organic long-persistent luminescence",
+    "authors": [
+      "Yoshioka, Rengo",
+      "Moshniaha, Liliia",
+      "Kabe, Ryota"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-12-17",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "12204",
+    "support": [
+      {
+        "topics": [
+          "electronic",
+          "cluster",
+          "noncovalent"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "从多分子簇提取给受体对，再用 PCM 和单点 DFT 比较电子结构。簇预筛使用不同方法。"
+      },
+      {
+        "topics": [
+          "exciton",
+          "uv",
+          "cluster"
+        ],
+        "method": "TD-wB97XD",
+        "basis": "6-31G(d,p)",
+        "description": "从优化的掺杂分子簇取给受体对，做静态及含时 DFT，分析载流子与激子性质。该有限簇未显式求解周期 BSE。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-68113-5",
+    "pmcid": "PMC12876973",
+    "title": "Locating the atoms at the hard-soft interface of gold nanoparticles",
+    "authors": [
+      "Li, Weilun",
+      "Esser, Bryan D.",
+      "Tong, Wenming",
+      "Chen, Zifei",
+      "Liew, Zhi Tong",
+      "Varnavides, Georgios",
+      "Yadav, Anchal",
+      "Ophus, Colin",
+      "Mulvaney, Paul",
+      "Zheng, Changlin",
+      "Findlay, Scott D.",
+      "Petersen, Timothy",
+      "Funston, Alison M.",
+      "Etheridge, Joanne"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-01-12",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "1363",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "adsorption"
+        ],
+        "method": "PBE",
+        "basis": "DZVP-MOLOPT-SR-GTH",
+        "description": "CP2K/Quickstep 以 PBE 配合 GTH 赝势处理金界面模型，扩展体系采用真空层及面内周期边界。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-78886-y",
+    "pmcid": "PMC13785571",
+    "title": "Pristine isolation of sixfold-symmetric oblate C72 fullerene validating the isolated pentagon rule and the spherical-saturation principle",
+    "authors": [
+      "Zhou, Yuan-Biao",
+      "Wang, Wei",
+      "Chen, Zuo-Chang",
+      "Lin, Yao",
+      "Huang, Ling-Xi",
+      "Deng, Qing-Song",
+      "Wang, Yu-Xiang",
+      "Lai, Jin-Bin",
+      "Tian, Han-Rui",
+      "Hong, Wenjing",
+      "Li, Jing",
+      "Tan, Yuan-Zhi",
+      "Xie, Su-Yuan",
+      "Zheng, Lan-Sun"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-10-21",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "11845",
+    "support": [
+      {
+        "topics": [
+          "raman",
+          "vibration"
+        ],
+        "method": "B3LYP",
+        "basis": "6-311G(d,p)",
+        "description": "图 1d 对照富勒烯的实测和计算拉曼谱，依据振动模式作归属。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-61561-z",
+    "pmcid": "PMC12260057",
+    "title": "Methanetetrol and the final frontier in ortho acids",
+    "authors": [
+      "Marks, Joshua H.",
+      "Bai, Xilin",
+      "Nikolayev, Anatoliy A.",
+      "Gong, Qi’ang",
+      "McAnally, Mason",
+      "Wang, Jia",
+      "Pan, Yang",
+      "Fortenberry, Ryan C.",
+      "Mebel, Alexander M.",
+      "Yang, Tao",
+      "Kaiser, Ralf I."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-07-14",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "6468",
+    "support": [
+      {
+        "topics": [
+          "vibration",
+          "geometry"
+        ],
+        "method": "wB97XD",
+        "basis": "aug-cc-pVTZ",
+        "description": "文中以 Gaussian 09 计算中性结构的优化、振动频率与零点能。高精度电子能另取耦合簇单点。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-69484-z",
+    "pmcid": "PMC13035879",
+    "title": "Investigating room temperature ferroelectric nematogens and their structure-property relationships",
+    "authors": [
+      "Tufaha, Naila",
+      "Stepanafas, Gytis",
+      "Cruickshank, Ewan",
+      "Pociecha, Damian",
+      "Gorecka, Ewa",
+      "Storey, John M. D.",
+      "Walker, Rebecca",
+      "Imrie, Corrie T."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-02-20",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "2965",
+    "support": [
+      {
+        "topics": [
+          "geometry",
+          "electronic",
+          "charge"
+        ],
+        "method": "B3LYP",
+        "basis": "6-31G(d)",
+        "description": "Gaussian 09 优化后用 SCF 密度与静电势表面分析液晶分子的电性分布。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-026-40010-x",
+    "pmcid": "PMC13021920",
+    "title": "Cluster-based DFT modeling of Raman vibrations in tetrahedral GeS2 and GeSe2 amorphous chalcogenides",
+    "authors": [
+      "Halenkovič, Tomáš",
+      "Němec, Petr",
+      "Nazabal, Virginie"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2026-02-20",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10009",
+    "support": [
+      {
+        "topics": [
+          "raman",
+          "vibration",
+          "cluster"
+        ],
+        "method": "PBE0-D3(BJ)",
+        "basis": "def2-TZVPP",
+        "description": "硫属玻璃结构簇的优化和拉曼活性计算使用含 D3(BJ) 修正的 PBE0，并与实验谱比较。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-026-07240-0",
+    "pmcid": "PMC13091782",
+    "title": "Spectral Quantum Chemistry and Infrared Resonance Library for Data-Driven Molecular Spectroscopy",
+    "authors": [
+      "Krishnadas, Anirudh",
+      "Kansal, Jatin",
+      "Charron, Nicholas E.",
+      "Ragyanszki, Anita"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2026-04-18",
+    "volume": "13",
+    "issue": "1",
+    "article_number": "618",
+    "support": [
+      {
+        "topics": [
+          "ir",
+          "vibration"
+        ],
+        "method": "wB97XD",
+        "basis": "aug-cc-pVTZ",
+        "description": "SQuIRL 数据集用 Gaussian 16 计算谐振频率与红外强度。几何来自先前优化，注意两步计算级别不同。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-025-04720-7",
+    "pmcid": "PMC11890765",
+    "title": "The QCML dataset, Quantum chemistry reference data from 33.5M DFT and 14.7B semi-empirical calculations",
+    "authors": [
+      "Ganscha, Stefan",
+      "Unke, Oliver T.",
+      "Ahlin, Daniel",
+      "Maennel, Hartmut",
+      "Kashubin, Sergii",
+      "Müller, Klaus-Robert"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2025-03-08",
+    "volume": "12",
+    "issue": "1",
+    "article_number": "406",
+    "support": [
+      {
+        "topics": [
+          "electronic",
+          "geometry"
+        ],
+        "method": "PBE0",
+        "basis": "FHI-aims tight",
+        "description": "QCML 数据集的 PBE0 能量和力采用数值原子中心基组，色散项另行处理。用于固定构型能量的比较，几何是否收敛需另核。"
+      },
+      {
+        "topics": [
+          "rmsd",
+          "conformer"
+        ],
+        "method": "RMSD",
+        "basis": "",
+        "description": "QCML 数据集用 OBAlign 比较构象的对称性校正 RMSD。与按固定原子序的 Kabsch 对齐不同，仅作为构象几何量的依据。"
+      },
+      {
+        "topics": [
+          "singlepoint",
+          "forces",
+          "charge"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "description": "QCML 的 Semi-empirical Calculations 小节及数据字段说明列出对给定构型求能量、原子力和 Mulliken 电荷。仅支持这一步，不验证锂配位、特定溶剂或相对构型排序。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-025-27571-z",
+    "pmcid": "PMC12630653",
+    "title": "Exploring the binding of cinchonine with human transferrin: combined experimental and computational approaches",
+    "authors": [
+      "Shamsi, Anas",
+      "Zain, Nur Nadhirah Mohamad",
+      "Dinislam, Khuzin",
+      "Alzahrani, Areej Ali",
+      "Khan, Mohd Shahnawaz",
+      "Shahwan, Moyad"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2025-11-19",
+    "volume": "15",
+    "issue": "1",
+    "article_number": "40660",
+    "support": [
+      {
+        "topics": [
+          "pca",
+          "rmsd"
+        ],
+        "method": "RMSD",
+        "basis": "",
+        "description": "论文报告主链 RMSD 及主成分分布，仅支持既有构象集合的物化统计。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-025-27027-4",
+    "pmcid": "PMC12669794",
+    "title": "Computational evaluation of an Ag (I)-N-heterocyclic carbene complex as a novel gas scavanger",
+    "authors": [
+      "Mousavi, Shiva",
+      "Rouhani, Morteza",
+      "Ahmadi, Shahin"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2025-12-01",
+    "volume": "15",
+    "issue": "1",
+    "article_number": "42884",
+    "support": [
+      {
+        "topics": [
+          "adsorption",
+          "metal",
+          "noncovalent"
+        ],
+        "method": "PBE0-D3",
+        "basis": "def2-TZVP",
+        "description": "银配合物的吸附模型包含水吸附与 BSSE 修正。分子和基组不同，不能照搬结合强度。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/nano16201316",
+    "pmcid": "PMC13707875",
+    "title": "Aminosilane Coupling Agents at the Boron Carbide/Poly(Vinyl Chloride) Interface: Substitution, Minor Dehydrochlorination and C–Cl Bond Weakening",
+    "authors": [
+      "Senemoğlu, Yetkin"
+    ],
+    "journal": "Nanomaterials",
+    "issn": "2079-4991",
+    "date": "2026-10-18",
+    "volume": "16",
+    "issue": "20",
+    "article_number": "1316",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "sampling",
+          "polymer"
+        ],
+        "method": "ETKDGv3 + MMFF94s",
+        "basis": "",
+        "description": "文中从指定立体化学的 SMILES 用 RDKit ETKDGv3 生成构象，以 MMFF94s 预优化可参数化的分子。文中还另用 UFF 及量化精修，本方案不含这些后续步骤。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-025-05929-2",
+    "pmcid": "PMC12521594",
+    "title": "Computed ECD spectral data for over 10,000 chiral organic small molecules",
+    "authors": [
+      "Long, Da",
+      "Li, Zhihao",
+      "Xu, Xin",
+      "Liu, Chengchun",
+      "Zhang, Hui",
+      "Cao, Xiaoyu",
+      "Yang, Liulin",
+      "Wang, Xinchang",
+      "Mo, Fanyang"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2025-10-14",
+    "volume": "12",
+    "issue": "1",
+    "article_number": "1641",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "sampling"
+        ],
+        "method": "ETKDG",
+        "basis": "",
+        "description": "对有机小分子采用 RDKit 的 ETKDG 生成初始三维结构。仅支持嵌入原理，未核实 v3 或 MMFF94s。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-025-05428-4",
+    "pmcid": "PMC12460665",
+    "title": "Quantum mechanical dataset of 836k neutral closed-shell molecules with up to 5 heavy atoms from C, N, O, F, Si, P, S, Cl, Br",
+    "authors": [
+      "Khan, Danish",
+      "Benali, Anouar",
+      "Kim, Scott Y. H.",
+      "von Rudorff, Guido Falk",
+      "von Lilienfeld, O. Anatole"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2025-09-24",
+    "volume": "12",
+    "issue": "1",
+    "article_number": "1551",
+    "support": [
+      {
+        "topics": [
+          "conformer",
+          "sampling"
+        ],
+        "method": "MMFF94",
+        "basis": "",
+        "description": "VQM24 数据集以 RDKit 的 MMFF94 生成初始几何，之后再用 xTB 和 DFT。MMFF94 与 MMFF94s 版本不同，仅作预处理对照。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-70322-5",
+    "pmcid": "PMC13096126",
+    "title": "Electric double layer structure in concentrated aqueous solution",
+    "authors": [
+      "Kim, Minho M.",
+      "Kim, Dong Hyun",
+      "Cho, Junsic",
+      "Shin, Seung-Jae",
+      "Choi, Chang Hyuck",
+      "Kim, Hyungjun"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-03-07",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "3645",
+    "support": [
+      {
+        "topics": [
+          "rdf",
+          "md",
+          "liquid"
+        ],
+        "method": "MD",
+        "basis": "LAMMPS",
+        "description": "浓电解质水溶液的全原子模拟比较界面离子 RDF 随浓度的变化。界面分层与均匀溶液的归一化不同。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-76496-2",
+    "pmcid": "PMC13547294",
+    "title": "Asymmetric fluorinated sulfonamide electrolyte solvent for high-voltage and wide-temperature Li-metal batteries",
+    "authors": [
+      "Chen, Luyi",
+      "Liu, Jingwen",
+      "Peng, Zehang",
+      "Xue, Pengcheng",
+      "Guan, Xiaoxian",
+      "Liang, Zhiqing",
+      "Yang, Wenming",
+      "Lai, Jiawei",
+      "Ma, Liang",
+      "Cai, Yue-Peng",
+      "Luo, Dan",
+      "Zheng, Qifeng"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-08-07",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "9521",
+    "support": [
+      {
+        "topics": [
+          "rdf",
+          "md",
+          "liquid",
+          "ion"
+        ],
+        "method": "MD",
+        "basis": "OPLS-AA",
+        "description": "文中对锂盐电解液做 LAMMPS 全原子模拟，比较溶剂和阴离子相对锂离子的径向分布。RDF 本身不提供电导率。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-026-07770-7",
+    "pmcid": "PMC13503728",
+    "title": "POMsDB: a QM derived molecular properties and parameters database for Polyoxometalates",
+    "authors": [
+      "Segado-Centellas, Mireia",
+      "Masip-Sánchez, Albert",
+      "Bo, Carles"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2026-08-24",
+    "volume": "13",
+    "issue": "1",
+    "article_number": "1221",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "ion",
+          "liquid",
+          "diffusion"
+        ],
+        "method": "MD",
+        "basis": "GROMACS / AMBER 力场参数",
+        "description": "POMsDB 的验证表 4 对照水溶液中自扩散系数。该证据不验证其他电解质或电导率。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-56322-x",
+    "pmcid": "PMC11770192",
+    "title": "Disorder-induced enhancement of lithium-ion transport in solid-state electrolytes",
+    "authors": [
+      "Chen, Zhimin",
+      "Du, Tao",
+      "Krishnan, N. M. Anoop",
+      "Yue, Yuanzheng",
+      "Smedskjaer, Morten M."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-01-26",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "1057",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "ion",
+          "diffusion",
+          "conductivity"
+        ],
+        "method": "MD",
+        "basis": "神经网络势",
+        "description": "锂离子导体研究从轨迹提取扩散和电导信息，使用 LAMMPS 与学习势。固态材料和经典固定电荷力场需要分别验证。"
+      },
+      {
+        "topics": [
+          "aimd",
+          "ion"
+        ],
+        "method": "PBE-D3",
+        "basis": "GTH-PBE",
+        "description": "文中用 CP2K、PBE 和 D3 处理局部结构并为学习势提供参照，长时间采样并非全程第一性原理计算。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31020268",
+    "pmcid": "PMC12843969",
+    "title": "Molecular Simulation Study of Water–Rock Interfaces During Supercritical CO2 Sequestration",
+    "authors": [
+      "Yan, Yuanzi",
+      "Fan, Yunfeng",
+      "Zhang, Peng"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-01-13",
+    "volume": "31",
+    "issue": "2",
+    "article_number": "268",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "wet",
+          "adsorption"
+        ],
+        "method": "MD",
+        "basis": "CHARMM27 / TIP4P-2005",
+        "description": "二氧化硅与水界面模拟比较不同表面终止下的液滴和接触角，含受限空间和其他介质，不能直接套用数值。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-026-48983-5",
+    "pmcid": "PMC13246964",
+    "title": "Unveiling the atomic-scale mechanism of water-induced wettability transition in ZnO nanopods: a combined experimental and molecular dynamics study",
+    "authors": [
+      "Akbari, Fariba",
+      "Masoudi, Amir Ali",
+      "Mortezaali, Abdollah"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2026-04-17",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "17824",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "wet"
+        ],
+        "method": "MD",
+        "basis": "显式水滴",
+        "description": "以水滴在不同氧化锌表面的铺展考察润湿性，并与实测接触角比较。二氧化硅的表面参数需另核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-71053-3",
+    "pmcid": "PMC13219666",
+    "title": "Machine-learning enhanced simulations predict graphene is microscopically hydrophobic and not wetting transparent",
+    "authors": [
+      "Hou, Dianwei",
+      "Horbatenko, Yevhen",
+      "Ringe, Stefan",
+      "Cho, Minhaeng"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-04-02",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "4792",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "wet"
+        ],
+        "method": "MD",
+        "basis": "机器学习势",
+        "description": "文中以机器学习势进行石墨烯和水的界面动力学并讨论润湿行为，势函数和表面化学需独立验证。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31081259",
+    "pmcid": "PMC13118691",
+    "title": "Benchmarking OPLS-AA and OpenFF for HDI–PEG Thermoplastic Polyurethanes with Varying Soft-Segment Length",
+    "authors": [
+      "Blasina, Francesco",
+      "Bubon, Tetiana",
+      "Cristiano, Francesco",
+      "Buonocore, Giovanna Giuliana",
+      "Lavorgna, Marino",
+      "Pricl, Sabrina",
+      "Stanzione, Mariamelia",
+      "Marson, Domenico",
+      "Laurini, Erik"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-04-10",
+    "volume": "31",
+    "issue": "8",
+    "article_number": "1259",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "polymer",
+          "glass",
+          "mechanics",
+          "shape"
+        ],
+        "method": "MD",
+        "basis": "OPLS-AA / OpenFF",
+        "description": "聚氨酯全原子轨迹研究比较回转半径、玻璃化区间和由单轴变形曲线估计的弹性模量，报告速率与力场敏感性。"
+      },
+      {
+        "topics": [
+          "shape",
+          "polymer"
+        ],
+        "method": "Rg",
+        "basis": "",
+        "description": "以回转半径等量比较聚氨酯链紧致程度与力场影响。仅支持几何尺寸分析，文章和本方案的原子权重需另核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-77601-1",
+    "pmcid": "PMC13680353",
+    "title": "Surface dynamics of glassy polymers with different molecular weight distributions",
+    "authors": [
+      "Wang, Siming",
+      "Zhu, Yongjian",
+      "Fu, Yuchen",
+      "Zhang, Xinyu",
+      "Zuo, Biao",
+      "Dai, Liang",
+      "Chai, Yu"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-09-11",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "10924",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "polymer",
+          "glass"
+        ],
+        "method": "CG-MD",
+        "basis": "珠链模型",
+        "description": "文中使用 LAMMPS 珠链模型研究玻璃态聚合物的表面动力学和分子量分布，不能作为具体材料玻璃化温度的直接预测。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-73904-5",
+    "pmcid": "PMC13434109",
+    "title": "Molecular diffusion enhanced performance evaluation of metal-organic frameworks for CO2 capture",
+    "authors": [
+      "Neumann Barros Ferreira, Rodrigo",
+      "Joshi, Yogesh V.",
+      "Oliveira, Felipe Lopes",
+      "Sundaram, Anantha",
+      "Mhadeshwar, Ashish B.",
+      "Kalyanaraman, Jayashree",
+      "Luan, Binquan",
+      "Steiner, Mathias B."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-06-17",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "7654",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "diffusion",
+          "adsorption",
+          "gcmc"
+        ],
+        "method": "MD",
+        "basis": "UFF / DREIDING / TraPPE",
+        "description": "金属有机框架研究结合巨正则蒙特卡洛吸附等温线与 MD 自扩散系数，明确分开吸附和扩散两种物理量。"
+      },
+      {
+        "topics": [
+          "gcmc",
+          "adsorption"
+        ],
+        "method": "GCMC",
+        "basis": "UFF / DREIDING / TraPPE",
+        "description": "模拟方法段用 RASPA 做巨正则蒙特卡洛采样，比较金属有机框架吸附等温线。扩散系数另用分子动力学，蒙特卡洛步数不能换算为物理时间。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-77290-w",
+    "pmcid": "PMC13631293",
+    "title": "Engineering moiré potentials in twisted bilayer MoS2 for selective single-molecule sensing",
+    "authors": [
+      "Zhao, Mingchuang",
+      "He, Haoqi",
+      "Wang, Zhijie",
+      "Bai, Yichao",
+      "Chang, Liang",
+      "Sun, Linxuan",
+      "Wang, Cong",
+      "Gao, Jianxiang",
+      "Li, Wenbo",
+      "Liu, Xudong",
+      "Zhang, Tianyi",
+      "Zhang, Jiahui",
+      "Zhang, Na",
+      "Gan, Lin",
+      "Liu, Bilu",
+      "Li, Jia",
+      "Terrones, Mauricio",
+      "Lei, Yu"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-09-01",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "10416",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "adsorption",
+          "defect"
+        ],
+        "method": "PBE-D3",
+        "basis": "平面波 PAW",
+        "description": "扭转双层材料研究比较缺陷形成能与吸附。D3 用于分子与基底间作用，不能代替缺陷参比态。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-026-06628-2",
+    "pmcid": "PMC12979844",
+    "title": "Open Molecular Crystals 2025 (OMC25) dataset and models",
+    "authors": [
+      "Gharakhanyan, Vahe",
+      "Barroso-Luque, Luis",
+      "Yang, Yi",
+      "Shuaibi, Muhammed",
+      "Michel, Kyle",
+      "Levine, Daniel S.",
+      "Dzamba, Misko",
+      "Fu, Xiang",
+      "Gao, Meng",
+      "Liu, Xingyu",
+      "Ni, Haoran",
+      "Noori, Keian",
+      "Wood, Brandon M.",
+      "Uyttendaele, Matt",
+      "Boromand, Arman",
+      "Zitnick, C. Lawrence",
+      "Marom, Noa",
+      "Ulissi, Zachary W.",
+      "Sriram, Anuroop"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2026-02-04",
+    "volume": "13",
+    "issue": "1",
+    "article_number": "354",
+    "support": [
+      {
+        "topics": [
+          "periodic"
+        ],
+        "method": "PBE-D3",
+        "basis": "平面波",
+        "description": "OMC25 分子晶体数据集使用 VASP 的周期 PBE-D3 计算并检查收敛，不能替代 CP2K 局域基组的测试。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-56544-z",
+    "pmcid": "PMC11775243",
+    "title": "Nucleophilicity at copper(-I) in a compound with a Cu–Mg bond",
+    "authors": [
+      "Jackson, Ross A.",
+      "Evans, Nicholas J.",
+      "Babula, Dawid J.",
+      "Horsley Downie, Thomas M.",
+      "Charman, Rex S. C.",
+      "Neale, Samuel E.",
+      "Mahon, Mary F.",
+      "Liptrot, David J."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-01-28",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "1101",
+    "support": [
+      {
+        "topics": [
+          "nbo",
+          "qtaim",
+          "metal",
+          "charge"
+        ],
+        "method": "NBO / QTAIM",
+        "basis": "",
+        "description": "文中用自然键轨道和电子密度拓扑比较原子电荷，沿 IRC 检查变化。只支持分析手段，不核实所选泛函或基组。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-58148-z",
+    "pmcid": "PMC11933455",
+    "title": "Surpassing stoichiometric limitation for supra-multi-molar adsorption and separation of acid gases",
+    "authors": [
+      "Zhang, Guanqing",
+      "Liu, Fengqing",
+      "Zhong, Shouchao",
+      "Liu, Fujian",
+      "Zhu, Qiliang",
+      "Tang, Yu",
+      "Tan, Jingyi",
+      "Zheng, Anmin",
+      "Jiang, Lilong",
+      "Xiao, Feng-Shou"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-03-24",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "2861",
+    "support": [
+      {
+        "topics": [
+          "nbo",
+          "electronic",
+          "charge"
+        ],
+        "method": "wB97XD",
+        "basis": "def2-TZVP",
+        "description": "原文明确区分优化几何和 NBO 的计算层级，分析给受电子作用。IGMH 与传统 NCI 图需区分。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/nano16211349",
+    "pmcid": "PMC13764878",
+    "title": "Cage Geometry Reorganizes N···C Contacts While Preserving Nitrogen Spin Localization in N@C60 and N@C70: A DFT Study",
+    "authors": [
+      "Göcen, Tuğba",
+      "Haman Bayarı, Sevgi"
+    ],
+    "journal": "Nanomaterials",
+    "issn": "2079-4991",
+    "date": "2026-10-24",
+    "volume": "16",
+    "issue": "21",
+    "article_number": "1349",
+    "support": [
+      {
+        "topics": [
+          "qtaim",
+          "spin"
+        ],
+        "method": "wB97XD",
+        "basis": "def2-TZVP",
+        "description": "论文对开壳层富勒烯模型用非限制性 ωB97X-D 对照 QTAIM 接触拓扑，具体接触数对理论层级敏感。"
+      },
+      {
+        "topics": [
+          "nci",
+          "qtaim"
+        ],
+        "method": "NCI / QTAIM",
+        "basis": "",
+        "description": "第 2.4 节对格式化检查点数据做 NCI 和 QTAIM，并在 VMD 中查看。只关联分析步骤，基线电子结构层级另核。"
+      },
+      {
+        "topics": [
+          "rmsd"
+        ],
+        "method": "RMSD",
+        "basis": "",
+        "description": "文中以刚体最优对齐比较富勒烯碳骨架的几何 RMSD。只支持对齐后的几何差异，不支持轨迹时间信息或局部 RMSF。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-66277-8",
+    "pmcid": "PMC12780042",
+    "title": "Self-assembled cellulosic superstructures with unanticipated high quantum yields",
+    "authors": [
+      "Li, Cheng",
+      "Lang, Zhen",
+      "Poisson, Jade",
+      "Chen, Wenbo",
+      "Huang, Caoxing",
+      "Nimerovsky, Evgeny",
+      "Vana, Philipp",
+      "Zhang, Kai"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-12-10",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "176",
+    "support": [
+      {
+        "topics": [
+          "nci"
+        ],
+        "method": "RDG",
+        "basis": "",
+        "description": "文中使用 Multiwfn 求约化密度梯度、VMD 显示非共价接触区域。该步骤不量化结合能。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/ijms26115058",
+    "pmcid": "PMC12155318",
+    "title": "Phosphazenyl Phosphine Proton Sponges: Does the Proton-Chelating Effect Enhance Their Basicity?",
+    "authors": [
+      "Glasovac, Zoran",
+      "Barić, Danijela",
+      "Despotović, Ines",
+      "Kovačević, Borislav"
+    ],
+    "journal": "International Journal of Molecular Sciences",
+    "issn": "1422-0067",
+    "date": "2025-05-24",
+    "volume": "26",
+    "issue": "11",
+    "article_number": "5058",
+    "support": [
+      {
+        "topics": [
+          "pka"
+        ],
+        "method": "相对 pKa",
+        "basis": "",
+        "description": "文中比较具有已知同溶剂酸度的参照物与研究对象，通过等电荷交换减小溶剂化误差。只支持相对酸度算法。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30030742",
+    "pmcid": "PMC11820028",
+    "title": "Computation of the pKa Values of Gallic Acid and Its Anionic Forms in Aqueous Solution: A Self-Similar Transformation Approach for Accurate Proton Hydration Free Energy Estimation",
+    "authors": [
+      "Molski, Marcin"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-02-06",
+    "volume": "30",
+    "issue": "3",
+    "article_number": "742",
+    "support": [
+      {
+        "topics": [
+          "pka"
+        ],
+        "method": "酸解离热力学循环",
+        "basis": "",
+        "description": "没食子酸研究以水中逐级解离和平衡自由能求 pKa，显式讨论水合质子自由能约定。电子结构层级不同。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-73833-3",
+    "pmcid": "PMC13392441",
+    "title": "Tailoring polymers of intrinsic microporosity as photoredox catalysts for continuous-flow reaction–separation processes",
+    "authors": [
+      "Gede, Martin",
+      "Ignacz, Gergo",
+      "De Castro, Catherine S. P.",
+      "Dereli, Busra",
+      "Ferree, Mariia",
+      "Laquai, Frederic",
+      "Cavallo, Luigi",
+      "Szekely, Gyorgy"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-06-02",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "7062",
+    "support": [
+      {
+        "topics": [
+          "redox"
+        ],
+        "method": "参比电极换算",
+        "basis": "",
+        "description": "以饱和甘汞电极为参比讨论氧化还原电势。原文采用 PBE0 热校正和 M06 电子能，仅支持自由能与参比换算。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-58622-8",
+    "pmcid": "PMC12006416",
+    "title": "Tunable multi-electron redox polyoxometalates for decoupled water splitting driven by sunlight",
+    "authors": [
+      "Cui, Li-Ping",
+      "Zhang, Shu",
+      "Zhao, Yue",
+      "Ge, Xin-Yue",
+      "Yang, Le",
+      "Li, Ke",
+      "Feng, Liu-Bin",
+      "Li, Ren-Gui",
+      "Chen, Jia-Jia"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-04-17",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "3674",
+    "support": [
+      {
+        "topics": [
+          "redox",
+          "reorg"
+        ],
+        "method": "四点法",
+        "basis": "",
+        "description": "文中在反应物和产物各自构型上交叉计算两种电荷态能量以求内重组能。仅支持四点法，外球项和耦合须另算。"
+      },
+      {
+        "topics": [
+          "pka"
+        ],
+        "method": "相对 pKa",
+        "basis": "",
+        "description": "方法段以甲酸作参照酸，用等键质子交换反应（IPER）比较多金属氧酸盐的质子转移，图 4a 报告 pKa。仅支持参比酸的相对酸度步骤，具体参照物和电子结构层级须另核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30081829",
+    "pmcid": "PMC12029752",
+    "title": "Global Reaction Route Mapping of C3H2O: Isomerization Pathways, Dissociation Channels, and Bimolecular Reaction with a Water Molecule",
+    "authors": [
+      "Zhang, Dapeng",
+      "Kishimoto, Naoki"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-04-18",
+    "volume": "30",
+    "issue": "8",
+    "article_number": "1829",
+    "support": [
+      {
+        "topics": [
+          "kinetics",
+          "transition"
+        ],
+        "method": "TST",
+        "basis": "",
+        "description": "本文比较经典过渡态理论和 Wigner、Eckart 隧穿修正的速率估算，明确低温局限。此处仅支持速率理论步骤。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-65720-0",
+    "pmcid": "PMC12660882",
+    "title": "Competing quantum tunneling processes of heavy and light particles in isocyanic acid radical anions",
+    "authors": [
+      "Tang, Jingjing",
+      "Fan, Wenbin",
+      "Wang, Lina",
+      "Jiang, Xin",
+      "Sun, Beibei",
+      "Zhou, Yangyu",
+      "Fang, Wei",
+      "Zeng, Xiaoqing",
+      "Zhou, Mingfei"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-11-27",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10687",
+    "support": [
+      {
+        "topics": [
+          "kinetics",
+          "kie",
+          "transition"
+        ],
+        "method": "TST",
+        "basis": "",
+        "description": "文中用经典过渡态理论做对照，比较同位素效应及低温隧穿。不能把常规谐振 TST 的速率当作已校正结果。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules30224406",
+    "pmcid": "PMC12654972",
+    "title": "Experimental and Theoretical Studies on the Kinetics and Mechanism of the C3H8/C3D8 + Cl Reaction",
+    "authors": [
+      "Fojcik, Łukasz",
+      "Mierzwa, Grzegorz",
+      "Latajka, Zdzisław",
+      "Sarzyński, Dariusz Stanisław"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2025-11-14",
+    "volume": "30",
+    "issue": "22",
+    "article_number": "4406",
+    "support": [
+      {
+        "topics": [
+          "kinetics",
+          "kie",
+          "transition"
+        ],
+        "method": "TST",
+        "basis": "",
+        "description": "同位素取代研究区分 Eyring 速率、观测速率与反应级数，仅支持过渡态理论和同位素效应的分析。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-73650-8",
+    "pmcid": "PMC13402747",
+    "title": "Exciton dispersion fine structure and deep ultraviolet optical conductivity of freestanding two-dimensional h-BN",
+    "authors": [
+      "Hong, Jinhua",
+      "Guandalini, Alberto",
+      "Wu, Weibin",
+      "Sun, Haiming",
+      "Wu, Fuwei",
+      "Chen, Shulin",
+      "Ma, Chao",
+      "Suenaga, Kazu",
+      "Pichler, Thomas",
+      "Mauri, Francesco"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-06-10",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "7399",
+    "support": [
+      {
+        "topics": [
+          "exciton",
+          "uv"
+        ],
+        "method": "GW/BSE",
+        "basis": "平面波",
+        "description": "文中以 G₀W₀ 处理准粒子能带，通过 BSE 研究激子色散及光学响应。周期维度和屏蔽条件会影响结论。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41597-025-05338-5",
+    "pmcid": "PMC12166035",
+    "title": "An artificial intelligence accelerated ab initio molecular dynamics dataset for electrochemical interfaces",
+    "authors": [
+      "Zhuang, Yong-Bin",
+      "Liu, Chang",
+      "Zhu, Jia-Xin",
+      "Hu, Jin-Yuan",
+      "Le, Jia-Bo",
+      "Li, Jie-Qiong",
+      "Wen, Xiao-Jian",
+      "Fan, Xue-Ting",
+      "Jia, Mei",
+      "Li, Xiang-Ying",
+      "Chen, Ao",
+      "Li, Lang",
+      "Lin, Zhi-Li",
+      "Xu, Wei-Hong",
+      "Cheng, Jun"
+    ],
+    "journal": "Scientific Data",
+    "issn": "2052-4463",
+    "date": "2025-06-13",
+    "volume": "12",
+    "issue": "1",
+    "article_number": "997",
+    "support": [
+      {
+        "topics": [
+          "aimd",
+          "wet",
+          "liquid"
+        ],
+        "method": "PBE-D3",
+        "basis": "CP2K GPW / DZVP",
+        "description": "ElectroFace17 以 CP2K 对固液界面做第一性原理动力学，仅支撑局部水结构采样。不能据此确认接触角或长程输运。"
+      },
+      {
+        "topics": [
+          "md",
+          "liquid",
+          "rdf"
+        ],
+        "method": "MD",
+        "basis": "SPC/E",
+        "description": "文中用 SPC/E 对体相水预平衡以检查径向分布，再与基底组合用于界面建模。经典与第一性原理步骤不同。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-60298-z",
+    "pmcid": "PMC12141451",
+    "title": "Entropy-driven difference in interfacial water reactivity between slab and nanodroplet",
+    "authors": [
+      "Chen, Shiwei",
+      "Zhu, Jiabao",
+      "Li, Jifan",
+      "Guo, Pan",
+      "Yang, Jinrong",
+      "He, Xiao"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-06-05",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "5250",
+    "support": [
+      {
+        "topics": [
+          "aimd",
+          "liquid",
+          "wet",
+          "cluster"
+        ],
+        "method": "PBE-D3",
+        "basis": "DZVP-MOLOPT-SR-GTH",
+        "description": "水簇和水界面研究以 CP2K、GTH、PBE-D3 收集第一性原理动力学参照数据，仅支持局部结构与采样，不直接给出基底接触角。"
+      }
+    ]
+  },
+  {
+    "doi": "10.3390/molecules31081364",
+    "pmcid": "PMC13118984",
+    "title": "Molecular Insight into the Structural Properties of Deep Eutectic Solvents Based on Alkanolamines—A Theoretical and Experimental Study",
+    "authors": [
+      "Śmiechowski, Maciej",
+      "Nowosielski, Bartosz",
+      "Persson, Ingmar",
+      "Cichowska-Kopczyńska, Iwona",
+      "Warmińska, Dorota"
+    ],
+    "journal": "Molecules",
+    "issn": "1420-3049",
+    "date": "2026-04-21",
+    "volume": "31",
+    "issue": "8",
+    "article_number": "1364",
+    "support": [
+      {
+        "topics": [
+          "md",
+          "rdf",
+          "liquid"
+        ],
+        "method": "MD",
+        "basis": "经典力场",
+        "description": "低共熔溶剂模拟从轨迹提取多个原子对的 RDF，比较氢键网络。另有第一性原理部分，不能混同两类轨迹。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-67982-0",
+    "pmcid": "PMC12865191",
+    "title": "Domain oriented universal machine learning potential enables fast exploration of chemical space of battery electrolytes",
+    "authors": [
+      "Wang, Feng",
+      "Tang, Yu-Hang",
+      "Ma, Ze-Bing",
+      "Jin, Yu-Cheng",
+      "Cheng, Jun"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-12-31",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "1226",
+    "support": [
+      {
+        "topics": [
+          "aimd",
+          "ion"
+        ],
+        "method": "PBE-D3",
+        "basis": "CP2K GPW / GTH",
+        "description": "电解液数据以 CP2K 的 PBE-D3 计算提供能量与力参考，宏观性质另从学习势动力学统计。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-65637-8",
+    "pmcid": "PMC12657935",
+    "title": "Solvent-mediated chirality inversion in orthogonal hierarchical assembly of achiral carbene-anchored gold cluster",
+    "authors": [
+      "Liu, Ying-Jie",
+      "Yu, Wen-Qiu",
+      "Liu, Yu",
+      "Qi, Xiao-Wen",
+      "Zang, Shuang-Quan"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-11-26",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "10586",
+    "support": [
+      {
+        "topics": [
+          "noncovalent",
+          "cluster",
+          "metal",
+          "electronic",
+          "singlepoint"
+        ],
+        "method": "PBE0",
+        "basis": "def2-SVP",
+        "description": "方法段和图 1j 对金簇晶体二聚体做真空固定几何单点和前线轨道分析。没有核实水二聚体氢键、反平衡校正或结合能精度。"
+      },
+      {
+        "topics": [
+          "uv",
+          "metal",
+          "cluster"
+        ],
+        "method": "TD-PBE0",
+        "basis": "def2-SVP",
+        "description": "文中在晶体二聚体固定几何上做 TD-PBE0 计算，并在图 1j 讨论轨道跃迁。不能由此验证激发态几何或发射波长。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-59955-0",
+    "pmcid": "PMC12092653",
+    "title": "A path towards high lithium-metal electrode coulombic efficiency based on electrolyte interaction motif descriptor",
+    "authors": [
+      "Li, Ruhong",
+      "Huang, Xiaoteng",
+      "Zhang, Haikuo",
+      "Wang, Jinze",
+      "Fan, Yingzhu",
+      "Huang, Yiqiang",
+      "Liu, Jia",
+      "Yang, Ming",
+      "Yu, Yuan",
+      "Xiao, Xuezhang",
+      "Tan, Yuanzhong",
+      "Wu, Hao Bin",
+      "Fan, Liwu",
+      "Deng, Tao",
+      "Chen, Lixin",
+      "Shen, Yanbin",
+      "Fan, Xiulin"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-05-20",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "4672",
+    "support": [
+      {
+        "topics": [
+          "ion_solvation",
+          "lithium",
+          "cluster"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "GBSA 溶剂模型",
+        "description": "锂电解液工作从轨迹提取二聚体，用 GFN2-xTB 和 GBSA 优化初始几何并以 DFT 精修。只作相关方法背景，未核实气相固定构型单点或原子力。",
+        "model": "GBSA"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-76363-0",
+    "pmcid": "PMC13538543",
+    "title": "Anionic solvation reconstruction stabilizes interfacial chemistry for high-temperature and high-voltage Li metal batteries",
+    "authors": [
+      "Shi, Zixiong",
+      "Thomas, Simil",
+      "Melinte, Georgian",
+      "Canlas, Christian G.",
+      "Guo, Dong",
+      "Lei, Yongjiu",
+      "El-Demellawi, Jehad K.",
+      "Mansour, Nouruddin",
+      "Bakr, Osman M.",
+      "Mohammed, Omar F.",
+      "Alshareef, Husam N."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-08-06",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "9434",
+    "support": [
+      {
+        "topics": [
+          "ion_solvation",
+          "lithium",
+          "charge",
+          "electronic"
+        ],
+        "method": "wB97XD",
+        "basis": "6-31+G(d,p)",
+        "description": "方法段用 Gaussian 16 的 ωB97X-D/6-31+G** 分析锂电解液分子的静电势、结合能与前线轨道。仅支持该电子结构层级，未验证同几何构型排序、程序版本或特定聚醚模型。"
+      },
+      {
+        "topics": [
+          "ion_solvation",
+          "lithium",
+          "md",
+          "rdf"
+        ],
+        "method": "锂离子 RDF",
+        "basis": "",
+        "description": "图 1f、g 和方法段结合 GROMACS 经典轨迹与锂离子径向分布比较第一溶剂化层。仅支持分布分析，未核实显式极化模型或第一性原理复核。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-72876-w",
+    "pmcid": "PMC13376760",
+    "title": "Dopant-controlled oxygen vacancy dynamics define CO2-to-methanol catalysis on In2O3",
+    "authors": [
+      "Becker, Matthias",
+      "Baidun, Margareth S.",
+      "Landuyt, Annelies",
+      "Kierzkowska, Agnieszka",
+      "Donat, Felix",
+      "Kolganov, Alexander A.",
+      "Pidko, Evgeny A.",
+      "Abdala, Paula M.",
+      "Fedorov, Alexey",
+      "Müller, Christoph R."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-05-14",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "6435",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "defect_states",
+          "vacancy",
+          "doping",
+          "electronic"
+        ],
+        "method": "HSE06",
+        "basis": "平面波 PAW",
+        "description": "图 7d 与 DFT details 以 Sn 或 Zr 掺杂 In₂O₃ 为例，r²SCAN 优化后用 VASP、HSE06 在 Γ 点求氧空位形成后的分元素态密度。仅支持周期缺陷电子态分析，未验证铝掺杂 ZnO 薄膜、带电缺陷校正、形成能层级或载流子浓度。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-025-58004-0",
+    "pmcid": "PMC11923131",
+    "title": "Unveiling ECRAM switching mechanisms using variable temperature Hall measurements for accelerated AI computation",
+    "authors": [
+      "Kwak, Hyunjeong",
+      "Choi, Junyoung",
+      "Han, Seungmin",
+      "Kim, Eun Ho",
+      "Kim, Chaeyoun",
+      "Solomon, Paul",
+      "Lee, Junyong",
+      "Kim, Doyoon",
+      "Shin, Byungha",
+      "Lee, Donghwa",
+      "Gunawan, Oki",
+      "Kim, Seyoung"
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2025-03-19",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "2715",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "defect_states",
+          "vacancy",
+          "electronic"
+        ],
+        "method": "HSE06（28% 精确交换）",
+        "basis": "平面波 PAW",
+        "description": "图 5 和 Computational details 比较单斜 WO₃ 超胞中的二价正电氧空位。PBEsol 优化后固定坐标，精确交换调为 28%。只作改参背景，不能验证默认 HSE06、ZnO 掺杂或全部电荷态。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-026-40769-z",
+    "pmcid": "PMC13043663",
+    "title": "Sputtering-driven formation of interstitial oxygen for intrinsic NIR detection in IGZO phototransistor",
+    "authors": [
+      "Choe, Jinsik",
+      "Bong, Hyeonmin",
+      "Lee, Huiyeong",
+      "Yeo, Dong-Hun",
+      "Nahm, Sahn",
+      "Kim, In Soo",
+      "Cho, Mann-Ho",
+      "Jeong, Kwangsik",
+      "Park, Sungjin"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2026-02-25",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "11065",
+    "support": [
+      {
+        "topics": [
+          "periodic",
+          "defect_states",
+          "electronic"
+        ],
+        "method": "HSE06",
+        "basis": "平面波 500 eV",
+        "description": "图 4 与 Calculation method 在非晶铟镓锌氧化物模型上用 PBEsol 优化，再以 HSE06 和 2×2×2 k 点计算氧相关缺陷的电子性质。仅支持周期模型电子态复核，未验证晶态 ZnO、Al 替位或载流子浓度。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41598-026-37977-y",
+    "pmcid": "PMC12929590",
+    "title": "Advancing ZnO nanostructures through strategic transition metal doping",
+    "authors": [
+      "Osama, Rasool Akhtar Alias",
+      "Siddiqui, Kamran Akhtar",
+      "Wang, Haoyun",
+      "Zhang, Hao",
+      "Siddiqui, Iqra Akhtar",
+      "Lomax, Peter",
+      "Cheung, Rebecca"
+    ],
+    "journal": "Scientific Reports",
+    "issn": "2045-2322",
+    "date": "2026-02-05",
+    "volume": "16",
+    "issue": "1",
+    "article_number": "7443",
+    "support": [
+      {
+        "topics": [
+          "zno"
+        ],
+        "method": "HSE06",
+        "basis": "CASTEP 平面波 450 eV",
+        "description": "Band structure and DOS of doped ZnO 小节仅以 HSE06 对照纯 ZnO 带隙，掺杂计算沿用 PBE。只作材料背景，不支持 HSE06 氧空位、铝掺杂或带电缺陷分析。"
+      }
+    ]
+  }
+]

@@ -1,0 +1,189 @@
+"""Project evidence: accumulate searches by DOI and isolate unverified exports."""
+
+from __future__ import annotations
+
+import csv
+import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import literature
+from .storage import Conflict, Missing, safe_path, timestamp
+
+PROVIDERS = {
+    "builtin": "内置文献",
+    "crossref": "Crossref",
+    "europe_pmc": "Europe PMC",
+    "openalex": "OpenAlex",
+    "cnjournals": "国内期刊",
+    "cnki": "中国知网",
+    "wanfang": "万方",
+    "vip": "维普",
+    "import": "本地导入",
+}
+
+
+def merge(project, refs):
+    """Merge sources before rechecking eligibility. Never silently transfer a prior review."""
+    before = len(project["literature"])
+    combined = literature.merge_references([*project["literature"], *refs])
+    current = literature.apply_rankings(combined, project["rankings"])
+    project["literature"] = current
+    plan_id = project["selected_plan_id"]
+    by_id = {r["id"]: r for r in current if r["plan_id"] == plan_id}
+    originals = project.setdefault("review_originals", {})
+    invalidated = set()
+    for rid in list(originals):
+        updated = by_id.get(rid)
+        if not updated or not updated.get("user_review"):
+            originals.pop(rid)
+            invalidated.add(rid)
+            continue
+        # Reversing a manual review restores the candidate with its latest source trail.
+        for key in ("sources", "source_records", "searched_at", "search_terms"):
+            if key in updated:
+                originals[rid][key] = updated[key]
+    if invalidated:
+        project["warnings"].append("合并后题录或内置证据发生变化，已撤销受影响条目的原文核对和勾选。")
+    scheme, ranks = (project["reference_filter"][k] for k in ("scheme", "ranks"))
+    keep = {
+        rid
+        for rid, r in by_id.items()
+        if rid not in invalidated
+        and r["verified"]
+        and r["eligible"][scheme]
+        and any(item["rank"] in ranks for item in r["rankings"][scheme])
+    }
+    project["selected_literature_ids"] = [i for i in project["selected_literature_ids"] if i in keep]
+    chosen = project.get("selected_bibliography_ids", [])
+    project["selected_bibliography_ids"] = [
+        i
+        for i in chosen
+        if i in by_id and by_id[i].get("bibliography_exportable") and i not in invalidated
+    ]
+    if len(project["selected_bibliography_ids"]) < len(chosen):
+        project["warnings"].append("普通书目中有题录被合并、变更或无法导出，请重新核对选集。")
+    return max(len(current) - before, 0)
+
+
+def add_search(project, refs, view, *, imported=None, warnings=()):
+    added = merge(project, refs)
+    warnings = list(dict.fromkeys([*warnings, *getattr(refs, "warnings", [])]))
+    project["warnings"].extend(warnings)
+    info = getattr(refs, "search_info", {}) or {}
+    record = {
+        k: view[k]
+        for k in ("terms", "sources", "queries", "date_from", "date_to", "limit", "format")
+        if k in view
+    }
+    record.update(
+        kind="import" if imported is not None else "online",
+        time=timestamp(),
+        added=added,
+        total=len(project["literature"]),
+        warnings=warnings,
+        providers=info.get("providers", []),
+        returned=imported if imported is not None else info.get("returned", len(refs)),
+    )
+    project.setdefault("search_history", []).append(record)
+    return record
+
+
+def unverified(project):
+    return [
+        r
+        for r in project["literature"]
+        if not r["verified"] and r["plan_id"] == project["selected_plan_id"]
+    ]
+
+
+def _cell(value):
+    item = " ".join(str(value or "").split())
+    if item.lstrip(" \ufeff").startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")):
+        return "'" + item
+    return item
+
+
+def candidate_csv(rows):
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(
+        [
+            "状态",
+            "标题",
+            "作者",
+            "期刊",
+            "日期",
+            "DOI",
+            "来源",
+            "最近检索",
+            "检索词",
+            "与方案的关系",
+            "收录及分区核查依据",
+        ]
+    )
+    for r in rows:
+        values = [
+            "待核实候选",
+            r["title"],
+            " | ".join(r["authors"]),
+            r["journal"],
+            r.get("date"),
+            r.get("doi"),
+            " / ".join(PROVIDERS.get(s, s) for s in r.get("sources", [])),
+            r.get("searched_at"),
+            " | ".join(r.get("search_terms", [])),
+            r["relevance"],
+            r.get("evidence"),
+        ]
+        writer.writerow(map(_cell, values))
+    return stream.getvalue().encode("utf-8-sig")
+
+
+def candidate_file(project, ext):
+    if ext not in {"csv", "ris", "enw"}:
+        raise Missing("无此候选格式")
+    rows = unverified(
+        {**project, "literature": literature.apply_rankings(project["literature"], project["rankings"])}
+    )
+    if not rows:
+        raise Missing("当前没有待核实候选")
+    if ext == "csv":
+        return candidate_csv(rows)
+    with TemporaryDirectory() as folder:
+        info = literature.export_candidates(rows, Path(folder))
+        expected = "candidates." + ext
+        if not any(f["path"] == expected for f in info["files"]):
+            raise Missing("没有题录完整的待核实候选，请先查看候选清单")
+        return safe_path(Path(folder), expected).read_bytes()
+
+
+def selected_bibliography(project):
+    ids = project.get("selected_bibliography_ids", [])
+    available = {
+        r["id"]: r
+        for r in project["literature"]
+        if r.get("bibliography_exportable") and r.get("plan_id") == project["selected_plan_id"]
+    }
+    if len(set(ids)) != len(ids) or any(i not in available for i in ids):
+        raise Conflict("普通书目选择无效，请检查当前方案、重复项及题录的完整性")
+    return [available[i] for i in ids]
+
+
+def bibliography_files(rows, folder):
+    info = literature.export_bibliography(rows, folder)
+    expected = {"bibliography.ris", "bibliography.enw"}
+    if not expected <= {item["path"] for item in info["files"]}:
+        raise Conflict("普通书目格式不完整，请检查题录")
+    return {name: safe_path(folder, name).read_bytes() for name in sorted(expected)}
+
+
+def bibliography_file(project, ext):
+    if ext not in {"ris", "enw"}:
+        raise Missing("无此普通书目格式")
+    current = literature.apply_rankings(project["literature"], project["rankings"])
+    rows = selected_bibliography({**project, "literature": current})
+    if not rows:
+        raise Missing("请先选择并保存普通书目")
+    with TemporaryDirectory() as folder:
+        return bibliography_files(rows, Path(folder))["bibliography." + ext]

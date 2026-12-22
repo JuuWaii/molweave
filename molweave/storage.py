@@ -1,0 +1,220 @@
+"""Private, versioned artifact bundles. The JSON manifest is the atomic commit point."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+ID = re.compile("[a-f0-9]{32}")
+INVALID_PART = re.compile(r'[<>:"\\|?*\x00-\x1f\x7f]|[ .]$')
+RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)", re.IGNORECASE)
+MAX_FILES = 500
+MAX_TOTAL = 256 * 1024**2
+
+
+class Missing(Exception):
+    pass
+
+
+class Conflict(Exception):
+    pass
+
+
+class Forbidden(Exception):
+    pass
+
+
+def uid():
+    return uuid4().hex
+
+
+def timestamp():
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
+
+
+def check_id(value):
+    if not ID.fullmatch(value):
+        raise Missing("项目或文件不存在")
+    return value
+
+
+def safe_path(root, relative, *, regular=True):
+    """Reject traversal, Windows devices, links, junctions and ambiguous path spellings."""
+    path = root
+    if not isinstance(relative, str) or len(relative.encode()) > 320:
+        raise ValueError("输出文件路径无效")
+    for part in relative.split("/"):
+        if (
+            part in ("", ".", "..")
+            or INVALID_PART.search(part)
+            or RESERVED.match(part)
+            or len(part.encode()) > 200
+        ):
+            raise ValueError("输出路径包含不可移植的文件名")
+        path = path / part
+        if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & 0x400:
+            raise ValueError("不接受链接或重定向目录")
+    if regular and (not path.is_file() or path.stat().st_nlink != 1):
+        raise ValueError("只接受普通输出文件")
+    return path
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def public_project(p):
+    return {
+        **{k: v for k, v in p.items() if k not in {"rankings", "review_originals"}},
+        "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
+    }
+
+
+class Bundle:
+    def __init__(self, project, root):
+        self.project, self.root, self.key = project, root, uid()
+        self.names = {f["path"].casefold() for f in project["files"]}
+        self.size = sum(f["size"] for f in project["files"])
+
+    def collect(self, prefix, scope, writer, **tags):
+        """Only declared artifacts become addressable, downloadable or exportable."""
+        directory = self.root / prefix
+        directory.mkdir(parents=True, exist_ok=False)
+        data = writer(directory)
+        files = {}
+        for f in data.get("files", []):
+            local = f["path"]
+            full = f"{prefix}/{local}"
+            if full.casefold() in self.names:
+                raise ValueError("存在重名输出文件")
+            self.names.add(full.casefold())
+            path = safe_path(directory, local)
+            size = path.stat().st_size
+            self.size += size
+            if self.size > MAX_TOTAL or len(self.names) > MAX_FILES:
+                raise ValueError("项目超过 256 MiB 或 500 个文件的限制，请另建项目")
+            fid = uid()
+            artifact = dict(
+                f,
+                id=fid,
+                scope=scope,
+                bundle=self.key,
+                path=full,
+                url=f"/api/projects/{self.project['id']}/files/{fid}",
+                size=size,
+                sha256=digest(path),
+                **tags,
+            )
+            self.project["files"].append(artifact)
+            files[local] = artifact
+        for figure in data.get("figures", []):
+            item = files.get(figure["path"])
+            if not item:
+                raise ValueError("结构图缺少对应文件")
+            self.project["figures"].append(
+                dict(figure, scope=scope, path=item["path"], url=item["url"], **tags)
+            )
+        self.project["warnings"].extend(data.get("warnings", []))
+        return data
+
+
+class Store:
+    def __init__(self, root):
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def project_dir(self, pid):
+        path = self.root / check_id(pid)
+        if not path.is_dir() or path.is_symlink():
+            raise Missing("未找到该项目")
+        return safe_path(self.root, pid, regular=False)
+
+    def load(self, pid):
+        try:
+            path = safe_path(self.project_dir(pid), "project.json")
+            p = json.loads(path.read_bytes())
+            if p["id"] != pid:
+                raise ValueError("项目编号与目录不一致")
+            return p
+        except FileNotFoundError as e:
+            raise Missing("项目尚未保存或已被移除") from e
+
+    def summaries(self):
+        items = []
+        for d in self.root.iterdir():
+            if not ID.fullmatch(d.name):
+                continue
+            try:
+                p = self.load(d.name)
+                items.append(
+                    {k: p[k] for k in ("id", "name", "direction", "updated_at", "selected_plan_id")}
+                )
+            except (OSError, ValueError, Missing, KeyError):
+                continue
+        return sorted(items, key=lambda p: p["updated_at"], reverse=True)
+
+    def save(self, p):
+        p["updated_at"] = timestamp()
+        root = self.project_dir(p["id"])
+        data = encode(p)
+        target = root / "project.json"
+        tmp = root / (uid() + ".tmp")
+        try:
+            with tmp.open("xb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    @contextmanager
+    def transaction(self, p, *, new=False):
+        pid = check_id(p["id"])
+        if new:
+            (self.root / pid).mkdir(mode=0o700)
+        root = self.project_dir(pid)
+        dest = None
+        try:
+            (root / "files").mkdir(exist_ok=True)
+            base = safe_path(root, "files", regular=False)
+            with tempfile.TemporaryDirectory(prefix=".work-", dir=root) as tmp:
+                bundle = Bundle(p, Path(tmp))
+                yield bundle
+                active = {check_id(f["bundle"]) for f in p["files"]}
+                if bundle.key in active:
+                    dest = base / bundle.key
+                    os.replace(tmp, dest)
+                self.save(p)
+        except Exception:
+            if dest:
+                shutil.rmtree(dest, ignore_errors=True)
+            if new:
+                shutil.rmtree(root, ignore_errors=True)
+            raise
+        # Old plan artifacts are removed only after the new manifest is durable.
+        for d in base.iterdir():
+            if ID.fullmatch(d.name) and d.name not in active and not d.is_symlink():
+                shutil.rmtree(d, ignore_errors=True)
+
+    def file(self, p, item):
+        path = safe_path(self.project_dir(p["id"]), f"files/{check_id(item['bundle'])}/{item['path']}")
+        if path.stat().st_size != item["size"] or digest(path) != item["sha256"]:
+            raise Conflict("文件与项目校验值不符，请重新生成")
+        return path
+
+    def exports(self, pid):
+        root = self.project_dir(pid)
+        (root / "exports").mkdir(exist_ok=True)
+        return safe_path(root, "exports", regular=False)

@@ -1,0 +1,488 @@
+"""Script-free bilingual-file-format reports with one accountable evidence snapshot."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from . import __version__, literature, records
+from .attribution import ATTRIBUTION, CREDIT, NAME, SOURCE, TERMS, notices
+from .rendering import COMPARISON
+from .storage import encode, public_project, safe_path, timestamp, uid
+from .workflow import matching_references, selected
+
+STYLE = """
+:root {color-scheme:light;--ink:#142f39;--soft:#536a72;--teal:#056961;--line:#d6e4e4}
+*{box-sizing:border-box}body{margin:0;background:#edf3f3;color:var(--ink);
+font:16px/1.8 -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main{background:white;max-width:1000px;margin:32px auto;padding:5%;border:1px solid var(--line)}
+header{border-top:5px solid var(--teal);padding-top:14px;color:var(--teal);font-size:13px;letter-spacing:2px}
+h1,h2,h3{line-height:1.45}h1{font-size:2.2rem;margin:22px 0 8px}
+h2{margin:40px 0 14px;padding-bottom:9px;border-bottom:1px solid var(--line);font-size:1.35rem}
+h3{font-size:1.07rem;margin:24px 0 10px;color:var(--teal)}
+p,ul,ol{margin:8px 0 10px}li{padding-left:4px}li::marker{color:var(--teal)}
+aside{padding:12px 16px;border-left:3px solid #36a194;background:#eff8f6;margin:14px 0}
+small{display:block;font-size:.87rem;color:var(--soft);margin:5px 0}
+.entries{padding-left:1.8em}.entries li{break-inside:avoid;padding:.6em .2em;border-bottom:1px solid var(--line)}
+.entries li::marker{font-variant-numeric:tabular-nums;font-weight:bold}
+a{color:#006d68;text-underline-offset:3px}.scroll{overflow-x:auto}
+summary{cursor:pointer;color:#056961}details{margin:12px 0;background:#f3f8f7;padding:8px 14px}
+details small{font-size:.82rem}a.external{font-size:.9rem;margin-right:1.4em}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
+td,th{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#e8f2f0;color:#255453}tr:nth-child(even){background:#f8fbfb}
+figure{border:1px solid var(--line);padding:18px;margin:18px 0;border-radius:8px;break-inside:avoid}
+img{width:100%;max-height:450px;object-fit:contain}figcaption{font-weight:600}
+@media (max-width:650px){main{margin:0;padding:5%}body{font-size:14px}td,th{padding:8px 5px}}
+@media print{body{background:white;font-size:10pt}main{margin:0;padding:0;border:none}
+details::details-content{display:block;content-visibility:visible}
+h2,h3{break-after:avoid}tr{break-inside:avoid}.scroll{overflow:visible}img{max-height:9cm}a{color:inherit}}
+"""
+RANK_NOTE = (
+    "JCR 按 JIF 学科分区，中科院按大类历史版本。中科院表自 2026 年起停更。"
+    "期刊分区与 SCIE 收录分别核验，不代表单篇论文质量。受信表由导入者确认。"
+)
+RUN_NAMES = {
+    "rdkit": "内置 RDKit 构象筛查",
+    "trajectory": "导入的多帧 XYZ 结构统计",
+    "cp2k": "本机 CP2K",
+    "pyscf": "本机 PySCF",
+    "xtb": "本机 GFN2-xTB · 气相固定几何",
+    "gaussian": "本机 Gaussian",
+    "import": "导入的外部日志",
+}
+STATUS = {"success": "步骤完成", "partial": "仅部分结果", "failed": "失败"}
+SUFFIX = {
+    "smiles": "smi",
+    "description": "txt",
+    "xyz": "xyz",
+    "cif": "cif",
+    "pdb": "pdb",
+    "poscar": "vasp",
+}
+
+
+def plain(s):
+    return " ".join(str(s if s is not None else "未知").split())
+
+
+def html(s):
+    return escape(plain(s))
+
+
+def md(s):
+    return re.sub(r"([\\`*_{}\[\]()#+!|>~-])", r"\\\1", escape(plain(s), quote=False))
+
+
+def article_links(ref):
+    """Only form links from identifiers, never use an imported URL as a destination."""
+    doi = ref.get("doi", "")
+    if re.fullmatch(r"10\.[0-9]{4,9}/[-._;()/:a-zA-Z0-9+]{1,230}", doi) and not any(
+        part in ("", ".", "..") for part in doi.split("/")
+    ):
+        yield "DOI " + doi, "https://doi.org/" + quote(doi, safe="/;():+")
+    pmc = ref.get("pmcid") or ""
+    if re.fullmatch(r"PMC[1-9][0-9]{0,11}", pmc) and not ref.get("user_review"):
+        target = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmc}/"
+        if ref.get("method_verified") and ref.get("full_text_url") == target:
+            yield "原文 " + pmc, target
+
+
+def external_link(label, url):
+    return (
+        f'<a class="external" href="{html(url)}" target="_blank" rel="noreferrer noopener"'
+        f' referrerpolicy="no-referrer">{html(label)} ↗</a>'
+    )
+
+
+def display_value(value):
+    return format(value, ".9g") if isinstance(value, float) else value
+
+
+class Document:
+    """Write both human-readable formats from the same typed elements."""
+
+    def __init__(self, name):
+        self.h = [
+            '<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off">',
+            """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">""",
+            f"<title>{html(name)} · 机理谱</title><style>{STYLE}</style><body><main>",
+            f"<header>机理谱 &nbsp; MOLWEAVE &nbsp; / &nbsp; {__version__}</header>",
+        ]
+        self.m = [f"机理谱 · MolWeave {__version__}"]
+        self.line(name, "h1")
+
+    def line(self, text, tag="p"):
+        prefix = {"h1": "# ", "h2": "## ", "h3": "### ", "aside": "> "}.get(tag, "")
+        self.h.append(f"<{tag}>{html(text)}</{tag}>")
+        self.m.append(prefix + md(text))
+
+    def items(self, lines, ordered=False):
+        if not lines:
+            return
+        tag = "ol" if ordered else "ul"
+        self.h.append(f"<{tag}>" + "".join(f"<li>{html(t)}</li>" for t in lines) + f"</{tag}>")
+        self.m.append("\n".join(("1. " if ordered else "- ") + md(t) for t in lines))
+
+    def table(self, columns, rows):
+        def row(cells, t="td"):
+            return "<tr>" + "".join(f"<{t}>{html(v)}</{t}>" for v in cells) + "</tr>"
+
+        self.h.append(
+            '<div class="scroll"><table><thead>'
+            + row(columns, "th")
+            + "</thead><tbody>"
+            + "".join(row(r) for r in rows)
+            + "</tbody></table></div>"
+        )
+        self.m.append(
+            "\n".join(
+                "| " + " | ".join(md(v) for v in cells) + " |"
+                for cells in [columns, ["---"] * len(columns), *rows]
+            ).replace("\\-\\-\\-", "---")
+        )
+
+    def figure(self, fig):
+        link = quote(fig["path"])
+        title = fig["title"]
+        caption = fig.get("caption", "")
+        self.h.append(
+            f'<figure><img alt="{html(title)}" src="{link}">'
+            f"<figcaption>{html(title)}</figcaption><small>{html(caption)}</small></figure>"
+        )
+        self.m.append(f"![{md(title)}]({link})\n\n{md(caption)}")
+        self.line(fig.get("analysis", ""))
+
+    def links(self, pairs):
+        if not pairs:
+            return
+        self.h.append(
+            "<ul>"
+            + "".join(f'<li><a href="{quote(path)}">{html(label)}</a></li>' for path, label in pairs)
+            + "</ul>"
+        )
+        self.m.append("\n".join(f"- [{md(label)}]({quote(path)})" for path, label in pairs))
+
+    def entries(self, rows):
+        self.h.append('<ol class="entries">')
+        for i, (title, details, links) in enumerate(rows, 1):
+            extra = "".join(external_link(label, url) for label, url in links)
+            self.h.append(
+                f"<li><strong>{html(title)}</strong><small>{html(details)}</small>{extra}</li>"
+            )
+            details += "".join(f" · {label}" for label, _ in links)
+            self.m.append(f"{i}. **{md(title)}**  \n   {md(details)}")
+        self.h.append("</ol>")
+
+    def citation(self, ref, scope):
+        self.line(f"{', '.join(ref['authors'])} · {ref['journal']} ({ref['date']})")
+        links = list(article_links(ref))
+        self.h.append("<p>" + "".join(external_link(label, url) for label, url in links) + "</p>")
+        if not any(label.startswith("DOI ") for label, _ in links):
+            self.h.append(f"<small>DOI {html(ref['doi'])}</small>")
+        self.m.append("DOI " + md(ref["doi"]))
+        for row in ref["rankings"][scope["scheme"]]:
+            if row["rank"] not in scope["ranks"]:
+                continue
+            origin = "公开核验" if row["origin"] == "public" else "用户受信表"
+            label = (
+                "JCR JIF " + row["rank"]
+                if scope["scheme"] == "jcr"
+                else "中科院大类 " + row["rank"] + " 区"
+            )
+            self.line(f"{row['year']} · {row['category']} · {label} · {origin} · SCIE", "small")
+        if review := ref.get("user_review"):
+            self.line(f"用户核对原文 · {review.get('recorded_at', '')} · {review['locator']}", "aside")
+        self.line(ref["relevance"])
+        self.h.append("<details><summary>论文、收录与分区的完整证据</summary>")
+        self.line(ref["evidence"], "small")
+        self.h.append("</details>")
+
+    def finish(self):
+        return {
+            "report.html": "\n".join([*self.h, "</main></body></html>"]).encode(),
+            "report.md": ("\n\n".join(self.m) + "\n").encode(),
+        }
+
+
+def reading_item(ref):
+    authors = "、".join(ref["authors"][:3]) + (" 等" if len(ref["authors"]) > 3 else "")
+    source = " / ".join(records.PROVIDERS.get(s, s) for s in ref.get("sources", []))
+    parts = [authors, ref["journal"], str(ref.get("date") or ref.get("year") or ""), source]
+    if not ref.get("doi"):
+        parts.append("未提供 DOI")
+    return ref["title"], " · ".join(filter(None, parts)), list(article_links(ref))
+
+
+def history_item(hit):
+    sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
+    if hit.get("kind") == "import":
+        detail = f"本地导入 · {sources} · {hit['format']}"
+        dates = "按导入题录"
+    else:
+        detail = sources + " · " + (" / ".join(hit["terms"]) or "固定主题词")
+        start = hit.get("date_from")
+        if start == "1000-01-01":
+            dates = f"全部年份至 {hit['date_to']}"
+        else:
+            dates = f"{start} 至 {hit['date_to']}" if start else "近两年"
+    stamp = hit["time"][:19].replace("T", " ") + " UTC"
+    counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
+    return detail, f"{stamp} · {dates} · {counts}", []
+
+
+def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
+    doc = Document(p["name"])
+    doc.line(p["direction"])
+    doc.line(f"导出于 {time} · 项目 {p['id']} · 溶剂 {p['solvent'] or '未指定'}", "small")
+    availability = "已具备方案输入条件" if plan["ready"] else "仅供规划，须补足条件"
+    trajectories = sum(r["source"] == "trajectory" for r in p["results"])
+    imports = sum(r["source"] == "import" for r in p["results"])
+    comparisons = sum(bool(r.get("comparison")) for r in p["results"])
+    doc.line(
+        f"{availability}。本机计算记录 {len(p['results']) - imports - trajectories} 条，"
+        f"关联日志 {imports - comparisons} 条，独立外部对照 {comparisons} 条，"
+        f"多帧统计 {trajectories} 条，已选择文献 {len(refs)} 篇。",
+        "aside",
+    )
+    doc.line("01　所选分析方案", "h2")
+    doc.line(plan["title"], "h3")
+    doc.line(plan["summary"])
+    doc.table(["方法", "基组或表示", "相对成本"], [[plan["method"], plan["basis"], plan["cost"]]])
+    doc.line(plan["rationale"])
+    doc.items(plan["tradeoffs"])
+    doc.line("操作顺序与核验要点", "h3")
+    doc.items(plan["steps"], ordered=True)
+    if plan["warnings"] or p["warnings"]:
+        doc.line("边界与待核事项", "h3")
+        doc.items(list(dict.fromkeys(plan["warnings"] + p["warnings"])))
+    others = [q for q in p["plans"] if q["id"] != plan["id"]]
+    if others:
+        doc.line("备选方案对照", "h3")
+        doc.table(
+            ["方案", "方法", "基组", "成本", "主要取舍"],
+            [
+                [q["title"], q["method"], q["basis"], q["cost"], " ".join(q["tradeoffs"])]
+                for q in others
+            ],
+        )
+    doc.line("02　体系与起始结构", "h2")
+    structures = {s["id"]: s for s in p["structures"]}
+    doc.table(
+        ["体系", "角色", "格式", "电荷", "多重度", "原子数"],
+        [
+            [
+                s["name"],
+                s["role"],
+                s["format"],
+                s["charge"],
+                s["multiplicity"],
+                len(structures[s["id"]]["atoms"]) if s["id"] in structures else "无几何",
+            ]
+            for s in p["systems"]
+        ],
+    )
+    for s in p["systems"]:
+        if s["format"] == "description":
+            doc.line(s["text"])
+    doc.links(source_files)
+    for fig in p["figures"]:
+        if fig["scope"] == "structure":
+            doc.figure(fig)
+    doc.line("03　计算与图像", "h2")
+    if not p["results"]:
+        doc.line(
+            "尚无计算记录。结构图、距离和角度来自输入或生成的初猜，不能证明已收敛或能量稳定。", "aside"
+        )
+    elif comparisons:
+        doc.line(
+            "标记为外部对照的图表按日志原方法与基组生成，不计作所选方案的结果。下方文献仅对应所选方案。",
+            "aside",
+        )
+    for i, result in enumerate(p["results"], 1):
+        origin = RUN_NAMES[result["source"]]
+        if result["source"] == "import":
+            origin += " · " + result["engine"]
+        status = COMPARISON if result.get("comparison") else STATUS[result["status"]]
+        doc.line(f"{i:02}　{origin} · {result['system_id']} · {status}", "h3")
+        doc.line(
+            f"{result.get('method') or '方法未识别'} / {result.get('basis') or '基组未识别'}"
+            f" · {result['recorded_at']} · {result['run_id']}",
+            "small",
+        )
+        doc.line(result["summary"])
+        if result["values"]:
+            doc.table(
+                ["量", "数值", "单位"],
+                [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
+            )
+            doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
+        doc.items(result.get("warnings", []))
+    for fig in p["figures"]:
+        if fig["scope"] != "structure":
+            doc.line("关联记录 " + fig["run_id"], "small")
+            doc.figure(fig)
+    doc.line("04　文献与分区证据", "h2")
+    scope = p["reference_filter"]
+    label = "JCR JIF" if scope["scheme"] == "jcr" else "中科院大类"
+    doc.line(f"筛选条件为 {label} {' / '.join(scope['ranks'])}。{RANK_NOTE}")
+    if not refs:
+        doc.line("没有已勾选且符合条件的文献。未生成正式参考文献题录。", "aside")
+    else:
+        doc.line("点击 DOI 或 PMC 原文将联网并在新页中打开。可展开每条的完整核查依据。", "small")
+    for n, ref in enumerate(refs, 1):
+        doc.line(f"{n:02}　{ref['title']}", "h3")
+        doc.citation(ref, scope)
+    doc.links([(path, "EndNote · " + path) for path in endnote])
+    if bibliography:
+        doc.line(f"普通书目 · {len(bibliography)} 条", "h3")
+        doc.line(
+            "这是另行勾选的阅读清单，可含较早、无 DOI、未分区或未核实的题录。请与正式参考文献分库导入。",
+            "aside",
+        )
+        if not refs and any(ref.get("doi") for ref in bibliography):
+            doc.line("点击 DOI 或 PMC 原文将联网并在新页中打开。", "small")
+        doc.entries(reading_item(ref) for ref in bibliography)
+        doc.links(
+            [
+                ("bibliography/bibliography.ris", "普通书目 · RIS"),
+                ("bibliography/bibliography.enw", "普通书目 · ENW"),
+                ("bibliography/records.json", "题录详情与来源"),
+            ]
+        )
+    if history := p.get("search_history"):
+        doc.line("检索与导入记录", "h3")
+        doc.entries(history_item(hit) for hit in history)
+        doc.line(
+            "新增数为题录去重后的增量，包含未核实项。实际查询参数与各来源返回状态见检索记录。", "small"
+        )
+        doc.links([("metadata/searches.json", "检索记录与参数")])
+    if p["candidate_count"]:
+        doc.line("待核实候选", "h3")
+        doc.line(
+            f"共 {p['candidate_count']} 条未满足正式引用条件的候选。可与普通书目重叠，未写入正式题录。",
+            "aside",
+        )
+        doc.links(
+            [
+                ("candidates/candidates.csv", "候选清单（CSV）"),
+                ("candidates/candidates.json", "候选来源及核查状态（JSON）"),
+            ]
+        )
+    doc.line("05　输入输出与追溯", "h2")
+    doc.line("请完整解压后使用相对路径。原始结构、日志、检索词和核对记录可能含敏感信息，分享前请检查。")
+    doc.links(
+        [(f["path"], f"{f['label']} · {f['path']}") for f in p["files"]]
+        + [
+            ("metadata/project.json", "项目快照"),
+            ("metadata/evidence.json", "所选文献证据"),
+            ("manifest.json", "内容清单"),
+            ("SHA256SUMS", "文件校验值"),
+        ]
+    )
+    doc.line("软件来源与许可", "h3")
+    doc.line(f"{NAME} {__version__} · {CREDIT} · {SOURCE}")
+    doc.line(
+        f"{TERMS} 公开报告、研究或演示请注明软件来源。研究者输入和输出不因使用归属本项目。", "small"
+    )
+    doc.links([("NOTICE", "软件来源与署名示例"), ("LICENSE", "非商业使用与来源署名许可")])
+    return doc.finish()
+
+
+def snapshot(p, refs, time):
+    data = public_project(p)
+    data.update(
+        literature=refs,
+        candidate_count=len(records.unverified(p)),
+        retrieved_count=len(p["literature"]),
+        exported_at=time,
+        exported_by_version=__version__,
+    )
+    for key in ("files", "figures"):
+        data[key] = [{k: v for k, v in item.items() if k not in {"url", "bundle"}} for item in p[key]]
+    return data
+
+
+def make_archive(store, p):
+    """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
+    plan = selected(p)
+    time = timestamp()
+    current = [r for r in p["literature"] if r.get("plan_id") == plan["id"]]
+    p = {**p, "literature": literature.apply_rankings(current, p["rankings"])}
+    refs = matching_references(p)
+    reading = records.selected_bibliography(p)
+    data = snapshot(p, refs, time)
+    destination = store.exports(p["id"])
+    key = uid()
+    files = {**notices(), "metadata/project.json": encode(data), "metadata/evidence.json": encode(refs)}
+    if pending := records.unverified(p):
+        files["candidates/candidates.csv"] = records.candidate_csv(pending)
+        files["candidates/candidates.json"] = encode(pending)
+    if searches := p.get("search_history"):
+        files["metadata/searches.json"] = encode(searches)
+    source_links = []
+    for s in p["systems"]:
+        path = f"source/{s['id']}.{SUFFIX[s['format']]}"
+        files[path] = s["text"].encode("utf-8")
+        source_links.append((path, f"{s['name']} · {path}"))
+    output = destination / (key + ".zip")
+    with TemporaryDirectory(dir=destination) as work:
+        tmp = Path(work)
+        names = []
+        if refs:
+            info = literature.export_endnote(refs, tmp)
+            for item in info["files"]:
+                path = safe_path(tmp, item["path"])
+                name = "references/" + item["path"]
+                files[name] = path.read_bytes()
+                names.append(name)
+            if not {".ris", ".enw"} <= {Path(n).suffix.lower() for n in names}:
+                raise RuntimeError("文献格式不完整，未保存报告")
+        else:
+            files["references/README.txt"] = "没有已选择且通过筛选的文献，未生成题录文件。\n".encode()
+        if reading:
+            files["bibliography/records.json"] = encode(reading)
+            for path, content in records.bibliography_files(reading, tmp).items():
+                files["bibliography/" + path] = content
+        files.update(documents(data, plan, refs, time, source_links, names, reading))
+        temporary = tmp / "report.zip"
+        checks = {}
+        with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=5) as z:
+            for f in data["files"]:
+                # Find the internal bundle only via the server manifest.
+                item = next(x for x in p["files"] if x["id"] == f["id"])
+                path = store.file(p, item)
+                z.write(path, f["path"])
+                checks[f["path"]] = f["sha256"]
+            files["manifest.json"] = encode(
+                {
+                    "software": "MolWeave",
+                    "attribution": ATTRIBUTION,
+                    "version": __version__,
+                    "created_at": time,
+                    "project_id": p["id"],
+                    "plan_id": plan["id"],
+                    "ranking_filter": p["reference_filter"],
+                    "reference_count": len(refs),
+                    "bibliography_count": len(reading),
+                    "candidate_count": data["candidate_count"],
+                    "search_count": len(p.get("search_history", [])),
+                    "result_count": len(p["results"]),
+                    "comparison_count": sum(bool(r.get("comparison")) for r in p["results"]),
+                    "files": sorted([*checks, *files, "manifest.json", "SHA256SUMS"]),
+                }
+            )
+            for name, content in files.items():
+                z.writestr(name, content)
+                checks[name] = hashlib.sha256(content).hexdigest()
+            z.writestr("SHA256SUMS", "".join(f"{checks[k]}  {k}\n" for k in sorted(checks)).encode())
+        os.replace(temporary, output)
+    return key

@@ -1,0 +1,64 @@
+机理谱 MolWeave  |  本地工作台
+MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave
+Copyright (c) 2026 MolWeave contributors
+自有代码适用 LicenseRef-MolWeave-NC-Attribution-1.0。下载、使用、修改和分发
+均需注明来源，保留 LICENSE、NOTICE 和来源地址。
+公开源码，非商业免费，商用须事先另获书面许可。
+请先阅读 LICENSE 与 NOTICE 全文，第三方组件各按原许可使用。
+
+先把整个 ZIP 解压到新的短路径。无需管理员权限，不要从压缩包内直接运行。
+本机使用现代浏览器，无需 Node。便携版含 Python 和依赖，系统依赖齐备后可离线启动。
+
+Windows x64（推荐 10/11）    双击 Start-MolWeave.cmd
+    Windows 需微软 Visual C++ v14 x64 运行库。系统缺少 VCRUNTIME140 或
+    MSVCP140 时从微软安装 https://aka.ms/vc14/vc_redist.x64.exe ，勿单独下载 DLL。
+Linux x86_64 / arm64        在解压目录执行 sh start.sh
+macOS Apple 芯片            在终端执行 sh start.sh 或打开 Start-MolWeave.command
+
+无参数启动时，工作台自动选择空闲端口，并尝试打开默认浏览器。终端会显示
+http://127.0.0.1:端口号/ 形式的本机地址。请保持窗口开启，按 Ctrl+C 停止服务。
+若浏览器没有打开，复制终端实际显示的地址访问。无图形环境也能启动本地服务。
+同一个数据目录只开一个工作台。
+
+手动指定参数时不会追加启动选项。以下示例中的 sh start.sh 在 Windows 上
+换成 Start-MolWeave.cmd，PowerShell 中使用 .\Start-MolWeave.cmd。
+  sh start.sh --no-browser            仅在本机 8765 端口启动服务
+  sh start.sh --port 0 --no-browser   自动选择端口，不启动浏览器
+  sh start.sh --port 9001 --open      使用指定端口并打开浏览器
+  sh start.sh --check                 校验包内文件及运行环境，不启动服务或模拟器
+  sh start.sh --version               显示版本并退出
+
+仅供源码包使用
+需自备对应平台的 64 位 CPython 3.11 或 3.12（含 venv、ensurepip）。
+首次启动前运行 Install-Online.cmd 或 sh install-online.sh，核对提示后输入 YES。
+这一步联网从 PyPI 文件站下载指定平台依赖并校验 SHA-256，安装到当前目录 .venv。
+安装后用上述启动器，移动目录时请在新目录重新安装。便携版跳过此步骤。
+
+首次使用
+从工作台选择水二聚体示例，比较方案、选择方案，然后导出资料 ZIP。
+缺少核实的分区证据或计算结果时，请按界面提示补充，不能视为已有结论。
+可在丁烷示例中选择内置 RDKit 构象筛查。水二聚体还支持多帧 XYZ 统计。
+离线题录及方法证据随包提供，按需导入有权使用的分区表或自行核对原文。
+PyMOL 渲染需另行配置 MOLWEAVE_PYMOL_PYTHON，指向装有 PyMOL 的本机 Python。
+本包不附带 Gaussian、VMD、PySCF、CP2K 或 PyMOL。可导出适用的输入或导入支持的日志。
+如需联动，请按项目说明配置自备工具。仅在确认后运行外部任务或使用在线检索。
+本地项目默认在用户主目录的 .molweave。可在启动前设置 MOLWEAVE_HOME 另选目录。
+不要将项目目录设在程序内。升级请先备份项目，解压到新目录，再按相同方式启动。
+
+排查
+• Windows 请解压至本地短路径，例如 C:\MW，避免深层目录导致原生库缺失。
+• Linux 使用 glibc 2.28+ 的发行版，需系统基本库（含 libstdc++、libgcc、zlib）。
+  不支持 Alpine/musl。若解压器丢失可执行权限，请在确认来源可信后执行
+  chmod u+x runtime/bin/python3.11 并重试。请勿在禁止执行程序的挂载点启动。
+• macOS 支持 Apple 芯片，建议使用仍受支持的系统。包未做发行签名或公证，
+  如系统拦截请使用源码版，不要关闭系统防护。
+• 核对外部同名 .sha256 文件及来源。Windows 可用 Get-FileHash 文件名.zip，
+  Linux 可用 sha256sum -c 文件名.zip.sha256，macOS 可用 shasum -a 256 -c 文件名.zip.sha256。
+  校验值用于检查文件完整性，不能独立验证发布者身份。
+
+BUILD.json 记录版本和依赖来源，MANIFEST.json 列出包内文件校验值。
+便携版在 licenses/ 下附 Python 运行时上游授权资料集（可含未使用的组件）。
+Python 及各依赖的原始许可和元数据也保留在 runtime 内的 LICENSE.txt、
+site-packages/*.dist-info/licenses/ 等目录。依赖版本和原始下载地址见 BUILD.json。
+
+第三方许可、依赖来源和便携版裁剪范围见 THIRD_PARTY.md。

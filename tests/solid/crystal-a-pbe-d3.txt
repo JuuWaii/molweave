@@ -1,0 +1,29 @@
+  **** **** ******  **  PROGRAM STARTED AT               2026-12-21 15:11:08.680
+ CP2K| version string:                                       CP2K version 2025.1
+ GLOBAL| Run type                                                   ENERGY_FORCE
+ DFT| Multiplicity                                                             1
+ DFT| Charge                                                                   0
+ FUNCTIONAL| PBE:
+ vdW POTENTIAL|          DFT-D3 (Version 3.1)
+ QS| Method:                                                                 GPW
+     Orbital Basis Set                                     DZVP-MOLOPT-SR-GTH-q4
+     GTH Potential information for                                    GTH-PBE-q4
+                             - Atoms:                                          8
+ SCF WAVEFUNCTION OPTIMIZATION
+  Step     Update method      Time    Convergence         Total energy    Change
+     1 P_Mix/Diag. 0.40E+00    0.7     1.06304339       -31.8664820154 -3.19E+01
+     2 P_Mix/Diag. 0.40E+00    1.0     0.65472755       -31.7350371289  1.31E-01
+     3 P_Mix/Diag. 0.40E+00    0.9     0.40109472       -31.6551154511  7.99E-02
+     4 P_Mix/Diag. 0.40E+00    1.0     0.24480706       -31.6069020983  4.82E-02
+     5 P_Mix/Diag. 0.40E+00    1.0     0.14900171       -31.5779138249  2.90E-02
+     6 P_Mix/Diag. 0.40E+00    1.2     0.09049116       -31.5605078238  1.74E-02
+     7 DIIS/Diag.  0.62E-05    0.9     0.05525920       -31.5500616964  1.04E-02
+     8 DIIS/Diag.  0.54E-06    0.8     0.00030932       -31.5343916956  1.57E-02
+     9 DIIS/Diag.  0.33E-06    0.8     0.00011621       -31.5343917193 -2.38E-08
+    10 DIIS/Diag.  0.31E-07    0.8     0.00003256       -31.5343917283 -8.98E-09
+    11 DIIS/Diag.  0.11E-09    0.8     0.00000225       -31.5343917295 -1.20E-09
+    12 DIIS/Diag.  0.14E-11    0.8     0.00000008       -31.5343917295 -4.65E-12
+  *** SCF run converged in    12 steps ***
+ ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.534391729534459
+ The number of warnings for this run is : 0
+  **** **** ******  **  PROGRAM ENDED AT                 2026-12-21 15:11:21.851

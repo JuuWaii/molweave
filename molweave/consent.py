@@ -1,0 +1,52 @@
+"""One-use confirmations. Retain only a short-lived digest of each local preview."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import threading
+import time
+from collections import OrderedDict
+
+from .storage import Conflict
+
+
+class Previews:
+    TTL = 600
+    CAPACITY = 256
+
+    def __init__(self):
+        self._tickets = OrderedDict()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _digest(kind, project, data):
+        # A preview from a different project, selected plan or revision cannot be reused.
+        if kind == "literature":
+            # A suggestion note can differ after the same keywords have been entered manually.
+            data = {
+                k: data.get(k) for k in ("terms", "sources", "queries", "date_from", "date_to", "limit")
+            }
+        binding = (kind, project["id"], project["selected_plan_id"], project["updated_at"], data)
+        message = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        return hashlib.sha256(message.encode()).digest()
+
+    def issue(self, kind, project, data):
+        key = secrets.token_urlsafe(24)
+        digest = self._digest(kind, project, data)
+        with self._lock:
+            while len(self._tickets) >= self.CAPACITY:
+                self._tickets.popitem(last=False)
+            self._tickets[key] = (time.monotonic() + self.TTL, digest)
+        return {**data, "preview_id": key}
+
+    def consume(self, kind, project, data, key):
+        with self._lock:
+            entry = self._tickets.pop(key, None)
+        if (
+            not entry
+            or entry[0] <= time.monotonic()
+            or not secrets.compare_digest(entry[1], self._digest(kind, project, data))
+        ):
+            raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
