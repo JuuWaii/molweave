@@ -1,8 +1,7 @@
-"""Read-only public literature queries. No client credentials, proxies or redirect following."""
+"""Read-only literature queries. Optional one-use OpenAlex auth, no proxies or redirects."""
 
 from __future__ import annotations
 
-import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -13,6 +12,10 @@ from threading import Lock
 from time import monotonic, sleep
 from urllib.parse import quote, urlencode
 
+from molweave import __version__
+
+from . import _openalex as access
+from ._openalex import RateLimited as _RateLimited
 from .journal import article_issns
 
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
@@ -236,35 +239,38 @@ def query_suffix(source, params):
     return "?" + urlencode(params)
 
 
-def _json_request(source, params):
+def _json_request(source, params, *, openalex_api_key=None):
     host, path = _ENDPOINTS[source]
     target = path + query_suffix(source, params)
+    if openalex_api_key is not None:
+        if source != "openalex":
+            raise ValueError("该来源不支持 OpenAlex 认证。")
+        return _read_json(host, target, monotonic() + 10, openalex_api_key=openalex_api_key)
     if source == "crossref":
         with crossref_slot(monotonic() + 10):
             return _read_json(host, target, monotonic() + 10)
     return _read_json(host, target, monotonic() + 10)
 
 
-def _read_json(host, target, deadline):
+def _read_json(host, target, deadline, *, openalex_api_key=None):
     def remaining():
         seconds = deadline - monotonic()
         if seconds <= 0:
             raise TimeoutError
         return min(8, seconds)
 
-    conn = HTTPSConnection(host, timeout=remaining())
-    try:
+    auth = access.headers(host, target, openalex_api_key)
+    with access.connection(HTTPSConnection(host, timeout=remaining()), openalex_api_key) as conn:
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.8", "Accept": "application/json"},
+            headers={"User-Agent": f"MolWeave/{__version__}", "Accept": "application/json", **auth},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())
         response = conn.getresponse()
+        access.check_response(host, response, openalex_api_key)
         if response.status != 200:
-            if response.status == 429:
-                raise _RateLimited(getattr(response, "headers", {}).get("Retry-After"))
             if response.status == 404:
                 raise _NotFound
             raise ValueError("服务未返回题录")
@@ -275,19 +281,9 @@ def _read_json(host, target, deadline):
                 conn.sock.settimeout(timeout)
             block = response.read1(min(65536, _MAX_RESPONSE + 1 - len(buffer)))
             if not block:
-                return json.loads(buffer)
+                return access.decode(buffer, openalex_api_key)
             buffer.extend(block)
         raise ValueError("响应超过限制")
-    finally:
-        conn.close()
-
-
-class _RateLimited(ValueError):
-    def __init__(self, delay=None):
-        super().__init__("上游限流")
-        self.seconds = (
-            int(delay) if isinstance(delay, str) and re.fullmatch("[0-9]{1,6}", delay) else None
-        )
 
 
 class _NotFound(ValueError):
@@ -556,8 +552,8 @@ def _europe_pmc(item):
     return {k: v[:600] if isinstance(v, str) else v for k, v in record.items()}
 
 
-def _request_openalex(params):
-    response = _json_request("openalex", params)
+def _request_openalex(params, *, openalex_api_key=None):
+    response = _json_request("openalex", params, **access.options(openalex_api_key))
     meta = response.get("meta", {})
     _check_page_echo(meta, "page", params.get("page", 1))
     _check_page_echo(meta, "per_page", params["per_page"])
@@ -654,7 +650,7 @@ def _cn_record(item, source):
     return normalize_paper(item, source)
 
 
-def _fetch(query, terms, start, end, requested_limit=15):
+def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=None):
     source = query["source"]
     label = _LABELS[source]
     params = query["params"]
@@ -691,12 +687,13 @@ def _fetch(query, terms, start, end, requested_limit=15):
         }
 
     def limited(rows, seconds):
-        delay = seconds if type(seconds) is int and 0 < seconds < 1_000_000 else None
-        wait = f"至少等待 {(delay + 59) // 60} 分钟再" if delay else "稍后"
-        rows, info = result("rate_limited", rows, f"上游限流，请{wait}重新预览，未切换来源。")
-        if delay:
-            info["retry_after_seconds"] = delay
-        return rows, info
+        timing, message = access.retry_info(seconds)
+        rows, info = result("rate_limited", rows, message)
+        return rows, {**info, **timing}
+
+    def unsafe():
+        rows, info = result("error", [], access.UNSAFE_MESSAGE)
+        return rows, {**info, "_stop_upstream": True}
 
     try:
         if source == "crossref":
@@ -704,7 +701,7 @@ def _fetch(query, terms, start, end, requested_limit=15):
             parse = _parse
             limit = params["rows"]
         elif source == "openalex":
-            data = _request_openalex(params)
+            data = _request_openalex(params, **access.options(openalex_api_key))
             parse = _openalex
             limit = params["per_page"]
         elif source == "doaj":
@@ -726,7 +723,9 @@ def _fetch(query, terms, start, end, requested_limit=15):
                 with doaj_slot(monotonic() + 10):
                     data = cnjournals.search_doaj(list(terms), start, end, limit, **paging)
             else:
-                data = cnjournals.search(list(terms), start, end, limit, **paging)
+                data = cnjournals.search(
+                    list(terms), start, end, limit, **paging, **access.options(openalex_api_key)
+                )
 
             def parse(item):
                 return _cn_record(item, source)
@@ -740,6 +739,10 @@ def _fetch(query, terms, start, end, requested_limit=15):
         return result("timeout", [], "超时，其他来源不受影响。")
     except _RateLimited as exc:
         return limited([], exc.seconds)
+    except access.AccessDenied as exc:
+        return result("auth_error", [], str(exc))
+    except access.UnsafeResponse:
+        return unsafe()
     except _PageMismatch:
         return result("error", [], "返回的页码、偏移量或每页数量与请求不一致，已拒收。")
     except (
@@ -797,6 +800,10 @@ def _fetch(query, terms, start, end, requested_limit=15):
         except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
             continue
     status = getattr(data, "status", None)
+    if status == "auth_error":
+        return result("auth_error", [], str(access.AccessDenied(getattr(data, "denied_status", None))))
+    if getattr(data, "unsafe_response", False) or access.reflected(rows, openalex_api_key):
+        return unsafe()
     if status == "timeout":
         return result("timeout", rows, "请求超时，未切换来源。")
     if status == "rate_limited" or getattr(data, "rate_limited", False):
@@ -820,17 +827,21 @@ def _fetch(query, terms, start, end, requested_limit=15):
     return result("ok", rows, f"返回 {len(rows)} 条题录。")
 
 
-def retrieve(preview):
+def retrieve(preview, *, openalex_api_key=None):
     """Run independent services in parallel, sharing quota between views of one service."""
     groups = {}
     for q in preview["queries"]:
         groups.setdefault(UPSTREAMS[q["source"]], []).append(q)
+    if openalex_api_key is not None:
+        if "openalex" not in groups:
+            raise ValueError("本次查询未选择 OpenAlex。")
+        access.check_public(preview, openalex_api_key)
 
-    def run(group):
-        limited = False
+    def run(group, key):
+        stopped = ""
         for q in group:
             source = q["source"]
-            if limited:
+            if stopped:
                 page = q.get("page", preview.get("page", 1))
                 yield (
                     [],
@@ -841,17 +852,30 @@ def retrieve(preview):
                         "limit": preview["limit"],
                         "status": "skipped",
                         "count": 0,
-                        "message": f"{_LABELS[source]} 第 {page} 页与前项共享上游，因限流未发送。",
+                        "message": f"{_LABELS[source]} 第 {page} 页与前项共享上游，因{stopped}未发送。",
                     },
                 )
                 continue
             rows, info = _fetch(
-                q, preview["terms"], preview["date_from"], preview["date_to"], preview["limit"]
+                q,
+                preview["terms"],
+                preview["date_from"],
+                preview["date_to"],
+                preview["limit"],
+                **access.options(key),
             )
-            limited = info["status"] == "rate_limited"
+            if info.pop("_stop_upstream", False):
+                stopped = "返回内容不安全"
+            elif info["status"] == "auth_error":
+                stopped = "访问被拒绝"
+            elif info["status"] == "rate_limited":
+                stopped = "限流"
             yield rows, info
 
     with ThreadPoolExecutor(max_workers=len(groups)) as pool:
-        tasks = [pool.submit(list, run(group)) for group in groups.values()]
+        tasks = [
+            pool.submit(list, run(group, openalex_api_key if upstream == "openalex" else None))
+            for upstream, group in groups.items()
+        ]
         by_source = {info["source"]: (rows, info) for task in tasks for rows, info in task.result()}
     return [by_source[q["source"]] for q in preview["queries"]]

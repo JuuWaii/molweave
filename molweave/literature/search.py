@@ -10,6 +10,7 @@ from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
+from . import _openalex
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve
 from .query import build_preview, validate_page
@@ -640,12 +641,12 @@ def _describe(ref, preview, searched_at):
     ref["article_evidence"] = "仅题录 · " + " · ".join(evidence) + " · 检索于 " + searched_at
 
 
-def _interactive(refs, plan, preview, warnings):
+def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
     searched_at = datetime.now(UTC).isoformat(timespec="seconds")
     providers = []
     rows_online = []
     warnings.extend(preview["warnings"])
-    for rows, status in retrieve(preview):
+    for rows, status in retrieve(preview, **_openalex.options(openalex_api_key)):
         providers.append(status)
         if status["status"] != "ok":
             warnings.append(status["message"])
@@ -685,11 +686,20 @@ def search_literature(
     limit: int = 15,
     page: int = 1,
     journal_issn: str | None = None,
+    openalex_api_key: str | None = None,
 ) -> list[dict]:
     if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
         raise ValueError("请提供项目、方案和明确的联网选项")
     if any(not isinstance(plan.get(k, ""), str) for k in ("method", "basis", "id")):
         raise ValueError("方案方法、基组和标识应为文本")
+    if openalex_api_key is not None:
+        _openalex.validate_openalex_key(openalex_api_key)
+        if (
+            not online
+            or not isinstance(sources, list)
+            or not any(s in _openalex.SOURCES for s in sources)
+        ):
+            raise ValueError("请先选择 OpenAlex 或国内 OpenAlex 并授权本次联网。")
     if journal_issn is not None and (not online or terms is None or sources is None):
         raise ValueError("单刊 ISSN 检索须先预览公开检索词和支持的来源，并授权本次联网。")
     validate_page(page, sources if isinstance(sources, list) else [])
@@ -731,7 +741,7 @@ def search_literature(
                 journal_issn=journal_issn,
                 as_of=today,
             )
-            info = _interactive(refs, plan, preview, warnings)
+            info = _interactive(refs, plan, preview, warnings, openalex_api_key=openalex_api_key)
     result = apply_rankings(list(refs.values()), project.get("rankings", {}), as_of=today)
     result.search_info = info
     result.warnings.extend(warnings)

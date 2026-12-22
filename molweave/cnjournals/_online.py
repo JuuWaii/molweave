@@ -1,8 +1,7 @@
-"""One bounded request for journal metadata. No cookies, redirects, API keys or full text."""
+"""One bounded metadata request. No redirects, cookies or persistent credentials."""
 
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from calendar import monthrange
@@ -11,6 +10,9 @@ from html import unescape
 from http.client import HTTPException, HTTPSConnection
 from time import monotonic
 from urllib.parse import urlencode, urlsplit
+
+from molweave import __version__
+from molweave.literature import _openalex
 
 from ._catalog import catalog, edition_matches, title_matches
 from ._query import _CJK, CROSSREF_HOST, DOAJ_HOST, HOST, PATH, _key, _variants, doaj_path
@@ -36,21 +38,25 @@ _PUBLISHERS = {
 
 class Records(list):
     def __init__(
-        self, rows=(), *, status="ok", message="", rate_limited=False, retry_after_seconds=None
+        self,
+        rows=(),
+        *,
+        status="ok",
+        message="",
+        rate_limited=False,
+        retry_after_seconds=None,
+        retry_at=None,
+        unsafe_response=False,
+        denied_status=None,
     ):
         super().__init__(rows)
         self.status = status
         self.warnings = [message] if message else []
         self.rate_limited = rate_limited
         self.retry_after_seconds = retry_after_seconds
-
-
-class _RateLimited(Exception):
-    def __init__(self, header=None):
-        super().__init__("上游限流")
-        self.seconds = (
-            int(header) if isinstance(header, str) and re.fullmatch("[0-9]{1,6}", header) else None
-        )
+        self.retry_at = retry_at
+        self.unsafe_response = unsafe_response
+        self.denied_status = denied_status
 
 
 class _OutsideDateWindow(Exception):
@@ -71,9 +77,10 @@ def _check_page(metadata, expected):
             raise _PageMismatch
 
 
-def _read_json(host, params):
+def _read_json(host, params, *, openalex_api_key=None):
     deadline = monotonic() + 10
-    conn = HTTPSConnection(host, timeout=8)
+    target = doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params)
+    auth = _openalex.headers(host, target, openalex_api_key)
 
     def set_remaining():
         remaining = deadline - monotonic()
@@ -82,19 +89,19 @@ def _read_json(host, params):
         if conn.sock:
             conn.sock.settimeout(min(remaining, 8))
 
-    try:
+    with _openalex.connection(HTTPSConnection(host, timeout=8), openalex_api_key) as conn:
         conn.request(
             "GET",
-            doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params),
+            target,
             headers={
-                "User-Agent": "MolWeave/0.7 (+https://github.com/JuuWaii/molweave)",
+                "User-Agent": f"MolWeave/{__version__} (+https://github.com/JuuWaii/molweave)",
                 "Accept": "application/json",
+                **auth,
             },
         )
         set_remaining()
         response = conn.getresponse()
-        if response.status == 429:
-            raise _RateLimited(getattr(response, "headers", {}).get("Retry-After"))
+        _openalex.check_response(host, response, openalex_api_key)
         if response.status != 200 or response.headers.get_content_type() != "application/json":
             raise ValueError("服务未返回题录")
         body = bytearray()
@@ -103,18 +110,16 @@ def _read_json(host, params):
             block = response.read1(min(65536, _MAX_BYTES + 1 - len(body)))
             if not block:
                 set_remaining()
-                data = json.loads(body)
+                data = _openalex.decode(body, openalex_api_key)
                 if not isinstance(data, dict):
                     raise ValueError("未识别的题录响应")
                 return data
             body.extend(block)
         raise ValueError("响应过长")
-    finally:
-        conn.close()
 
 
-def _request(params):
-    data = _read_json(HOST, params)
+def _request(params, *, openalex_api_key=None):
+    data = _read_json(HOST, params, **_openalex.options(openalex_api_key))
     if not isinstance(data.get("results"), list):
         raise TypeError("未识别的 OpenAlex 题录响应")
     _check_page(data.get("meta", {}), {"page": params.get("page", 1), "per_page": params["per_page"]})
@@ -366,7 +371,11 @@ def _doaj_record(item, selected, query, start, end):
     return row
 
 
-def retrieve(query, start, end):
+def retrieve(query, start, end, *, openalex_api_key=None):
+    if openalex_api_key is not None:
+        if query["source"] != "cnjournals":
+            raise ValueError("仅国内 OpenAlex 检索允许使用一次性密钥。")
+        _openalex.check_public(query, openalex_api_key)
     if query["source"] == "cn_crossref":
         from ._crossref import parse_item
 
@@ -379,19 +388,24 @@ def retrieve(query, start, end):
         provider = "OpenAlex"
         parse_item, fetch = _record, _request
     try:
-        items = fetch(query["params"])
+        items = fetch(query["params"], **_openalex.options(openalex_api_key))
     except TimeoutError:
         return Records(status="timeout", message="国内期刊检索超时，请稍后重新预览。")
     except _PageMismatch:
         return Records(status="error", message=f"{provider} 返回的分页信息与本次预览不符，未采用该页。")
-    except _RateLimited as exc:
+    except _openalex.AccessDenied as exc:
+        return Records(status="auth_error", message=str(exc), denied_status=exc.code)
+    except _openalex.UnsafeResponse:
+        return Records(status="error", message=_openalex.UNSAFE_MESSAGE, unsafe_response=True)
+    except _openalex.RateLimited as exc:
+        timing, message = _openalex.retry_info(exc.seconds)
         return Records(
-            status="error" if provider == "OpenAlex" else "rate_limited",
-            message=f"国内期刊的 {provider} 公共查询额度受限，请稍后重新预览。",
+            status="error" if provider == "OpenAlex" and openalex_api_key is None else "rate_limited",
+            message=f"国内期刊的 {provider} {message}",
             rate_limited=True,
-            retry_after_seconds=exc.seconds,
+            **timing,
         )
-    except (OSError, HTTPException, ValueError, TypeError, RecursionError, OverflowError):
+    except (OSError, HTTPException, ValueError, TypeError, RuntimeError, AttributeError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
     selected = {code: j for j in catalog() for code in j["issns"]}
     rows, seen = [], set()
@@ -412,6 +426,8 @@ def retrieve(query, start, end):
             row.update(page=query["page"], limit=query["limit"], position=position)
             rows.append(row)
             seen.add(key)
+    if _openalex.reflected(rows, openalex_api_key):
+        return Records(status="error", message=_openalex.UNSAFE_MESSAGE, unsafe_response=True)
     if not rows and items and excluded_by_date == len(items):
         return Records(status="empty", message="本页的发表日期在范围外或精度不足，未请求下一页。")
     if not rows and items:

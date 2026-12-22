@@ -1,5 +1,6 @@
 """MolWeave literature and bibliographic evidence."""
 
+from ._openalex import validate_openalex_key
 from .doi import lookup_dois, preview_dois
 from .export import export_bibliography, export_candidates, export_endnote
 from .rankings import import_rankings
@@ -29,4 +30,5 @@ __all__ = [
     "reference_view",
     "review_reference",
     "search_literature",
+    "validate_openalex_key",
 ]

@@ -139,6 +139,28 @@ def test_429_informs_callers_without_sleeping_retrying_or_disclosing_headers(ser
     assert len(server["calls"]) == 1 and server["closed"] == 1
 
 
+def test_key_is_rejected_before_dispatch_if_public_or_for_a_different_source(server):
+    key = "TEST-OPENALEX-ONLY-0003"
+    for preview in (cn.preview_crossref, cn.preview_doaj):
+        query = preview(TERMS, *DATES)
+        with pytest.raises(ValueError):
+            _online.retrieve(query, *DATES, openalex_api_key=key)
+    with pytest.raises(ValueError):
+        cn.search([key.lower()], *DATES, openalex_api_key=key)
+    with pytest.raises(ValueError):
+        cn.search(TERMS, *DATES, openalex_api_key=" " + key)
+    assert not server["calls"]
+
+
+@pytest.mark.parametrize("code", [401, 403])
+def test_anonymous_openalex_refusal_preserves_its_status_and_does_not_retry(server, code):
+    server.update(status=code)
+    rows = cn.search(TERMS, *DATES)
+    assert not rows and rows.status == "auth_error" and str(code) in rows.warnings[0]
+    assert rows.retry_at is None and not rows.rate_limited
+    assert len(server["calls"]) == 1
+
+
 @pytest.mark.parametrize(
     "alias,issn",
     [

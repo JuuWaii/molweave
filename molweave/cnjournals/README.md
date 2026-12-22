@@ -27,7 +27,9 @@
 | cnjournals | `preview` | `search` | [OpenAlex](https://help.openalex.org/api/filtering/) 的 `https://api.openalex.org/works` |
 | cn_doaj | `preview_doaj` | `search_doaj` | [DOAJ](https://doaj.org/api/docs) 的 `https://doaj.org/api/search/articles/` |
 
-六个函数均接收 `(terms, date_from, date_to, limit=15, *, page=1)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01。用关键字 `page` 选择第 1 至 10 页，`limit` 设定每个来源每页 1 至 50 条。两项都只接受整数。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，不使用密钥、不跟随重定向、不自动重试或切换服务。每个国内入口和对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
+六个函数均接收 `(terms, date_from, date_to, limit=15, *, page=1)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01。用关键字 `page` 选择第 1 至 10 页，`limit` 设定每个来源每页 1 至 50 条。两项都只接受整数。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，默认匿名，不跟随重定向、不自动重试或切换服务。每个国内入口和对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
+
+仅国内 OpenAlex 的 `search` 另接收可选关键字 `openalex_api_key`。确认时按用户选择传入，仅用于本次 `https://api.openalex.org` 的 Bearer 请求头。预览、国内 Crossref 和国内 DOAJ 不接收密钥。见[访问方式](../literature/README.md#openalex-本次访问方式)。
 
 - **DOAJ** 仅查文章。用 `bibjson.journal.issns` 限定刊物及已核对的其他刊号。首个主题词查题名，其余词至少一个命中题名或摘要。按年查询后在本地复核日期，只有年月或只有年份时，整月或全年须落在范围内。刊名与刊号须匹配同一目录项，国别冲突、年代不符或缺文章编号时跳过。保留上游原刊名、DOAJ 文章链接、期刊语种和文章语种，缺 DOI 时不补造。数据库更新时间不能代替出版日期。无命中不能推断期刊收录状态。
 - **Crossref** 用重复的主刊 ISSN 筛选项限定期刊。首个主题词查标题，多词时再用全部主题词检索题录。中文首词须完整出现在题名中，英文检索由上游按相关性匹配。复核刊号和刊名，保留原刊名、DOI 与日期精度。缺少语种时记为未知。若日期精度不足以判断是否在检索范围内，则略过。作者信息缺失或疑似机构地址时标记不完整。过滤明显的撤稿或更正通知，无法据此排除全部撤稿。
@@ -45,7 +47,7 @@
 
 `url` 和 `params` 给出实际请求。若响应明确回传不同的页码、偏移量或每页条数，程序会拒收。每条结果中的 `page`、`limit`、`position` 分别表示请求页、每页上限和原始页内位置。位置从 1 起算，本地排序、过滤和去重后仍保留原值。索引和相关性排序可能改变，跨页可能重复。本页不足条数或为空都不能证明已经查完。
 
-结果列表附 `.status`、`.warnings`、`.rate_limited`。遇到限流时，`.retry_after_seconds` 只保留上游明确给出的数字秒数，未知时为 `None`。异常时不生成替代记录。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
+结果列表附 `.status`、`.warnings`、`.rate_limited`。OpenAlex 拒绝访问时返回 `auth_error`。限流时 `.rate_limited` 为真，有效的 `Retry-After` 可给出 `.retry_after_seconds` 和 `.retry_at`（UTC），未知时为 `None`。兼容旧调用，直接匿名调用 `search` 遇 429 的 `.status` 仍为 `error`，工作台统一显示 `rate_limited`。异常时不生成替代记录。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
 
 ## 离线目录与维护
 

@@ -17,12 +17,21 @@ __all__ = [
 
 
 def search(
-    terms: list[str], date_from: str, date_to: str, limit: int = 15, *, page: int = 1
+    terms: list[str],
+    date_from: str,
+    date_to: str,
+    limit: int = 15,
+    *,
+    page: int = 1,
+    openalex_api_key: str | None = None,
 ) -> list[dict]:
     """Use only after the caller has confirmed the corresponding preview for this request."""
     from ._online import retrieve
 
-    return retrieve(preview(terms, date_from, date_to, limit, page=page), date_from, date_to)
+    query = preview(terms, date_from, date_to, limit, page=page)
+    if openalex_api_key is not None:
+        return retrieve(query, date_from, date_to, openalex_api_key=openalex_api_key)
+    return retrieve(query, date_from, date_to)
 
 
 def search_crossref(

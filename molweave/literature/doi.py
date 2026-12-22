@@ -8,7 +8,7 @@ from http.client import HTTPException
 from time import monotonic
 from urllib.parse import quote, unquote
 
-from . import online
+from . import _openalex, online
 from .records import LABELS
 from .search import References, _reference, apply_rankings
 
@@ -107,22 +107,27 @@ def _request_doi(doi, deadline):
         )
 
 
-def _request_openalex_doi(doi, deadline):
+def _request_openalex_doi(doi, deadline, *, openalex_api_key=None):
     return online._read_json(
-        online._ENDPOINTS["openalex"][0], _path(doi, "openalex"), min(deadline, monotonic() + 10)
+        online._ENDPOINTS["openalex"][0],
+        _path(doi, "openalex"),
+        min(deadline, monotonic() + 10),
+        **_openalex.options(openalex_api_key),
     )
 
 
-def _one(doi, deadline, source):
+def _one(doi, deadline, source, *, openalex_api_key=None):
     try:
         if source == "openalex":
-            item = _request_openalex_doi(doi, deadline)
+            item = _request_openalex_doi(doi, deadline, **_openalex.options(openalex_api_key))
             alternate = (item.get("ids") or {}).get("doi")
             if online.doi_key(item.get("doi")) != doi or (
                 alternate and online.doi_key(alternate) != doi
             ):
                 return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
             paper = online._openalex(item, exact=True)
+            if _openalex.reflected(paper, openalex_api_key):
+                raise _openalex.UnsafeResponse(_openalex.UNSAFE_MESSAGE)
         else:
             response = _request_doi(doi, deadline)
             if response.get("status") != "ok" or response.get("message-type", "work") != "work":
@@ -140,8 +145,9 @@ def _one(doi, deadline, source):
         return paper, "ok", "已取得题录，原文方法待核对。"
     except online._NotFound:
         return None, "not_found", "此来源未收录该 DOI 或未找到记录。"
-    except online._RateLimited:
-        return None, "rate_limited", "上游限流，请稍后重新预览。"
+    except (online._RateLimited, _openalex.AccessDenied, _openalex.UnsafeResponse):
+        # The whole remaining batch shares this upstream and access mode.
+        raise
     except TimeoutError:
         return None, "timeout", "请求超时。"
     except (
@@ -153,7 +159,7 @@ def _one(doi, deadline, source):
         KeyError,
         IndexError,
         OverflowError,
-        RecursionError,
+        RuntimeError,
     ):
         return None, "error", "请求失败或题录格式异常，未切换来源。"
 
@@ -166,6 +172,7 @@ def lookup_dois(
     source: str = "crossref",
     online: bool = False,
     as_of: date | None = None,
+    openalex_api_key: str | None = None,
 ) -> References:
     """Return just this batch. The workbench consumes the single-use preview before calling."""
     if online is not True:
@@ -178,20 +185,34 @@ def lookup_dois(
     ):
         raise ValueError("请提供有效的项目和方案。")  # noqa: TRY004 - public API
     preview = preview_dois(dois, source=source)
+    if openalex_api_key is not None:
+        if source != "openalex":
+            raise ValueError("请仅在选用 OpenAlex 补录 DOI 时使用一次性密钥。")
+        _openalex.check_public(preview, openalex_api_key)
     label = LABELS[source]
     searched_at = datetime.now(UTC).isoformat(timespec="seconds")
     deadline = monotonic() + _MAX_SECONDS
     rows, providers, warnings = [], [], []
-    limited = False
+    stopped = ""
     for index, query in enumerate(preview["queries"], 1):
         doi = query["doi"]
-        if limited:
-            paper, status, text = None, "skipped", "上游限流，未发送。"
+        timing = {}
+        if stopped:
+            paper, status, text = None, "skipped", f"{stopped}，未发送。"
         elif monotonic() >= deadline:
             paper, status, text = None, "skipped", "本批时间预算已用完，未发送。"
         else:
-            paper, status, text = _one(doi, deadline, source)
-            limited = status == "rate_limited"
+            try:
+                paper, status, text = _one(doi, deadline, source, **_openalex.options(openalex_api_key))
+            except _openalex.RateLimited as exc:
+                timing, text = _openalex.retry_info(exc.seconds)
+                paper, status, stopped = None, "rate_limited", "上游限流"
+            except _openalex.AccessDenied as exc:
+                paper, status, stopped = None, "auth_error", "访问被拒绝"
+                text = str(exc)
+            except _openalex.UnsafeResponse:
+                paper, status, stopped = None, "error", "返回内容不安全"
+                text = _openalex.UNSAFE_MESSAGE
         caution = paper.get("author_note", "") if paper else ""
         message = label + " · " + doi + " · " + text + caution
         providers.append(
@@ -202,6 +223,7 @@ def lookup_dois(
                 "status": status,
                 "count": int(paper is not None),
                 "message": message,
+                **timing,
             }
         )
         if status != "ok" or caution:
