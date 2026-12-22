@@ -15,13 +15,17 @@ from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve
 from .query import build_preview
 from .rankings import JOURNALS, classify
 from .records import (
+    IMPORT_SOURCES,
     LABELS,
     classify_fields,
+    difference_note,
     domestic_directory,
     journal_origin,
     merge_references,
     normalize_paper,
+    ordinary_only,
     reference_key,
+    source_snapshot,
 )
 
 
@@ -373,19 +377,21 @@ def _reference(paper, match, plan):
     )
     source = "builtin" if match else ref.pop("source", "crossref")
     ref["sources"] = [source]
+    classify_fields(ref)
+    mode = "builtin" if match else "import" if source in IMPORT_SOURCES else "keyword"
     ref["source_records"] = [
         {
+            **source_snapshot(ref),
             "source": source,
+            "mode": mode,
+            "searched_at": ref["searched_at"],
             "position": ref.pop("position", 0),
             "source_id": ref.get("source_id", ""),
             "country": ref.get("country", "unknown"),
             "domestic": ref.get("domestic"),
-            "issns": ref.get("issns", [])[:],
-            "journal": ref.get("journal", ""),
             "equivalent_hits": ref.pop("equivalent_hits", []),
             "import_format": ref.get("import_format", ""),
             "metadata_url": ref["metadata_url"],
-            "date": ref["date"],
             "title_hits": ref.pop("title_hits", []),
             "abstract_hits": ref.pop("abstract_hits", []),
         }
@@ -421,6 +427,8 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
     for item in references:
         ref = deepcopy(item)
         try:
+            if ordinary_only(ref):
+                raise ValueError("普通书目副本不能参与严格引用和分区核验。")
             classify_fields(ref)
             journal_origin(ref, directory)
             _dated(ref, today)
@@ -436,6 +444,10 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
                 ref["evidence"] += " · " + ref["domestic_evidence"]
             if ref.get("domestic_conflict"):
                 results.warnings.append("题录的刊名、ISSN 或国别冲突，未判定国内归属。")
+            if ref["metadata_differences"]:
+                ref["evidence"] += " · " + difference_note(ref)
+            if ref.get("author_note"):
+                ref["evidence"] += " · " + ref["author_note"]
             ref["candidate_exportable"] = candidate_exportable(ref)
             ref["bibliography_exportable"] = bibliography_exportable(ref)
         except (KeyError, TypeError, AttributeError, IndexError) as exc:
@@ -535,6 +547,13 @@ def _describe(ref, preview, searched_at):
     ref["search_mechanisms"] = preview["mechanisms"][:]
     if "builtin" in ref["sources"]:
         return
+    # Indexing tags for this query only. Never modify an existing project
+    # citation when a later lookup happens to add language or country details.
+    for key in ("country", "language", "domestic"):
+        if ref.get(key) in (None, "", "unknown"):
+            values = {r[key] for r in ref["source_records"] if r.get(key) not in (None, "", "unknown")}
+            if len(values) == 1:
+                ref[key] = values.pop()
     sources = LABELS
     evidence = []
     title_hits = set()
@@ -594,7 +613,9 @@ def _interactive(refs, plan, preview, warnings):
         if status["status"] != "ok":
             warnings.append(status["message"])
         for pos, paper in enumerate(rows, 1):
-            rows_online.append(_reference({**paper, "position": pos}, None, plan))
+            rows_online.append(
+                _reference({**paper, "position": pos, "searched_at": searched_at}, None, plan)
+            )
     combined = merge_references([*refs.values(), *rows_online])
     refs.clear()
     count = 0

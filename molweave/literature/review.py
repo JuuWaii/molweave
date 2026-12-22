@@ -9,6 +9,7 @@ from datetime import date
 from urllib.parse import unquote, urlsplit
 
 from .online import doi_key
+from .records import ordinary_only
 from .search import apply_rankings, window_start
 
 
@@ -115,6 +116,8 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         or review.get("confirmed") is not True
     ):
         raise ValueError("请明确勾选已逐项核对原文、题录和选定方案")
+    if ordinary_only(reference):
+        raise ValueError("普通书目副本不参与原文核验，请核对独立检索取得的原始题录。")
     if reference.get("user_review") or reference.get("method_verified") or reference.get("verified"):
         raise ValueError("已有核查证据，不能覆盖内置证据或重复核对")
     doi = doi_key(reference.get("doi"))

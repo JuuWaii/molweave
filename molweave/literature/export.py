@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from .online import doi_key
-from .records import reference_key
+from .records import LABELS, ordinary_only, reference_key
 
 
 def _line(value):
@@ -32,11 +32,26 @@ def _record(r, doi, *, candidate=False, general=False):
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
     if general:
         marker = "MolWeave 普通书目"
-        status = "另有经核查的方法步骤" if r.get("verified") else "未核实或不符合严格筛选"
-        note = f"{marker}，{status}。此处为独立书目，不作为严格引用。{note}"
+        if ordinary_only(r):
+            # Keep audit notes and source alternatives in the project, not in shared libraries.
+            audit = r.get("curation") or {}
+            action = {"manual": "人工新建", "corrected": "人工校补", "reused": "跨项目复用"}.get(
+                audit.get("kind"), "独立副本"
+            )
+            note = f"{marker}，{action}。未核实原文方法及分区，不作为严格引用。"
+            compared = [
+                LABELS[row["source"]]
+                for row in audit.get("options", [])
+                if row.get("record") and row.get("source") in ("crossref", "openalex")
+            ]
+            if compared:
+                note += " · 比对来源 " + " / ".join(compared)
+        else:
+            status = "另有经核查的方法步骤" if r.get("verified") else "未核实或不符合严格筛选"
+            note = f"{marker}，{status}。此处为独立书目，不作为严格引用。{note}"
     if r.get("sources"):
         note += " · 来源 " + " / ".join(r["sources"])
-    if r.get("search_terms"):
+    if r.get("search_terms") and not ordinary_only(r):
         note += " · 检索词 " + " | ".join(r["search_terms"])
         note += " · 检索时间 " + _line(r.get("searched_at"))
     authors = [_line(a) for a in r["authors"]]
@@ -95,7 +110,8 @@ def bibliography_exportable(r):
 
 def candidate_exportable(ref):
     return bool(
-        ref.get("verified") is False
+        not ordinary_only(ref)
+        and ref.get("verified") is False
         and not any(ref.get("eligible", {}).values())
         and not ref.get("metadata_incomplete")
         and bibliography_exportable(ref)
@@ -121,6 +137,9 @@ def _export(references, out_dir, *, candidate, general=False):
         raise ValueError("请提供已确认的文献列表")
     rows, warnings = {}, []
     for r in references:
+        if ordinary_only(r) and not general:
+            warnings.append("校补、新建或复用的副本仅可导出为普通书目。")
+            continue
         if general:
             if not bibliography_exportable(r):
                 warnings.append("题录缺少可导入的作者、题名、载体或年份，已跳过。")

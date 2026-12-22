@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.3，兼容 0.1 与 0.2 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals` 和 `molweave.bibliography`，无需附带原文或用户分区表。
+适配 MolWeave v0.4，兼容 0.1–0.3 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 检索与导入
 
@@ -13,10 +13,16 @@
 
 ## 按 DOI 精确补录
 
-1. 调用 `preview_dois(dois)` 离线检查 1–8 项输入。支持常用 ASCII DOI、`doi:` 前缀和规范 `doi.org` 或 `dx.doi.org` 链接。统一小写并按首次出现顺序去重，展示每条 GET 请求。含账号、查询串、锚点、嵌套网址、路径或不可识别字符时整批不发送。含特殊符号的早期 DOI 可改用本地书目导入。
-2. 核对公开范围并单独授权，服务层消费一次性预览后调用 `lookup_dois(project, plan, dois=view["dois"], online=True)`。仅向固定 `https://api.crossref.org/works/` 路径追加已编码的 DOI。按序请求，整批时间预算 45 秒。忽略原输入网址，不访问出版商页面，不发体系、项目名、邮箱或其他个人信息。关闭重定向，拒收 DOI 不一致的返回值。
-3. 每项结果保存在 `.search_info["providers"]`，含 DOI、状态、数量及安全提示。未找到只说明 Crossref 本次未返回相应记录。部分失败保留成功项，题录字段不全提示待核。保留首次发表日或原有年、月精度，未提供日时不补日期。无效更新、类型不支持或缺发表信息的记录不补录。
-4. 仅返回本批候选，由服务层与项目题录合并后重算分区。重复补录不会覆盖内置方法证据。已过两年但书目完整的记录可选入普通书目。DOI 精确命中不能自动证明计算方法、基组或相关性。
+1. 调用 `preview_dois(dois, source="crossref")` 离线检查 1–8 项输入。一次选一个来源，默认 Crossref，也可选 `source="openalex"`。支持常用 ASCII DOI、`doi:` 前缀和规范 `doi.org` 或 `dx.doi.org` 链接。统一小写并按首次出现顺序去重，展示每条 GET 请求。含账号、查询串、锚点、嵌套网址、路径或不可识别字符时整批不发送。含特殊符号的早期 DOI 可改用本地书目导入。
+2. 核对公开范围并单独授权，服务层消费一次性预览后调用 `lookup_dois(project, plan, dois=view["dois"], source=view["sources"][0], online=True)`。只向所选的 `https://api.crossref.org/works/` 或 [OpenAlex 单条查询接口](https://help.openalex.org/api/get-single-entities/) `https://api.openalex.org/works/doi:` 追加已编码的 DOI。按序请求，整批时间预算 45 秒。忽略原输入网址，不访问出版商页面，不发体系、项目名、邮箱或其他个人信息。禁止重定向和静默切换来源，拒收 DOI 不一致的返回值。
+3. 每项结果保存在 `.search_info["providers"]`，含来源、DOI、状态、数量及提示。未找到只说明该源本次未返回相应记录。部分失败保留成功项，限流后停止发送剩余项。题录缺作者或署名可能截断时标记 `partial`，不可直接导出。OpenAlex 优先采用论文署名，保留原序，1 月 1 日可能是占位日期，保守处理为年。已过两年但书目完整的记录可选入普通书目。
+4. 仅返回本批候选，由服务层与项目题录合并后重算分区。相同 DOI 的新题录保留为待比对来源，不用较完整的作者、标题或日期覆盖旧项。各源规范化字段在 `source_records`，差异字段名见 `metadata_differences`。旧项目未保存的字段保持缺失。DOI 命中不证明计算方法、基组或相关性。
+
+## 比对与校补
+
+双源比对需要另行预览并授权同一个 DOI 的两个请求。两份独立结果交给 `curation.compare`，用户可对照原文逐字段确认。以[这篇锂离子吸附文章](https://www.whxb.pku.edu.cn/article/2016/1000-6818/WHXB20160429.shtml)为例，2026-12-22 实测 Crossref 可提取“刘忠范”，另有一条作者数据无法识别，OpenAlex 返回“忠范 刘”。请核实姓名和次序，避免把不完整的署名直接写入个人文库。
+
+手工新建、校补及复用产生独立的 `project.curated` 条目，仅供普通书目。原题录、对照值和校补依据留于本机项目。勿将副本传给 `merge_references`、`apply_rankings` 或 `review_reference`。普通 RIS/ENW 备注标明操作及来源，省略个人校补依据、原始选项和原项目检索词。严格引用及候选导出均跳过这些副本。
 
 ## 严格引用和普通书目
 

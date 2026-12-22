@@ -40,6 +40,58 @@ _FIELDS = (
     "document_type",
     "metadata_incomplete",
 )
+_DISPLAY_FIELDS = {
+    "title": "题名",
+    "authors": "作者",
+    "journal": "载体",
+    "date": "日期",
+    "doi": "DOI",
+    "volume": "卷",
+    "issue": "期",
+    "pages": "页码",
+    "article_number": "文号",
+    "issn": "ISSN",
+    "document_type": "类型",
+    "language": "语种",
+    "keywords": "关键词",
+    "classifications": "分类",
+}
+
+
+def ordinary_only(ref):
+    """Separate curated general records even if verification flags are stale."""
+    return "curation" in ref or str(ref.get("id", "")).startswith("bib-")
+
+
+def source_snapshot(ref):
+    """Copy normalized public fields only. Never backfill a prior version's missing fields."""
+    snapshot = {
+        k: deepcopy(ref.get(k, [] if k in {"authors", "keywords", "classifications"} else ""))
+        for k in _DISPLAY_FIELDS
+    }
+    snapshot.update(
+        year=int(ref["date"][:4]),
+        issns=ref["issns"][:],
+        metadata_incomplete=bool(ref.get("metadata_incomplete") or not ref.get("authors")),
+        author_note=ref.get("author_note", ""),
+    )
+    return snapshot
+
+
+def _differences(records):
+    # Explicitly empty arrays/strings differ from populated ones. Unknown legacy
+    # fields were never captured and must not look like an empty byline.
+    result = []
+    for key in _DISPLAY_FIELDS:
+        values = [record[key] for record in records if key in record]
+        if any(v != values[0] for v in values[1:]):
+            result.append(key)
+    return result
+
+
+def difference_note(ref):
+    fields = "、".join(_DISPLAY_FIELDS[k] for k in ref["metadata_differences"])
+    return f"来源记录的{fields}有差异，请对照原文核实。"
 
 
 def _text(v, limit=600):
@@ -172,6 +224,7 @@ def classify_fields(ref):
             else "crossref"
         ]
     ref.setdefault("source_records", [])
+    ref["metadata_differences"] = _differences(ref["source_records"])
     ref["upstreams"] = list(dict.fromkeys(UPSTREAMS[s] for s in ref["sources"] if s in UPSTREAMS))
     for row in ref["source_records"]:
         if row.get("source") in UPSTREAMS:
@@ -290,39 +343,76 @@ def _merge_pair(old, new):
         winner = old
     elif builtin(new) and new.get("method_verified"):
         winner = new
-    elif old.get("doi") and not new.get("doi"):
+    elif old.get("user_review") or old.get("doi") and not new.get("doi"):
         winner = old
-    elif old.get("user_review"):
-        winner = old if all(old.get(k) == new.get(k) for k in _FIELDS) else new
     elif new.get("user_review") or new.get("doi") and not old.get("doi"):
         winner = new
     elif builtin(old) or builtin(new):
         winner = old if builtin(old) else new
+    elif old.get("doi") and new.get("doi"):
+        # A more complete hit is an alternative for human comparison only.
+        winner = old
     else:
         winner = max([new, old], key=_quality)
     result = deepcopy(winner)
-    records = old.get("source_records", [])[:]
+    if (
+        winner is old
+        and old.get("user_review")
+        and new.get("doi")
+        and any(old.get(k) != new.get(k) for k in _FIELDS)
+    ):
+        # The prior attestation cannot apply to a changed record. Restore the
+        # original, unchecked candidate instead of adopting incoming metadata.
+        result.pop("user_review")
+        result.pop("full_text_url", None)
+        original_match = result.pop("original_match", None)
+        if original_match:
+            result.update(original_match)
+        else:
+            result.update(
+                coverage="candidate",
+                cited_method="",
+                cited_basis="",
+                article_evidence="仅题录，来源记录有变动。",
+                relevance="请重新核对题录和原文。",
+            )
+        result.update(
+            method_verified=False,
+            metadata_verified=False,
+            verified=False,
+            eligible={"jcr": False, "cas": False},
+            evidence=result["article_evidence"],
+            candidate_exportable=False,
+        )
+    records = deepcopy(old.get("source_records", []))
 
     def record_id(row):
         return (
             row["source"],
             row.get("mode", "keyword"),
             row.get("metadata_url"),
-            row.get("date"),
             row.get("source_id"),
             row.get("import_format"),
             row.get("country"),
             row.get("domestic"),
-            row.get("journal"),
+            row.get("metadata_incomplete"),
+            # Already grouped by DOI. An otherwise identical copy from the
+            # same upstream work ID can also arrive without a DOI.
+            *(
+                tuple(row[k]) if isinstance(row.get(k), list) else row.get(k)
+                for k in _DISPLAY_FIELDS
+                if k != "doi"
+            ),
             tuple(row.get("issns", [])),
         )
 
     known = {record_id(row) for row in records}
     for row in new.get("source_records", []):
         if record_id(row) not in known:
-            records.append(row)
+            records.append(deepcopy(row))
             known.add(record_id(row))
     result["source_records"] = records
+    result["metadata_differences"] = _differences(records)
     result["sources"] = list(
         dict.fromkeys(
             [*old.get("sources", ["builtin"] if builtin(old) else []), *new.get("sources", [])]
@@ -348,6 +438,8 @@ def _merge_pair(old, new):
     for key in ("searched_at", "search_terms", "search_systems", "search_mechanisms"):
         if new.get(key):
             result[key] = deepcopy(new[key])
+    if old.get("doi") and new.get("doi"):
+        return result
     for key in ("country", "language", "domestic"):
         if result.get(key) in (None, "", "unknown"):
             result[key] = next(
@@ -363,6 +455,8 @@ def merge_references(refs):
     by_id = {}
     aliases = {}
     for ref in refs:
+        if ordinary_only(ref):
+            raise ValueError("普通书目副本须单独保存，不能合并到待核题录或严格引用。")
         if ref.get("doi") and ref.get("authors"):
             aliases.setdefault((_citation_key(ref), ref.get("plan_id")), set()).add(reference_key(ref))
     for ref in refs:
@@ -412,7 +506,8 @@ def filter_references(
             except ValueError:
                 start = date(now.year - 2, 2, 28)
             if (
-                not r.get("verified")
+                ordinary_only(r)
+                or not r.get("verified")
                 or (scheme and not r["eligible"][scheme])
                 or len(day) != 10
                 or not start <= date.fromisoformat(day) <= now

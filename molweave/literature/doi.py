@@ -1,4 +1,4 @@
-"""Local DOI validation, one fixed Crossref endpoint and per-work outcomes."""
+"""Local DOI validation and bounded lookup on one explicitly chosen public service."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from time import monotonic
 from urllib.parse import quote, unquote
 
 from . import online
+from .records import LABELS
 from .search import References, _reference, apply_rankings
 
 # Accept common citation syntax without interpreting the supplied string as a URL.
@@ -23,6 +24,7 @@ _UNSAFE = re.compile(
     r"|(?:^|/)(?:[a-z0-9-]+\.)+(?:com|cn|net|org|edu|gov|io|local|test|invalid)(?:/|$)"
 )
 _MAX_SECONDS = 45.0
+_PREFIXES = {"crossref": "/", "openalex": "/doi:"}
 
 
 def _normalize(value):
@@ -48,12 +50,15 @@ def _normalize(value):
     return canonical
 
 
-def _path(doi):
-    return "/works/" + quote(doi, safe="/")
+def _path(doi, source="crossref"):
+    return online._ENDPOINTS[source][1] + _PREFIXES[source] + quote(doi, safe="/")
 
 
-def preview_dois(dois: list[str]) -> dict:
+def preview_dois(dois: list[str], *, source: str = "crossref") -> dict:
     """Return the same canonical preview for a pasted resolver URL and its raw DOI."""
+    if not isinstance(source, str) or source not in _PREFIXES:
+        raise ValueError("每次 DOI 补录请只选择 Crossref 或 OpenAlex。")
+    label, host = LABELS[source], online._ENDPOINTS[source][0]
     if not isinstance(dois, list) or not 1 <= len(dois) <= 8:
         raise ValueError("一次请提供 1 至 8 个公开 DOI，每行一项。")
     normalized = []
@@ -67,12 +72,12 @@ def preview_dois(dois: list[str]) -> dict:
             normalized.append(doi)
     queries = []
     for doi in normalized:
-        endpoint = "https://api.crossref.org" + _path(doi)
+        endpoint = "https://" + host + _path(doi, source)
         queries.append(
             {
                 "doi": doi,
-                "source": "crossref",
-                "upstream": "crossref",
+                "source": source,
+                "upstream": source,
                 "endpoint": endpoint,
                 "url": endpoint,
                 "query": "GET " + endpoint,
@@ -83,12 +88,12 @@ def preview_dois(dois: list[str]) -> dict:
         "kind": "doi",
         "dois": normalized,
         "terms": [],
-        "sources": ["crossref"],
-        "upstreams": ["crossref"],
+        "sources": [source],
+        "upstreams": [source],
         "queries": queries,
         "warnings": [
             (
-                "只向 Crossref 发送所列 DOI，重复项合并。请确认这些标识可以公开。"
+                f"只向 {label} 发送所列 DOI，重复项合并。请确认这些标识可以公开。"
                 "失败时不自动改搜标题或切换来源。补录仅提供候选题录，不代表已核对原文或分区。"
             )
         ],
@@ -97,18 +102,35 @@ def preview_dois(dois: list[str]) -> dict:
 
 def _request_doi(doi, deadline):
     with online.crossref_slot(deadline, single=True):
-        return online._read_json("api.crossref.org", _path(doi), min(deadline, monotonic() + 10))
+        return online._read_json(
+            online._ENDPOINTS["crossref"][0], _path(doi), min(deadline, monotonic() + 10)
+        )
 
 
-def _one(doi, deadline):
+def _request_openalex_doi(doi, deadline):
+    return online._read_json(
+        online._ENDPOINTS["openalex"][0], _path(doi, "openalex"), min(deadline, monotonic() + 10)
+    )
+
+
+def _one(doi, deadline, source):
     try:
-        response = _request_doi(doi, deadline)
-        if response.get("status") != "ok" or response.get("message-type", "work") != "work":
-            raise ValueError("无效响应")
-        item = response["message"]
-        if online.doi_key(item.get("DOI")) != doi:
-            return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
-        paper = online._parse(item, exact=True)
+        if source == "openalex":
+            item = _request_openalex_doi(doi, deadline)
+            alternate = (item.get("ids") or {}).get("doi")
+            if online.doi_key(item.get("doi")) != doi or (
+                alternate and online.doi_key(alternate) != doi
+            ):
+                return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
+            paper = online._openalex(item, exact=True)
+        else:
+            response = _request_doi(doi, deadline)
+            if response.get("status") != "ok" or response.get("message-type", "work") != "work":
+                raise ValueError("无效响应")
+            item = response["message"]
+            if online.doi_key(item.get("DOI")) != doi:
+                return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
+            paper = online._parse(item, exact=True)
         if not paper:
             return None, "unsupported", "题录缺少必要的发表信息、属于更新记录或类型不支持。"
         if paper.get("metadata_incomplete") or not paper["authors"]:
@@ -117,9 +139,9 @@ def _one(doi, deadline):
             return paper, "ok", "仅年或月精度，可选入普通书目，缺少具体日期不能核准严格引用。"
         return paper, "ok", "已取得题录，原文方法待核对。"
     except online._NotFound:
-        return None, "not_found", "Crossref 未收录该 DOI 或未找到记录。"
+        return None, "not_found", "此来源未收录该 DOI 或未找到记录。"
     except online._RateLimited:
-        return None, "rate_limited", "Crossref 限流，请稍后重新预览。"
+        return None, "rate_limited", "上游限流，请稍后重新预览。"
     except TimeoutError:
         return None, "timeout", "请求超时。"
     except (
@@ -137,7 +159,13 @@ def _one(doi, deadline):
 
 
 def lookup_dois(
-    project: dict, plan: dict, *, dois: list[str], online: bool = False, as_of: date | None = None
+    project: dict,
+    plan: dict,
+    *,
+    dois: list[str],
+    source: str = "crossref",
+    online: bool = False,
+    as_of: date | None = None,
 ) -> References:
     """Return just this batch. The workbench consumes the single-use preview before calling."""
     if online is not True:
@@ -149,7 +177,8 @@ def lookup_dois(
         or not isinstance(project.get("rankings", {}), dict)
     ):
         raise ValueError("请提供有效的项目和方案。")  # noqa: TRY004 - public API
-    preview = preview_dois(dois)
+    preview = preview_dois(dois, source=source)
+    label = LABELS[source]
     searched_at = datetime.now(UTC).isoformat(timespec="seconds")
     deadline = monotonic() + _MAX_SECONDS
     rows, providers, warnings = [], [], []
@@ -161,25 +190,26 @@ def lookup_dois(
         elif monotonic() >= deadline:
             paper, status, text = None, "skipped", "本批时间预算已用完，未发送。"
         else:
-            paper, status, text = _one(doi, deadline)
+            paper, status, text = _one(doi, deadline, source)
             limited = status == "rate_limited"
-        message = doi + " · " + text
+        caution = paper.get("author_note", "") if paper else ""
+        message = label + " · " + doi + " · " + text + caution
         providers.append(
             {
-                "source": "crossref",
-                "upstream": "crossref",
+                "source": source,
+                "upstream": source,
                 "doi": doi,
                 "status": status,
                 "count": int(paper is not None),
                 "message": message,
             }
         )
-        if status != "ok":
+        if status != "ok" or caution:
             warnings.append(message)
         if paper is None:
             continue
         ref = _reference(
-            {**paper, "source": "crossref", "position": index, "metadata_url": query["endpoint"]},
+            {**paper, "source": source, "position": index, "metadata_url": query["endpoint"]},
             None,
             plan,
         )
@@ -188,8 +218,8 @@ def lookup_dois(
             searched_at=searched_at,
             provider_position=index,
             search_terms=[],
-            relevance="Crossref 精确匹配 DOI。未核对原文方法、基组或与当前方案的关系。",
-            article_evidence="仅 Crossref 题录 · DOI 精确补录 · "
+            relevance=f"{label} 精确匹配 DOI。{caution}未核对原文方法、基组或与当前方案的关系。",
+            article_evidence=f"仅 {label} 题录 · DOI 精确补录 · "
             + query["endpoint"]
             + " · 检索于 "
             + searched_at,

@@ -205,7 +205,7 @@ def _read_json(host, target, deadline):
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.3", "Accept": "application/json"},
+            headers={"User-Agent": "MolWeave/0.4", "Accept": "application/json"},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())
@@ -285,6 +285,13 @@ def _crossref_author(person):
     return family + ", " + given if given else family
 
 
+def _notice(title):
+    return re.match(
+        r"(?i)^(?:retract(?:ed|ion)\b|withdraw(?:n|al)\b|corrigendum\b|erratum\b|correction\b|撤稿|撤回声明|更正声明|勘误)",
+        title,
+    )
+
+
 def _parse(item, *, exact=False):
     doi = doi_key(item.get("DOI"))
     typ = item.get("type")
@@ -308,10 +315,7 @@ def _parse(item, *, exact=False):
     if not isinstance(item.get("title"), list) or not isinstance(item.get("container-title", []), list):
         return None
     title = _clean(item["title"][0])
-    if re.match(
-        r"(?i)^(?:retract(?:ed|ion)\b|withdraw(?:n|al)\b|corrigendum\b|erratum\b|correction\b|撤稿|撤回声明|更正声明|勘误)",
-        title,
-    ):
+    if _notice(title):
         return None
     journal = _clean((item.get("container-title") or [""])[0])
     if kind in {"book", "thesis"}:
@@ -358,7 +362,8 @@ def _parse(item, *, exact=False):
     }
     # Keep truncated results visible, never export a silently shortened citation.
     record["metadata_incomplete"] = (
-        len(authors) != len(item.get("author", []))
+        not authors
+        or len(authors) != len(item.get("author", []))
         or any(len(a) > 600 for a in authors)
         or any(isinstance(v, str) and len(v) > 600 for v in record.values())
     )
@@ -477,10 +482,25 @@ def _request_openalex(params):
     return rows[: params["per_page"]]
 
 
-def _openalex(item):
+def _openalex_author(authorship):
+    # The work's byline may differ from the consolidated author profile.
+    name = _clean(authorship.get("raw_author_name")) or _clean(
+        (authorship.get("author") or {}).get("display_name")
+    )
+    if len(name) > 200 or re.search(r"(?i)https?://|@|\bORCID\b", name):
+        return ""
+    return name
+
+
+def _openalex(item, *, exact=False):
     from .records import normalize_paper
 
-    if item.get("is_retracted") or item.get("type") in {"retraction", "erratum", "correction"}:
+    title = _clean(item.get("title"))
+    if (
+        item.get("is_retracted")
+        or item.get("type") in {"retraction", "erratum", "correction", "withdrawal"}
+        or _notice(title)
+    ):
         return None
     source = (item.get("primary_location") or {}).get("source") or {}
     if source.get("is_suspected_hijacked"):
@@ -492,7 +512,11 @@ def _openalex(item):
         "book": "book",
         "dissertation": "thesis",
         "proceedings-article": "conference",
-    }.get(item.get("type"), "other")
+        "book-chapter": "other",
+    }.get(item.get("type"))
+    if exact and not typ:
+        return None
+    typ = typ or "other"
     if source.get("type") == "conference":
         typ = "conference"
     elif typ in ("journal-article", "review") and source.get("type") != "journal":
@@ -504,22 +528,19 @@ def _openalex(item):
     pages = str(first) if first else ""
     if first and last and last != first:
         pages += f"-{last}"
-    authors = [
-        _clean((a.get("author") or {}).get("display_name") or a.get("raw_author_name"))
-        for a in item.get("authorships", [])
-    ]
+    authors = [_openalex_author(a) for a in (item.get("authorships") or [])[:100]]
     url = _clean(item.get("id"))
     if not re.fullmatch(r"https://openalex\.org/W[0-9]+", url):
         url = ""
     published = _clean(item.get("publication_date"))
     if published.endswith("-01-01"):
         published = published[:4]  # OpenAlex may normalize a year-only date to 1 January.
-    return normalize_paper(
+    paper = normalize_paper(
         {
-            "title": _clean(item.get("title")),
+            "title": title,
             "doi": item.get("doi"),
             "date": published,
-            "year": published[:4] or item.get("publication_year"),
+            "year": item.get("publication_year") or published[:4],
             "journal": venue,
             "issns": source.get("issn") or [],
             "source_url": url,
@@ -530,10 +551,16 @@ def _openalex(item):
             "pages": pages,
             "language": item.get("language") or "unknown",
             "document_type": typ,
-            "metadata_incomplete": len(authors) >= 100 or not all(authors),
+            "metadata_incomplete": not authors
+            or len(authors) >= 100
+            or not all(authors)
+            or bool(item.get("is_authors_truncated")),
         },
         "openalex",
     )
+    if any(re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) for name in authors):
+        paper["author_note"] = "OpenAlex 署名按来源顺序保留，请对照期刊原文核实姓、名和作者次序。"
+    return paper
 
 
 def _cn_record(item, source):
