@@ -7,8 +7,9 @@ import threading
 import time
 from collections import OrderedDict
 
-from . import curation, literature, records, workflow
+from . import curation, literature, records, retrieval, workflow
 from .models import (
+    ComparePreview,
     CompareSources,
     CurationPreview,
     CurationRemove,
@@ -16,7 +17,6 @@ from .models import (
     ReuseList,
     ReusePreview,
     ReuseSave,
-    ReviewKey,
 )
 from .storage import Conflict, Forbidden, encode, public_project, timestamp
 
@@ -72,25 +72,27 @@ def comparison_preview(p, request):
     # Validate the original before offering a network confirmation.
     doi = curation.compare(ref, options={})["original"]["doi"]
     views = [literature.preview_dois([doi], source=src) for src in SOURCES]
-    return {
+    view = {
         "reference_id": ref["id"],
         "doi": doi,
         "sources": list(SOURCES),
         "queries": [q for v in views for q in v["queries"]],
         "warnings": ["仅发送本条 DOI 至两个来源。作者姓名与排列顺序须对照原文，结果不会自动写入。"],
     }
+    return retrieval.preview(view, request.use_openalex_key)
 
 
 def compare(p, request, previews, cache):
     if not request.consent:
         raise Forbidden("请先预览并单独授权本条 DOI 的双源检索")
     view = comparison_preview(p, request)
+    key = retrieval.credential(request, view)
     previews.consume("compare", p, view, request.preview_id)
     ref = _candidate(p, request)
     options, warnings, states = {}, [], {}
     for src in SOURCES:
-        rows = literature.lookup_dois(
-            p, workflow.selected(p), dois=[view["doi"]], source=src, online=True
+        rows = retrieval.fetch(
+            literature.lookup_dois, p, workflow.selected(p), key, dois=[view["doi"]], source=src
         )
         warnings.extend(getattr(rows, "warnings", []))
         if len(rows) > 1:
@@ -226,7 +228,7 @@ def register(app, base, store, jobs, previews):
     cache = Comparisons()
 
     @app.post(route + "/compare/preview")
-    def compare_preview(pid: str, request: ReviewKey):
+    def compare_preview(pid: str, request: ComparePreview):
         p = store.load(pid)
         return previews.issue("compare", p, comparison_preview(p, request))
 

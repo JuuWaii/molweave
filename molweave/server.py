@@ -68,6 +68,11 @@ from .storage import Conflict, Forbidden, Missing, Store, check_id, public_proje
 WEB = Path(__file__).resolve().parent.parent / "web"
 HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
 MAX_REQUEST = 24 * 1024**2
+SEARCH_ROUTES = tuple(
+    action + suffix
+    for action in ("/literature", "/literature/doi", "/curation/compare")
+    for suffix in ("", "/preview")
+)
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
@@ -97,6 +102,10 @@ def guard(req, token):
     if req.method == "POST":
         if not secrets.compare_digest(headers.get("x-molweave-token", "").encode(), token.encode()):
             return error(403, "会话已变更，请刷新工作台")
+        if req.url.path.endswith(SEARCH_ROUTES) and (
+            req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers
+        ):
+            return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
             return error(415, "仅接受 JSON 请求")
         if "transfer-encoding" in headers or "content-encoding" in headers:
@@ -157,6 +166,9 @@ def create_app(home=None):
     async def invalid(req, exc):
         if req.url.path.endswith("/assistant"):
             return error(422, "请检查解释请求、密钥格式和预览编号")
+        if req.url.path.endswith(SEARCH_ROUTES):
+            # Validation locations can contain client-provided field names.
+            return error(422, "请检查检索参数、预览编号和密钥格式。预览时请勿提交密钥。")
         first = exc.errors()[0]
         reason = first["msg"] if first["type"] == "value_error" else "请检查字段、类型及长度"
         fields = ".".join(str(k) for k in first["loc"][1:])[:80]

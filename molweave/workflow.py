@@ -16,6 +16,7 @@ from . import (
     literature,
     records,
     rendering,
+    retrieval,
     solid,
     visual,
 )
@@ -244,28 +245,30 @@ def search_preview(p, request):
             or any(q.get("journal_issn") != code for q in view["queries"])
         ):
             raise Conflict("无法确认所有来源都支持该 ISSN，请重新选择来源并预览")
-    return view
+    return retrieval.preview(view, request.use_openalex_key)
 
 
 def lookup(store, p, request, previews):
     plan = selected(p)
     if not request.consent or not request.online:
         raise Forbidden("在线扩展需要单次明确授权")
-    if request.model_fields_set == {"online", "consent"}:
+    if request.model_fields_set - {"use_openalex_key", "openalex_api_key"} == {"online", "consent"}:
         # 0.1 clients only. This path is restricted to the original fixed-vocabulary provider.
-        refs = literature.search_literature(p, plan, online=True)
         view = {"sources": ["crossref"], "terms": [], "queries": [], "page": 1}
+        retrieval.credential(request, view)
+        refs = literature.search_literature(p, plan, online=True)
     else:
         if not request.preview_id or not request.terms or not request.sources:
             raise Forbidden("请先核对检索词和来源，再单独确认本次联网")
         view = search_preview(p, request)
+        key = retrieval.credential(request, view)
         previews.consume("literature", p, view, request.preview_id)
         params = {
             key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
         }
         if "journal_issn" in view:
             params["journal_issn"] = view["journal_issn"]
-        refs = literature.search_literature(p, plan, online=True, **params)
+        refs = retrieval.fetch(literature.search_literature, p, plan, key, **params)
     result = records.add_search(p, refs, view)
     event(
         p,
@@ -304,15 +307,19 @@ def import_bibliography(store, p, request):
 
 def doi_preview(p, request):
     same_plan(p, request)
-    return literature.preview_dois(request.dois, source=request.source)
+    view = literature.preview_dois(request.dois, source=request.source)
+    return retrieval.preview(view, request.use_openalex_key)
 
 
 def lookup_dois(store, p, request, previews):
     if not request.consent:
         raise Forbidden("DOI 补录需要单独授权本次向所选来源查询")
     view = doi_preview(p, request)
+    key = retrieval.credential(request, view)
     previews.consume("doi", p, view, request.preview_id)
-    refs = literature.lookup_dois(p, selected(p), dois=view["dois"], source=request.source, online=True)
+    refs = retrieval.fetch(
+        literature.lookup_dois, p, selected(p), key, dois=view["dois"], source=request.source
+    )
     result = records.add_search(p, refs, {**view, "terms": []})
     event(
         p,

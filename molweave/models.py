@@ -114,25 +114,35 @@ class SearchOptions(Payload):
         return self.model_dump(include=set(SearchOptions.model_fields), exclude_none=True)
 
 
-class SearchPreview(SearchOptions, PlanChoice):
+class OpenAlexChoice(Payload):
+    use_openalex_key: bool = False
+
+
+class SearchConfirmation(Payload):
+    """Only the confirmation body may carry a credential. Never dump it into project data."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+    consent: bool
+    openalex_api_key: SecretStr | None = Field(default=None, exclude=True, repr=False, max_length=256)
+
+
+class SearchPreview(SearchOptions, PlanChoice, OpenAlexChoice):
     pass
 
 
-class Lookup(SearchOptions):
+class Lookup(SearchOptions, OpenAlexChoice, SearchConfirmation):
     online: bool
-    consent: bool
     plan_id: str | None = Field(default=None, max_length=128)
     preview_id: str | None = Field(default=None, max_length=128)
 
 
-class DoiPreview(PlanChoice):
+class DoiPreview(PlanChoice, OpenAlexChoice):
     dois: list[Annotated[str, Field(min_length=1, max_length=320)]] = Field(min_length=1, max_length=8)
     source: Literal["crossref", "openalex"] = "crossref"
 
 
-class DoiLookup(DoiPreview):
+class DoiLookup(DoiPreview, SearchConfirmation):
     preview_id: str = Field(min_length=1, max_length=128)
-    consent: bool
 
 
 class ImportBibliography(PlanChoice):
@@ -322,9 +332,12 @@ class ReviewKey(PlanChoice):
     reference_id: str = Field(min_length=1, max_length=128)
 
 
-class CompareSources(ReviewKey):
+class ComparePreview(ReviewKey, OpenAlexChoice):
+    pass
+
+
+class CompareSources(ComparePreview, SearchConfirmation):
     preview_id: str = Field(min_length=1, max_length=128)
-    consent: bool
 
 
 class CitationFields(Payload):

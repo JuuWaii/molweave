@@ -36,6 +36,8 @@ class Previews:
                     "limit",
                     "page",
                     "journal_issn",
+                    "use_openalex_key",
+                    "openalex_sources",
                 )
             }
         binding = (kind, project["id"], project["selected_plan_id"], project["updated_at"], data)
