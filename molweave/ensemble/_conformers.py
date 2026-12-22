@@ -317,6 +317,7 @@ def run_calculation(
         "engine": "rdkit",
         "system_id": "s1",
         "status": "partial" if partial else "success",
+        "representative_count": len(reps),
         "method": METHOD,
         "basis": BASIS,
         "summary": summary + angles,

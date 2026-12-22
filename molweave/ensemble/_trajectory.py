@@ -34,7 +34,7 @@ def _coordinate(token):
     return v
 
 
-def _read(text, elements):
+def _read(text, elements, *, limit=None, check_header=None, minimum=2):
     if not isinstance(text, str) or len(text) > MAX_BYTES or len(text.encode("utf-8")) > MAX_BYTES:
         raise ValueError("请使用不超过 16 MiB 的 UTF-8 多帧 XYZ。")
     if CONTROL.search(text):
@@ -49,6 +49,8 @@ def _read(text, elements):
             direct = False
             continue
         i = len(frames) + 1
+        if limit is not None and i > limit:
+            raise ValueError(f"本次最多读取 {limit} 帧，请核对或拆分 XYZ。")
         if i > MAX_FRAMES or i * len(elements) > MAX_POSITIONS:
             raise ValueError("上限 2000 帧、累计 25 万行原子坐标，请先分段或抽帧。")
         if (
@@ -60,6 +62,8 @@ def _read(text, elements):
         header = stream.readline(4098)
         if len(header) > 4097 or UNSUPPORTED.search(header):
             raise ValueError(f"第 {i} 帧请用已展开周期边界、以 Å 为单位的普通四列 XYZ。")
+        if check_header is not None:
+            check_header(i, header.strip())
         direct &= len(header) <= 240 and len(line) < 32 and header.isascii()
         positions = []
         for j, element in enumerate(elements, 1):
@@ -77,7 +81,9 @@ def _read(text, elements):
         if len(set(positions)) != len(elements):
             raise ValueError(f"第 {i} 帧存在完全重合的原子，请检查单位及坐标。")
         frames.append(np.array(positions))
-    if len(frames) < 2:
+    if len(frames) < minimum:
+        if minimum == 1:
+            raise ValueError("请提供一帧完整 XYZ。")
         raise ValueError("请提供至少两帧，每帧包含原子数、注释行和坐标。")
     return np.stack(frames), direct
 

@@ -103,3 +103,50 @@ def trajectory(rmsd, rg):
     c.dot(752, 525, 4.5, ORANGE)
     c.text(770, 525, "First maximum", 16, MUTED)
     return c
+
+
+def batch(rows, source):
+    """Two independent scales. Discrete, input-ordered frames do not imply a pathway."""
+    c = Canvas()
+    c.header("GFN2-xTB   /   Fixed-geometry single points", "GAS PHASE    ·    INPUT ORDER")
+    n = len(rows)
+    step = (RIGHT - LEFT) / n
+    for key, label, top, accent in (
+        ("relative_kj_mol", "Relative energy   /   kJ/mol", 130, TEAL),
+        ("max_force_eh_bohr", "Maximum atomic force   /   Eh/bohr", 317, ORANGE),
+    ):
+        values = [r[key] for r in rows]
+        peak = max(values)
+        bottom = top + 100
+        c.text(39, top - 38, label, 17, accent)
+        note = (
+            "Reference: batch minimum"
+            if key == "relative_kj_mol"
+            else "Vector norm   /   atom labels below"
+        )
+        c.text(RIGHT, top - 38, note, 15, MUTED, "end")
+        for j in range(3 if peak else 1):
+            y = bottom - 50 * j
+            c.line((LEFT, y), (RIGHT, y), GRID if j else MUTED)
+            c.text(LEFT - 10, y, f"{peak * (j / 2):.4g}", 14, MUTED, "end")
+        for i, v in enumerate(values):
+            x = LEFT + (i + 0.5) * step
+            y = bottom - 100 * (v / peak if peak else 0)
+            selected = v == (0 if key == "relative_kj_mol" else peak)
+            color = accent if selected else BLUE
+            c.line((x, bottom), (x, y), color, 3)
+            c.dot(x, y, 5, color)
+            c.text(x, y - 16, f"{v:.4g}", 15, color, "middle")
+            if key == "max_force_eh_bohr":
+                c.text(x, bottom + 20, rows[i]["force_site"], 14, MUTED, "middle")
+    c.text(39, 470, "Frame", 15)
+    for i, row in enumerate(rows):
+        x = LEFT + (i + 0.5) * step
+        code = str(row["frame_index"])
+        if source == "rdkit":
+            code += "  /  R" + str(row["source_index"])
+        c.text(x, 470, code, 16, align="middle")
+    footer = "R = original RDKit representative" if source == "rdkit" else "Frame = original XYZ index"
+    c.text(36, 526, footer, 16, MUTED)
+    c.text(RIGHT, 526, "No relaxation or thermal corrections", 16, MUTED, "end")
+    return c

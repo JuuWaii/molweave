@@ -1,13 +1,13 @@
-# 构象筛查与多帧 XYZ 统计
+# 构象筛查、多帧 XYZ 统计与批量单点比较
 
-适用 MW-001 共享契约 v1.4。复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。已有便携版依赖即可运行。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。模块不联网，不探测或启动外部模拟器。
+复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计与批次预览可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
 
 ## 接入
 
 - `rdkit_ready(system) -> bool` 仅检查单个原始体系，不嵌入、不优化、不启动进程。科学岗另核对单体系、已准备几何和无溶剂条件。
 - `run_calculation(project, plan, out_dir, *, engine="rdkit", inputs=[], timeout=300)` 调用时须显式传空列表。仅接受已选且可运行的 `rdkit-conformers` 和 `s1`，核对方法、基组标注、键表、原子、电子态与立体化学。Lead 逐次核对用户授权。仅在执行时以当前 Python 隔离运行包内 `_sample.py`，标准输入传 SMILES，超时限 1–300 秒。请将此文件随包分发。
 - `analyze_trajectory(project, plan, out_dir, *, system_id="s1", text=...)` 需要已选方案和对应结构，允许仅规划方案。统计不启动进程。Lead 在同一目录另存原文 `trajectory.xyz`。
-- 两入口均返回 `{files, figures, results, warnings}`，适合直接交给 `Bundle.collect`。使用已创建的独立目录，文件独占创建。图已含 PNG、SVG 和定量解读，无需再调用 `visual.render_results`。上层记录来源及运行编号。
+- 上述计算与统计入口均返回 `{files, figures, results, warnings}`，适合直接交给 `Bundle.collect`。使用已创建的独立目录，文件独占创建。图已含 PNG、SVG 和定量解读，无需再调用 `visual.render_results`。上层记录来源及运行编号。
 
 ## 筛查口径
 
@@ -16,6 +16,17 @@
 [ETKDGv3](https://www.rdkit.org/docs/source/rdkit.Chem.rdDistGeom.html) 单线程、种子 1729，目标 24 个，每个最多 30 次嵌入尝试。从 SMILES 重新加氢采样。每个最多 500 步 [MMFF94s 最小化](https://www.rdkit.org/docs/source/rdkit.Chem.rdForceFieldHelpers.html)，仅接受收敛码 0、坐标和势能有限、从三维反推的立体化学一致的项。无有效构象抛出错误，未全部通过标为 partial。按势能升序与已有代表依次比对，固定重原子编号，等权对齐 RMSD ≤ 0.35 Å 且相差 ≤ 0.10 kcal/mol 时归并。可能合并仅氢取向不同的构象或保留对称等价项。势能只供初筛，不能判定全局最低、自由能、布居或速率。
 
 输出代表构象 SDF、多帧 XYZ、最低势能 XYZ、代表表和逐项审计 CSV。代表序号从 1 开始，原始 RDKit ID 从 0 开始。可用时取首个两侧有重原子邻居、两端非 sp 的非环单键，各取编号最小的重原子邻居定义二面角。图中至多显示 5 个代表的二面角示意。
+
+## 批量 GFN2-xTB 单点
+
+1. 在已就绪的 `xtb-gfn2` 方案提供同一体系的 2–8 帧四列 XYZ，或在 `rdkit-conformers` 方案选一轮筛查已有的代表构象。可用内置聚醚锂示例的三帧人工初猜试用第一种方式。每帧 2–256 原子，合计不超过 1024 个，限单体系、明确总电荷、闭壳层单重态、气相或给定的非周期有限簇。
+2. `prepare_xtb_frames(project, *, text, source="xyz", indices=None)` 调用 `chemistry.batch_xtb_plan` 复核准入，返回 `frames, indices, frame_count, available_count, atom_count, warnings`。XYZ 限 100 万字符，每帧须含原子数和注释行。坐标为 Å，绝对值小于 100000，任意两原子距离至少 0.50 Å。检查元素和顺序，拒绝明确的电子态冲突、非 Å 单位或周期注释，重新生成固定标题。坐标按双精度浮点往返，不对齐、不重排。同元素互换、未声明的边界、电子态与成键变化仍须人工核实。
+3. `source="rdkit"` 时，服务端按项目、方案、运行编号和文件摘要读取该轮的 `s1-conformers.xyz`。新记录用 `representative_count`，旧记录可读 `values` 中“代表构象数”。仅使用校验通过的代表，原采样部分完成时保留提示。最多读取 24 个代表。`indices` 从 1 开始且互异，按指定顺序取 2–8 个，省略时提示并默认取前 8 个或全部可用代表。普通 XYZ 不传 `indices`。例如 `[3, 1, 2]` 的批次第 2 帧对应原代表 1。仅复用几何，MMFF94s 势能不参与 xTB 能量差。
+4. 授权后由 `compute.run_xtb_batch` 串行实算。`compare_xtb(project, plan, out_dir, *, frames, results, indices, source)` 使用同一子计划和独立空目录，核对本批帧号、坐标和摘要、方法、电荷、自旋、温度、收敛、力和梯度。返回 `{files, figures, results, warnings}`，仅一条 `engine="xtb-batch"` 汇总。逐帧原始记录另由上层留存。
+
+`s1-xtb-batch.csv` 按输入顺序保留来源序号、规范帧 SHA-256、状态、总能、最大原子力及原子编号、全部 3N 个力分量的均方根。力按负梯度取值，最大力为各原子力矢量模长的最大值。任何缺帧、失败、重复或核对不通过时，只有状态与诊断表，成功帧保留原始数值，整批相对能和名次空缺。
+
+全批通过时按 `(Eᵢ − min E) × 2625.49964` 换算相对能（kJ/mol），内部采用 [NIST CODATA 2022](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) 的 Hartree 焦耳值乘阿伏伽德罗常数再除以 1000。表中 `energy_rank` 仅按数值排序。`closest_gap_kj_mol` 给出与其他帧最小能差，`close_pair_le_1_kj_mol=1` 提醒复核相差不超过 1 kJ/mol 的帧。此阈值仅用于提示，无法估算方法误差或判定稳定性。另导出相对能与力的 PNG/SVG 图、`s1-xtb-batch-lowest.xyz`、正交双视图及几何测量表。精确并列时导出首个同能帧。最低帧仅限所选固定输入几何，未经 xTB 优化或频率验证，不能据此推断全局最低点、自由能、布居或速率。
 
 ## 导入统计
 
@@ -28,3 +39,5 @@
 ## 验证
 
 运行 `python -m pytest tests/ensemble tests/core/test_workbench.py::test_rdkit_then_multiframe_analysis`。macOS arm64、Python 3.11、RDKit 2026.09.3 下通过丁烷实算和 SDF 复算、手性与双键回读、刚体运动及镜像、手工位移水二聚体、失败与上限、API 授权及 ZIP 集成测试。未在该岗位实测原生 Windows、Linux 或真实 VMD。
+
+批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
