@@ -122,8 +122,19 @@ def stop_tree(proc):
 
 
 @contextmanager
-def launch(root, name, *args, xtb_python=None):
+def launch(root, name, *args, xtb_python=None, audit=False, deny_second=False):
     command = ["cmd.exe", "/d", "/c", "Start-MolWeave.cmd"] if os.name == "nt" else ["sh", "start.sh"]
+    if audit:
+        python = "runtime/python.exe" if os.name == "nt" else "runtime/bin/python3.11"
+        command = [
+            root / "MolWeave" / python,
+            "-IB",
+            "-X",
+            "utf8",
+            Path(__file__).resolve().with_name("offline.py"),
+        ]
+        if deny_second:
+            command.append("--deny-second")
     log = root / f"{name}.log"
     with log.open("xb") as output:
         proc = subprocess.Popen(
@@ -140,6 +151,12 @@ def launch(root, name, *args, xtb_python=None):
                 yield proc, log
             finally:
                 stop_tree(proc)
+            if audit:
+                data = log.read_bytes()
+                assert b"QA_SOCKET_AUDIT_ACTIVE" in data and b"QA_NETWORK_DENIED" not in data
+                if deny_second:
+                    assert data.count(b"QA_DENIED_FRAME_TWO") == 1
+                print("Python socket audit: no non-loopback attempts by the workbench")
         except BaseException:
             print(name, log.read_bytes()[-3000:].decode("utf-8", errors="replace"), file=sys.stderr)
             raise
@@ -176,8 +193,17 @@ class Client:
 
 
 @contextmanager
-def service(root, name, xtb_python=None):
-    with launch(root, name, "--no-browser", "--port", "0", xtb_python=xtb_python) as (proc, log):
+def service(root, name, xtb_python=None, *, audit=False, deny_second=False):
+    with launch(
+        root,
+        name,
+        "--no-browser",
+        "--port",
+        "0",
+        xtb_python=xtb_python,
+        audit=audit,
+        deny_second=deny_second,
+    ) as (proc, log):
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline and proc.poll() is None:
             match = re.search(rb"http://127\.0\.0\.1:(\d+)/", log.read_bytes())
@@ -210,6 +236,7 @@ def calculate(client):
     assert selected["selected_plan_id"] == PLAN and not selected["results"]
     assert any(e["action"] == "select" and e["online"] is False for e in selected["events"])
     if client.state["version"] != "0.1.0":
+        assert not client.state["capabilities"]["xtb"]["available"]
         check_preview(client, path, PLAN)
     request(path + "/literature", {"online": True, "consent": False}, expected=403)
     completed = run_job(client, selected, "rdkit")
@@ -226,11 +253,21 @@ def run_job(client, selected, engine):
     request(path + "/run", {**run, "consent": False}, expected=403)
     assert request(path) == selected, "Rejected requests changed project state"
     job = request(path + "/run", {**run, "consent": True})
+    completed = wait_job(client, selected, engine, job)
+    (result,) = completed["results"]
+    assert result["status"] == "success" and result["engine"] == result["source"] == engine
+    assert result["plan_id"] == run["plan_id"]
+    return completed
+
+
+def wait_job(client, selected, engine, job, expected="success"):
+    request = client.request
+    path = "/api/projects/" + selected["id"]
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         current = request("/api/jobs/" + job["id"])
         assert current["project_id"] == selected["id"]
-        if current["status"] == "success":
+        if current["status"] == expected:
             break
         if current["status"] not in ("queued", "running"):
             details = [r["summary"] for r in request(path)["results"] if r["engine"] == engine]
@@ -238,18 +275,13 @@ def run_job(client, selected, engine):
         time.sleep(0.2)
     else:
         raise TimeoutError(f"{engine} job did not finish")
-    completed = request(path)
-    (result,) = completed["results"]
-    assert result["status"] == "success" and result["engine"] == result["source"] == engine
-    assert result["plan_id"] == run["plan_id"]
-    return completed
+    return request(path)
 
 
 def check_preview(client, path, plan):
     assistant = client.state["assistant"]
     assert assistant["available"] and assistant["provider"] == "deepseek"
     assert not assistant["local"] and not assistant["has_key"]
-    assert not client.state["capabilities"]["xtb"]["available"]
     request = client.request
     query = {"plan_id": plan, "terms": ["butane", "MMFF94s"], "sources": ["crossref", "europe_pmc"]}
     preview = request(path + "/literature/preview", query)
@@ -265,7 +297,7 @@ def check_preview(client, path, plan):
     print("Local Crossref and Europe PMC preview, no online consent, no configured AI key OK")
 
 
-def check_export(client, project):
+def check_export(client, project, batch=None):
     path = "/api/projects/" + project["id"]
     export = client.request(path + "/export", {})
     assert not any(f["path"].endswith((".ris", ".enw")) for f in export["files"])
@@ -278,7 +310,9 @@ def check_export(client, project):
             manifest["project_id"] == project["id"]
             and manifest["plan_id"] == project["selected_plan_id"]
         )
-        assert manifest["result_count"] == 1 and manifest["reference_count"] == 0
+        expected_count = 2 if batch else 1
+        assert manifest["result_count"] == len(project["results"]) == expected_count
+        assert manifest["reference_count"] == 0
         assert not any(n.endswith((".ris", ".enw")) for n in names)
         checks = archive.read("SHA256SUMS").decode().splitlines()
         assert sorted(checks) == sorted(
@@ -299,7 +333,9 @@ def check_export(client, project):
                         )
         snapshot = json.loads(archive.read("metadata/project.json"))
         assert snapshot["results"] == project["results"]
-        (result,) = project["results"]
+        if batch:
+            batch.check_archive(client, archive, project)
+        result = project["results"][0]
         markers = ("MMFF94s", "kcal/mol") if result["engine"] == "rdkit" else ("GFN2", "Eh")
         for name in ("report.md", "report.html"):
             report = archive.read(name).decode("utf-8")
@@ -376,6 +412,7 @@ def check_xtb_inputs(client, run):
         verify_glyme(completed["results"][0])
         return completed
     print("GFN2-xTB charged example inputs OK (no external calculation)")
+    return selected
 
 
 def exercise(root, version, xtb_python):
@@ -390,7 +427,10 @@ def exercise(root, version, xtb_python):
         with launch(root, "lock", "--no-browser", "--port", "0") as (proc, log):
             assert proc.wait(timeout=45) != 0 and "已有机理谱工作台运行" in log.read_text("utf-8")
         completed = calculate(first)
-    with service(root, "restart", xtb_python) as second:
+    batch = None
+    if not version.startswith(("0.1.", "0.2.")):
+        import xtb_batch as batch
+    with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
         restored = second.request("/api/projects/" + completed["id"])
@@ -398,18 +438,33 @@ def exercise(root, version, xtb_python):
         check_export(second, restored)
         if version != "0.1.0":
             glyme = check_xtb_inputs(second, xtb_python is not None)
+        if batch:
+            check_preview(second, "/api/projects/" + restored["id"], PLAN)
+            completed = batch.exercise(second, restored, wait_job)
+            glyme = batch.exercise(second, glyme, wait_job)
     if xtb_python:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
             assert not third.state["capabilities"]["xtb"]["available"]
             restored = third.request("/api/projects/" + glyme["id"])
             assert restored == glyme
-            check_export(third, restored)
+            check_export(third, restored, batch)
+            if batch:
+                rdkit = third.request("/api/projects/" + completed["id"])
+                assert rdkit == completed
+                check_export(third, rdkit, batch)
+        if batch:
+            with service(root, "partial", xtb_python, audit=True, deny_second=True) as partial:
+                batch.check_failure(partial, glyme, wait_job)
 
 
 def main():
     if not __debug__:
         raise SystemExit("Tests require assertions. Run without -O.")
+    if os.name == "nt":
+        # Redirected Python streams can otherwise inherit a legacy Windows code page.
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "source", type=Path, help="Native ZIP or directory containing it and .zip.sha256"
@@ -421,7 +476,7 @@ def main():
     parser.add_argument(
         "--xtb-python",
         type=Path,
-        help="Authorize one GFN2-xTB calculation with this absolute local Python (tblite 0.8.0)",
+        help="Authorize the built-in GFN2-xTB release checks with this absolute local Python (tblite 0.8.0)",
     )
     args = parser.parse_args()
     exe = args.xtb_python
@@ -442,4 +497,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # -I excludes even this trusted test directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     main()
