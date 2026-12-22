@@ -165,37 +165,57 @@ def install_conda(system, prefix, work, archives):
             raise ValueError("安装工具格式错误。")
         tool.write_bytes(tar.extractfile(entry).read())
     tool.chmod(0o700)
-    # All packages have already been verified. The explicit local lock also
-    # lets micromamba check the exact SHA-256 a second time before extraction.
+    env = clean_env(work)
     lock = work / "explicit.txt"
-    lock.write_bytes(
-        ("@EXPLICIT\n" + "".join(f"{p.as_uri()}#{h}\n" for p, h in archives)).encode("ascii")
-    )
-    subprocess.run(
-        [
-            tool,
-            "--no-rc",
-            "-r",
-            work / "mamba",
-            "create",
-            "--offline",
-            "--no-pyc",
-            "--skip-run-link-scripts",
-            "--no-shortcuts",
-            "--always-copy",
-            "-y",
-            "--prefix",
-            prefix,
-            "--file",
-            lock,
-        ],
-        cwd=work,
-        env=clean_env(work),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        check=True,
-        timeout=600,
-    )
+    if system == "windows-x64":
+        # micromamba 2.10 expands every URL into its cache path. A file URI
+        # repeats the entire staging path, including percent-encoded Unicode.
+        # Seed its supported flat archive cache and preserve the locked upstream
+        # URLs as identities. Require a zero-download plan before linking.
+        cache = work / "p"
+        cache.mkdir()
+        env["CONDA_PKGS_DIRS"] = str(cache)
+        entries = []
+        for path, checksum in archives:
+            url = CONDA + path.parent.name + "/" + path.name
+            entries.append(f"{url}#{checksum}\n")
+            path.rename(cache / path.name)
+    else:
+        entries = [f"{p.as_uri()}#{h}\n" for p, h in archives]
+    lock.write_bytes(("@EXPLICIT\n" + "".join(entries)).encode("ascii"))
+    command = [
+        tool,
+        "--no-rc",
+        "-r",
+        work / "mamba",
+        "create",
+        "--offline",
+        "--no-pyc",
+        "--skip-run-link-scripts",
+        "--no-shortcuts",
+        "--always-copy",
+        "-y",
+        "--prefix",
+        prefix,
+        "--file",
+        lock,
+    ]
+    options = {"cwd": work, "env": env, "stdin": subprocess.DEVNULL, "timeout": 600}
+    if system == "windows-x64":
+        plan = subprocess.run(
+            [*command, "--dry-run", "--json"], stdout=subprocess.PIPE, check=True, **options
+        )
+        report = json.loads(plan.stdout)
+        actions = report.get("actions", {})
+        links = actions.get("LINK", [])
+        if (
+            report.get("success") is not True
+            or actions.get("FETCH")
+            or len(links) != len(archives)
+            or {r["fn"]: r["sha256"] for r in links} != {p.name: h for p, h in archives}
+        ):
+            raise ValueError("离线依赖缓存不完整，已停止安装。")
+    subprocess.run(command, stdout=subprocess.DEVNULL, check=True, **options)
     records = [json.loads(p.read_bytes()) for p in (prefix / "conda-meta").glob("*.json")]
     if {r["fn"]: r["sha256"] for r in records} != {p.name: h for p, h in archives}:
         raise ValueError("已安装的 conda 依赖清单不符。")
@@ -342,8 +362,11 @@ def install():
     # unique path, then publish only the small state file after a successful probe.
     prefix = Path(tempfile.mkdtemp(prefix="env-", dir=STORE))
     try:
-        with tempfile.TemporaryDirectory(dir=STORE) as tmp:
-            provision(prefix, Path(tmp), system, locked)
+        # The final prefix stays under STORE. Keep Windows package archives
+        # and scratch files in a shorter, private, disposable directory.
+        scratch = None if system == "windows-x64" else STORE
+        with tempfile.TemporaryDirectory(prefix="m", dir=scratch) as tmp:
+            provision(prefix, Path(tmp).resolve(), system, locked)
         if digest(LOCK) != manifest[LOCK.name]:
             raise ValueError("安装期间清单发生更改。")
         record = {"prefix": str(prefix), "lock": digest(LOCK), "python": digest(python_path(prefix))}

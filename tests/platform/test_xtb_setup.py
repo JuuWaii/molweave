@@ -218,8 +218,18 @@ def test_environment_drops_online_settings_and_keys(isolated, monkeypatch):
     assert setup.clean_env(isolated)["HOME"] == str(isolated)
 
 
-@pytest.mark.parametrize("target", ["windows-x64", "linux-arm64"])
-def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(isolated, monkeypatch, target):
+@pytest.mark.parametrize(
+    ("target", "failure"),
+    [
+        ("windows-x64", "fetch"),
+        ("windows-x64", "bad-link"),
+        ("windows-x64", "bad-meta"),
+        ("linux-arm64", "bad-meta"),
+    ],
+)
+def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(
+    isolated, monkeypatch, target, failure
+):
     import tarfile
 
     subdir, member, checksum = setup.MAMBA[target]
@@ -250,15 +260,31 @@ def test_mamba_tool_is_locked_and_explicit_packages_are_rechecked(isolated, monk
             "--always-copy",
         } <= set(command)
         assert command[0].parent == work and kwargs["env"]["HOME"] == str(work)
-        assert command[-1].read_text().splitlines() == ["@EXPLICIT", package.as_uri() + "#" + expected]
+        lock = command[command.index("--file") + 1].read_text().splitlines()
+        if target == "windows-x64":
+            cache = Path(kwargs["env"]["CONDA_PKGS_DIRS"])
+            assert cache == work / "p" and setup.digest(cache / package.name) == expected
+            assert lock == ["@EXPLICIT", setup.CONDA + subdir + "/test.conda#" + expected]
+            if "--dry-run" in command:
+                assert "--json" in command
+                link = {"fn": "test.conda", "sha256": "bad" if failure == "bad-link" else expected}
+                actions = {"LINK": [link], "FETCH": [link] if failure == "fetch" else []}
+                return SimpleNamespace(
+                    stdout=json.dumps({"success": True, "actions": actions}).encode()
+                )
+            assert failure == "bad-meta"
+        else:
+            assert "CONDA_PKGS_DIRS" not in kwargs["env"]
+            assert lock == ["@EXPLICIT", package.as_uri() + "#" + expected]
         meta = prefix / "conda-meta"
         meta.mkdir(parents=True)
         (meta / "test.json").write_text(json.dumps({"fn": "test.conda", "sha256": "bad"}))
 
     monkeypatch.setattr(setup, "fetch", fake_fetch)
     monkeypatch.setattr(setup.subprocess, "run", fake_mamba)
-    with pytest.raises(ValueError, match="conda"):
+    with pytest.raises(ValueError, match="conda" if failure == "bad-meta" else "离线"):
         setup.install_conda(target, prefix, work, [(package, expected)])
+    assert prefix.exists() is (failure == "bad-meta")
 
 
 def test_untrusted_windows_tool_digest_fails_before_extraction(isolated, monkeypatch):
@@ -283,3 +309,23 @@ def test_no_symlink_into_existing_directory(isolated):
     with pytest.raises(ValueError, match="链接"):
         setup.read_state()
     assert not list(target.iterdir())
+
+
+def test_short_windows_scratch_preserves_unicode_prefix_and_cleans_failure(isolated, monkeypatch):
+    scratch = isolated.parent / "mw 安装 临时"
+    scratch.mkdir()
+    monkeypatch.setattr(setup.tempfile, "tempdir", str(scratch))
+    monkeypatch.setattr(setup, "target", lambda: "windows-x64")
+    setup.LOCK.write_bytes((ROOT / "tests/ci/xtb-windows-x64.txt").read_bytes())
+    (isolated / "MANIFEST.json").write_text(json.dumps({setup.LOCK.name: setup.digest(setup.LOCK)}))
+
+    def fail(prefix, work, system, locked):
+        assert prefix.parent == setup.STORE and "机理谱 测试" in str(prefix)
+        assert work.parent == scratch.resolve() and not work.is_relative_to(setup.STORE)
+        (work / "test.conda").write_bytes(b"fixture")
+        raise ValueError("simulated")
+
+    monkeypatch.setattr(setup, "provision", fail)
+    with pytest.raises(ValueError, match="simulated"):
+        setup.install()
+    assert not list(scratch.iterdir()) and not list(setup.STORE.iterdir())
