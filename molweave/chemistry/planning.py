@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from .alpb import alpb_options, alpb_requested
 from .complexes import CHAIN, METAL_ION, cluster, finite, ion_mismatch, ion_target, ionic, neighbors
 from .context import METALS, Context, context
 from .distance import distance_options, distance_requested
@@ -369,6 +370,9 @@ def _complex_goal(c: Context, *, request_xtb: bool):
 def plans(c: Context):
     def mentions(pattern):
         return c.has(pattern, all_text=True)
+
+    if not c.pre_v08 and alpb_requested(c):
+        return alpb_options(c)
 
     bio = "macromolecule" in c.roles or mentions(
         r"生物大分子|蛋白|多肽|核酸|抗体|酶[活促]|protein|peptide|biomolecul|\b(?:dna|rna|enzyme|antibody)\b"

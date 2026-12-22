@@ -14,6 +14,31 @@
 - 聚醚锂离子可对比紧束缚初筛、同构型含色散 DFT 和显式介质的配位分布。邻近核距按输入计算，不能直接指认配位数。有限链需复核链长与端基。多核过渡金属的交换耦合、自旋面和多参考态留作专门规划。周期晶胞另给初始和复核网格，迁移路径、覆盖度与带电缺陷需单独建模。
 - 满足 MP2 反平衡条件的三片段体系另附 6 个 `gjf_manual` 文件。核查 A、B、C 分组与相应电荷后手动运行，余下中心用 `-Bq` 保留基函数。用相同冻结几何的主输入 `s1-complex.gjf`（编号随体系而变）及这六个子集的总能计算三体非加和项。不能用片段自身基组能、反平衡校正后的总能或其他层级的能量替换。
 
+## 气相与 ALPB 隐式溶剂对照
+
+在方向中明确“ALPB 配对单点”或“GFN2-xTB 溶剂效应”，在溶剂栏单独指定一种介质。示例 `xtb_alpb_example()` 使用相同的聚醚锂配位初猜、总电荷 +1、单重态，介质为乙腈。独立计划 `xtb-alpb` 只接受已准备的一个 s1、气相和隐式介质共用的非周期有限模型、2–256 个支持元素的原子、整数总电荷 −6 至 +6、闭壳层基态单重态。XYZ、PDB 要有可靠的相对几何，SMILES 限单组分且需检查补氢与构象。
+
+`alpb_solvents()` 按下表顺序返回代码到中文名的映射。可用中文名、完整英文代码或表中别名，忽略首尾空白及英文大小写。未指定、混合、未知、与方向明确冲突的介质均须更正。方向识别依赖有限词表，仍需人工核实溶质和溶剂角色。
+
+| 代码 | 介质 | 其他可用名称 |
+| --- | --- | --- |
+| water | 水 | H2O、水溶液 |
+| acetonitrile | 乙腈 | MeCN、CH3CN |
+| methanol | 甲醇 | MeOH |
+| ethanol | 乙醇 | EtOH |
+| acetone | 丙酮 | — |
+| dmso | 二甲基亚砜 | dimethylsulfoxide、dimethyl sulfoxide |
+| thf | 四氢呋喃 | tetrahydrofuran |
+| toluene | 甲苯 | — |
+
+`alpb_xtb_plan(project)` 重新校验已选方案、原始结构与已保存参数，返回与 `propose_plans` 相同的就绪方案，不执行计算。另经预览授权，`compute.run_xtb_alpb` 串行执行 2 次固定几何单点，共用 600 秒。两侧均用 GFN2-xTB、内置参数化轨道及自洽 D4，保持输入取向、坐标、电荷和多重度相同。电子自洽 accuracy=0.1，最多 250 轮，300 K 只用于电子占据。气相不添加溶剂项，第二侧按 [tblite 0.8.0 的 Python 接口](https://github.com/tblite/tblite/blob/v0.8.0/python/tblite/interface.py) 加入 `Calculator.add("alpb-solvation", solvent, "gsolv")`。旧气相单点、批次、松弛及频率入口不执行本配对。
+
+[Ehlert 等的 ALPB 原始方法论文](https://doi.org/10.1021/acs.jctc.1c00471) 介绍了用于半经验方法的隐式溶剂参数化。[tblite 命名溶剂的构造](https://github.com/tblite/tblite/blob/v0.8.0/src/tblite/api/solvation.f90#L246-L276) 同时组装 ALPB、非静电 CDS 和位移项。[标准态源码](https://github.com/tblite/tblite/blob/v0.8.0/src/tblite/solvation/shift.f90) 定义 gsolv 为 1 L 理想气体到 1 L 液体溶液。该选项的额外标准态位移为零，保留参数化经验位移，不重复加溶剂项，也不自动转换为 1 bar 至 1 mol/L 或 reference 约定。这些资料用于核对方法与实现，不作为近两年期刊分区证明。
+
+两次都成功后，`ensemble.compare_alpb` 给出 ΔE = E(ALPB) − E(gas)，以及同一原子上的力矢量与部分电荷对照。负号只表示该构型下模型总能降低。未优化两相几何，未做频率、热修正、构象平均或显式溶剂采样。微小差异可能随整体取向改变。不能据此直接判断实验溶剂化自由能、溶解度、配位稳定性或反应机理。带电体系需说明电势零点、反离子和壳层选择，阴离子另核验气相电子束缚。可用相同几何的含色散 DFT 分别对照 IEFPCM 和 SMD，逐级检查极化、弥散函数和基组收敛，在各方法内取两相差值。
+
+本机隔离 tblite 0.8.0 对上述聚醚锂初猜实算了表中 8 种介质的独立配对。乙腈例的气相和 ALPB 总能约为 −32.121550、−32.197279 Eh，差值约 −198.8 kJ/mol。均为特定输入的数值复验，无实验或跨平台误差界。
+
 ## 多帧固定几何比较
 
 - `batch_xtb_plan(project)` 复核已选的 `xtb-gfn2` 或 `rdkit-conformers`、单一体系 s1、原始坐标或 SMILES 键表和电子态，返回独立的 `xtb-gfn2` 子计划及预览所需的 `purpose`、`assumptions`。不改变原来选择、历史结果或文献。缺少前提时抛出中文 `ValueError`。计划就绪只表示科学模板适用，不代表已有代表构象、已安装引擎或已授权。

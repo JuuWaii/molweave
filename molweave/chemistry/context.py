@@ -91,6 +91,8 @@ class Context:
     pre_v04: bool = False
     pre_v05: bool = False
     pre_v07: bool = False
+    pre_v08: bool = False
+    solvent_input: str = ""
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -262,6 +264,29 @@ def context(project: dict) -> Context:
     if not isinstance(value, str):
         raise ValueError("溶剂须为名称")  # noqa: TRY004 - shared contract
     key = value.strip().casefold()
+    version = str(project.get("version", "")).split(".")[:2]
+    # Saved 0.1 plans are compared field for field by the input writers. Keep
+    # their original recipes, even if a new planner would rank options differently.
+    saved = project.get("plans")
+    legacy = (
+        str(project.get("version", "0.1")).split(".")[:2] == ["0", "1"]
+        and isinstance(saved, list)
+        and bool(saved)
+        and all(isinstance(p, dict) and "recipe_version" not in p for p in saved)
+    )
+    # Input writers recheck the original, versioned proposals field by field.
+    # Keep the route of archived v0.2/0.3 proposals, including overlapping
+    # property and composition keywords. New child tasks have their own checks.
+    pre_v04 = legacy or version in (["0", "2"], ["0", "3"])
+    pre_v05 = pre_v04 or version == ["0", "4"]
+    pre_v07 = pre_v05 or version in (["0", "1"], ["0", "5"], ["0", "6"])
+    pre_v08 = pre_v07 or version == ["0", "7"]
+    if (
+        not pre_v08
+        and key == "dimethyl sulfoxide"
+        and re.search(r"\b(?:alpb|x-?tb)\b", query, re.ASCII | re.IGNORECASE)
+    ):
+        key = "dimethylsulfoxide"
     solvent = (
         ""
         if key in GAS
@@ -276,22 +301,18 @@ def context(project: dict) -> Context:
         "水溶液|水相中|溶液中|溶剂中|aqueous|in solution", query, re.IGNORECASE
     ):
         blocks.append("方向指定了溶液环境，请在溶剂栏明确介质，不能直接作为气相单点。")
-    # Saved 0.1 plans are compared field for field by the input writers. Keep
-    # their original recipes, even if a new planner would rank options differently.
-    saved = project.get("plans")
-    legacy = (
-        str(project.get("version", "0.1")).split(".")[:2] == ["0", "1"]
-        and isinstance(saved, list)
-        and bool(saved)
-        and all(isinstance(p, dict) and "recipe_version" not in p for p in saved)
-    )
-    # Input writers recheck the original, versioned proposals field by field.
-    # Keep the route of archived v0.2/0.3 proposals, including overlapping
-    # property and composition keywords. New child tasks have their own checks.
-    version = str(project.get("version", "")).split(".")[:2]
-    pre_v04 = legacy or version in (["0", "2"], ["0", "3"])
-    pre_v05 = pre_v04 or version == ["0", "4"]
-    pre_v07 = pre_v05 or version in (["0", "1"], ["0", "5"], ["0", "6"])
     return Context(
-        systems, query, text, solvent, elements, blocks, notes, legacy, pre_v04, pre_v05, pre_v07
+        systems,
+        query,
+        text,
+        solvent,
+        elements,
+        blocks,
+        notes,
+        legacy,
+        pre_v04,
+        pre_v05,
+        pre_v07,
+        pre_v08,
+        value,
     )

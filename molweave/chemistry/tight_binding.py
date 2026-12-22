@@ -45,7 +45,7 @@ def _smiles_issue(s):
     return ""
 
 
-def _blocks(c: Context):
+def xtb_issues(c: Context, *, alpb=False):
     """Fail closed before an input is exported, regardless of executable availability."""
     if len(c.systems) != 1:
         return ["xTB 每次只接受一个独立分子或已组装的完整簇。不同参照请分开建项。"]
@@ -66,10 +66,16 @@ def _blocks(c: Context):
         blocks.append("xTB 模板仅支持非周期分子或有限簇，需提供完整 XYZ、PDB 或单组分 SMILES。")
     if s["role"] == "ts" or c.has(r"过渡态|鞍点|反应路径|transition.state|\b(?:ts|irc|neb)\b"):
         blocks.append("固定几何 xTB 不定位或验证过渡态。请另作鞍点优化、频率和路径核查。")
-    if c.solvent != "" or c.has(r"隐式溶剂|连续介质|\b(?:alpb|gbsa|pcm|smd)\b|implicit solvent"):
+    if not alpb and (
+        c.solvent != "" or c.has(r"隐式溶剂|连续介质|\b(?:alpb|gbsa|pcm|smd)\b|implicit solvent")
+    ):
         blocks.append("当前 xTB 未启用隐式溶剂。仅可计算气相或显式构建的有限溶剂簇。")
-    elif not c.pre_v04 and c.has(
-        r"水相(?!互)|溶液相|溶液体系|隐式介质|隐式水|\bcosmo\b|\bin water\b|solution.phase|solvent.phase"
+    elif (
+        not alpb
+        and not c.pre_v04
+        and c.has(
+            r"水相(?!互)|溶液相|溶液体系|隐式介质|隐式水|\bcosmo\b|\bin water\b|solution.phase|solvent.phase"
+        )
     ):
         blocks.append("所述溶液环境未在气相模型中实现。请另行定义有限显式簇及其边界，或选用溶剂模型。")
     if s["multiplicity"] != 1 or c.has(
@@ -154,7 +160,7 @@ def xtb_plan(c: Context, target, keywords, *, steps=(), notes=(), blocks=()):
         ["GFN2-xTB", "semiempirical tight binding", *keywords],
         engines=["xtb"],
         task="xtb-sp",
-        blocks=[*_blocks(c), *blocks],
+        blocks=[*xtb_issues(c), *blocks],
         notes=advice,
     )
 

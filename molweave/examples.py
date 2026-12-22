@@ -1,6 +1,6 @@
 """Small illustrative inputs for local use. None represents a computed result."""
 
-from .chemistry import xtb_distance_example, xtb_frequency_example, xtb_relax_example
+from .chemistry import xtb_alpb_example, xtb_distance_example, xtb_frequency_example, xtb_relax_example
 
 WATER_DIMER = """6
 Water dimer, illustrative initial coordinates in angstrom
@@ -201,6 +201,7 @@ EXAMPLES = [
     xtb_relax_example(),
     xtb_frequency_example(),
     xtb_distance_example(),
+    xtb_alpb_example(),
 ]
 
 
