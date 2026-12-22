@@ -1,6 +1,7 @@
 """Eligibility and scope of the optional, fixed-geometry GFN2-xTB calculation."""
 
 import math
+import re
 
 from .context import Context, Z, position
 
@@ -17,6 +18,12 @@ XTB = r"x[- ]?tb\b|半经验|紧束缚|semi[- ]?empirical|tight[- ]?binding"
 POLYETHER = r"聚醚|醚氧|聚氧化乙烯|聚环氧乙烷|聚乙二醇|甘醇二甲醚|\b(?:PEO|PEG)\b|polyether|glyme|ether oxygen|polyethylene (?:oxide|glycol)"
 LITHIUM = r"锂|lithium|\bLi(?:\b|\+)"
 ALKALI = {"Li", "Na", "K", "Mg", "Ca"}
+PHONONS = r"声子|晶格振动|振动态密度|phonon|lattice vibration|vibrational density of states|\bvdos\b"
+BULK_MODEL = r"体相|薄膜|熔体|玻璃态|无限长|无限链|凝聚相|bulk|thin.film|polymer melt|infinite.chain|condensed.phase"
+ISOTOPE = (
+    r"同位素|氘代|氘化|重水|氚代|自定义质量|isotop|deuterat|custom mass|"
+    r"\b(?:D2O|D₂O|13C|15N|18O|2H|3H|6Li|7Li)\b|¹³C|¹⁵N|¹⁸O|²H|³H|⁶Li|⁷Li"
+)
 
 
 def _smiles_issue(s):
@@ -150,3 +157,43 @@ def xtb_plan(c: Context, target, keywords, *, steps=(), notes=(), blocks=()):
         blocks=[*_blocks(c), *blocks],
         notes=advice,
     )
+
+
+def frequency_issues(c: Context):
+    """Current finite-displacement model limits, independent of historical plans."""
+    from molweave.compute import XTB_MASSES_AMU
+
+    issues = harmonic_model_issues(c)
+    if not 2 <= c.size <= 32:
+        issues.append("双步长谐振频率核验仅支持 2–32 原子，不能套用单点或松弛的规模上限。")
+    if c.elements - VALENCE.keys() or c.elements - XTB_MASSES_AMU.keys():
+        issues.append("此元素超出 GFN2-xTB 的本地标准原子量表，请核实元素与质量来源。")
+    return issues
+
+
+def harmonic_model_issues(c: Context):
+    """Scope common to ordinary unlabeled, finite-molecule harmonic models."""
+    issues = []
+    if c.has(PHONONS + "|" + BULK_MODEL, all_text=True):
+        issues.append(
+            "有限分子的谐振模式不能代替体相或周期声子。请另定义有限模型或采用适合目标相态的方法。"
+        )
+    if c.has(r"非谐|泛频|组合带|anharmonic|overtone|combination.band|vpt2"):
+        issues.append("当前仅处理局部谐振，非谐修正及泛频需要另选方法并检验共振。")
+    if c.has(ISOTOPE, all_text=True) or any(_labelled_system(s) for s in c.systems):
+        issues.append("仅采用天然元素标准原子量，不处理同位素标记或自定义质量。")
+    return issues
+
+
+def _labelled_system(s):
+    """Do not silently reinterpret an isotope-labelled source as natural abundance."""
+    for row in (s["source_system"], s["structure"], *s["atoms"]):
+        if any(key in row for key in ("isotope", "isotopes", "mass", "masses", "masses_amu")):
+            return True
+    text = s["source_system"].get("text", "")
+    if s["format"] == "smiles":
+        return bool(re.search(r"\[\d+[A-Za-z]", text))
+    if s["format"] == "xyz":
+        rows = text.strip("\r\n").splitlines()
+        return len(rows) > 1 and bool(re.search(ISOTOPE, rows[1], re.ASCII | re.IGNORECASE))
+    return False

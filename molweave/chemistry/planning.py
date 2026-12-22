@@ -16,10 +16,26 @@ from .molecular import (
 from .periodic import defect_plans, defect_study, periodic
 from .properties import acid, bonding, clarify, emission, exciton, oligomer_spectra, rates, redox
 from .sampling import dynamics, screening, trajectory
-from .tight_binding import POLYETHER, XTB, xtb_plan
+from .tight_binding import (
+    BULK_MODEL,
+    PHONONS,
+    POLYETHER,
+    XTB,
+    frequency_issues,
+    harmonic_model_issues,
+    xtb_plan,
+)
 
 EXCHANGE = r"磁交换|自旋交换|交换耦合|铁磁耦合|magnetic exchange|exchange coupling|superexchange"
 MULTI = r"双核|二核|多核配|异核配|binuclear|dinuclear|bimetallic|polynuclear|heteronuclear complex"
+MODES = (
+    r"谐振|虚频|频率|振动模式|简正模|振型|局部曲率|海森矩阵|黑塞矩阵|"
+    r"\b(?:hess|hessian|freq|frequenc(?:y|ies))\b|normal.modes?|harmonic vibration"
+)
+SPECTRA = (
+    r"红外|拉曼|光谱|跃迁强度|吸收强度|实验峰|峰强|\bir\b|ftir|infrared|raman|intensit|spectru|spectra"
+)
+THERMAL = r"热力学|自由能|零点能|振动熵|热校正|\bzpe\b|thermochem|free energ|zero.point|entropy"
 
 
 def metal(c):
@@ -285,11 +301,36 @@ def _specific_goal(c: Context):
     return None
 
 
+def _mode_screen(c: Context, check: Context):
+    """Keep the ordinary xTB primary task and offer independently computed DFT controls."""
+    c.blockers.extend(frequency_issues(c))
+    if ion_target(c):
+        first = ionic(c)[0]
+    else:
+        first = xtb_plan(c, "局部曲率核验的几何初筛", ["geometry optimization"])
+    first["summary"] = (
+        "选此方案可单独预览气相几何松弛。松弛成功后，另选该次末态并授权核验谐振频率。"
+        "固定几何单点本身不提供频率。"
+        if first["ready"]
+        else "当前模型尚不符合局部谐振核验条件。请先检查所列限制和需要的补充输入。"
+    )
+    first["steps"].append(
+        "以 GFN2-xTB 松弛后的实际坐标核验局部曲率。对照两组差分步长和振型方向，低频及虚频须另行核实。没有红外、拉曼强度或热化学修正。"
+    )
+    if "polymer" in c.roles or c.has(POLYETHER + r"|聚合物|polymer|寡聚|oligomer", all_text=True):
+        first["warnings"].append(
+            "只核验所给有限链段。需检查端基、链长和扭转构象，不能从孤立链推断体相振动。"
+        )
+    return [first, *spectroscopy(check, "vibration")[:2]]
+
+
 def _complex_goal(c: Context, *, request_xtb: bool):
     # Keep the general ionic templates free of molecular-only restrictions.
     check = replace(c, blockers=c.blockers.copy(), notes=c.notes.copy())
     molecular_checks(check)
     check.blockers.extend(ion_mismatch(check))
+    if not c.pre_v05 and c.has(MODES + "|" + SPECTRA):
+        check.blockers.extend(harmonic_model_issues(c))
     goals = _specific_goal(check)
     if not goals and c.has(
         r"溶剂化自由能|水合自由能|(?:solvation|hydration) free energ|free energ\w* of (?:solvation|hydration)"
@@ -298,6 +339,13 @@ def _complex_goal(c: Context, *, request_xtb: bool):
             "若计算单离子溶剂化自由能，需说明电势零点约定、标准态和显式水分子的守恒参照。"
         )
         goals = solvation(check)
+    if not goals and not c.pre_v05 and request_xtb and c.has(MODES):
+        if c.has(THERMAL):
+            goals = geometry(check, "thermo")
+        elif c.has(SPECTRA):
+            goals = spectroscopy(check, "vibration")
+        else:
+            return _mode_screen(c, check)
     if not goals and c.has(
         r"红外|拉曼|振动光谱|频率|虚频|\b(?:ir|hess|freq|frequenc(?:y|ies))\b|ftir|infrared|raman|vibrational spect"
     ):
@@ -308,7 +356,11 @@ def _complex_goal(c: Context, *, request_xtb: bool):
         c,
         "所需物性的计算边界",
         [],
-        blocks=["当前 xTB 仅用于单点和局部几何初筛，不能直接计算所需物性。请按目标另选验证方案。"],
+        blocks=[
+            "当前 xTB 仅用于单点和局部几何初筛，不能直接计算所需物性。请按目标另选验证方案。"
+            if c.pre_v05
+            else "本地 xTB 仅支持单点、松弛和松弛后的局部谐振核验。所需物性须另用对应方法，不能从振型推断强度、自由能或反应路径。"
+        ],
     )
     return [*goals[:2], blocked]
 
@@ -383,6 +435,11 @@ def plans(c: Context):
         r"晶胞|晶体|晶面|(?<!非)周期|晶格|钙钛矿|石墨烯|金属表面|固体表面|二维材料|能带|态密度|"
         r"\b(?:mof|cof|pbc|slab|dos|pdos|bulk)\b|crystal|(?<!non-)(?<!non )\bperiodic|graphene|band structure|surface adsorption"
     )
+    if not c.pre_v05 and mentions(PHONONS):
+        crystal = True
+        c.notes.append(
+            "周期声子需另用收敛的超胞有限位移或密度泛函微扰理论，核实声学和规则、波矢网格和虚频色散。当前周期单点仅提供基线能量与力，不能按有限分子的刚体模式投影。"
+        )
     if c.legacy:
         crystal = crystal or mentions("周期|periodic")
     elif (
@@ -428,6 +485,9 @@ def plans(c: Context):
                     )
                 )
             return options
+        if not c.pre_v05 and polymer and mentions(BULK_MODEL) and c.has(MODES):
+            c.notes.append("体相聚合物需核实链间堆积、构象和相态，单个有限分子振型不足以代表体相。")
+            return large(c, polymer=True)
         ion = ion_target(c)
         many = any(len(s["fragments"]) >= 3 for s in c.systems) or c.has(
             r"多片段|三聚体|多体作用|非加和|多体展开|trimer|many.body|multi.fragment|non.additiv"
