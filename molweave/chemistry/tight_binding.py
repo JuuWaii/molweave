@@ -47,6 +47,8 @@ def _blocks(c: Context):
     blocks = []
     if c.has(r"\b(?:sp[- ]?gfn|gfn[- ]?[01](?!\d))") and not c.has(r"\bgfn[- ]?2"):
         blocks.append("当前仅提供标准 GFN2-xTB，请明确所需版本，不以其他参数集代替。")
+    if not c.pre_v04 and c.has(r"\bgfn[- ]?ff\b") and not c.has(r"\bgfn[- ]?2"):
+        blocks.append("当前未接入 GFN-FF 力场，不能用 GFN2-xTB 总能代替。")
     if (
         s["periodic"]
         or s["cell"]
@@ -59,6 +61,10 @@ def _blocks(c: Context):
         blocks.append("固定几何 xTB 不定位或验证过渡态。请另作鞍点优化、频率和路径核查。")
     if c.solvent != "" or c.has(r"隐式溶剂|连续介质|\b(?:alpb|gbsa|pcm|smd)\b|implicit solvent"):
         blocks.append("当前 xTB 未启用隐式溶剂。仅可计算气相或显式构建的有限溶剂簇。")
+    elif not c.pre_v04 and c.has(
+        r"水相(?!互)|溶液相|溶液体系|隐式介质|隐式水|\bcosmo\b|\bin water\b|solution.phase|solvent.phase"
+    ):
+        blocks.append("所述溶液环境未在气相模型中实现。请另行定义有限显式簇及其边界，或选用溶剂模型。")
     if s["multiplicity"] != 1 or c.has(
         r"自由基|开壳层|双重态|三重态|高自旋|自旋态|自旋交叉|激发态|多参考|近简并|"
         r"radical|open.shell|doublet|triplet|high.spin|spin (?:state|crossover)|excited.state|multireference",

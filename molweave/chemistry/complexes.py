@@ -1,6 +1,7 @@
 """Finite ion clusters, oligomers and the controls needed to compare them."""
 
 import math
+import re
 from collections import Counter
 from dataclasses import replace
 
@@ -16,16 +17,89 @@ ION_NAMES = {
     "Mg": r"镁离子|magnesium|\bMg(?:2\+|²⁺)",
     "Ca": r"钙离子|calcium|\bCa(?:2\+|²⁺)",
 }
+# Require named constituents, without assigning oxidation states or inventing
+# counterions. Restrict these patterns to explicit ionic species, e.g. not the
+# neutral covalent 'chloride' in an organic name.
+OTHER_IONS = (
+    (r"氟离子|fluoride ion|\bF[-−⁻](?!\w)", {"F"}),
+    (r"氯离子|氯化物离子|chloride ion|\bCl[-−⁻](?!\w)", {"Cl"}),
+    (r"溴离子|bromide ion|\bBr[-−⁻](?!\w)", {"Br"}),
+    (r"碘离子|iodide ion|\bI[-−⁻](?!\w)", {"I"}),
+    (r"铵根|铵离子|ammonium ion|\bNH[4₄][+⁺]", {"H", "N"}),
+    (r"硝酸根|nitrate ion|\bNO[3₃][-−⁻]", {"N", "O"}),
+    (r"硫酸根|sulfate ion|\bSO[4₄](?:2-|²⁻)", {"S", "O"}),
+    (r"六氟磷酸根|\bPF[6₆][-−⁻]", {"P", "F"}),
+    (r"四氟硼酸根|\bBF[4₄][-−⁻]", {"B", "F"}),
+)
+SALT = re.compile(r"\b(Li|Na|K)(PF6|BF4|TFSI|FSI|Cl)\b", re.ASCII)
+ANION_ELEMENTS = {
+    "PF6": {"P", "F"},
+    "BF4": {"B", "F"},
+    "TFSI": {"C", "F", "N", "O", "S"},
+    "FSI": {"F", "N", "O", "S"},
+    "Cl": {"Cl"},
+}
+METAL_ION = (
+    r"(?:铜|铁|钴|镍|锰|锌|铬|钌|钯|铂|银|亚铁|亚铜)离子|"
+    r"\b(?:copper|iron|cobalt|nickel|manganese|zinc|silver|ferrous|ferric) ions?\b|"
+    r"\b(?-i:Fe|Cu|Co|Ni|Mn|Zn|Cr|Ru|Pd|Pt|Ag)(?:\s*\([IVX]+\)|[1-6]?\+|[¹²³⁴⁵⁶]?⁺)"
+)
+HYDRATION = r"水合|水化|hydrat(?:ion|ed)|aqua complex"
+WATER_ION_CHARGE = {"Li": 1, "Na": 1, "K": 1, "Mg": 2, "Ca": 2, "F": -1, "Cl": -1, "Br": -1, "I": -1}
 CHAIN = "保持端基与立构序列可比，分别增加链长与构象样本。比较内部重复单元的扭转分布、局域受力及同链长异构体能差，不能用不同链长的总能差判定稳定性。"
 
 
 def ion_target(c: Context):
     if c.elements & ALKALI or any(c.has(p, all_text=True) for p in ION_NAMES.values()):
         return True
+    if not c.pre_v04 and (
+        any(c.has(pattern, all_text=True) for pattern, _ in OTHER_IONS)
+        or c.has(r"离子液体|ionic liquid", all_text=True)
+        or SALT.search(c.text)
+    ):
+        return True
     charged = any(s["charge"] for s in c.systems) or c.has(
         r"离子|\b(?:ion|ionic|cation|anion)\b", all_text=True
     )
     return charged and c.has(SOLVATION)
+
+
+def ion_mismatch(c: Context):
+    """Catch explicit composition conflicts, never infer missing input values."""
+    problems = []
+    for element, pattern in ION_NAMES.items():
+        if c.has(pattern, all_text=True) and element not in c.elements:
+            label = "锂离子 Li" if element == "Li" else element
+            problems.append(f"请补充 {label} 的坐标并明确整个模型的电荷。")
+    if c.pre_v04:
+        return problems
+    for pattern, required in OTHER_IONS:
+        if (missing := required - c.elements) and c.has(pattern, all_text=True):
+            problems.append("所述离子缺少 " + "、".join(sorted(missing)) + " 坐标，请核对完整模型。")
+    for metal, anion in SALT.findall(c.text):
+        if missing := ({metal} | ANION_ELEMENTS[anion]) - c.elements:
+            problems.append(
+                f"所述 {metal}{anion} 缺少 "
+                + "、".join(sorted(missing))
+                + " 坐标。请补足离子对，或明确只研究所给子体系。"
+            )
+    if len(c.systems) != 1 or not c.has(HYDRATION, all_text=True):
+        return problems
+    system = c.systems[0]
+    counts = Counter(a["element"] for a in system["atoms"])
+    if c.has("四水合锂", all_text=True) and (counts["O"] < 4 or counts["H"] < 8):
+        problems.append("四水合锂初猜需含至少四个完整水分子，请核对组成。")
+    # Only the restricted monatomic ion + n neutral waters case has a
+    # predefined charge here. No charge assertion for salts or mixed ligands.
+    ions = c.elements - {"H", "O"}
+    if len(ions) == 1 and counts["H"] == 2 * counts["O"] and counts["O"]:
+        ion = next(iter(ions))
+        charge = WATER_ION_CHARGE.get(ion)
+        if charge and counts[ion] == 1 and system["charge"] != charge:
+            problems.append(
+                f"若为一个 {ion} 离子与中性水分子的显式水合簇，总电荷须为 {charge:+d}。请核对质子化及反离子。"
+            )
+    return problems
 
 
 def neighbors(c, centers, donors):
@@ -79,6 +153,8 @@ def reference(c, target, words, steps, *, ionic=False):
 
 def ionic(c: Context):
     ether = c.has(POLYETHER, all_text=True)
+    if not c.pre_v04:
+        ether = ether or c.has(r"冠醚|冠[- ]?\d|crown[- ]?(?:ether|\d)", all_text=True)
     lithium = "Li" in c.elements or c.has(LITHIUM, all_text=True)
     words = ["ion solvation", "coordination chemistry"]
     if ether:
@@ -88,10 +164,7 @@ def ionic(c: Context):
     target = "聚醚与锂离子的局域配位" if ether and lithium else "离子配位与溶剂壳层"
     if ether and not {"C", "O"} <= c.elements:
         c.blockers.append("请核对醚氧配体及完整端基，当前坐标未覆盖所述醚类组成。")
-    for element, pattern in ION_NAMES.items():
-        if c.has(pattern, all_text=True) and element not in c.elements:
-            label = "锂离子 Li" if element == "Li" else element
-            c.blockers.append(f"请补充 {label} 的坐标并明确整个模型的电荷。")
+    c.blockers.extend(ion_mismatch(c))
     if len(c.systems) == 1:
         s = c.systems[0]
         if (

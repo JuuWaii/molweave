@@ -1,5 +1,7 @@
 """Small illustrative inputs for local use. None represents a computed result."""
 
+from .chemistry import xtb_relax_example
+
 WATER_DIMER = """6
 Water dimer, illustrative initial coordinates in angstrom
 O    0.0000  0.0000  0.0000
@@ -196,6 +198,7 @@ EXAMPLES = [
             "text": DIGLYME_LI,
         },
     ),
+    xtb_relax_example(),
 ]
 
 

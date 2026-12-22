@@ -1,6 +1,8 @@
 """Bilingual intent routing. Model boundaries take priority over property keywords."""
 
-from .complexes import CHAIN, cluster, finite, ion_target, ionic, neighbors
+from dataclasses import replace
+
+from .complexes import CHAIN, METAL_ION, cluster, finite, ion_mismatch, ion_target, ionic, neighbors
 from .context import METALS, Context, context
 from .molecular import (
     electronic,
@@ -245,6 +247,72 @@ def large(c, bio=False, polymer=False):
     ]
 
 
+def _specific_goal(c: Context):
+    """Explicit observables that a generic coordination or cluster model misses."""
+    if c.has(
+        r"反应速率|速率常数|同位素效应|过渡态理论|rate constant|reaction rate|kinetic isotope|\b(?:kie|tst)\b"
+    ):
+        return rates(c)
+    if c.has(
+        r"\b(?:nbo|qtaim|nci|rdg)\b|自然键轨道|约化密度梯度|电子密度拓扑|成键分析|natural bond orbital"
+    ):
+        return bonding(c)
+    if (
+        "ts" in c.roles
+        or (not c.pre_v04 and c.has(r"鞍点|saddle.point"))
+        or c.has(
+            r"过渡态|能垒|势垒|活化能|路径|反应机理|反应机制|异构化|质子转移|"
+            r"\b(?:ts|irc|qst[23])\b|transition.state|barrier|reaction (?:path|mechanism)|kinetic|反应动力学|proton transfer"
+        )
+    ):
+        return reaction(c)
+    if c.has(r"酸碱|酸解离|解离常数|去质子化|pka|deprotonation|acid dissociation"):
+        return acid(c)
+    if c.has(
+        r"氧化还原|电极电势|还原电位|氧化电位|电子转移|redox|electron transfer|reduction potential|oxidation potential"
+    ):
+        return redox(c)
+    if c.has(r"荧光|发射光谱|发光|激发态弛豫|fluorescen|emission|excited.state relaxation"):
+        return emission(c)
+    if c.has(r"反应热|反应自由能|反应焓|反应能|reaction energy|reaction free energy|reaction enthalpy"):
+        return geometry(c, "thermo")
+    if c.has(r"核磁|化学位移|\bnmr\b|giao"):
+        return spectroscopy(c, "nmr")
+    if c.has(
+        r"紫外|可见光|激发态|电子吸收|吸收光谱|荧光|发光|发射光谱|\buv|td.?dft|excited.state|fluorescen|emission|optical absorption"
+    ):
+        return spectroscopy(c, "td")
+    return None
+
+
+def _complex_goal(c: Context, *, request_xtb: bool):
+    # Keep the general ionic templates free of molecular-only restrictions.
+    check = replace(c, blockers=c.blockers.copy(), notes=c.notes.copy())
+    molecular_checks(check)
+    check.blockers.extend(ion_mismatch(check))
+    goals = _specific_goal(check)
+    if not goals and c.has(
+        r"溶剂化自由能|水合自由能|(?:solvation|hydration) free energ|free energ\w* of (?:solvation|hydration)"
+    ):
+        check.notes.append(
+            "若计算单离子溶剂化自由能，需说明电势零点约定、标准态和显式水分子的守恒参照。"
+        )
+        goals = solvation(check)
+    if not goals and c.has(
+        r"红外|拉曼|振动光谱|频率|虚频|\b(?:ir|hess|freq|frequenc(?:y|ies))\b|ftir|infrared|raman|vibrational spect"
+    ):
+        goals = spectroscopy(check, "vibration")
+    if not goals or not request_xtb:
+        return goals
+    blocked = xtb_plan(
+        c,
+        "所需物性的计算边界",
+        [],
+        blocks=["当前 xTB 仅用于单点和局部几何初筛，不能直接计算所需物性。请按目标另选验证方案。"],
+    )
+    return [*goals[:2], blocked]
+
+
 def plans(c: Context):
     def mentions(pattern):
         return c.has(pattern, all_text=True)
@@ -270,17 +338,24 @@ def plans(c: Context):
         return dynamics(c, "glass")
     if c.has(r"润湿|接触角|疏水性|亲水性|wettability|wetting|contact angle"):
         return dynamics(c, "wet")
-    if not solid_path and c.has(
-        r"电导率|离子.{0,6}(?:扩散|迁移|输运|传输)|去溶剂化|ion(?:ic)?.{0,12}(?:conduct|transport|diffusion)|desolvation"
+    saddle = not c.pre_v04 and c.has(
+        r"过渡态|鞍点|transition.state|saddle.point|\b(?:ts|irc|qst[23])\b"
+    )
+    if (
+        not solid_path
+        and not saddle
+        and c.has(
+            r"电导率|离子.{0,6}(?:扩散|迁移|输运|传输)|去溶剂化|ion(?:ic)?.{0,12}(?:conduct|transport|diffusion)|desolvation"
+        )
     ):
         return dynamics(c, "ion")
     if c.has(r"径向分布|液体结构|radial distribution|\brdf\b"):
         return dynamics(c, "liquid")
-    if c.has(
-        r"多帧|轨迹分析|回转半径|构象波动|\b(?:rmsd|rmsf)\b|radius of gyration|trajectory analysis"
-    ):
-        return trajectory(c)
     request_xtb = not c.legacy and c.has(XTB)
+    if c.has(
+        r"轨迹分析|回转半径|构象波动|\b(?:rmsd|rmsf)\b|radius of gyration|trajectory analysis"
+    ) or (c.has("多帧") and (c.pre_v04 or not request_xtb)):
+        return trajectory(c)
     polymer = (
         "polymer" in c.roles
         or mentions(
@@ -339,6 +414,7 @@ def plans(c: Context):
         if (
             c.elements & METALS
             or mentions(r"过渡金属|自旋交叉|transition metal|spin crossover")
+            or (not c.pre_v04 and mentions(METAL_ION))
             or (mentions(EXCHANGE) and mentions(MULTI + r"|配位|配合物|桥联|ligand|complex"))
         ):
             options = metal(c)
@@ -352,16 +428,23 @@ def plans(c: Context):
                     )
                 )
             return options
-        if ion_target(c) and (
+        ion = ion_target(c)
+        many = any(len(s["fragments"]) >= 3 for s in c.systems) or c.has(
+            r"多片段|三聚体|多体作用|非加和|多体展开|trimer|many.body|multi.fragment|non.additiv"
+        )
+        if (
+            not c.pre_v04
+            and (ion or many or saddle or request_xtb)
+            and (goals := _complex_goal(c, request_xtb=request_xtb))
+        ):
+            return goals
+        if ion and (
             request_xtb
             or not c.has(
                 r"氧化还原|电极电势|还原电位|氧化电位|电子转移|redox|electron transfer|reduction potential|oxidation potential|pka|酸解离"
             )
         ):
             return ionic(c)
-        many = any(len(s["fragments"]) >= 3 for s in c.systems) or c.has(
-            r"多片段|三聚体|多体作用|非加和|多体展开|trimer|many.body|multi.fragment|non.additiv"
-        )
         if many or (request_xtb and any(s["fragments"] for s in c.systems)):
             return cluster(c, xtb_first=request_xtb)
         if request_xtb or polymer or c.size > 80 or c.has(r"大体系|大分子|large (?:molecule|system)"):
@@ -378,35 +461,8 @@ def plans(c: Context):
     conformer = c.has(r"构象|布居|conformer|conformation|boltzmann")
     screening_plans = screening(c) if conformer else []
     molecular_checks(c)
-    if c.has(
-        r"反应速率|速率常数|同位素效应|过渡态理论|rate constant|reaction rate|kinetic isotope|\b(?:kie|tst)\b"
-    ):
-        return rates(c)
-    if c.has(
-        r"\b(?:nbo|qtaim|nci|rdg)\b|自然键轨道|约化密度梯度|电子密度拓扑|成键分析|natural bond orbital"
-    ):
-        return bonding(c)
-    if "ts" in c.roles or c.has(
-        r"过渡态|能垒|势垒|活化能|路径|反应机理|反应机制|异构化|质子转移|"
-        r"\b(?:ts|irc|qst[23])\b|transition.state|barrier|reaction (?:path|mechanism)|kinetic|反应动力学|proton transfer"
-    ):
-        return reaction(c)
-    if c.has(r"酸碱|酸解离|解离常数|去质子化|pka|deprotonation|acid dissociation"):
-        return acid(c)
-    if c.has(
-        r"氧化还原|电极电势|还原电位|氧化电位|电子转移|redox|electron transfer|reduction potential|oxidation potential"
-    ):
-        return redox(c)
-    if c.has(r"荧光|发射光谱|发光|激发态弛豫|fluorescen|emission|excited.state relaxation"):
-        return emission(c)
-    if c.has(r"反应热|反应自由能|反应焓|反应能|reaction energy|reaction free energy|reaction enthalpy"):
-        return geometry(c, "thermo")
-    if c.has(r"核磁|化学位移|\bnmr\b|giao"):
-        return spectroscopy(c, "nmr")
-    if c.has(
-        r"紫外|可见光|激发态|电子吸收|吸收光谱|荧光|发光|发射光谱|\buv|td.?dft|excited.state|fluorescen|emission|optical absorption"
-    ):
-        return spectroscopy(c, "td")
+    if goal := _specific_goal(c):
+        return goal
     if c.has(r"溶剂效应|溶剂化|溶解自由能|solvation|solvent effect|\bsmd\b"):
         return solvation(c)
     if c.has(

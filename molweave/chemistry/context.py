@@ -88,6 +88,7 @@ class Context:
     blockers: list[str]
     notes: list[str]
     legacy: bool = False
+    pre_v04: bool = False
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -282,4 +283,8 @@ def context(project: dict) -> Context:
         and bool(saved)
         and all(isinstance(p, dict) and "recipe_version" not in p for p in saved)
     )
-    return Context(systems, query, text, solvent, elements, blocks, notes, legacy)
+    # Input writers recheck the original, versioned proposals field by field.
+    # Keep the route of archived v0.2/0.3 proposals, including overlapping
+    # property and composition keywords. New child tasks have their own checks.
+    pre_v04 = legacy or str(project.get("version", "")).split(".")[:2] in (["0", "2"], ["0", "3"])
+    return Context(systems, query, text, solvent, elements, blocks, notes, legacy, pre_v04)
