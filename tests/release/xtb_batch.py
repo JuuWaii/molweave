@@ -129,7 +129,7 @@ def verify_numbers(batch, records):
 
 
 def check_archive(client, archive, project):
-    batch = project["results"][-1]
+    (batch,) = [r for r in project["results"] if r["engine"] == "xtb-batch"]
     prefix = f"results/{batch['run_id']}/xtb-batch/"
     files = [item for item in project["files"] if item.get("run_id") == batch["run_id"]]
     for item in files:
@@ -263,3 +263,4 @@ def check_failure(client, original, wait_job):
         for name in ("report.md", "report.html"):
             assert "不给出最低帧" in archive.read(name).decode()
     print("Deliberate frame 2 launch failure: successful records retained, no overall ranking")
+    return project

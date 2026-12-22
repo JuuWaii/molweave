@@ -297,10 +297,14 @@ def check_preview(client, path, plan):
     print("Local Crossref and Europe PMC preview, no online consent, no configured AI key OK")
 
 
-def check_export(client, project, batch=None):
+@contextmanager
+def archive_for(client, project):
+    """Validate the inventory, independent reference selection and every ZIP checksum."""
     path = "/api/projects/" + project["id"]
     export = client.request(path + "/export", {})
-    assert not any(f["path"].endswith((".ris", ".enw")) for f in export["files"])
+    strict = project["selected_literature_ids"]
+    expected = {"references.ris", "references.enw"} if strict else set()
+    assert {f["path"] for f in export["files"]} == expected
     with ZipFile(io.BytesIO(client.request(export["url"]))) as archive:
         names = archive.namelist()
         assert len(names) == len(set(names))
@@ -310,14 +314,28 @@ def check_export(client, project, batch=None):
             manifest["project_id"] == project["id"]
             and manifest["plan_id"] == project["selected_plan_id"]
         )
-        expected_count = 2 if batch else 1
-        assert manifest["result_count"] == len(project["results"]) == expected_count
-        assert manifest["reference_count"] == 0
-        assert not any(n.endswith((".ris", ".enw")) for n in names)
+        assert manifest["result_count"] == len(project["results"])
+        assert manifest["reference_count"] == len(strict)
+        assert {n for n in names if n.startswith("references/") and n.endswith((".ris", ".enw"))} == {
+            "references/" + name for name in expected
+        }
+        for f in export["files"]:
+            assert client.request(f["url"]) == archive.read("references/" + f["path"])
         checks = archive.read("SHA256SUMS").decode().splitlines()
         assert sorted(checks) == sorted(
             f"{hashlib.sha256(archive.read(n)).hexdigest()}  {n}" for n in names if n != "SHA256SUMS"
         )
+        snapshot = json.loads(archive.read("metadata/project.json"))
+        assert snapshot["results"] == project["results"]
+        yield archive
+
+
+def check_export(client, project, batch=None, relax=None):
+    path = "/api/projects/" + project["id"]
+    with archive_for(client, project) as archive:
+        assert len(project["results"]) == (4 if relax else 2 if batch else 1)
+        assert not any(n.endswith((".ris", ".enw")) for n in archive.namelist())
+        checks = archive.read("SHA256SUMS").splitlines()
         if client.state["version"] != "0.1.0":
             pending = [ref for ref in project["literature"] if not ref["verified"]]
             if pending:
@@ -331,10 +349,10 @@ def check_export(client, project, batch=None):
                         assert "待核实候选" in client.request(path + "/candidates." + ext).decode(
                             "utf-8"
                         )
-        snapshot = json.loads(archive.read("metadata/project.json"))
-        assert snapshot["results"] == project["results"]
         if batch:
             batch.check_archive(client, archive, project)
+        if relax:
+            relax.check_archive(client, archive, project)
         result = project["results"][0]
         markers = ("MMFF94s", "kcal/mol") if result["engine"] == "rdkit" else ("GFN2", "Eh")
         for name in ("report.md", "report.html"):
@@ -392,7 +410,7 @@ def verify_glyme(result):
 
 
 def check_xtb_inputs(client, run):
-    example = next(ex for ex in client.state["examples"] if "锂离子" in ex["name"])
+    example = next(ex for ex in client.state["examples"] if "二甘醇二甲醚" in ex["name"])
     project = client.request(
         "/api/projects", {key: example[key] for key in ("name", "direction", "solvent", "systems")}
     )
@@ -428,8 +446,13 @@ def exercise(root, version, xtb_python):
             assert proc.wait(timeout=45) != 0 and "已有机理谱工作台运行" in log.read_text("utf-8")
         completed = calculate(first)
     batch = None
+    relax = None
     if not version.startswith(("0.1.", "0.2.")):
         import xtb_batch as batch
+
+        if not version.startswith("0.3."):
+            import curation
+            import xtb_relax as relax
     with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
@@ -442,20 +465,29 @@ def exercise(root, version, xtb_python):
             check_preview(second, "/api/projects/" + restored["id"], PLAN)
             completed = batch.exercise(second, restored, wait_job)
             glyme = batch.exercise(second, glyme, wait_job)
-    if xtb_python:
+        if relax:
+            catalog = root / "MolWeave/molweave/literature/catalog.json"
+            reading = curation.exercise(second, catalog, archive_for)
+            glyme = relax.exercise(second, glyme, wait_job)
+    if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
             assert not third.state["capabilities"]["xtb"]["available"]
             restored = third.request("/api/projects/" + glyme["id"])
             assert restored == glyme
-            check_export(third, restored, batch)
-            if batch:
+            if relax:
+                curation.restored(third, reading, archive_for)
+            if xtb_python:
+                check_export(third, restored, batch, relax)
+            if batch and xtb_python:
                 rdkit = third.request("/api/projects/" + completed["id"])
                 assert rdkit == completed
                 check_export(third, rdkit, batch)
-        if batch:
+        if batch and xtb_python:
             with service(root, "partial", xtb_python, audit=True, deny_second=True) as partial:
-                batch.check_failure(partial, glyme, wait_job)
+                failed = batch.check_failure(partial, glyme, wait_job)
+                if relax:
+                    relax.reject_partial(partial, failed)
 
 
 def main():
