@@ -18,6 +18,8 @@ LABELS = {
     "openalex": "OpenAlex",
     "cnjournals": "国内期刊（OpenAlex）",
     "cn_crossref": "国内期刊（Crossref）",
+    "doaj": "DOAJ",
+    "cn_doaj": "国内期刊（DOAJ）",
     "cnki": "知网",
     "wanfang": "万方",
     "vip": "维普",
@@ -75,6 +77,8 @@ def source_snapshot(ref):
         metadata_incomplete=bool(ref.get("metadata_incomplete") or not ref.get("authors")),
         author_note=ref.get("author_note", ""),
     )
+    if "journal_languages" in ref:
+        snapshot["journal_languages"] = ref["journal_languages"][:]
     return snapshot
 
 
@@ -138,11 +142,6 @@ def _norm(value):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(value)).casefold()).strip(".。")
 
 
-def _journal_name(value):
-    # Same spelling variants accepted by the ISSN-scoped domestic Crossref view.
-    return re.sub(r"[.\-‐‑–—]", "", _norm(value).replace("&", "and"))
-
-
 def _citation_key(ref):
     parts = [
         ref.get("title", ""),
@@ -166,7 +165,7 @@ def domestic_directory():
     """Load the locally packaged ISSN directory once per batch. No network I/O."""
     from molweave.cnjournals import catalog
 
-    return {entry["issn"]: entry for entry in catalog()}
+    return {code: entry for entry in catalog() for code in (entry["issn"], *entry.get("issns", []))}
 
 
 def journal_origin(ref, directory):
@@ -177,7 +176,7 @@ def journal_origin(ref, directory):
         return
     raw = [ref, *ref.get("source_records", [])]
     codes = {str(code).upper() for row in raw for code in [row.get("issn", ""), *row.get("issns", [])]}
-    matches = sorted(codes.intersection(directory))
+    matches = sorted({directory[code]["issn"] for code in codes.intersection(directory)})
     countries = {
         str(r.get("country", "")).upper()
         for r in raw
@@ -189,12 +188,11 @@ def journal_origin(ref, directory):
         ref.get("domestic_conflict", False) or len(flags) > 1 or len(countries) > 1 or len(matches) > 1
     )
     if matches:
-        from molweave.cnjournals._catalog import edition_matches
+        from molweave.cnjournals._catalog import edition_matches, title_matches
 
         entry = directory[matches[0]]
-        titles = {_journal_name(entry["name"]), _journal_name(entry["english_name"])}
         if (
-            any(row.get("journal") and _journal_name(row["journal"]) not in titles for row in raw)
+            any(row.get("journal") and not title_matches(entry, row["journal"]) for row in raw)
             or any(
                 row.get("date") and not edition_matches(entry["issn"], int(row["date"][:4]))
                 for row in raw
@@ -306,6 +304,17 @@ def normalize_paper(item, source):
         "source_url": url,
         "metadata_incomplete": bool(item.get("metadata_incomplete")),
     }
+    if source in {"doaj", "cn_doaj"}:
+        codes = item.get("journal_languages")
+        if isinstance(codes, str):
+            codes = [codes]
+        record["journal_languages"] = list(
+            dict.fromkeys(
+                code.lower()
+                for code in (codes if isinstance(codes, list) else [])[:32]
+                if isinstance(code, str) and re.fullmatch("[a-zA-Z]{2,3}", code)
+            )
+        )
     for key in ("volume", "issue", "article_number", "pages", "source_id", "import_format"):
         record[key] = _text(item.get(key))
     for key in (
@@ -328,6 +337,25 @@ def _quality(ref):
         bool(ref.get("volume")),
         bool(ref.get("pages") or ref.get("article_number")),
         "crossref" in ref.get("sources", []),
+    )
+
+
+def _issn_conflict(old, new):
+    left, right = set(old.get("issns", [])), set(new.get("issns", []))
+    if not left or not right or left & right:
+        return False
+    # Two providers may supply only the print and electronic ISSN respectively.
+    # Accept this only when the directory confirms the same journal and edition.
+    from molweave.cnjournals._catalog import edition_matches, title_matches
+
+    directory = domestic_directory()
+    codes = left | right
+    if not codes.issubset(directory) or len({directory[c]["issn"] for c in codes}) != 1:
+        return True
+    entry = directory[next(iter(codes))]
+    return any(
+        not title_matches(entry, r["journal"]) or not edition_matches(entry["issn"], int(r["date"][:4]))
+        for r in (old, new)
     )
 
 
@@ -404,6 +432,7 @@ def _merge_pair(old, new):
                 if k != "doi"
             ),
             tuple(row.get("issns", [])),
+            tuple(row.get("journal_languages", [])),
         )
 
     known = {record_id(row) for row in records}
@@ -425,7 +454,7 @@ def _merge_pair(old, new):
         and (
             old.get("metadata_conflict")
             or new.get("metadata_conflict")
-            or (old.get("issns") and new.get("issns") and set(old["issns"]).isdisjoint(new["issns"]))
+            or _issn_conflict(old, new)
             or str(old.get("date", ""))[:4] != str(new.get("date", ""))[:4]
         )
     ):

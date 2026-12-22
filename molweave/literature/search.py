@@ -436,6 +436,7 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
             shared = {
                 "crossref": "Crossref",
                 "openalex": "OpenAlex",
+                "doaj": "DOAJ",
             }
             for upstream, name in shared.items():
                 if sum(UPSTREAMS.get(s) == upstream for s in ref["sources"]) > 1:
@@ -448,6 +449,8 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
                 ref["evidence"] += " · " + difference_note(ref)
             if ref.get("author_note"):
                 ref["evidence"] += " · " + ref["author_note"]
+            if "doaj" in ref["upstreams"]:
+                ref["evidence"] += " · DOAJ 仅提供文章题录，期刊语种不代表文章语种。"
             ref["candidate_exportable"] = candidate_exportable(ref)
             ref["bibliography_exportable"] = bibliography_exportable(ref)
         except (KeyError, TypeError, AttributeError, IndexError) as exc:

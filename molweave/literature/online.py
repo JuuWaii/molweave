@@ -11,7 +11,7 @@ from html import unescape
 from http.client import HTTPException, HTTPSConnection
 from threading import Lock
 from time import monotonic, sleep
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
 TOPICS = {
@@ -112,6 +112,7 @@ _ENDPOINTS = {
     "crossref": ("api.crossref.org", "/works"),
     "openalex": ("api.openalex.org", "/works"),
     "europe_pmc": ("www.ebi.ac.uk", "/europepmc/webservices/rest/search"),
+    "doaj": ("doaj.org", "/api/search/articles/"),
 }
 _LABELS = {
     "crossref": "Crossref",
@@ -119,6 +120,8 @@ _LABELS = {
     "openalex": "OpenAlex",
     "cnjournals": "国内期刊（OpenAlex）",
     "cn_crossref": "国内期刊（Crossref）",
+    "doaj": "DOAJ",
+    "cn_doaj": "国内期刊（DOAJ）",
 }
 UPSTREAMS = {
     "crossref": "crossref",
@@ -126,10 +129,36 @@ UPSTREAMS = {
     "openalex": "openalex",
     "cnjournals": "openalex",
     "cn_crossref": "crossref",
+    "doaj": "doaj",
+    "cn_doaj": "doaj",
 }
 _MAX_RESPONSE = 2_500_000
 _CROSSREF_LOCK = Lock()
 _next_crossref = 0.0
+_DOAJ_LOCK = Lock()
+_next_doaj = 0.0
+
+
+def _wait_until(earliest, deadline):
+    delay = earliest - monotonic()
+    if delay > 0:
+        sleep(min(delay, max(0, deadline - monotonic())))
+    if monotonic() >= deadline:
+        raise TimeoutError
+
+
+@contextmanager
+def doaj_slot(deadline):
+    """The DOAJ public API permits two requests per second across all routes."""
+    global _next_doaj
+    if not _DOAJ_LOCK.acquire(timeout=max(0, deadline - monotonic())):
+        raise TimeoutError
+    try:
+        _wait_until(_next_doaj, deadline)
+        _next_doaj = monotonic() + 0.51
+        yield
+    finally:
+        _DOAJ_LOCK.release()
 
 
 @contextmanager
@@ -139,11 +168,7 @@ def crossref_slot(deadline, *, single=False):
     if not _CROSSREF_LOCK.acquire(timeout=max(0, deadline - monotonic())):
         raise TimeoutError
     try:
-        delay = _next_crossref - monotonic()
-        if delay > 0:
-            sleep(min(delay, max(0, deadline - monotonic())))
-        if monotonic() >= deadline:
-            raise TimeoutError
+        _wait_until(_next_crossref, deadline)
         _next_crossref = monotonic() + (0.21 if single else 1.01)
         yield
     finally:
@@ -156,6 +181,10 @@ def endpoint(source):
 
 
 def parameters(source, terms, start, end, limit, *, legacy=False):
+    if source == "doaj":
+        from .doaj import expression
+
+        return {"expression": expression(terms, start, end), "pageSize": limit}
     if source == "crossref":
         return {
             **({} if legacy else {"query.title": terms[0]}),
@@ -184,9 +213,15 @@ def parameters(source, terms, start, end, limit, *, legacy=False):
     }
 
 
+def query_suffix(source, params):
+    if source == "doaj":
+        return quote(params["expression"], safe="") + "?" + urlencode({"pageSize": params["pageSize"]})
+    return "?" + urlencode(params)
+
+
 def _json_request(source, params):
     host, path = _ENDPOINTS[source]
-    target = path + "?" + urlencode(params)
+    target = path + query_suffix(source, params)
     if source == "crossref":
         with crossref_slot(monotonic() + 10):
             return _read_json(host, target, monotonic() + 10)
@@ -205,7 +240,7 @@ def _read_json(host, target, deadline):
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.4", "Accept": "application/json"},
+            headers={"User-Agent": "MolWeave/0.5", "Accept": "application/json"},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())
@@ -251,6 +286,13 @@ def _request_europe_pmc(params):
     items = data["resultList"].get("result", [] if data.get("hitCount") == 0 else None)
     if not isinstance(items, list):
         raise TypeError("未获得有效题录")
+    return items[: params["pageSize"]]
+
+
+def _request_doaj(params):
+    items = _json_request("doaj", params)["results"]
+    if not isinstance(items, list):
+        raise TypeError("DOAJ 题录响应格式无效")
     return items[: params["pageSize"]]
 
 
@@ -602,22 +644,34 @@ def _fetch(query, terms, start, end, requested_limit=15):
             data = _request_openalex(params)
             parse = _openalex
             limit = params["per_page"]
-        elif source in ("cnjournals", "cn_crossref"):
+        elif source == "doaj":
+            from .doaj import parse_article
+
+            with doaj_slot(monotonic() + 10):
+                data = _request_doaj(params)
+            parse = parse_article
+            limit = params["pageSize"]
+        elif source in ("cnjournals", "cn_crossref", "cn_doaj"):
             from molweave import cnjournals
 
             limit = requested_limit
             if source == "cn_crossref":
                 with crossref_slot(monotonic() + 10):
                     data = cnjournals.search_crossref(list(terms), start, end, limit)
+            elif source == "cn_doaj":
+                with doaj_slot(monotonic() + 10):
+                    data = cnjournals.search_doaj(list(terms), start, end, limit)
             else:
                 data = cnjournals.search(list(terms), start, end, limit)
 
             def parse(item):
                 return _cn_record(item, source)
-        else:
+        elif source == "europe_pmc":
             data = _request_europe_pmc(params)
             parse = _europe_pmc
             limit = params["pageSize"]
+        else:
+            raise ValueError("不支持的文献来源")
     except TimeoutError:
         return result("timeout", [], "超时，其他来源不受影响。")
     except _RateLimited:
@@ -648,9 +702,11 @@ def _fetch(query, terms, start, end, requested_limit=15):
             if not start[: len(published)] <= published <= end[: len(published)]:
                 continue
             title = record["title"].casefold()
-            abstract = (
-                _clean(raw.get("abstractText"))[:24_000].casefold() if source == "europe_pmc" else ""
-            )
+            abstract = ""
+            if source == "europe_pmc":
+                abstract = _clean(raw.get("abstractText"))[:24_000].casefold()
+            elif source == "doaj":
+                abstract = _clean(raw["bibjson"].get("abstract"))[:24_000].casefold()
             record["source"] = source
             record["title_hits"] = [t for t in terms if t.casefold() in title]
             record["abstract_hits"] = [

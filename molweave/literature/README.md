@@ -1,15 +1,24 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.4，兼容 0.1–0.3 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.5，兼容 0.1–0.4 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 检索与导入
 
 - `search_literature(project, plan)` 默认离线。返回列表，另存其 `.warnings` 和 `.search_info`，后者含实际查询、UTC 检索时间、各源状态及数量。某源超时、限流或无有效记录时保留其余结果。
 - `preview_search(project, plan, *, terms=None, sources=None, date_from=None, date_to=None, limit=15)` 在本机按已识别的中英文体系名、分子式、方向和方法生成建议，展示将发出的请求参数。用户可修改 1–12 个公开词、来源、起止日期及每源 1–50 条的上限。近 1/2/5/10 年或自定义区间均传入具体日期，全部年份从 `1000-01-01` 起，各库实际收录范围不同。预览后逐次授权才向 `search_literature` 传 `online=True` 与预览中的五个选项。检索词本身可透露研究方向，须先确认。旧接口只传 `online=True` 时仍用固定主题词查询 Crossref。
-- 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works)、国内 OpenAlex（`cnjournals`）或国内 Crossref（`cn_crossref`）。两个国内入口按本机目录限定 ISSN。可将完整刊名或 ISSN 单列为一个词，另列主题词。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。国内入口对缺日或缺月的记录要求整个已知年月区间落在选定日期范围内，只给年份的当年题录可能因此缺席。
-- 五个入口共用三个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
+- 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works)、国内 OpenAlex（`cnjournals`）、国内 Crossref（`cn_crossref`）、DOAJ（`doaj`）和国内 DOAJ（`cn_doaj`）。国内入口按本机目录限定 ISSN。可将完整刊名、目录别名或 ISSN 单列为一个词，另列主题词。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。国内入口对缺日或缺月的记录要求整个已知年月区间落在选定日期范围内，只给年份的当年题录可能因此缺席。
+- 七个入口共用四个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
 - 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
 - `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
+
+## DOAJ 文章检索
+
+两个 DOAJ 入口均默认关闭。按[官方 API 说明](https://doaj.org/api/docs)查询固定地址 `https://doaj.org/api/search/articles/`，一次只查第一页，每页最多 50 条，两个入口合计每秒至多两次请求。预览中的 `params.expression` 编码在 URL 路径内，`pageSize` 是唯一的查询参数。公开词和年份可在完整 URL 中看见。确认前请核对，软件不会自动访问返回的下一页、原文或作者链接。
+
+- 通用入口首词查题名，若有其余词，要求至少一个命中题名或摘要。上游按发表年份筛选，本机按已知日期精度检查区间。比如输入 `hydrogen bond` 可查题名含该短语的论文。
+- 国内入口限定目录刊号，支持同刊不同纸本与电子 ISSN。可分别输入 `《全球能源互联网》`、`锂离子` 并选择全部年份。返回的刊名、刊号、版本和日期由本机复核。两个入口命中同一文献时保留各自来源记录。
+- `source_records` 中的 `journal_languages` 表示期刊语种，`language` 表示文章元数据明示的语种。只有前者时，文章语种为 `unknown`。仅有年、月时不补日，不以入库或更新时间代替发表日。缺作者时保留候选供核对。无 DOI 但其他必要字段完整时，普通书目与候选 RIS、ENW 可保留固定 DOAJ 文章链接。
+- 按 [DOAJ 使用条款](https://doaj.org/terms/)，文章和期刊元数据适用 CC0。全文版权另计。DOAJ 命中不证明原文方法、SCIE 收录或分区，所有核验仍独立执行。
 
 ## 按 DOI 精确补录
 
@@ -69,7 +78,7 @@ Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Do
 
 ## 验证
 
-在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。另以公开词实连三个服务，验证五种检索入口、限流跳过、跨入口去重和 DOI 精确补录。对失败项、日期不完整、撤稿提示、重定向和总超时的测试使用合成响应。五种本地样例导入 6 条并合并为 4 条，其中 1 条无 DOI。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
+在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。0.5 使用公开词实连两个 DOAJ 入口，检查真实作者缺项、无 DOI、按年或月发表、期刊语种和多入口去重。此前已验证其余五个检索入口及 DOI 精确补录。限流、撤稿提示、重定向和总超时用合成响应验证。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
 
 MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave
 

@@ -5,9 +5,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
-from urllib.parse import urlencode
 
-from .online import METHODS, TOPICS, UPSTREAMS, endpoint, parameters
+from .online import METHODS, TOPICS, UPSTREAMS, endpoint, parameters, query_suffix
 
 SOURCES = tuple(UPSTREAMS)
 
@@ -298,15 +297,9 @@ def _validate_terms(terms, project, sources):
         for s in project.get("systems", [])
         if isinstance(s, dict) and s.get("format") in {"smiles", "xyz", "pdb", "cif", "poscar"}
     }
-    journal_names = set()
-    if {"cnjournals", "cn_crossref"}.intersection(sources):
-        from molweave.cnjournals import catalog
-
-        journal_names = {
-            unicodedata.normalize("NFKC", journal[field]).casefold()
-            for journal in catalog()
-            for field in ("name", "english_name")
-        }
+    match_journal = None
+    if {"cnjournals", "cn_crossref", "cn_doaj"}.intersection(sources):
+        from molweave.cnjournals import match_journal
     clean = []
     for term in terms:
         normalized = unicodedata.normalize("NFKC", term).strip() if isinstance(term, str) else ""
@@ -315,7 +308,13 @@ def _validate_terms(terms, project, sources):
             if normalized.startswith("《") and normalized.endswith("》")
             else normalized
         )
-        known_title = title.casefold() in journal_names
+        known_title = match_journal(term) if match_journal else None
+        canonical = (
+            known_title["issn"]
+            if known_title
+            and re.fullmatch(r"(?i)(?:[ep]?ISSN\s*:?\s*)?[0-9]{4}-?[0-9]{3}[0-9x]", title)
+            else None
+        )
         if (
             not isinstance(term, str)
             or not 1 <= len(term) <= 96
@@ -338,7 +337,7 @@ def _validate_terms(terms, project, sources):
             raise ValueError(
                 "每个检索词限 1 至 96 字的公开化学术语，不能包含结构、链接、文件、凭据或控制字符"
             )
-        clean.append(" ".join(term.split()))
+        clean.append(canonical or " ".join(term.split()))
     return _unique(clean)
 
 
@@ -365,7 +364,7 @@ def build_preview(
         or not all(s in SOURCES for s in sources)
         or len(set(sources)) != len(sources)
     ):
-        raise ValueError("请从五个检索入口中选择一至五个，不可重复")
+        raise ValueError(f"请选择 1 至 {len(SOURCES)} 个有效检索入口，不可重复")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
     first, last = _date_option(date_from, start), _date_option(date_to, today)
@@ -422,25 +421,36 @@ def build_preview(
         warnings.append("可将各年份的完整题录选入普通书目并导出 RIS 或 ENW。仅严格参考文献限定近两年。")
     queries = []
     for source in sources:
-        if source in ("cnjournals", "cn_crossref"):
+        if source in ("cnjournals", "cn_crossref", "cn_doaj"):
             from molweave import cnjournals
 
-            preview = cnjournals.preview if source == "cnjournals" else cnjournals.preview_crossref
+            if source == "cn_doaj":
+                preview = cnjournals.preview_doaj
+            elif source == "cn_crossref":
+                preview = cnjournals.preview_crossref
+            else:
+                preview = cnjournals.preview
             query = preview(list(terms), first.isoformat(), last.isoformat(), limit)
             upstream = UPSTREAMS[source]
             queries.append({**query, "upstream": upstream})
-            name = "Crossref" if upstream == "crossref" else "OpenAlex"
+            name = {"crossref": "Crossref", "openalex": "OpenAlex", "doaj": "DOAJ"}[upstream]
             warnings.append(
                 f"国内期刊（{name}）与通用 {name} 共享数据和限额。重复命中只计一条，失败不自动切换来源。"
             )
             continue
         params = parameters(source, terms, first, last, limit)
-        if len(urlencode(params)) > 7500:
+        suffix = query_suffix(source, params)
+        if len(suffix) > 7500:
             raise ValueError("检索式编码后过长，请减少关键词")
         query = " · ".join(
             f"{k}={v}" for k, v in params.items() if k not in {"select", "resultType", "format"}
         )
         target = endpoint(source)
+        if source == "doaj":
+            warnings.append(
+                "DOAJ 首词查题名，其余词至少一个匹配题名或摘要。服务端按年筛选，"
+                "仅查第一页，返回后按日期精度检查范围。期刊语种不代表文章语种。"
+            )
         queries.append(
             {
                 "source": source,
@@ -448,7 +458,7 @@ def build_preview(
                 "query": f"GET {target} · {query}",
                 "params": params,
                 "endpoint": target,
-                "url": target + "?" + urlencode(params),
+                "url": target + suffix,
             }
         )
     return {

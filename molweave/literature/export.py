@@ -19,6 +19,13 @@ def _record(r, doi, *, candidate=False, general=False):
     number = _line(r.get("article_number"))
     pieces = re.split(r"\s*[-–—]\s*", pages, maxsplit=1)
     url = "https://doi.org/" + doi if doi else ""
+    if not url and not ordinary_only(r):
+        for row in r.get("source_records", []):
+            if row.get("source") in ("doaj", "cn_doaj") and re.fullmatch(
+                r"https://doaj\.org/article/[a-fA-F0-9]{32}", row.get("metadata_url", "")
+            ):
+                url = row["metadata_url"]
+                break
     typ = r.get("document_type", "journal-article")
     ris_type, enw_type, ris_field, enw_field = {
         "book": ("BOOK", "Book", "PB", "I"),
