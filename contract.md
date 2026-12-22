@@ -1,6 +1,43 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.3.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.4.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.4.0 · 局部松弛与普通书目
+
+路径相对 `/api/projects/{pid}`，本节均用 POST。沿用同源、令牌与当前方案校验。每次预览只在本机核对数据，返回的 `preview_id` 绑定用途、项目、版本、方案和预览内容，十分钟一次有效。确认时重验。修改输入、切换项目或保存后须重新预览。计算和联网分别要求 `consent=true`，普通书目本机写入使用 `confirmed=true`。不接受程序、目录、任意 URL 或用户回传的计算记录作为来源。
+
+### GFN2-xTB 气相局部几何松弛
+
+| 请求 | 输入和行为 |
+| --- | --- |
+| `/xtb/relax/preview` | `{plan_id,source:"structure",max_steps:80}` 从已准备的 xtb-gfn2 单体系起步。若 `source:"batch"`，另须 `source_run_id,frame_index`，从当前方案完整成功的 xTB 批次取指定帧，帧号从 1 开始，不能与原代表构象序号混用。 |
+| `/xtb/relax/run` | 原参数加 `preview_id,consent`，返回 Job。拒绝改动的来源、重复授权和引擎未就绪。 |
+| `/xtb/relax/structure` | `{plan_id,run_id}`，仅已核验收敛结果返回 `{xyz,sha256,charge,multiplicity,system_name,warnings,project}`。project 为 NewProject 草稿，核对后另行创建，不覆盖原项目。 |
+
+1. `chemistry.relax_xtb_plan(project)` 给出独立子方案，`ensemble.prepare_relaxation(project, *, source, batch, text, frame_index)` 校验起点。限 2–96 个原子、有限气相分子或簇、闭壳层单重态。前端只传来源标识。服务复核批次快照、帧表、原始 XYZ 或 RDKit 代表构象文件和摘要。
+2. 预览含 `ready,plan_id,source,source_run_id,source_index,frame_index,system_id,system_name,atom_count,charge,multiplicity,xyz,sha256,source_sha256,method,basis,purpose,assumptions,warnings,max_steps,max_evaluations,timeout,force_threshold_eh_bohr`。最大接受步数 1–120，默认 80，评估上限 `2 * max_steps + 1`，包含初始点和回溯试探，时限 600 秒。
+3. `results` 追加 `engine=source=calculation_plan_id="xtb-relax"`，保留原 plan_id。电子自洽成功且最大原子力模长 ≤ 0.0005 Eh/bohr 才能报告几何收敛。分别给出 `electronic_converged,geometry_converged,termination,steps,evaluations`，可用时给出 `initial_energy_eh,final_energy_eh,delta_kj_mol,max_force_eh_bohr,history`。终止原因包括 converged、step_limit、evaluation_limit、timeout、electronic_failure 和 failed。未收敛不解读为终态，不推断极小值。
+4. `results/<run_id>/xtb-relax/` 保存 `input/start.xyz` 与 `input/snapshot.json`、引擎输入和逐行输出、`records/relaxation.json`、可用的 `analysis/trajectory.xyz` 与 `trajectory.csv` 及图。仅成功有 `analysis/relaxed.xyz` 和对应摘要，有可用未收敛点时另存诊断用 last.xyz。manifest 记录 xtb_relax_count。详见[计算](molweave/compute/README.md)和[轨迹](molweave/ensemble/README.md)。
+5. `/assistant/preview` 与 `/assistant` 对此类 run_id 均重新校验归档和数值，要求 `include_system=false`。发送范围限方法、单位、局限和已核物理量摘要，不带原项目资料、坐标、轨迹、日志、标识符或其他步骤的证据。仍须独立预览和授权。
+
+### DOI 查找、校补与复用
+
+`/literature/doi/preview` 和 `/literature/doi` 新增可选 `source`，默认 crossref，可指定 openalex，每次 1–8 个 DOI。来源变动后重新授权。保留可用的 `source_records` 和 `metadata_differences`。双源对照是另一项逐条操作，不自动补全或重排作者。
+
+| 请求 | 输入和行为 |
+| --- | --- |
+| `/curation/compare/preview` | `{plan_id,reference_id}`，只允许本方案可校补且有 DOI 的未核候选。返回 DOI、两个来源、查询目标和提示。 |
+| `/curation/compare` | 原参数加 `preview_id,consent`，只发该 DOI。返回 `comparison_id,original,options,differences,warnings,compared_at,source_status`。各 option 分列 source、record 或 null、warning。结果暂存内存十分钟，绑定原条目和项目版本。 |
+| `/curation/preview` | `{plan_id,fields,basis,reference_id?,comparison_id?}`，无 reference_id 为手工新增，有则校补指定候选。comparison_id 可选，仅用于附带本次真实对照。返回 `record,warnings,preview_id`。 |
+| `/curation/save` | 原参数加 `preview_id,confirmed`。保留原题录和原始字段，新增独立普通副本。 |
+| `/curation/remove` | `{plan_id,reference_id,confirmed}`，仅撤回当前普通副本及其勾选。 |
+| `/curation/reuse/list` | `{plan_id,source_project_id}`，从另一项目当前方案只读列出 `records,warnings`，仅返回可安全复用的普通题录。 |
+| `/curation/reuse/preview` | 上述参数加 `ids`，限列表中 1–50 个不重复的 bib- 标识，返回所选副本及预览凭证。 |
+| `/curation/reuse` | 同一选择加 `preview_id,confirmed`，重读核对后保存，不写原项目。 |
+
+- fields 必填 `title,authors,journal,date`，作者按原文顺序逐人列出。日期精度为年、月或日。另可提供 `doi,volume,issue,pages,article_number,issn,document_type,language,keywords,classifications`。basis 写明核对依据，禁止代填核验等级。遇重复、原件变化或过期时拒写。
+- 写入返回更新后的项目。新增 `curated` 中的副本独立标识为 bib- 加 20 个十六进制字符，`curation.kind` 为 manual、corrected 或 reused。每方案上限 500 条且 12 MiB。切换方案时内部按方案保留普通副本，其他方案内容不进入当前响应与导出。旧项目缺字段视为空。
+- 复用只复制公开题录、来源、关键词和分类，不复制原项目名称、标识、路径、个人说明、分区、对照附件或核验结论。校补取消原候选在普通选集的勾选，副本需另行通过 `/bibliography` 选择。仅选中的副本及其核对依据进入报告和 `bibliography/records.json`。正式参考文献、待核候选和普通书目继续分开，不提升证据等级。
 
 ## 0.3.0 · 多构型、文献和结果解读
 
