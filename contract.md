@@ -1,6 +1,31 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.5.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.6.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.6.0 · 精细松弛和指定页检索
+
+以下接口相对 `/api/projects/{pid}`，沿用同源 POST、会话令牌及预览凭证。每次运行或联网都需要独立预览和确认。修改请求参数、项目版本或方案会使原预览失效。默认离线。
+
+### 松弛参数和来源
+
+`/xtb/relax/preview` 接收 `{plan_id,source,source_run_id?,frame_index?,precision?,max_steps?}`。两档均为有限气相、非周期、闭壳层单重态，所有原子可移动。核对电子收敛与最大原子力向量模长。精细档还须通过谐振核验的模型准入。实际力阈值、电子精度、可用次数、时限和起点坐标均由服务确定。
+
+| precision | 原子数 | max_steps | accuracy | force_threshold_eh_bohr | max_evaluations |
+| --- | --- | --- | --- | --- | --- |
+| `standard`（缺省） | 2–96 | 1–120，默认 80 | 0.1 | 0.0005 | 2 × 步数上限 + 1，最多 241 |
+| `tight` | 2–32 | 1–240，默认 200 | 0.0001 | 0.00001 | 2 × 步数上限 + 1，最多 481 |
+
+- 原 `source="structure"`、`"batch"` 的归属和选帧规则沿用 0.4，两者都支持选档。位移草稿独立创建项目、选定 `xtb-gfn2` 后，以 `structure` 起步。
+- `source="relaxed"` 仅允许 `precision="tight"`。必填 `source_run_id` 指向本项目、当前主方案的一次成功标准松弛，不传帧号。仅追溯一层松弛。若原任务从批次起步，继续复核该批次及原始输入。拒绝嵌套续算、其他结果、未达到标准阈值的末点及来源缺失。父记录及其快照须分别通过来源限制，再校验原始请求、计划、坐标、摘要、日志、梯度及终止状态。0.4 和 0.5 记录无新字段，完整校验旧数值后按标准处理，不以实际受力大小推断档位。
+- 预览增加 `precision,accuracy`。续算的 `sha256` 和 `source_sha256` 等于标准末态 `relaxed_sha256`，`source_index,frame_index` 均为空。时限固定 600 秒。原请求加 `preview_id,consent:true` 提交到 `/xtb/relax/run`，返回独立 Job。重新计算起点处的能量和梯度，能量差以本次起点为参照。禁止继承旧授权。
+- `chemistry.relax_xtb_plan(project, *, precision="standard")` 生成子计划。`ensemble.prepare_relaxation` 的 `relaxed` 参数只接受已验真父记录，同时用 `text` 传其末态。`compute.run_xtb_relaxation` 增加同名精度参数，服务显式传步数、评估次数和超时。新快照含版本，结果与原始记录含档位及 accuracy，保留 `start_source,source_run_id` 和输入摘要。电子或几何未收敛时没有可复用末态。
+- 两档成功结果均可按 0.5 协议另行核验频率。预览、结果和所选振型元数据增加 `source_precision,source_force_threshold_eh_bohr`。频率计算仍以 accuracy = 0.0001 和独立中心上限 0.0005 Eh/bohr 复核。AI 解读只允许已复核的汇总字段。导出重新验证成功任务。清单的 `xtb_tight_count` 包括全部精细任务，`xtb_refinement_count` 仅计从标准末态续算的任务，两者均计入失败。
+
+### 检索与复用
+
+`/literature/preview`、`/literature` 沿用可编辑关键词检索，另接收整数 `page`（1–10，省略为 1）。整数 `limit`（1–50，默认 15）按每源每页计。第 2 页起，Crossref 和国内 Crossref 入口传 `offset=(page-1)*limit`，OpenAlex、DOAJ 和对应国内入口传 `page`。不抓前页。工作台的 Europe PMC 仅支持首页，混选时高于第一页返回 422，须手动改选后重新预览。DOI 查询、本机导入和内置推荐不接受页码。
+
+预览含 `page,limit,queries` 及每个请求的目的地和参数。联网凭证绑定页码、来源、检索词、日期、上限和完整请求。每次只授权该页，不在失败时补抓或更换来源。复用同方案的 `search_history` 仅在本机填入已保存的完整条件，旧记录无页码按 1，缺其他必要条件不可直接复用。禁用历史 URL、凭证及自动联网。新在线记录含 `plan_id,page,limit,returned,added,total,providers,warnings`，保留跨页来源，重复出现不提高核验等级。增量为零时区分已合并和无可加入题录。报告列页码和上限，原始参数及来源状态见 `metadata/searches.json`。
 
 ## 0.5.0 · 松弛后频率核验、方案保护与 DOAJ
 
