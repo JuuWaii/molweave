@@ -356,3 +356,121 @@ test('local keyword is one literal substring in title, individual author or DOI 
   assert.equal(filterTitle(empty),filterTitle({}))
   assert.doesNotMatch(libraryForm(p,{}),/name="titleHan" checked/)
 })
+
+import { checkRelaxPreview, convergedRelax, relaxReport, relaxRequest } from '../assets/relax.js'
+import { bookFields, curatedCard, editable, fieldRequest, validComparisonPreview } from '../assets/curation.js'
+import { ordinaryRecords } from '../assets/library.js'
+
+test('a relaxation preview binds the start, parent frame, electronic state and budget',()=>{
+  const base={...batchProject,structures:[draftXYZ(text)]}
+  const request=relaxRequest(base,null,80)
+  assert.deepEqual(request,{plan_id:'xtb-gfn2',source:'structure',max_steps:80})
+  const view={...request,preview_id:'test',system_id:'s1',charge:0,multiplicity:1,method:'GFN2-xTB',atom_count:3,
+    xyz:text,sha256:'a'.repeat(64),source_sha256:'b'.repeat(64),max_evaluations:161,timeout:600,force_threshold_eh_bohr:.0005}
+  assert.equal(checkRelaxPreview(base,null,request,view).atoms.length,3)
+  for(const changes of [{charge:1},{multiplicity:3},{xyz:text.replace('H','C')},{atom_count:4},{frame_index:1},
+    {max_steps:90},{max_evaluations:162},{timeout:601},{force_threshold_eh_bohr:.001},{sha256:'unknown'}])
+    assert.throws(()=>checkRelaxPreview(base,null,request,{...view,...changes}))
+  for(const steps of [0,1.5,121,NaN]) assert.throws(()=>relaxRequest(base,null,steps))
+  for(const changes of [{structures:[{atoms:Array(97)}]},{structures:[{...base.structures[0],cell:[1,2,3]}]},
+    {systems:[system,system]},{systems:[{...system,multiplicity:3}]}])
+    assert.throws(()=>relaxRequest({...base,...changes},null,1))
+  const plan_id='rdkit-conformers'
+  const batch={...batchRecord,plan_id,batch_source:'rdkit',input_sha256:view.source_sha256,
+    frames:batchRecord.frames.map((f,i)=>({...f,source_index:2-i,frame_sha256:i?'c'.repeat(64):view.sha256}))}
+  const parent={...base,selected_plan_id:plan_id,results:[batch]}
+  assert.throws(()=>relaxRequest(parent,null,80))
+  for(const frame of [0,3]) assert.throws(()=>relaxRequest(parent,batch,80,frame))
+  assert.throws(()=>relaxRequest(parent,{...batch,complete:false},80,1))
+  const body=relaxRequest(parent,batch,80,1)
+  assert.deepEqual(body,{plan_id,source:'batch',max_steps:80,source_run_id:batch.run_id,frame_index:1})
+  const selected={...view,...body,source_index:2}
+  assert.ok(checkRelaxPreview(parent,batch,body,selected))
+  for(const changes of [{frame_index:2},{source_index:1},{source_run_id:'other'},{sha256:'c'.repeat(64)}])
+    assert.throws(()=>checkRelaxPreview(parent,batch,body,{...selected,...changes}))
+})
+
+// Synthetic record to exercise admission, fail-closed labeling and payload checks.
+const relaxed={engine:'xtb-relax',source:'xtb-relax',plan_id:'xtb-gfn2',calculation_plan_id:'xtb-relax',system_id:'s1',
+  run_id:'relax-test-run',method:'GFN2-xTB',basis:'test',optimizer:'L-BFGS',timeout:600,charge:0,multiplicity:1,atom_count:3,
+  status:'success',termination:'converged',geometry_converged:true,electronic_converged:true,force_threshold_eh_bohr:.0005,
+  steps:1,max_steps:80,evaluations:3,max_evaluations:161,initial_energy_eh:-.999,final_energy_eh:-1,delta_kj_mol:-2.62549963948,
+  initial_max_force_eh_bohr:.1,max_force_eh_bohr:.0005,relaxed_sha256:'d'.repeat(64),
+  history:[{step:0,energy_eh:-.999,max_force_eh_bohr:.1},{step:1,energy_eh:-1,max_force_eh_bohr:.0005}]}
+const withRelax={...batchProject,results:[relaxed],files:[{path:'results/relax-test-run/xtb-relax/analysis/relaxed.xyz',
+  sha256:relaxed.relaxed_sha256,run_id:relaxed.run_id}]}
+test('failed or inconsistent optimizations are never offered as converged geometry or AI inputs',()=>{
+  const render=(r,p=withRelax)=>relaxReport(p,r,0,formatValue,()=>'',0)
+  assert.ok(convergedRelax(relaxed)&&canInterpret(withRelax,relaxed))
+  assert.match(render(relaxed),/relaxUse/)
+  assert.doesNotMatch(render(relaxed,{...withRelax,files:[]}),/relaxUse/)
+  for(const changes of [{status:'failed'},{termination:'step_limit'},{electronic_converged:false},{geometry_converged:false},
+    {steps:2},{delta_kj_mol:0},{initial_max_force_eh_bohr:0},{history:[]},{history:[null,null]},
+    {max_force_eh_bohr:.0006,history:[relaxed.history[0],{...relaxed.history[1],max_force_eh_bohr:.0006}]}]){
+    const r={...relaxed,...changes}
+    assert.ok(!convergedRelax(r)&&!canInterpret(withRelax,r))
+    assert.match(render(r),/未收敛/)
+    assert.doesNotMatch(render(r),/relaxUse/)
+  }
+})
+test('relaxation summaries disclose no coordinates, metadata or method evidence and exclude minima claims',()=>{
+  const pick=keys=>Object.fromEntries(keys.map(k=>[k,relaxed[k]]))
+  const summary={...pick(['engine','method','basis','status','atom_count','charge','multiplicity','steps','evaluations',
+    'initial_energy_eh','final_energy_eh','delta_kj_mol','initial_max_force_eh_bohr','max_force_eh_bohr',
+    'force_threshold_eh_bohr','electronic_converged','geometry_converged']),minimum_verified:false,
+    geometry:'relaxed',medium:'gas',limitations:['test'],units:{charge:'e',initial_energy_eh:'Eh',final_energy_eh:'Eh',
+      delta_kj_mol:'kJ/mol',initial_max_force_eh_bohr:'Eh/bohr',max_force_eh_bohr:'Eh/bohr',force_threshold_eh_bohr:'Eh/bohr'}}
+  const verify=(fields={},payload={})=>{
+    const result_summary={...summary,...fields}
+    const content=JSON.stringify({evidence:[],result_summary,...payload})
+    verifyResultPreview(withRelax,relaxed,{mode:'result',run_id:relaxed.run_id,result_summary,evidence_ids:[],messages:[{role:'user',content}]})
+  }
+  verify()
+  for(const fields of [{minimum_verified:true},{xyz:text},{delta_kj_mol:0},{units:{...summary.units,delta_kj_mol:'eV'}}])
+    assert.throws(()=>verify(fields))
+  for(const bad of [{system:{name:'test'}},{evidence:['bad']},{project_id:'test'}]) assert.throws(()=>verify({},bad))
+})
+test('a comparison requires both approved DOI authorities and the original DOI',()=>{
+  const doi='10.5555/test'
+  const sources=['crossref','openalex']
+  const queries=sources.map(source=>{
+    const endpoint=`https://api.${source}.org/works/${source==='openalex'?'doi:':''}${doi}`
+    return {endpoint,source,doi,query:'GET '+endpoint}
+  })
+  const preview={preview_id:'test',doi,sources,queries}
+  assert.ok(validComparisonPreview(preview,doi))
+  assert.ok(validDoiPreview({...preview,dois:[doi],queries:[queries[1]],sources:['openalex']},'openalex'))
+  assert.ok(!validComparisonPreview(preview,doi+'1'))
+  for(const q of [queries[0],{...queries[1],url:'https://example.invalid'},{...queries[1],query:'POST'},
+    {...queries[1],endpoint:queries[1].endpoint+'?x=1'},{...queries[1],doi:doi+'2'}])
+    assert.ok(!validComparisonPreview({...preview,queries:[queries[0],q]},doi))
+})
+test('manual fields preserve name order, remove extraneous fields and escape all source data',()=>{
+  const r={title:'<injected>',id:'id',authors:['模拟乙','模拟甲'],year:2002,issns:['0000-0000']}
+  const clean=fieldRequest({...bookFields(r),verified:true,keywords:' 示例 \n \nexample'})
+  assert.equal(clean.date,'2002')
+  assert.equal(clean.issn,'0000-0000')
+  assert.deepEqual(clean.authors,r.authors)
+  assert.deepEqual(clean.keywords,['示例','example'])
+  assert.ok(!('verified' in clean||'id' in clean))
+  assert.ok(editable(r))
+  for(const flags of [{verified:true},{method_verified:true},{builtin:true},{sources:['builtin']},
+    {user_review:{}},{source_records:[{source:'builtin'}]},{curation:{kind:'manual'}}])
+    assert.ok(!editable({...r,...flags}))
+  const card=curatedCard({...r,curation:{kind:'corrected',original:r,basis:'<private>',options:[{source:'crossref',record:r}]}},1)
+  assert.match(card,/&lt;private&gt;/)
+  assert.doesNotMatch(card,/<private>|<injected>/)
+})
+test('a corrected copy hides its candidate only in the matching general library, with no implicit selection',()=>{
+  const source={id:'candidate',plan_id:'demo',bibliography_exportable:true}
+  const copy={...source,id:'bib-copy',curation:{kind:'corrected',reference_id:source.id}}
+  const mixed={...p,literature:[paper,source],curated:[copy,{...copy,id:'bib-other',plan_id:'other'}]}
+  const s=resetSearch(mixed)
+  assert.deepEqual(ordinaryRecords(mixed),[paper,copy])
+  assert.deepEqual(libraryIds(mixed,s.library),[])
+  s.library.ids=s.ids=new Set([source.id,copy.id,'bib-other',paper.id])
+  assert.deepEqual(libraryIds(mixed,s.library),[copy.id])
+  assert.deepEqual(searchPayload(mixed,s).ids,[paper.id])
+  assert.deepEqual(ordinaryRecords({...mixed,curated:[]}),[paper,source])
+  assert.deepEqual(mixed.literature,[paper,source])
+})

@@ -13,7 +13,7 @@ export const localURL = path => {
     return u.origin === location.origin && /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.href : ''
   } catch { return '' }
 }
-export const engineName = id => ({pyscf:'PySCF', gaussian:'Gaussian', vmd:'VMD', pymol:'PyMOL', cp2k:'CP2K', rdkit:'RDKit', xtb:'GFN2-xTB', 'xtb-batch':'GFN2-xTB 多帧单点', trajectory:'多帧结构统计'})[id] || id
+export const engineName = id => ({pyscf:'PySCF', gaussian:'Gaussian', vmd:'VMD', pymol:'PyMOL', cp2k:'CP2K', rdkit:'RDKit', xtb:'GFN2-xTB', 'xtb-batch':'GFN2-xTB 多帧单点', 'xtb-relax':'GFN2-xTB 几何松弛', trajectory:'多帧结构统计'})[id] || id
 const glyphs = {
   external:'M14 3h7v7M21 3 10 14M10 5H4v15h15v-6',
   plus: 'M5 12h14M12 5v14',

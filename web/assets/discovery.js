@@ -2,7 +2,7 @@ import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from '.
 import { $, $$, btn, esc, icon, option, warnings } from './ui.js'
 
 export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'OpenAlex',cnjournals:'国内 · OpenAlex',cn_crossref:'国内 · Crossref'}
-const names={...providers,builtin:'内置库',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
+const names={...providers,builtin:'内置库',manual:'人工书目',reuse:'本机复用',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
 export const sourceName=id=>Object.hasOwn(names,id)?names[id]:id
 export const periods={all:'全部时间','1y':'近 1 年','2y':'近 2 年','5y':'近 5 年','10y':'近 10 年',custom:'自定义'}
 export function localDate(now=new Date()) {
@@ -119,18 +119,22 @@ export function queryPreview(data,catalog=[]) {
   <div class="row end">${btn('close','取消','','outline')}${btn('searchOnce','联网检索一次','globe','primary','disabled')}</div>`
 }
 const doiRefresh=()=>`<div class="row between wrap"><small>每次修改后需重新预览。</small>${btn('previewDoi','本机预览','eye','primary')}</div>`
-export function validDoiPreview(data) {
+const doiEndpoints={crossref:'https://api.crossref.org/works/',openalex:'https://api.openalex.org/works/doi:'}
+export function matchesDoiQuery(q,source,doi) {
+  try {
+    if(!Object.hasOwn(doiEndpoints,source)||q.source!==source||q.doi!==doi||
+       !/^10\.[0-9]{4,9}\/[-._;()/:a-z0-9+]+$/i.test(doi)) return false
+    const url=new URL(q.endpoint)
+    return !url.username&&!url.password&&!url.hash&&!url.search&&url.href===q.endpoint&&
+      decodeURIComponent(url.href)===doiEndpoints[source]+doi&&q.query==='GET '+q.endpoint&&
+      (!q.url||q.url===q.endpoint)
+  } catch {return false}
+}
+export function validDoiPreview(data,source='crossref') {
   if(!data?.preview_id||!Array.isArray(data.dois)||!data.dois.length||data.dois.length>8||
+    data.sources&&(data.sources.length!==1||data.sources[0]!==source)||
     !Array.isArray(data.queries)||data.queries.length!==data.dois.length) return false
-  return data.queries.every((q,i)=>{
-    try {
-      const url=new URL(q.endpoint)
-      return q.doi===data.dois[i]&&q.source==='crossref'&&url.origin==='https://api.crossref.org'&&
-        !url.username&&!url.password&&!url.hash&&!url.search&&url.href===q.endpoint&&
-        decodeURIComponent(url.pathname)==='/works/'+q.doi&&q.query==='GET '+q.endpoint&&
-        (!q.url||q.url===q.endpoint)
-    } catch {return false}
-  })
+  return data.queries.every((q,i)=>matchesDoiQuery(q,source,data.dois[i]))
 }
 export function historyPanel(p) {
   const records=p.search_history||[]
@@ -181,7 +185,8 @@ function assistantShell(cap,r=null) {
       <p>未自定义接口时，可使用 DeepSeek 官方接口，预览后输入本次专用密钥。请勿在项目或检索词中填写密钥。</p>
       <p>要改用其他服务，请在启动前设置 MOLWEAVE_AI_BASE_URL 和 MOLWEAVE_AI_MODEL，再重启工作台。可选 MOLWEAVE_AI_API_KEY 仅供对应自定义服务使用。使用回环接口也请核实服务是否转发数据。</p>
     </details>
-    ${cap?.available?`<label class="check"><input id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
+    ${cap?.available?`${r?.engine==='xtb-relax'?'<small>松弛解读只发送已核对的物理量和限制，不附加体系名称、方向或文献。</small>':''}
+    <label class="check" ${r?.engine==='xtb-relax'?'hidden':''}><input ${r?.engine==='xtb-relax'?'disabled':''} id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
     <div id="ai-preview" class="stack">${aiRefresh()}</div>`:''}
   </div>`
 }
@@ -286,36 +291,38 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       toast(msg+(record?.warnings?.length?'请查看检索记录中的来源提示。':''),Boolean(record?.warnings?.length))
     })
   }
-  function openDoi(value=state.doiDraft||'') {
+  function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref') {
+    state.doiSource=source
     state.doiDraft=value
     dialog('按 DOI 精确补录',`<div class="stack">
-      <p>从 Crossref 逐条核对 DOI 与题录。只查询输入的 DOI，不访问出版商页面，缺项不会自动改用标题搜索。</p>
+      <label>补录来源<select id="doi-source">${Object.keys(doiEndpoints).map(s=>option(s,sourceName(s),source)).join('')}</select></label>
+      <small>一次只向所选来源查询输入的 DOI。找不到时不会改搜标题或切换来源。需核对同一 DOI 的差异时，可在一般文库打开候选的「校补题录」。</small>
       <label>DOI 或规范 DOI 链接 <span class="optional">每行一个，最多 8 项</span>
         <textarea id="doi-input" rows="5" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="可直接粘贴 doi.org 链接">${esc(value)}</textarea></label>
       <small>补录只生成候选，保留已有证据。完整题录可选入一般文库，严格引用需另行核验。</small>
       <div class="stack" id="doi-preview">${doiRefresh()}</div></div>`,'discovery')
   }
   function previewDoi() {
-    const text=$('#doi-input').value
+    const text=$('#doi-input').value,source=$('#doi-source').value
     const dois=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
     if(!dois.length||dois.length>8) throw Error('请每行填写一个 DOI，共 1–8 项。')
     invalidate()
     $('#doi-preview').innerHTML=doiRefresh()
     return busy('正在本机校验 DOI…',async()=>{
-      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois})
-      if(!validDoiPreview(data)) throw Error('DOI 请求目标或内容不完整，请重新核对。')
-      ticket={kind:'doi',id:data.preview_id,text,dois:data.dois}
+      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source})
+      if(!validDoiPreview(data,source)) throw Error('DOI 请求目标或内容不完整，请重新核对。')
+      ticket={kind:'doi',source,id:data.preview_id,text,dois:data.dois}
       $('#doi-preview').innerHTML=`<div class="demo request-preview">
-        <div class="row between wrap"><strong>Crossref · ${data.dois.length} 项</strong><span class="badge">本机预览 · 未联网</span></div>
+        <div class="row between wrap"><strong>${esc(sourceName(source))} · ${data.dois.length} 项</strong><span class="badge">本机预览 · 未联网</span></div>
         ${data.queries.map(q=>`<div><b>${esc(q.doi)}</b><code>${esc(q.query)}</code></div>`).join('')}
       </div>${warnings(data.warnings)}
-      <label class="check"><input id="doi-consent" type="checkbox">我同意本次将上列 DOI 发送至 api.crossref.org，并保存查询记录和所得题录。</label>
+      <label class="check"><input id="doi-consent" type="checkbox">我同意本次将上列 DOI 发送至 ${esc(new URL(doiEndpoints[source]).hostname)}，并保存查询记录和所得题录。</label>
       <div class="row end">${btn('close','取消','','outline')}${btn('submitDoi','联网补录一次','globe','primary','disabled')}</div>`
     })
   }
   function submitDoi() {
-    if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked||ticket.text!==$('#doi-input').value) return
-    const body={...plan(),dois:ticket.dois,consent:true,preview_id:ticket.id}
+    if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked||ticket.text!==$('#doi-input').value||ticket.source!==$('#doi-source').value) return
+    const body={...plan(),source:ticket.source,dois:ticket.dois,consent:true,preview_id:ticket.id}
     invalidate()
     $('#doi-preview').innerHTML=doiRefresh()
     return collect('/literature/doi',body)
@@ -376,9 +383,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     })
   }
   function input(el) {
-    if(el.id==='doi-input') {
+    if(el.id==='doi-input'||el.id==='doi-source') {
       invalidate()
-      state.doiDraft=el.value
+      state.doiDraft=$('#doi-input').value
+      state.doiSource=$('#doi-source').value
       $('#doi-preview').innerHTML=doiRefresh()
     }
     if(el.id==='doi-consent') $('[data-act=submitDoi]').disabled=!el.checked
@@ -423,7 +431,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     },
     repeatQuery:i=>{
       const row=state.project.search_history[i]
-      if(row.kind==='doi') return openDoi(row.dois.join('\n'))
+      if(row.kind==='doi') return openDoi(row.dois.join('\n'),row.sources?.[0]||'crossref')
       replaceQuery(queryDraft(row))
     },
     doiOpen:()=>openDoi(),previewDoi,submitDoi,

@@ -59,6 +59,23 @@ def sample_doi(identifier, deadline):
     }
 
 
+def sample_openalex(identifier, deadline):
+    if identifier not in {"10.5555/mw-test", "10.5555/openalex-test"}:
+        raise TimeoutError
+    return {
+        "doi": "https://doi.org/" + identifier,
+        "type": "article",
+        "title": "模拟对照题录（非真实论文）"
+        if identifier.endswith("mw-test")
+        else "第二条模拟题录（非真实论文）",
+        "primary_location": {"source": {"type": "journal", "display_name": "仅供测试刊名"}},
+        "authorships": [{"raw_author_name": "测试乙"}, {"raw_author_name": "测试甲"}],
+        "publication_year": 2019,
+        "publication_date": "2019-10-01",
+        "biblio": {"volume": "7", "issue": "3", "first_page": "10", "last_page": "12"},
+    }
+
+
 def serve():
     sys.addaudithook(block_remote)
     os.environ.pop("MOLWEAVE_AI_API_KEY", None)
@@ -83,6 +100,7 @@ def serve():
             patch.object(cnjournals, "search", return_value=[sample]),
             patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),
+            patch.object(doi, "_request_openalex_doi", side_effect=sample_openalex),
         ):
             main()
 

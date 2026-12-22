@@ -1,3 +1,4 @@
+import { relaxEntry, relaxReport, convergedRelax } from './relax.js'
 import { resultAction } from './result-ai.js'
 import { batchEntry, rerunEntry, comparisonHTML, completeBatch, xtbSetup } from './batch.js'
 import { aiButton } from './discovery.js'
@@ -154,7 +155,7 @@ export function runView({project:p,boot,job,advice}) {
         ${engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
-        ${plan.ready?batchEntry(p,boot):''}
+        ${plan.ready?batchEntry(p,boot)+relaxEntry(p):''}
         ${p.structures.length&&drawTools.length?`<details class="renderer">
           <summary>外部渲染 · ${drawTools.map(engineName).join(' / ')}</summary>
           <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
@@ -186,7 +187,7 @@ function quantities(values) {
 // Prefer the comparison plot for the newest completed batch over a single geometry.
 export function initialFigure(p) {
   const last=p.results.at(-1)
-  if(completeBatch(last)&&last.run_id) {
+  if((completeBatch(last)||last?.engine==='xtb-relax')&&last.run_id) {
     const idx=p.figures.findIndex(x=>x.run_id===last.run_id)
     if(idx>=0) return idx
   }
@@ -207,16 +208,21 @@ export function resultView({project:p,figure,resultAdvice}) {
   const fig=p.figures[figure]
   const vector=fig?.path&&p.files.find(f=>f.kind==='svg'&&f.path===fig.path.replace(/\.png$/i,'.svg'))
   const batch=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-batch')
+  const relaxation=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-relax')
   const related=batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
       <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
-      ${chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
+      ${r.engine==='xtb-relax'?convergedRelax(r)?chip('已收敛'):chip('未收敛','amber'):chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
     </div>
-    <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small><p>${esc(r.summary)}</p>
+    <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
+    ${r.engine==='xtb-relax'&&convergedRelax(r)?'':`<p>${esc(r.summary)}</p>`}
     ${comparisonHTML(r,formatValue)}
     ${batchFigures(p,r,figure)}
-    ${r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
+    ${r.engine==='xtb-batch'?relaxEntry(p,r,p.results.length-i-1):''}
+    ${relaxReport(p,r,p.results.length-i-1,formatValue,download,figure)}
+    ${r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
+      ${convergedRelax(r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
       `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
     ${rerunEntry(p,r,p.results.length-i-1)}
     ${atomicResults(r,p,p.results.length-i-1)}
@@ -227,6 +233,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
     ${batch?`<small>GFN2-xTB 多帧单点 · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
+    ${relaxation?`<small>GFN2-xTB 局部松弛 · ${relaxation.start_source==='batch'?'批次帧 '+esc(relaxation.frame_index):'初始结构'} · ${esc(new Date(relaxation.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     <button type="button" class="figure" data-act="lightbox" title="放大查看"><img src="${esc(localURL(fig.url))}" alt="${esc(fig.title)}"></button>
     <div class="thumbs">${p.figures.map((x,i)=>`<button type="button" data-act="figure" data-i="${i}" aria-pressed="${i===figure}" title="${esc(x.title)}">
       <img loading="lazy" src="${esc(localURL(x.url))}" alt="${esc(x.title)}"></button>`).join('')}</div>

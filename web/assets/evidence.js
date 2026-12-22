@@ -1,4 +1,5 @@
-import { classifications, filterTitle, libraryMatches, libraryChanged, libraryPanel, rankingRows } from './library.js'
+import { curatedCard, editable } from './curation.js'
+import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, rankingRows } from './library.js'
 import { aiButton, historyPanel, sourceName } from './discovery.js'
 import { esc, icon, btn, warnings, option } from './ui.js'
 import { download, page, selected } from './pages.js'
@@ -97,21 +98,21 @@ function reviewInfo(ref,i) {
   </details>`
 }
 const origin=ref=>ref.sources||[]
-function reference(ref,s,i) {
+function reference(ref,s,i,bookIndex) {
   const general=s.view==='library'
   const recent=s.library.recent?.has(ref.id)
   const enabled=ref.bibliography_exportable===true&&ref.plan_id===s.planId
-  const bookCheck=enabled?`<input type="checkbox" data-book="${i}" ${s.library.ids.has(ref.id)?'checked':''}>`:''
-  const badge=general?(ref.verified?'有核验记录':'待核实'):matches(ref,s)?'符合筛选':ref.verified?'不符本筛选':'待核查'
+  const bookCheck=enabled?`<input type="checkbox" data-book="${bookIndex}" ${s.library.ids.has(ref.id)?'checked':''}>`:''
+  const badge=general?(ref.curation?'普通副本':ref.verified?'有核验记录':'待核实'):matches(ref,s)?'符合筛选':ref.verified?'不符本筛选':'待核查'
   const ok=matches(ref,s)
   const scie=ref.scie===true?(ref.scie_evidence?.startsWith('用户受信表')?'用户受信表':'公开核验'):'未核实'
-  return `<article class="ref ${(general?enabled:ok)?'':'candidate'}" data-reference="${i}">
+  return `<article class="ref ${(general?enabled:ok)?'':'candidate'}" ${i>=0?`data-reference="${i}"`:`data-curated="${bookIndex}"`}>
     <div class="row between">
       <label>${general?bookCheck:ok?`<input type="checkbox" data-ref="${i}" ${s.ids.has(ref.id)?'checked':''}>`:''}<strong>${esc(ref.title)}</strong></label>
       <span class="badge ${(general?ref.verified:ok)?'':'amber'}">${badge}</span>
     </div>
     <small>${esc(ref.authors?.join(', '))} · ${esc(ref.journal)} · ${esc(ref.date||ref.year)}</small>
-    <div class="ref-meta chips">${recent?'<span class="badge">本次新增</span>':''}${origin(ref).map(id=>`<span class="badge neutral">${esc(sourceName(id))}</span>`).join('')}
+    <div class="ref-meta chips">${general&&s.library.restored===ref.id?'<span class="badge">已恢复原题录</span>':recent?'<span class="badge">本次新增</span>':''}${origin(ref).map(id=>`<span class="badge neutral">${esc(sourceName(id))}</span>`).join('')}
       ${general?Object.entries(schemes).map(([scheme,name])=>{
         const rows=rankingRows(ref,scheme)
         const labels=[...new Set(rows.map(r=>r.year+' '+label(scheme,r.rank)))]
@@ -122,6 +123,8 @@ function reference(ref,s,i) {
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
     ${citationLinks(ref)}
+    ${general&&ref.curation?curatedCard(ref,bookIndex):`
+    ${general&&editable(ref)?btn('bookCorrect','校补题录'+(doiURL(ref.doi)?' · 双源对照':''),'edit','text correct-link',`data-i="${i}"`):''}
     ${general?'<details class="book-details"><summary>方法、依据与核对记录</summary>':''}
     <p>${esc(ref.relevance)}</p>
     <div class="rankings">${Object.entries(schemes).map(([scheme,title])=>{
@@ -147,7 +150,7 @@ function reference(ref,s,i) {
     </details>
     ${reviewInfo(ref,i)}
     ${warnings(ref.warnings)}
-    ${general?'</details>':''}
+    ${general?'</details>':''}`}
   </article>`
 }
 export function candidatePanel(p) {
@@ -167,9 +170,11 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const saved=!changed(p,s),count=searchPayload(p,s).ids.length
   const good=p.literature.filter(r=>matches(r,s)),other=p.literature.filter(r=>!matches(r,s))
   const general=view==='library',tab=view==='verified'
-  const {filter,recent}=s.library
-  const pool=general?p.literature.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
-  if(recent?.size&&!tab) pool.sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id)))
+  const {filter,recent,restored}=s.library
+  const books=ordinaryRecords(p)
+  const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
+  if(general&&restored) pool.sort((a,b)=>Number(restored===b.id)-Number(restored===a.id))
+  else if(recent?.size&&!tab) pool.sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id)))
   const sources=[...new Set(pool.flatMap(origin))]
   const items=s.source?pool.filter(r=>origin(r).includes(s.source)):pool
   const perPage=referencePageSize,total=Math.ceil(items.length/perPage)
@@ -187,12 +192,15 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
     <div class="columns literature">
       <section class="pane">
         <div class="tabs book-tabs">
-          ${btn('library',`一般文库 (${p.literature.length})`,'',general?'active':'')}
+          ${btn('library',`一般文库 (${books.length})`,'',general?'active':'')}
           ${btn('verified',`近两年严格筛选 (${good.length})`,'',tab?'active':'')}
           ${btn('pending',`其他与候选 (${other.length})`,'',view==='pending'?'active':'')}
         </div>
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
-          ${btn('doiOpen','按 DOI 补录','plus','text')}</div>
+          <div class="row wrap book-add">
+            ${btn('doiOpen','按 DOI 补录','plus','text')}
+            ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}
+          </div></div>
         ${historyPanel(p)}
         ${general?`<div class="book-tools">
           <div class="row between wrap">
@@ -214,7 +222,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <option value="">全部来源</option>${sources.map(id=>option(id,sourceName(id),s.source)).join('')}</select></label>`:''}
         `}
         ${pageLinks}
-        ${slice.map(r=>reference(r,s,p.literature.indexOf(r))).join('')||`<div class="no-results">${icon('book',36)}
+        ${slice.map(r=>reference(r,s,p.literature.indexOf(r),books.indexOf(r))).join('')||`<div class="no-results">${icon('book',36)}
           <h3>${general?'暂无匹配书目':tab?'当前筛选下暂无已核实文献':'暂无其他候选题录'}</h3>
           <p>${general?'可调整筛选、导入题录或在线检索。':tab?'检查分区表、题录时间与收录证据，或查看待核查候选。':'可按需授权一次在线检索。'}</p>
           ${tab&&other.length?btn('pending','查看候选','eye','outline'):''}</div>`}
@@ -226,7 +234,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         ${btn('saveRefs',saved?'选择已保存':'保存筛选与选择','check','outline',saved?'disabled':'')}
         <div class="separator"></div>
         <h3>正式文库 · EndNote</h3>
-        <p>${count?'选中且核验通过的题录将写入 RIS 与 ENW。':'尚未勾选符合条件的文献，资料包不含 EndNote 题录。'}</p>
+        <p>${count?'选中且核验通过的题录将写入 RIS 与 ENW。':'尚未勾选符合条件的文献，资料包不含正式文库题录。'}</p>
         ${count&&!files.length?btn('endnote','生成 RIS 与 ENW','book','outline',saved&&librarySaved?'':'disabled'):''}
         ${files.map(f=>download(f,f.label||f.path)).join('')}
         ${tab&&p.literature.some(r=>!r.verified)?btn('pending','转到候选独立下载','download','text'):''}
@@ -235,6 +243,8 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         ${!librarySaved&&!general?btn('library','去保存一般文库','next','text'):''}
         <h3>项目 ZIP</h3>
         <p>报告、结构、方案、图片、可用输入及记录。${p.results.some(r=>r.comparison)?'外部对照单独列示，不计入所选方案。':p.results.length?'包含已有计算或导入结果。':'当前没有计算结果。'}</p>
+        ${p.curated?.some(r=>s.library.ids.has(r.id)&&r.curation?.basis)?
+          '<small>已选书目含人工记录。ZIP 与报告将保留核对依据和对照字段，请核查内容后再分享。</small>':''}
         ${btn('export','导出 ZIP','archive','primary',saved&&librarySaved?'':'disabled')}
         ${saved&&librarySaved?'':'<small>请先保存两套文献选择的更改。</small>'}
         ${archive?download(archive,'重新下载 ZIP'):''}

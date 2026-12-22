@@ -1,5 +1,7 @@
+import { curation } from './curation.js'
+import { relaxation } from './relax.js'
 import { batchController } from './batch.js'
-import { importForm, decodeBibliography, libraryForm, libraryChanged, libraryIds, readLibraryFilter } from './library.js'
+import { importForm, decodeBibliography, libraryForm, libraryChanged, libraryIds, ordinaryRecords, readLibraryFilter } from './library.js'
 import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './ui.js'
 import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
@@ -12,8 +14,27 @@ const root=$('#app'), modal=$('dialog'), notice=$('#notice')
 const steps=['体系与机理','方案对比','计算与导入','结果图谱','文献与导出']
 const views=[inputView,plansView,runView,resultView,evidenceView]
 let scene,dialogScene,notifyTimer,afterConfirm,locked=false,previewTimer
+let keyboard=false,focusKey='',nextFocus=null
+
+// Retain keyboard position across a re-render without persisting any user-entered values.
+function focusSelector(el) {
+  if(!root.contains(el)) return ''
+  const keys=['data-act','data-i','data-book','data-ref','data-engine','data-scheme','data-system','data-field']
+  if(el.matches('[name=scheme],[name=rank]')) keys.push('name','value')
+  const attrs=keys.filter(k=>el.hasAttribute(k)).map(k=>`[${k}="${CSS.escape(el.getAttribute(k))}"]`)
+  return attrs.length?el.localName+attrs.join(''):el.id?'#'+CSS.escape(el.id):''
+}
+function focusAfterUpdate() {
+  if(nextFocus?.isConnected&&keyboard&&!modal.open) nextFocus.focus({preventScroll:true})
+  nextFocus=null
+}
+document.addEventListener('pointerdown',()=>{keyboard=false;focusKey=''})
+document.addEventListener('keydown',()=>{keyboard=true},true)
+document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) focusKey=focusSelector(e.target)})
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
+const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
@@ -57,12 +78,15 @@ async function busy(message,fn) {
     locked=false
     root.inert=false
     root.removeAttribute('aria-busy')
+    focusAfterUpdate()
     if($('.i-spinner',notice)) notice.replaceChildren()
   }
 }
 function closeModal() {
   discoveryUI.invalidate()
   batchUI.destroy()
+  relaxUI.destroy()
+  booksUI.destroy()
   dialogScene?.destroy()
   dialogScene=null
   afterConfirm=null
@@ -90,9 +114,9 @@ function choices(title,content) {
     <p id="no-match" hidden>没有匹配项，请调整关键词。</p>`)
   $('#choice-search').focus({preventScroll:true})
 }
-const hasChanges=()=>state.dirty||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
+const hasChanges=()=>state.dirty||Boolean(state.bookDrafts?.size)||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
 function replaceDraft(fn) {
-  if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
+  if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
 window.addEventListener('pagehide',()=>{if(modal.open) closeModal()})
@@ -130,22 +154,28 @@ function render(keep=false) {
   const thumb=$('.thumbs [aria-pressed=true]')
   if(thumb) thumb.scrollIntoView({inline:'nearest',block:'nearest'})
   window.scrollTo(0,keep?y:0)
+  if(keyboard) {
+    const previous=keep&&focusKey&&$(focusKey,root)
+    nextFocus=previous&&!previous.disabled?previous:$('h1',root)
+    if(!locked) focusAfterUpdate()
+  }
 }
 function resetDiscovery() {
-  Object.assign(state,{query:null,doiDraft:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null})
+  Object.assign(state,{bookDrafts:new Map(),query:null,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null})
 }
-function fresh(example=null) {
+function fresh(example=null,fromResult=false) {
   resetDiscovery()
   Object.assign(state,{project:null,search:null,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
-    example:Boolean(example),dirty:false,archive:null,job:null,undo:null})
+    example:Boolean(example)&&!fromResult,dirty:fromResult,archive:null,job:null,undo:null})
   render()
 }
 function keepSelection(p,merged=false) {
   const search=state.search,previous=state.project
   if(merged) {
     // Never undo server-side invalidations when refreshing the union of sources.
-    const old=new Map(previous.literature.map(r=>[r.id,r]))
-    search.library.recent=new Set(p.literature.filter(r=>!old.has(r.id)).map(r=>r.id))
+    const old=new Map([...previous.literature,...previous.curated||[]].map(r=>[r.id,r]))
+    search.library.restored=null
+    search.library.recent=new Set(ordinaryRecords(p).filter(r=>!old.has(r.id)).map(r=>r.id))
     for(const id of previous.selected_literature_ids) if(!p.selected_literature_ids.includes(id)) search.ids.delete(id)
     for(const id of previous.selected_bibliography_ids||[]) {
       if(!p.selected_bibliography_ids?.includes(id)) search.library.ids.delete(id)
@@ -205,7 +235,10 @@ async function create() {
   if(state.project&&!state.dirty) {state.step=1;render();return}
   const data=payload(state.draft)
   if(new Blob([JSON.stringify(data)]).size>24*1024**2) throw Error('项目输入合计超过 24 MiB。请减少体系或用文字描述规划。')
-  await busy('正在本机解析结构、生成方案…',async()=>load(await api('/api/projects',data),1))
+  const submit=()=>busy('正在本机解析结构、生成方案…',async()=>load(await api('/api/projects',data),1))
+  if(state.project&&(state.bookDrafts?.size||changed(state.project,state.search)||libraryChanged(state.project,state.search.library))) {
+    confirmAction('用当前输入另建项目？','<p>原项目已保存的内容仍会保留。尚未保存的书目草稿和文献选择会丢失。</p>','另建项目',submit)
+  } else await submit()
 }
 async function selectPlan() {
   const p=state.project,plan=p.plans[state.focus]
@@ -213,7 +246,7 @@ async function selectPlan() {
   const apply=()=>busy('正在生成输入、匹配离线文献…',async()=>{
     load(await api(endpoint('/select'),{plan_id:plan.id}),2)
   })
-  if(p.selected_plan_id) confirmAction('更换分析方案？',`<p>将清空原方案的计算结果、相关文件与文献选择，保留初始结构。请先导出需要保留的资料。</p>
+  if(p.selected_plan_id) confirmAction('更换分析方案？',`<p>将清空原方案的计算结果、相关文件、未保存的草稿与文献选择，保留初始结构。已保存的书目副本会保留在原方案下，切回后需重新勾选。请先导出需要保留的资料。</p>
     <p>新方案为「${esc(plan.title)}」。</p>`,'确认更换',apply)
   else await apply()
 }
@@ -336,7 +369,7 @@ function importTrajectory(sample) {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    let data=batch?await api(endpoint('/xtb/run'),batch):
+    let data=batch?await api(endpoint(engine==='xtb-relax'?'/xtb/relax/run':'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const start=Date.now()
     while(['running','queued'].includes(data.status)) {
@@ -490,6 +523,8 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
+  if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
@@ -639,7 +674,8 @@ async function act(button) {
       render(true)
       return
     case 'pageLibrary': {
-      const ids=$$('[data-book]').map(el=>p.literature[Number(el.dataset.book)].id)
+      const books=ordinaryRecords(p)
+      const ids=$$('[data-book]').map(el=>books[Number(el.dataset.book)].id)
       const clear=ids.every(id=>s.library.ids.has(id))
       for(const id of ids) {
         if(clear) s.library.ids.delete(id)
@@ -713,11 +749,13 @@ document.addEventListener('click',e=>{
   if(button&&!button.disabled&&!locked) act(button).catch(report)
 })
 document.addEventListener('keydown',e=>{
+  if(keyboard&&root.contains(e.target)) focusKey=focusSelector(e.target)
   if(e.key==='Escape'&&!modal.open&&$('.scene.expanded')) $('.scene [data-act=expand]').click()
 })
 document.addEventListener('submit',e=>{
   e.preventDefault()
   if(locked) return
+  if(e.target.id==='book-editor') booksUI.preview().catch(report)
   if(e.target.id==='library-filter') {
     try {filterBooks(readLibraryFilter(new FormData(e.target)))} catch(error){report(error)}
   }
@@ -727,7 +765,9 @@ document.addEventListener('submit',e=>{
 })
 document.addEventListener('input',e=>{
   const el=e.target
+  booksUI.input(el)
   batchUI.input(el)
+  relaxUI.input(el)
   discoveryUI.input(el)
   if(el.form?.id==='import-refs') {
     if(el.name!=='authorized') el.form.elements.authorized.checked=false
@@ -795,7 +835,7 @@ document.addEventListener('change',e=>{
     render(true)
   }
   if(el.dataset.book!==undefined) {
-    const ref=state.project.literature[+el.dataset.book]
+    const ref=ordinaryRecords(state.project)[+el.dataset.book]
     if(el.checked&&ref.bibliography_exportable===true) s.library.ids.add(ref.id)
     else s.library.ids.delete(ref.id)
     state.archive=null

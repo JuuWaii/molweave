@@ -58,6 +58,25 @@ async function check(type,base,boot) {
     return body
   }
   const latest=suffix=>writes.filter(x=>x.path.endsWith(suffix)).at(-1)?.body
+  async function keyboard(){
+    await page.emulateMedia({colorScheme:'dark'})
+    const background=()=>page.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor)
+    const dark=await background()
+    await el('.scene canvas').focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('+')
+    await shot('dark-start')
+    await el(act('examples')).press('Enter')
+    await page.waitForSelector('dialog[open]')
+    await page.keyboard.press(type==='webkit'?'Alt+Tab':'Tab')
+    assert.ok(await page.locator('dialog button:focus').count())
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog',{state:'hidden'})
+    assert.ok(await page.locator(act('examples')+':focus').count())
+    await page.emulateMedia({colorScheme:'light'})
+    assert.notEqual(dark,await background())
+    console.log('PASS dark and light OS palettes, model shortcuts, modal Tab / Escape and return focus')
+  }
   async function plan(name,id) {
     const i=boot.examples.findIndex(e=>e.name.includes(name))
     assert.ok(i>=0)
@@ -69,7 +88,7 @@ async function check(type,base,boot) {
     await click(`${act('focus')}[data-i="${index}"]`)
     return post(act('selectPlan'),'/select')
   }
-  async function job(p,button) {
+  async function job(p,button,expected='success') {
     assert.ok(calculate||env.MW_WEB_PYSCF_PYTHON)
     const [response]=await Promise.all([
       page.waitForResponse(r=>r.url()===base+'/api/projects/'+p.id&&r.request().method()==='GET',{timeout:120000}),
@@ -79,7 +98,7 @@ async function check(type,base,boot) {
     await wait()
     assert.equal(recorded.selected_plan_id,p.selected_plan_id)
     assert.equal(recorded.results.length,p.results.length+1,JSON.stringify(recorded.warnings))
-    assert.equal(recorded.results.at(-1).status,'success',recorded.results.at(-1).summary)
+    assert.equal(recorded.results.at(-1).status,expected,recorded.results.at(-1).summary)
     return recorded
   }
   async function runBatch(p,preview,indices) {
@@ -100,14 +119,16 @@ async function check(type,base,boot) {
       assert.ok(Math.abs((f.energy_eh-min.energy_eh)*2625.49964-f.relative_kj_mol)<0.0001)
       assert.ok(Number.isFinite(f.max_force_eh_bohr))
     }
-    assert.equal(await page.locator('.comparison-table tbody tr').count(),indices.length)
-    assert.equal(await page.locator('.comparison-table .minimum').count(),1)
+    const card=page.locator('.result').first()
+    assert.equal(await card.locator('section.comparison-table tbody tr').count(),indices.length)
+    assert.equal(await card.locator('.comparison-table .minimum').count(),1)
     assert.match(await el('.results .pane h2').innerText(),/相对能/)
-    assert.ok(await page.locator('.batch-figures button').count()>=2)
+    const figures=card.locator('.batch-figures button')
+    assert.ok(await figures.count()>=2)
     await shot('result-'+request.source)
-    await page.locator('.batch-figures button').last().click()
+    await figures.last().click()
     assert.doesNotMatch(await el('.results .pane h2').innerText(),/相对能/)
-    await click('.batch-figures button')
+    await figures.first().click()
     console.log('PASS real GFN2-xTB',request.source,result.frames.map(f=>[f.source_index,f.relative_kj_mol]))
     return recorded
   }
@@ -156,6 +177,12 @@ async function check(type,base,boot) {
     await shot('local-filter')
     await apply()
     assert.equal(await page.locator('article.ref').count(),1)
+    const select=el('article.ref [data-book]')
+    await select.press('Space')
+    assert.ok(await select.isChecked())
+    assert.ok(await page.locator('[data-book]:focus').count())
+    await page.keyboard.press('Space')
+    assert.ok(!await select.isChecked())
     assert.match(await row.innerText(),/全文语种未知 · 归属未知/)
     const title=()=>el('.book-tools small').innerText()
     assert.match(await title(),/关键词「MW-tEsT」 · 题名含汉字 · 全文语种未知/)
@@ -232,7 +259,7 @@ async function check(type,base,boot) {
     await shot('doi')
     await page.check('#doi-consent')
     const p=await post(act('submitDoi'),'/literature/doi')
-    assert.deepEqual(latest('/literature/doi'),{plan_id:p.selected_plan_id,dois:view.dois,
+    assert.deepEqual(latest('/literature/doi'),{plan_id:p.selected_plan_id,source:'crossref',dois:view.dois,
       preview_id:view.preview_id,consent:true})
     const entry=p.search_history.at(-1)
     assert.equal(entry.kind,'doi')
@@ -267,7 +294,22 @@ async function check(type,base,boot) {
     assert.ok(file,'Missing ZIP download')
     const archive=path.join(work,type+'-'+source+'.zip')
     await file.saveAs(archive)
-    const check=`import sys,zipfile
+    const check=source.startsWith('curation-')?`import json,sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert not z.testzip()
+    selected=sys.argv[2]=="curation-selected"
+    rows=json.loads(z.read("bibliography/records.json"))
+    assert len(rows)==(2 if selected else 1)
+    corrected=[r for r in rows if r["curation"]["kind"]=="corrected"]
+    assert len(corrected)==int(selected)
+    if selected:
+        assert len(corrected[0]["curation"]["options"])==2
+        assert corrected[0]["authors"]==["测试乙","测试甲"]
+    for doc in ("report.html","report.md"):
+        assert ("模拟逐字段核查记录".encode() in z.read(doc))==selected
+    for doc in ("metadata/evidence.json","metadata/project.json","candidates/candidates.json"):
+        assert "模拟逐字段核查记录".encode() not in z.read(doc)
+`:`import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     assert not z.testzip()
     for name in ("input/frames.xyz","records/frames.json","input/snapshot.json","comparison/s1-xtb-batch.csv"):
@@ -276,14 +318,22 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         if doc.endswith((".html",".json",".md")):
             assert "本机接口测试".encode() not in z.read(doc)
 `
-    execFileSync(python,['-c',check,archive],{env})
+    execFileSync(python,['-c',check,archive,source],{env})
+    if(source.startsWith('curation-')) return console.log('PASS ZIP ordinary record selection',source)
     console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
   }
   try {
     console.log(type,browser.version(),calculate?'real local CPU jobs enabled':'no engine')
     await page.goto(base)
     await page.waitForSelector('#generate')
-    let p=await plan('锂离子','xtb-gfn2')
+    await keyboard()
+    if(env.MW_WEB_ADVANCED==='1') {
+      await require('./advanced.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,runBatch,calculate,writes,act,zip})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
+    let p=await plan('二甘醇二甲醚与锂离子','xtb-gfn2')
     await click(act('batchOpen'))
     await click(act('batchExample'))
     assert.equal(await page.locator('#frame-tabs button').count(),3)
@@ -371,6 +421,21 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       await shot('comparison')
       await explain(second)
       await zip('rdkit')
+      await go(3)
+      await click(act('relaxOpen'))
+      await page.selectOption('#relax-frame','1')
+      const rep=await post(act('relaxPreview'),'/xtb/relax/preview')
+      assert.equal(rep.source_index,2)
+      assert.equal(rep.frame_index,1)
+      assert.equal(rep.sha256,second.results.at(-1).frames[0].frame_sha256)
+      await page.check('#relax-consent')
+      const follow=await job(second,'relaxRun')
+      const relaxed=follow.results.at(-1)
+      assert.equal(relaxed.source_index,2)
+      assert.equal(relaxed.frame_index,1)
+      assert.deepEqual(follow.results[0],previous)
+      assert.equal(await page.locator(act('relaxUse')).count(),1)
+      console.log('PASS real RDKit representative 2 in batch slot 1, GFN2-xTB relaxation',relaxed.steps,relaxed.max_force_eh_bohr)
     }
     if(env.MW_WEB_PYSCF_PYTHON) {
       await resize(1024)

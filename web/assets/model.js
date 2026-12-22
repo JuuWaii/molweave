@@ -108,7 +108,7 @@ export function inputView({draft,active,project,dirty,undo}) {
   return `<main class="workspace">${sceneHTML()}
   <form class="sidebar" id="input">
     <div class="fields">
-      <div class="row between"><h1>体系与机理</h1>
+      <div class="row between"><h1 tabindex="-1">体系与机理</h1>
         ${btn('examples','示例库'+icon('down',14),'layers','text')}</div>
       ${multi||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}
       ${multi?systemTabs(draft.systems,active,true):''}

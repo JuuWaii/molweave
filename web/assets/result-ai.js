@@ -1,3 +1,4 @@
+import { convergedRelax } from './relax.js'
 import { btn, engineName, esc } from './ui.js'
 import { completeBatch } from './batch.js'
 
@@ -6,6 +7,8 @@ export function canInterpret(p,r) {
   if(!r||r.status!=='success'||r.engine!==r.source||r.comparison||r.association||r.converged===false||
      r.plan_id!==p.selected_plan_id||!r.run_id||r.system_id!=='s1'||p.systems.length!==1||
      p.results.filter(x=>x.run_id===r.run_id).length!==1) return false
+  if(r.engine==='xtb-relax') return convergedRelax(r)&&r.calculation_plan_id==='xtb-relax'&&
+    ['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)
   if(r.engine==='xtb-batch') return completeBatch(r)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
     r.calculation_plan_id==='xtb-gfn2'&&Number.isFinite(r.spread_kj_mol)
   if(!Number.isFinite(r.energy_eh)) return false
@@ -20,6 +23,9 @@ const labels={
   s2:'自旋平方期望值',interaction_kj_mol:'相互作用能',interaction_cp_kj_mol:'校正相互作用能',
   bsse_kj_mol:'基组重叠误差',batch_source:'构型来源',frame_count:'总帧数',success_count:'成功帧数',
   complete:'完整性',lowest_frame:'本批最低帧号',spread_kj_mol:'能量跨度',
+  minimum_verified:'已验证极小值',electronic_converged:'电子收敛',geometry_converged:'几何收敛',
+  steps:'已接受步数',evaluations:'评估次数',initial_energy_eh:'起点总能',final_energy_eh:'收敛点总能',
+  delta_kj_mol:'总能变化',initial_max_force_eh_bohr:'初始最大力',force_threshold_eh_bohr:'力阈值',
   source_index:'来源序号',frame_index:'帧号',relative_kj_mol:'相对能'
 }
 export const resultTitle=r=>[engineName(r.engine),r.method,r.recorded_at&&new Date(r.recorded_at).toLocaleString('zh-CN')].filter(Boolean).join(' · ')
@@ -48,12 +54,24 @@ export function verifyResultPreview(p,r,view) {
     Object.keys(payload).some(k=>!['result_summary','evidence','system'].includes(k)))
     throw Error('结果摘要与待发送的完整消息不一致。')
   const source=p.systems[0]
-  if(s.medium!=='gas'||s.geometry!=='fixed'||s.charge!==source.charge||s.multiplicity!==source.multiplicity||
+  const relax=r.engine==='xtb-relax'
+  if(s.medium!=='gas'||s.geometry!==(relax?'relaxed':'fixed')||s.charge!==source.charge||s.multiplicity!==source.multiplicity||
     !Number.isInteger(s.atom_count)||s.atom_count<=0||r.atom_count&&r.atom_count!==s.atom_count)
     throw Error('结果摘要和当前体系的组成或电子态不同。')
   const {units,limitations,frames,...values}=s
-  if(!checkFields(values)||!checkFields(units)||units.energy_eh!=='Eh'||units.charge!=='e'||
-    !Array.isArray(limitations)||!limitations.every(t=>typeof t==='string')||
+  if(!checkFields(values)||!checkFields(units)||units.charge!=='e'||
+     !Array.isArray(limitations)||!limitations.every(t=>typeof t==='string'))
+    throw Error('结果摘要缺少可核验字段，已停止本次请求。')
+  if(relax) {
+    const exact=['steps','evaluations','initial_energy_eh','final_energy_eh','delta_kj_mol','initial_max_force_eh_bohr',
+      'max_force_eh_bohr','force_threshold_eh_bohr','electronic_converged','geometry_converged']
+    if('system' in payload||payload.evidence?.length!==0||view.evidence_ids?.length!==0||s.minimum_verified!==false||frames!==undefined||
+       exact.some(k=>s[k]!==r[k])||units.initial_energy_eh!=='Eh'||units.final_energy_eh!=='Eh'||
+       units.delta_kj_mol!=='kJ/mol'||units.max_force_eh_bohr!=='Eh/bohr'||
+       units.initial_max_force_eh_bohr!=='Eh/bohr'||units.force_threshold_eh_bohr!=='Eh/bohr') throw Error('松弛摘要与本机记录不符。')
+    return
+  }
+  if(units.energy_eh!=='Eh'||
     (r.engine==='xtb-batch'?(!completeBatch(s)||!frames.every(checkFields)||s.frame_count!==r.frame_count||
      frames.some((row,i)=>row.energy_eh!==r.frames[i].energy_eh||row.source_index!==r.frames[i].source_index||
        row.relative_kj_mol!==r.frames[i].relative_kj_mol||row.max_force_eh_bohr!==r.frames[i].max_force_eh_bohr)||

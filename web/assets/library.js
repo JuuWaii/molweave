@@ -1,9 +1,9 @@
 import { btn, esc, option, icon } from './ui.js'
 import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
 
-const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'语种未知'}
+export const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'语种未知'}
 const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
-const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
+export const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
 const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'其他来源'}
 const formats={auto:'自动识别',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
 const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
@@ -51,8 +51,15 @@ export function filterTitle(f={}) {
     f.scheme?schemes[f.scheme]+' '+f.ranks.map(id=>zoneLabel(f.scheme,id)).join(' / '):'分区不限'
   ].filter(Boolean).join(' · ')
 }
+// Only the ordinary library projects corrections over originals. Strict filters see the source records.
+export function ordinaryRecords(p) {
+  if(!p.curated?.length) return p.literature
+  const copies=p.curated.filter(r=>r.plan_id===p.selected_plan_id)
+  const hidden=new Set(copies.map(r=>r.curation?.reference_id).filter(Boolean))
+  return [...p.literature.filter(r=>!hidden.has(r.id)),...copies]
+}
 export function libraryForm(p,f) {
-  const options=[...new Set(p.literature.flatMap(sources))]
+  const options=[...new Set(ordinaryRecords(p).flatMap(sources))]
   return `<form id="library-filter" class="stack" autocomplete="off">
     <label>本地关键词 <span class="optional">题名、作者或 DOI</span>
       <input name="keyword" type="search" spellcheck="false" autocapitalize="off" autocorrect="off"
@@ -92,7 +99,7 @@ export function readLibraryFilter(data) {
     scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
     domestic:get('domestic'),journal:get('journal'),sources:data.getAll('sources')}
 }
-export const libraryIds=(p,library)=>p.literature.filter(r=>r.bibliography_exportable===true&&r.plan_id===p.selected_plan_id&&library.ids.has(r.id)).map(r=>r.id)
+export const libraryIds=(p,library)=>ordinaryRecords(p).filter(r=>r.bibliography_exportable===true&&r.plan_id===p.selected_plan_id&&library.ids.has(r.id)).map(r=>r.id)
 export function libraryChanged(p,library) {
   const old=p.selected_bibliography_ids||[],ids=libraryIds(p,library)
   return old.length!==ids.length||ids.some(id=>!old.includes(id))
