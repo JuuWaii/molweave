@@ -7,7 +7,7 @@ import math
 import re
 from typing import NamedTuple
 
-from .. import chemistry
+from .. import chemistry, ensemble
 from ..compute import XTB_MASSES_AMU
 from ..compute._common import EH_KJ, ELEMENTS
 
@@ -21,6 +21,13 @@ _INVALID = "结果字段缺失、数值无效或与当前方案、体系不一�
 _FIXED = "气相固定几何单点，未进行几何优化、频率或热力学校正。不能据此认定平衡结构或自由能。"
 _XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
 _RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
+_DISTANCE_LIMITS = (
+    "气相刚性距离采样，沿固定方向平移，保持各自的内部几何与相对取向。各点独立计算，未松弛。",
+    "相对电子能以本批最低采样能为零。跨度是最高与最低采样能之差。端点标记包括并列。",
+    "所列力为全批最大原子力模长，沿采样方向的分力须另算。未提供逐点曲线，不能推断能量趋势。",
+    "有限离散点不能确定平衡距离、极小值、过渡态、势垒或反应机理。未计算结合能、自由能或速率。",
+)
+_RELEASED = "起始构型选自刚性距离采样。进入松弛时已解除刚性条件，不能据此认定原采样路径的平衡距离。"
 
 
 class _Limits(NamedTuple):
@@ -148,8 +155,15 @@ def _batch(project, row, out):
         and row["calculation_plan_id"] == "xtb-gfn2"
     )
     rdkit = project["selected_plan_id"] == "rdkit-conformers"
-    source = "rdkit" if rdkit else "xyz"
-    _check(row["batch_source"] == source)
+    source = row["batch_source"]
+    _check(source == "rdkit" if rdkit else source in ("distance", "xyz"))
+    distance = source == "distance"
+    if not distance:
+        # Never admit a relabelled scan to the more permissive XYZ message format.
+        _check(
+            not any(k in row for k in ("scan", "initial_distance_angstrom", "distances_angstrom"))
+            and all("distance_angstrom" not in f for f in frames)
+        )
     if rdkit:
         limit = _representatives(project, row["source_run_id"], out)
         out["limitations"].append(_RD)
@@ -182,6 +196,8 @@ def _batch(project, row, out):
         _check(math.isclose(frame["relative_kj_mol"], expected, rel_tol=1e-7, abs_tol=1e-6))
     spread = _number(row["spread_kj_mol"], minimum=0)
     _matches(spread, max(f["relative_kj_mol"] for f in rows))
+    if distance:
+        return _distance(project, row)
     out.update(
         batch_source=source,
         frame_count=n,
@@ -199,6 +215,107 @@ def _batch(project, row, out):
             "接近或并列时须复核排序，帧序号与来源序号均从 1 起算。",
         ]
     )
+    return out
+
+
+def _distance(project, row):
+    """Rebuild the rigid inputs locally. Only the service can replay the raw solver files."""
+    n = _integer(row["frame_count"], 3, 8)
+    _check(row["source_run_id"] is None and project["selected_plan_id"] == "xtb-gfn2")
+    plan = chemistry.distance_xtb_plan(project)
+    _check(
+        plan["ready"] is True
+        and plan["batch_source"] == "distance"
+        and plan["id"] == row["calculation_plan_id"]
+        and (plan["method"], plan["basis"]) == _LEVELS["xtb-gfn2"]
+        and plan["system_ids"] == ["s1"]
+    )
+    info = ensemble.prepare_distance_frames(project, scan=row["scan"])
+    indices = row["indices"]
+    distances = row["distances_angstrom"]
+    _check(
+        n == info["frame_count"] == info["available_count"]
+        and row["atom_count"] == info["atom_count"]
+        and isinstance(indices, list)
+        and all(type(i) is int for i in indices)
+        and indices == info["indices"] == list(range(1, n + 1))
+        and isinstance(distances, list)
+        and len(distances) == n
+        and _number(row["initial_distance_angstrom"]) == info["initial_distance_angstrom"]
+    )
+    paths = ["input/snapshot.json", "input/frames.xyz", "input/original.xyz", "records/frames.json"]
+    for i in indices:
+        paths.extend(
+            f"output/s1-xtb-f{i:02d}{suffix}"
+            for suffix in (".xyz", "-job.json", ".out", "-raw.json", "-result.json")
+        )
+    files = _artifacts(project, row, paths)
+    _check(
+        row["source_sha256"]
+        == files["input/original.xyz"]
+        == hashlib.sha256(project["systems"][0]["text"].encode()).hexdigest()
+        and row["input_sha256"]
+        == files["input/frames.xyz"]
+        == hashlib.sha256("".join(info["frames"]).encode()).hexdigest()
+    )
+    frames = row["frames"]
+    energies = [f["energy_eh"] for f in frames]
+    minimum = min(energies)
+    spread = (max(energies) - minimum) * EH_KJ
+    _check(row["lowest_frame"] == energies.index(minimum) + 1 and row["spread_kj_mol"] == spread)
+    for i, f, xyz, measured, distance in zip(
+        indices, frames, info["frames"], info["distances_angstrom"], distances, strict=True
+    ):
+        label = f"s1-xtb-f{i:02d}"
+        stem = "output/" + label
+        rank = 1 + sum(e < f["energy_eh"] for e in energies)
+        gap = min(abs(e - f["energy_eh"]) for j, e in enumerate(energies, 1) if j != i) * EH_KJ
+        _integer(f["energy_rank"], rank, rank)
+        _integer(f["max_force_atom"], 1, row["atom_count"])
+        _integer(f["close_pair_le_1_kj_mol"], 0, 1)
+        _check(
+            _number(f["distance_angstrom"]) == _number(distance) == measured
+            and f["relative_kj_mol"] == (f["energy_eh"] - minimum) * EH_KJ
+            and _number(f["closest_gap_kj_mol"]) == gap
+            and f["close_pair_le_1_kj_mol"] == int(gap <= 1.0)
+            and _number(f["force_component_rms_eh_bohr"], minimum=0) <= f["max_force_eh_bohr"]
+            and f["job_label"] == label
+            and f["frame_sha256"] == files[stem + ".xyz"] == hashlib.sha256(xyz.encode()).hexdigest()
+            and f["input_sha256"] == files[stem + "-job.json"]
+            and f["output_sha256"] == files[stem + ".out"]
+            and f["raw_sha256"] == files[stem + "-raw.json"]
+        )
+    return distance_payload(
+        {
+            "frame_count": n,
+            "spread_kj_mol": spread,
+            "max_force_eh_bohr": max(f["max_force_eh_bohr"] for f in frames),
+            "lowest_at_boundary": minimum in (energies[0], energies[-1]),
+        }
+    )
+
+
+def distance_payload(data):
+    """Rebuild a fixed aggregate, excluding even the list of sampled distances."""
+    _check(type(data["lowest_at_boundary"]) is bool)
+    spread = _number(data["spread_kj_mol"], minimum=0)
+    _check(spread > 0 or data["lowest_at_boundary"])
+    return {
+        "engine": "xtb-batch",
+        "batch_source": "distance",
+        "method": _LEVELS["xtb-gfn2"][0],
+        "basis": _LEVELS["xtb-gfn2"][1],
+        "medium": "gas",
+        "geometry": "fixed",
+        "status": "success",
+        "complete": True,
+        "frame_count": _integer(data["frame_count"], 3, 8),
+        "spread_kj_mol": spread,
+        "max_force_eh_bohr": _number(data["max_force_eh_bohr"], minimum=0),
+        "lowest_at_boundary": data["lowest_at_boundary"],
+        "units": {"spread_kj_mol": "kJ/mol", "max_force_eh_bohr": "Eh/bohr"},
+        "limitations": list(_DISTANCE_LIMITS),
+    }
 
 
 def _pyscf(row, structure, out):
@@ -286,6 +403,11 @@ def _artifacts(project, row, paths):
     return digests
 
 
+def released(summary):
+    """Only the fixed caution survives the transition from a batch to a relaxed geometry."""
+    return _RELEASED in summary["limitations"]
+
+
 def _relax_origin(project, plan, row):
     digests = _artifacts(
         project,
@@ -302,7 +424,7 @@ def _relax_origin(project, plan, row):
             == hashlib.sha256(project["systems"][0]["text"].encode("utf-8")).hexdigest()
             and all(row.get(k) is None for k in ("source_run_id", "frame_index", "source_index"))
         )
-        return
+        return False
     parent = row["source_run_id"]
     _check(parent != row["run_id"] and re.fullmatch(r"[0-9a-f]{12}", parent))
     origin = _one(project, parent)
@@ -317,8 +439,7 @@ def _relax_origin(project, plan, row):
             and origin.get("precision", "standard") == "standard"
             and origin["relaxed_sha256"] == row["source_sha256"] == row["start_sha256"]
         )
-        _summary(project, plan, parent)
-        return
+        return released(_summary(project, plan, parent))
     _check(row["start_source"] == "batch")
     _check(origin["engine"] == "xtb-batch")
     (frames,) = [
@@ -331,13 +452,15 @@ def _relax_origin(project, plan, row):
     )
     batch = _summary(project, plan, parent)
     index = _integer(row["frame_index"], 1, batch["frame_count"]) - 1
-    frame = batch["frames"][index]
-    _check(origin["frames"][index]["frame_sha256"] == row["start_sha256"])
+    # The validated distance summary deliberately contains no per-frame data.
+    frame = origin["frames"][index]
+    _check(frame["frame_sha256"] == row["start_sha256"])
     _integer(row["source_index"], frame["source_index"], frame["source_index"])
     # Keep the existing batch discrepancy check. Independent SCC evaluations
     # of the same serialized frame need not be bit-identical.
     for key in ("energy_eh", "max_force_eh_bohr"):
         _check(abs(_number(row["initial_" + key]) - frame[key]) <= 1e-6)
+    return batch["batch_source"] == "distance"
 
 
 def _profile(row):
@@ -389,11 +512,10 @@ def _relax(project, plan, row):
         and row["initial_max_force_eh_bohr"] == history[0]["max_force_eh_bohr"]
         and row["max_force_eh_bohr"] == history[-1]["max_force_eh_bohr"]
     )
-    _relax_origin(project, plan, row)
-    return relaxation_payload(row)
+    return relaxation_payload(row, from_distance=_relax_origin(project, plan, row))
 
 
-def relaxation_payload(row):
+def relaxation_payload(row, *, from_distance=False):
     """Reconstruct the entire wire object from checked scalars, including on send."""
     precision, limits = _profile(row)
     steps = _integer(row["steps"], 0, limits.steps)
@@ -444,6 +566,8 @@ def relaxation_payload(row):
         out["limitations"].append(
             "精细松弛收紧电子自洽和最大原子力阈值。accuracy 为数值设置，不能由小梯度确认极小值或反应机理。"
         )
+    if from_distance:
+        out["limitations"].append(_RELEASED)
     return out
 
 
@@ -541,10 +665,12 @@ def _frequencies(project, plan, row, n):
         and row["hessian_sha256"] == files["output/s1-xtb-frequencies-hessian.json"]
         and row["records_sha256"] == files["records/frequencies.json"]
     )
-    return frequency_payload(force, _frequency_counts(row, n), source_precision=precision)
+    return frequency_payload(
+        force, _frequency_counts(row, n), source_precision=precision, from_distance=released(source)
+    )
 
 
-def frequency_payload(force, counts, *, source_precision="standard"):
+def frequency_payload(force, counts, *, source_precision="standard", from_distance=False):
     """Only aggregate counts, the residual force and the checked parent profile vary."""
     _check(source_precision in _PROFILES and _number(force, minimum=0) <= _CENTER_FORCE)
     size = _integer(counts["mode_count"], 1, 91)
@@ -581,6 +707,8 @@ def frequency_payload(force, counts, *, source_precision="standard"):
         out["limitations"].append(
             "精细松弛的力阈值只适用于来源末态。频率中心独立复查受力，正波数不能单独确认极小值或反应机理。"
         )
+    if from_distance:
+        out["limitations"].append(_RELEASED)
     return out
 
 
@@ -650,7 +778,7 @@ def _summary(project, plan, run_id):
     if engine == "xtb":
         _xtb(row, out)
     elif engine == "xtb-batch":
-        _batch(project, row, out)
+        return _batch(project, row, out)
     else:
         _pyscf(row, structure, out)
     return out
@@ -693,6 +821,14 @@ def readout(summary):
             f"末点减起点 {summary['delta_kj_mol']:.6g} kJ/mol。尚未验证极小值。"
         )
     if summary["engine"] == "xtb-batch":
+        if summary["batch_source"] == "distance":
+            boundary = "出现在采样区间端点" if summary["lowest_at_boundary"] else "出现在区间内部"
+            return (
+                f"本机记录 · {name} 刚性距离采样，共 {summary['frame_count']} 个固定几何单点。"
+                f"批内相对电子能跨度 {summary['spread_kj_mol']:.6g} kJ/mol，"
+                f"全批最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr。"
+                f"最低采样能{boundary}。这些离散点不能确定平衡距离或反应机理。"
+            )
         low = summary["lowest_frame"]
         frame = summary["frames"][low - 1]
         return (

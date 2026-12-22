@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from . import _transport
 from ._protocol import decode, encode, instruction, messages, parse_response
-from ._results import FREQUENCIES, frequency_payload, relaxation_payload, summarize
+from ._results import (
+    FREQUENCIES,
+    distance_payload,
+    frequency_payload,
+    relaxation_payload,
+    released,
+    summarize,
+)
 from ._transport import capabilities, configuration, credential
 
 __all__ = ["advise", "capabilities", "preview"]
@@ -81,18 +88,24 @@ def _body(view, target):
             or set(user) != {"role", "content"}
         ):
             raise ValueError
-        if result and view["result_summary"]["engine"] in ("xtb-relax", FREQUENCIES):
+        if result:
             summary = view["result_summary"]
-            # Only the exact canonical summary with empty evidence is permitted.
-            if summary["engine"] == FREQUENCIES:
+            # Restricted tasks permit only the exact canonical summary and empty evidence.
+            allowed = None
+            if summary.get("batch_source") == "distance" or "lowest_at_boundary" in summary:
+                allowed = distance_payload(summary)
+            elif summary["engine"] == FREQUENCIES:
                 allowed = frequency_payload(
                     summary["max_force_eh_bohr"],
                     summary,
                     source_precision=summary.get("source_precision", "standard"),
+                    from_distance=released(summary),
                 )
-            else:
-                allowed = relaxation_payload(summary)
-            if user["content"] != encode({"result_summary": allowed, "evidence": []}):
+            elif summary["engine"] == "xtb-relax":
+                allowed = relaxation_payload(summary, from_distance=released(summary))
+            if allowed is not None and user["content"] != encode(
+                {"result_summary": allowed, "evidence": []}
+            ):
                 raise ValueError
         return encode(dict(model=target.model, messages=[role, user], **target.options()))
     except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
