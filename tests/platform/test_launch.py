@@ -94,7 +94,37 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     launcher.check_local_previews()
+    launcher.check_distance_and_journal()
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("error", ["frame", "distance", "issn", "provider"])
+def test_reject_inconsistent_distance_and_journal_previews(launcher, monkeypatch, error):
+    from molweave import ensemble, literature
+
+    prepare = ensemble.prepare_distance_frames
+    search = literature.preview_search
+
+    def frames(*args, **kwargs):
+        preview = prepare(*args, **kwargs)
+        if error == "frame":
+            preview["frames"] = preview["frames"][:-1]
+        elif error == "distance":
+            preview["distances_angstrom"] = [2.6, 2.8, 3.2]
+        return preview
+
+    def journal(*args, **kwargs):
+        view = search(*args, **kwargs)
+        if error == "issn":
+            view.pop("journal_issn")
+        elif error == "provider":
+            view["queries"][-1].pop("journal_issn")
+        return view
+
+    monkeypatch.setattr(ensemble, "prepare_distance_frames", frames)
+    monkeypatch.setattr(literature, "preview_search", journal)
+    with pytest.raises(RuntimeError, match="自检失败"):
+        launcher.check_distance_and_journal()
 
 
 @pytest.mark.parametrize("error", ["precision", "page", "offset"])

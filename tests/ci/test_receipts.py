@@ -88,8 +88,15 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/advanced.cjs").is_file()
         assert (cwd / "web/tests/frequencies.cjs").is_file()
         assert (cwd / "web/tests/refinement.cjs").is_file()
+        assert (cwd / "web/tests/distance.cjs").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
-        flags = ("MW_WEB_FIXTURE", "MW_WEB_ADVANCED", "MW_WEB_FREQUENCIES", "MW_WEB_REFINEMENT")
+        flags = (
+            "MW_WEB_FIXTURE",
+            "MW_WEB_ADVANCED",
+            "MW_WEB_FREQUENCIES",
+            "MW_WEB_REFINEMENT",
+            "MW_WEB_DISTANCE",
+        )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
     monkeypatch.setattr(xtb.subprocess, "run", capture)
@@ -101,6 +108,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_ADVANCED": "1"}),
         ("workflows.cjs", {"MW_WEB_FREQUENCIES": "1"}),
         ("workflows.cjs", {"MW_WEB_REFINEMENT": "1"}),
+        ("workflows.cjs", {"MW_WEB_DISTANCE": "1"}),
     ]
 
 
@@ -111,17 +119,18 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         xtb.check_browser_inputs(tmp_path, target, "1" * 40, "linux-x86_64", [])
 
 
+@pytest.mark.parametrize("script_name", ["web/tests/advanced.cjs", "web/tests/distance.cjs"])
 @pytest.mark.parametrize("change", ["none", "commit", "application", "script", "missing", "sidecar"])
-def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change):
+def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change, script_name):
     from zipfile import ZipFile
 
     app = tmp_path / "MolWeave"
-    script = app / "web/tests/advanced.cjs"
+    script = app / script_name
     script.parent.mkdir(parents=True)
     script.write_bytes(b"published test fixture")
     native = {"web/assets/app.js": sha256(b"app").hexdigest()}
     (app / "MANIFEST.json").write_bytes(xtb.bundle.encoded(native))
-    manifest = {**native, "web/tests/advanced.cjs": xtb.bundle.inputs.digest(script)}
+    manifest = {**native, script_name: xtb.bundle.inputs.digest(script)}
     commit = "1" * 40
     source = tmp_path / "MolWeave-0.5.0-111111111111-source.zip"
     target = tmp_path / "MolWeave-0.5.0-111111111111-linux-x86_64.zip"
@@ -130,7 +139,7 @@ def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change):
     if change == "script":
         script.write_bytes(b"later checkout")
     if change == "missing":
-        del manifest["web/tests/advanced.cjs"]
+        del manifest[script_name]
     with ZipFile(source, "x") as archive:
         archive.writestr("MolWeave/MANIFEST.json", xtb.bundle.encoded(manifest))
     digest = "0" * 64 if change == "sidecar" else xtb.bundle.inputs.digest(source)

@@ -38,11 +38,10 @@ def check_frequency_math(np):
         raise RuntimeError("频率分析所需的 NumPy 线性代数自检失败，请核对便携包。")
 
 
-def check_local_previews():
-    """Exercise the matching planner and query builder without starting either job."""
-    from molweave import __version__, chemistry, literature, visual
+def example_project(project):
+    """Prepare a fresh in-memory example, without creating a user project."""
+    from molweave import __version__, chemistry, visual
 
-    project = chemistry.xtb_frequency_example()
     system = project["systems"][0]
     system["id"] = "s1"
     project.update(
@@ -51,6 +50,14 @@ def check_local_previews():
         structures=[visual.prepare_structure(system)],
     )
     project["plans"] = chemistry.propose_plans(project)
+    return project
+
+
+def check_local_previews():
+    """Exercise the matching planner and query builder without starting either job."""
+    from molweave import chemistry, literature
+
+    project = example_project(chemistry.xtb_frequency_example())
     standard = chemistry.relax_xtb_plan(project)
     tight = chemistry.relax_xtb_plan(project, precision="tight")
     if (
@@ -64,6 +71,35 @@ def check_local_previews():
     )
     if view["page"] != 2 or view["queries"][0]["params"].get("offset") != 2:
         raise RuntimeError("文献选页预览自检失败，请核对程序版本。")
+
+
+def check_distance_and_journal():
+    """Verify a water-dimer preview and a single-journal query using local inputs."""
+    from math import isclose
+
+    from molweave import chemistry, ensemble, literature
+
+    project = example_project(chemistry.xtb_distance_example())
+    plan = chemistry.distance_xtb_plan(project)
+    scan = {"anchor_a": 1, "anchor_b": 4, "start_angstrom": 2.6, "stop_angstrom": 3.2, "count": 3}
+    preview = ensemble.prepare_distance_frames(project, scan=scan)
+    distances = preview["distances_angstrom"]
+    expected = (2.6, 2.9, 3.2)
+    if (
+        plan.get("batch_source") != "distance"
+        or len(preview["frames"]) != len(expected)
+        or len(distances) != len(expected)
+        or not all(isclose(a, b, abs_tol=1e-6) for a, b in zip(distances, expected, strict=True))
+    ):
+        raise RuntimeError("水二聚体距离序列自检失败，请核对程序版本。")
+
+    view = literature.preview_search(
+        project, plan, terms=["water dimer"], sources=["crossref", "doaj"], journal_issn="2434561x"
+    )
+    code = "2434-561X"
+    filters = {q["source"]: q.get("journal_issn") for q in view["queries"]}
+    if view.get("journal_issn") != code or filters != {"crossref": code, "doaj": code}:
+        raise RuntimeError("单刊 ISSN 预览自检失败，请核对程序版本。")
 
 
 def check():
@@ -109,7 +145,10 @@ def check():
         chemistry.xtb_frequency_example,
         chemistry.xtb_relax_example,
         chemistry.xtb_batch_example,
+        chemistry.xtb_distance_example,
+        chemistry.distance_xtb_plan,
         ensemble.prepare_xtb_frames,
+        ensemble.prepare_distance_frames,
         ensemble.compare_xtb,
         ensemble.prepare_relaxation,
         ensemble.summarize_relaxation,
@@ -122,6 +161,7 @@ def check():
         compute.run_xtb_frequencies,
         compute.verify_xtb_relaxation,
         compute.verify_xtb_frequencies,
+        compute.verify_xtb_distance,
         cnjournals.preview_crossref,
         cnjournals.preview_doaj,
         cnjournals.search_doaj,
@@ -145,6 +185,7 @@ def check():
         raise RuntimeError("RDKit or NumPy check failed")
     check_frequency_math(np)
     check_local_previews()
+    check_distance_and_journal()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

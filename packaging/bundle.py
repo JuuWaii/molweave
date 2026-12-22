@@ -46,6 +46,7 @@ REQUIRED = {
     "molweave/bibliography/_normalize.py",
     "molweave/bibliography/_tagged.py",
     "molweave/chemistry/tight_binding.py",
+    "molweave/chemistry/distance.py",
     "molweave/chemistry/relaxation.py",
     "molweave/chemistry/frequencies.py",
     "molweave/curation/_fields.py",
@@ -55,6 +56,7 @@ REQUIRED = {
     "molweave/cnjournals/_query.py",
     "molweave/literature/records.py",
     "molweave/compute/_xtb.py",
+    "molweave/compute/_distance.py",
     "molweave/compute/_xtb_worker.py",
     "molweave/compute/_opt_worker.py",
     "molweave/compute/_freq_worker.py",
@@ -65,10 +67,12 @@ REQUIRED = {
     "molweave/literature/query.py",
     "molweave/examples.py",
     "molweave/batches.py",
+    "molweave/distance.py",
     "molweave/library.py",
     "molweave/relaxation.py",
     "molweave/frequencies.py",
     "molweave/ensemble/_batch.py",
+    "molweave/ensemble/_distance.py",
     "molweave/ensemble/_relax_plots.py",
     "molweave/ensemble/_frequency_plots.py",
     "molweave/ensemble/_frequency_data.py",
@@ -80,7 +84,9 @@ REQUIRED = {
     "web/assets/batch.js",
     "web/assets/catalog.js",
     "web/assets/curation.js",
+    "web/assets/distance.js",
     "web/assets/frequency.js",
+    "web/assets/issn.js",
     "web/assets/library.js",
     "web/assets/precision.js",
     "web/assets/relax.js",
@@ -90,6 +96,7 @@ REQUIRED = {
     "web/assets/result-ai.js",
     "molweave/literature/doi.py",
     "molweave/literature/doaj.py",
+    "molweave/literature/journal.py",
     "molweave/attribution.py",
     "molweave/records.py",
     "molweave/consent.py",
@@ -172,7 +179,8 @@ def selected(name):
 
 FREQUENCY_FIXTURES = "tests/compute/evidence/xtb-frequencies/"
 TIGHT_FIXTURES = "tests/compute/evidence/xtb-tight/"
-REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES)
+DISTANCE_FIXTURES = "tests/compute/evidence/xtb-gfn2/distance/"
+REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES, DISTANCE_FIXTURES)
 
 
 def check_resources(names):
@@ -214,6 +222,11 @@ DEV_FILES = {
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
     TIGHT_FIXTURES + "s1-xtb-relax-job.json",
     TIGHT_FIXTURES + "s1-xtb-relax.out",
+    *(
+        f"{DISTANCE_FIXTURES}s1-xtb-f{frame:02d}{suffix}"
+        for frame in (1, 2, 3)
+        for suffix in ("-job.json", "-raw.json", ".out")
+    ),
     "tests/release/glyme.json",
     "tests/visual/spectra.json",
     "tests/ci/package.json",

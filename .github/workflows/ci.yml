@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       xtb:
-        description: 授权四平台联网安装并启用 GFN2-xTB，实算单点、多帧、标准与精细松弛及频率，离线核对文献选页。全部通过后汇总，关闭时仅生成诊断包
+        description: 授权四平台联网安装并启用 GFN2-xTB，实算单点、多帧、片段距离采样、标准与精细松弛及频率，离线核对选页与单刊 ISSN。全部通过后汇总，关闭时仅生成诊断包
         type: boolean
         default: true
 
@@ -145,7 +145,7 @@ jobs:
       - name: Prepare headless Chrome tests for the packaged UI
         if: matrix.target == 'linux-x86_64'
         run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-      - name: Verify the installer, xTB single points, batches, refinement, frequencies and offline paging
+      - name: Verify installer, xTB jobs, distance sampling, refinement, frequencies and offline ISSN paging
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" --receipt dist/tested ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}

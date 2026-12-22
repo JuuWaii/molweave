@@ -313,6 +313,7 @@ def test_runtime_excludes_unused_clients_and_unlicensed_fonts():
         "molweave/assistant/_protocol.py",
         "molweave/chemistry/tight_binding.py",
         "molweave/compute/_xtb.py",
+        "molweave/compute/_distance.py",
         "molweave/compute/_xtb_worker.py",
         "molweave/compute/requirements-xtb.txt",
         "molweave/literature/query.py",
@@ -380,6 +381,8 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/compute/evidence/xtb-tight/alternate-job.json",
         "tests/compute/evidence/xtb-tight/experiment.out",
+        "tests/compute/evidence/xtb-gfn2/distance/private.json",
+        "tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f04.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -493,12 +496,14 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
     [
         "molweave/assistant/_results.py",
         "molweave/batches.py",
+        "molweave/distance.py",
         "molweave/chemistry/batch.py",
         "molweave/library.py",
         "molweave/relaxation.py",
         "molweave/frequencies.py",
         "molweave/chemistry/frequencies.py",
         "molweave/chemistry/relaxation.py",
+        "molweave/chemistry/distance.py",
         "molweave/compute/_opt_worker.py",
         "molweave/compute/_freq_worker.py",
         "molweave/compute/_frequencies.py",
@@ -509,6 +514,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/curation/_fields.py",
         "molweave/curation/requirements.txt",
         "molweave/ensemble/_batch.py",
+        "molweave/ensemble/_distance.py",
         "molweave/ensemble/_relax_plots.py",
         "molweave/ensemble/_frequency_plots.py",
         "molweave/ensemble/_frequency_data.py",
@@ -517,11 +523,14 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/ensemble/_comparison.py",
         "molweave/literature/doi.py",
         "molweave/literature/doaj.py",
+        "molweave/literature/journal.py",
         "molweave/cnjournals/_crossref.py",
         "web/assets/batch.js",
         "web/assets/catalog.js",
         "web/assets/frequency.js",
+        "web/assets/issn.js",
         "web/assets/curation.js",
+        "web/assets/distance.js",
         "web/assets/library.js",
         "web/assets/precision.js",
         "web/assets/relax.js",
@@ -540,6 +549,8 @@ def test_workflow_paths_mandatory(app, path):
 def test_source_checks_are_separate_from_the_portable_application(app, tmp_path):
     dev = {
         "tests/release/xtb_batch.py": b"# test",
+        "tests/release/xtb_distance.py": b"# test",
+        "tests/release/test_distance_release.py": b"# test",
         "tests/release/xtb_relax.py": b"# test",
         "tests/release/curation.py": b"# test",
         "tests/release/recompute.py": b"# test",
@@ -551,7 +562,13 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "web/tests/advanced.cjs": b"// test",
         "web/tests/frequencies.cjs": b"// test",
         "web/tests/refinement.cjs": b"// test",
+        "web/tests/distance.cjs": b"// test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
+        **{
+            f"tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f{frame}{suffix}": b"fixture"
+            for frame in ("01", "02", "03")
+            for suffix in ("-job.json", "-raw.json", ".out")
+        },
         "tests/compute/evidence/xtb-relax/s1-xtb-relax.out": b"fixture",
         "tests/compute/evidence/xtb-relax/s1-xtb-relax-job.json": b"{}",
         "tests/compute/evidence/xtb-tight/s1-xtb-relax-job.json": b"{}",
@@ -571,6 +588,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/compute/evidence/xtb-frequencies/private.xyz",
         "tests/compute/evidence/xtb-tight/personal.json",
         "tests/compute/evidence/xtb-tight/private.out",
+        "tests/compute/evidence/xtb-gfn2/distance/s2-xtb-f01-job.json",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

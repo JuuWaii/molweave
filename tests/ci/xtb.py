@@ -129,6 +129,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "advanced.cjs",
         "frequencies.cjs",
         "refinement.cjs",
+        "distance.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -143,6 +144,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_ADVANCED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FREQUENCIES": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_REFINEMENT": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_DISTANCE": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360
