@@ -121,13 +121,28 @@ def stop_tree(proc):
         proc.wait(timeout=10)
 
 
+def runtime(root):
+    return root / "MolWeave" / ("runtime/python.exe" if os.name == "nt" else "runtime/bin/python3.11")
+
+
+def recompute(root, **inputs):
+    """Use the installed NumPy in a clean process, without loading the application or tblite."""
+    subprocess.run(
+        [runtime(root), "-IB", "-X", "utf8", Path(__file__).resolve().with_name("recompute.py")],
+        cwd=root / "MolWeave",
+        env=environment(root),
+        input=json.dumps(inputs, allow_nan=False).encode(),
+        check=True,
+        timeout=60,
+    )
+
+
 @contextmanager
 def launch(root, name, *args, xtb_python=None, audit=False, deny_second=False):
     command = ["cmd.exe", "/d", "/c", "Start-MolWeave.cmd"] if os.name == "nt" else ["sh", "start.sh"]
     if audit:
-        python = "runtime/python.exe" if os.name == "nt" else "runtime/bin/python3.11"
         command = [
-            root / "MolWeave" / python,
+            runtime(root),
             "-IB",
             "-X",
             "utf8",
@@ -447,12 +462,16 @@ def exercise(root, version, xtb_python):
         completed = calculate(first)
     batch = None
     relax = None
+    frequency = None
     if not version.startswith(("0.1.", "0.2.")):
         import xtb_batch as batch
 
         if not version.startswith("0.3."):
             import curation
             import xtb_relax as relax
+    if not version.startswith(("0.1.", "0.2.", "0.3.", "0.4.")):
+        import project_guards
+        import xtb_frequencies as frequency
     with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
@@ -469,6 +488,12 @@ def exercise(root, version, xtb_python):
             catalog = root / "MolWeave/molweave/literature/catalog.json"
             reading = curation.exercise(second, catalog, archive_for)
             glyme = relax.exercise(second, glyme, wait_job)
+        if frequency:
+            project_guards.check_examples(second)
+            project_guards.check_sources(second, reading)
+            project_guards.check_plan(second, reading)
+            project_guards.check_plan(second, completed)
+            spectra = frequency.exercise(second, glyme, completed, wait_job)
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
@@ -477,6 +502,9 @@ def exercise(root, version, xtb_python):
             assert restored == glyme
             if relax:
                 curation.restored(third, reading, archive_for)
+            if frequency:
+                for item in spectra:
+                    frequency.restored(third, item, archive_for, lambda **data: recompute(root, **data))
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

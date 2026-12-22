@@ -1,0 +1,103 @@
+"""v0.5 checks for non-destructive plan selection and local-only source previews."""
+
+from urllib.parse import urlsplit
+
+
+def check_examples(client):
+    names = [ex["name"] for ex in client.state["examples"]]
+    assert names[:13] == [
+        "水二聚体",
+        "乙醇",
+        "丙酮",
+        "丁烷",
+        "丙酮的酮烯醇互变",
+        "晶体硅",
+        "水分子",
+        "聚乙烯薄膜",
+        "甲基自由基",
+        "铁配合物",
+        "二甘醇二甲醚与锂离子",
+        "四水合锂离子",
+        "线性二氧化碳",
+    ]
+
+
+def check_plan(client, original):
+    """Check saved work, then try another plan in a fresh project without transferring evidence."""
+    request = client.request
+    path = "/api/projects/" + original["id"]
+    current = original["selected_plan_id"]
+    target = next(p["id"] for p in original["plans"] if p["ready"] and p["id"] != current)
+    args = {"plan_id": target}
+    assert request(path + "/select", {"plan_id": current}) == original
+    view = request(path + "/select/preview", args)
+    assert view["requires_confirmation"] and view["warnings"] and view["preview_id"]
+    assert view["plan_id"] == target and view["current_plan_id"] == current
+    assert view["counts"]["files"] == sum(f["scope"] != "structure" for f in original["files"])
+    for field, key in (
+        ("results", "results"),
+        ("curated", "curated"),
+        ("searches", "search_history"),
+        ("selected_bibliography", "selected_bibliography_ids"),
+        ("selected_literature", "selected_literature_ids"),
+    ):
+        assert view["counts"][field] == len(original.get(key, []))
+    request(path + "/select", args, expected=409)
+    request(path + "/select", dict(args, preview_id=view["preview_id"], confirmed=False), expected=403)
+    assert request(path) == original
+    draft = request(path + "/fork", args)
+    assert draft["plan_id"] == target and draft["warnings"]
+    project = draft["project"]
+    assert set(project) == {"name", "direction", "solvent", "systems"}
+    assert project["name"].startswith(original["name"])
+    for key in ("direction", "solvent"):
+        assert project[key] == original[key]
+    for system, source in zip(project["systems"], original["systems"], strict=True):
+        assert system == {k: v for k, v in source.items() if k != "id"}
+    assert request(path) == original
+    copy = request("/api/projects", project)
+    assert copy["id"] != original["id"] and not copy["selected_plan_id"]
+    assert not copy["results"] and not copy["literature"] and not copy["curated"]
+    selected = request("/api/projects/" + copy["id"] + "/select", args)
+    assert selected["selected_plan_id"] == target
+    assert all(
+        not selected.get(k)
+        for k in (
+            "results",
+            "curated",
+            "search_history",
+            "selected_literature_ids",
+            "selected_bibliography_ids",
+        )
+    )
+    assert all(item["plan_id"] == target for item in selected["literature"])
+    assert request(path) == original
+    print(f"{current}: blocked unconfirmed overwrite, new project with input only OK")
+
+
+def check_sources(client, original):
+    request = client.request
+    path = "/api/projects/" + original["id"]
+    plan = original["selected_plan_id"]
+    endpoint = path + "/literature"
+    args = {"plan_id": plan, "terms": ["物理化学学报", "氢键"]}
+    default = request(endpoint + "/preview", args)
+    assert not {"doaj", "cn_doaj"}.intersection(default["sources"])
+    sources = ["doaj", "cn_doaj"]
+    preview = request(endpoint + "/preview", dict(args, sources=sources))
+    assert preview["sources"] == sources
+    for query, source in zip(preview["queries"], sources, strict=True):
+        assert query["source"] == source and query["upstream"] == "doaj" and query["query"]
+        url = urlsplit(query["url"])
+        assert (
+            url.scheme == "https"
+            and url.netloc == "doaj.org"
+            and url.path.startswith("/api/search/articles/")
+        )
+        if source == "cn_doaj":
+            assert "1000-6818" in query["query"]
+    fields = ("preview_id", "terms", "sources", "date_from", "date_to", "limit")
+    payload = {k: preview[k] for k in fields}
+    request(endpoint, dict(payload, plan_id=plan, online=True, consent=False), expected=403)
+    assert request(path) == original
+    print("DOAJ / domestic ISSN previews gated, original source history and selections intact")
