@@ -1,9 +1,10 @@
+import { batchController } from './batch.js'
 import { importForm, decodeBibliography, libraryForm, libraryChanged, libraryIds, readLibraryFilter } from './library.js'
 import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './ui.js'
 import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
-import { plansView, runView, resultView, compareContent, selected, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
+import { plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
 import { evidenceView, referencePageSize, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
 
 const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
@@ -13,6 +14,7 @@ const views=[inputView,plansView,runView,resultView,evidenceView]
 let scene,dialogScene,notifyTimer,afterConfirm,locked=false,previewTimer
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
+const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
 async function api(url,body) {
@@ -60,6 +62,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   discoveryUI.invalidate()
+  batchUI.destroy()
   dialogScene?.destroy()
   dialogScene=null
   afterConfirm=null
@@ -129,7 +132,7 @@ function render(keep=false) {
   window.scrollTo(0,keep?y:0)
 }
 function resetDiscovery() {
-  Object.assign(state,{query:null,undoQuery:null,advice:null})
+  Object.assign(state,{query:null,doiDraft:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null})
 }
 function fresh(example=null) {
   resetDiscovery()
@@ -163,7 +166,7 @@ function load(p,step,keep=false,retain=false) {
   if(!retain) resetDiscovery()
   Object.assign(state,{project:p,step,active:0,dirty:false,example:false,archive:null,
     focus:Math.max(0,p.plans.findIndex(x=>x.id===p.selected_plan_id)),
-    undo:null,draft:draftFrom(p),search:resetSearch(p),figure:Math.max(0,p.figures.length-1),job:null})
+    undo:null,draft:draftFrom(p),search:resetSearch(p),figure:initialFigure(p),job:null})
   if(pending) {
     state.search=pending
     keepSelection(p)
@@ -331,9 +334,10 @@ function importTrajectory(sample) {
   if(sample) ask(sample.name,sample.text)
   else pickFile('.xyz,.txt',async file=>ask(file.name,await readFile(file,16*1024**2)))
 }
-async function job(engine) {
+async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    let data=await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
+    let data=batch?await api(endpoint('/xtb/run'),batch):
+      await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const start=Date.now()
     while(['running','queued'].includes(data.status)) {
       state.job=data
@@ -486,6 +490,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
     case 'retry': return init()
@@ -610,6 +615,11 @@ async function act(button) {
       setTimeout(()=>URL.revokeObjectURL(url),30000)
       return
     }
+    case 'viewRunFigure':
+      state.figure=index
+      render()
+      $('.results .pane')?.scrollIntoView({block:'start'})
+      return
     case 'figure':state.figure=index;render(true);return
     case 'lightbox': {
       const f=p.figures[state.figure]
@@ -717,6 +727,7 @@ document.addEventListener('submit',e=>{
 })
 document.addEventListener('input',e=>{
   const el=e.target
+  batchUI.input(el)
   discoveryUI.input(el)
   if(el.form?.id==='import-refs') {
     if(el.name!=='authorized') el.form.elements.authorized.checked=false

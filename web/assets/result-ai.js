@@ -1,0 +1,77 @@
+import { btn, engineName, esc } from './ui.js'
+import { completeBatch } from './batch.js'
+
+// The backend verifies every scalar against the source calculation on preview and submit.
+export function canInterpret(p,r) {
+  if(!r||r.status!=='success'||r.engine!==r.source||r.comparison||r.association||r.converged===false||
+     r.plan_id!==p.selected_plan_id||!r.run_id||r.system_id!=='s1'||p.systems.length!==1||
+     p.results.filter(x=>x.run_id===r.run_id).length!==1) return false
+  if(r.engine==='xtb-batch') return completeBatch(r)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
+    r.calculation_plan_id==='xtb-gfn2'&&Number.isFinite(r.spread_kj_mol)
+  if(!Number.isFinite(r.energy_eh)) return false
+  if(r.engine==='xtb') return r.plan_id==='xtb-gfn2'&&r.converged===true
+  return r.engine==='pyscf'&&['hf-sto3g','pbe0-svp'].includes(r.plan_id)
+}
+const labels={
+  engine:'计算引擎',method:'方法',basis:'基组或表示',medium:'环境',geometry:'几何',status:'状态',
+  atom_count:'原子数',charge:'总电荷',multiplicity:'自旋多重度',converged:'收敛',reference:'参考态',
+  energy_eh:'总能',electronic_temperature_k:'电子温度',max_force_atom:'最大力原子序号',
+  max_force_eh_bohr:'最大力',rms_gradient_eh_bohr:'梯度均方根',homo_eh:'HOMO 能量',lumo_eh:'LUMO 能量',
+  s2:'自旋平方期望值',interaction_kj_mol:'相互作用能',interaction_cp_kj_mol:'校正相互作用能',
+  bsse_kj_mol:'基组重叠误差',batch_source:'构型来源',frame_count:'总帧数',success_count:'成功帧数',
+  complete:'完整性',lowest_frame:'本批最低帧号',spread_kj_mol:'能量跨度',
+  source_index:'来源序号',frame_index:'帧号',relative_kj_mol:'相对能'
+}
+export const resultTitle=r=>[engineName(r.engine),r.method,r.recorded_at&&new Date(r.recorded_at).toLocaleString('zh-CN')].filter(Boolean).join(' · ')
+export function resultAction(p,r,i,answers) {
+  if(!canInterpret(p,r)) return ''
+  return btn('interpret',answers?.has(r.run_id)?'查看本次结果解读':'AI 解读本次实算','orbit','text interpret',`data-i="${i}"`)
+}
+function checkFields(data) {
+  if(!data||typeof data!=='object'||Array.isArray(data)) return false
+  return Object.entries(data).every(([k,v])=>Object.hasOwn(labels,k)&&
+    (typeof v==='string'||typeof v==='boolean'||Number.isFinite(v)))
+}
+export function verifyResultPreview(p,r,view) {
+  const s=view.result_summary
+  if(!r) {
+    if(view.mode==='result'||s||view.run_id) throw Error('方案预览中出现了非预期结果，请重新选择。')
+    return
+  }
+  if(!canInterpret(p,r)||view.mode!=='result'||view.run_id!==r.run_id||!s||
+     s.engine!==r.engine||s.method!==r.method||s.basis!==r.basis||s.status!=='success'||
+     view.messages.some(m=>m.content.includes(r.run_id))) throw Error('未确认本轮实算的来源或状态。')
+  let payload
+  try {payload=JSON.parse(view.messages.find(m=>m.role==='user').content)}
+  catch {throw Error('无法核对结果消息，请重新预览。')}
+  if(JSON.stringify(payload.result_summary)!==JSON.stringify(s)||
+    Object.keys(payload).some(k=>!['result_summary','evidence','system'].includes(k)))
+    throw Error('结果摘要与待发送的完整消息不一致。')
+  const source=p.systems[0]
+  if(s.medium!=='gas'||s.geometry!=='fixed'||s.charge!==source.charge||s.multiplicity!==source.multiplicity||
+    !Number.isInteger(s.atom_count)||s.atom_count<=0||r.atom_count&&r.atom_count!==s.atom_count)
+    throw Error('结果摘要和当前体系的组成或电子态不同。')
+  const {units,limitations,frames,...values}=s
+  if(!checkFields(values)||!checkFields(units)||units.energy_eh!=='Eh'||units.charge!=='e'||
+    !Array.isArray(limitations)||!limitations.every(t=>typeof t==='string')||
+    (r.engine==='xtb-batch'?(!completeBatch(s)||!frames.every(checkFields)||s.frame_count!==r.frame_count||
+     frames.some((row,i)=>row.energy_eh!==r.frames[i].energy_eh||row.source_index!==r.frames[i].source_index||
+       row.relative_kj_mol!==r.frames[i].relative_kj_mol||row.max_force_eh_bohr!==r.frames[i].max_force_eh_bohr)||
+     units.relative_kj_mol!=='kJ/mol'||units.max_force_eh_bohr!=='Eh/bohr'||
+     s.lowest_frame!==r.lowest_frame||s.batch_source!==r.batch_source||s.spread_kj_mol!==r.spread_kj_mol):
+     (frames!==undefined||s.converged!==true||s.energy_eh!==r.energy_eh))) throw Error('结果摘要缺少可核验字段，已停止本次请求。')
+}
+export function resultSummary(data) {
+  if(!data) return ''
+  const {units,frames,limitations,...scalars}=data
+  const fields=entries=>`<dl>${Object.entries(entries).map(([k,v])=>`<div>
+    <dt title="${esc(k)}">${esc(labels[k]||k)}</dt><dd>${esc(v)} ${esc(units[k])}</dd>
+  </div>`).join('')}</dl>`
+  return `<section class="ai-summary">
+    <h3>本次将发送的实算摘要</h3>
+    <small>下列数值按发送精度显示。项目标识、任务编号、坐标、原始日志和文件不会随摘要发送。</small>
+    ${fields(scalars)}
+    ${frames?`<div class="frame-fields">${frames.map(f=>`<div>${fields(f)}</div>`).join('')}</div>`:''}
+    <strong>随附的解读限制</strong>${limitations.map(t=>`<small>${esc(t)}</small>`).join('')}
+  </section>`
+}

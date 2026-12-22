@@ -1,6 +1,7 @@
-import { $, $$, btn, esc, option, warnings } from './ui.js'
+import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
+import { $, $$, btn, esc, icon, option, warnings } from './ui.js'
 
-export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'OpenAlex',cnjournals:'国内期刊'}
+export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'OpenAlex',cnjournals:'国内 · OpenAlex',cn_crossref:'国内 · Crossref'}
 const names={...providers,builtin:'内置库',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
 export const sourceName=id=>Object.hasOwn(names,id)?names[id]:id
 export const periods={all:'全部时间','1y':'近 1 年','2y':'近 2 年','5y':'近 5 年','10y':'近 10 年',custom:'自定义'}
@@ -38,7 +39,14 @@ export function searchOptions(draft) {
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
   return {terms,sources,...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
-const sharedHint='国内期刊按主刊 ISSN 专查，与 OpenAlex 共用上游数据，不能视作两份独立证据。'
+const domesticSources=['cnjournals','cn_crossref']
+const sharedHint='国内期刊专查按主刊 ISSN 限定，分别与通用 OpenAlex、Crossref 共用上游。共用数据不构成独立证据，失败时不会自动切换来源。'
+export function journalTerms(text,item) {
+  const values=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
+  const selected=values.includes(item.name)
+  if(!selected&&values.length>=12) throw Error('最多 12 个检索词，请先删除一项。')
+  return (selected?values.filter(v=>v!==item.name):[...values,item.name]).join('\n')
+}
 function queryEditor(d,undo,catalog=[]) {
   return `<div class="stack" id="query-editor">
     <div class="row between wrap"><label for="terms">检索词 <span class="optional">一行一项，最多 12 项</span></label>
@@ -46,10 +54,12 @@ function queryEditor(d,undo,catalog=[]) {
     <textarea rows="4" id="terms" spellcheck="false" autocomplete="off" placeholder="可编辑或删除系统建议词">${esc(d.text)}</textarea>
     <div class="row wrap"><strong>来源</strong>${Object.entries(providers).map(([id,title])=>
       `<label class="check"><input name="provider" type="checkbox" value="${id}" ${d.sources.includes(id)?'checked':''}>${title}</label>`).join('')}</div>
-    <small class="shared-source" ${d.sources.includes('cnjournals')?'':'hidden'}>${sharedHint}</small>
-    ${catalog.length?`<details class="catalog"><summary>国内期刊目录（${catalog.length}）</summary>
-      ${catalog.map(c=>`<p><strong>${esc(c.name)}</strong> ${esc(c.english_name||c.name_en)} · ${esc(c.issn)}</p>`).join('')}
-      <small>可将刊名加入检索词，或在一般文库中按刊名筛选。目录不代表分区或收录证明。</small></details>`:''}
+    <small class="shared-source" ${domesticSources.some(id=>d.sources.includes(id))?'':'hidden'}>${sharedHint}</small>
+    ${catalog.length?`<details class="catalog"><summary>点选国内期刊（${catalog.length}）</summary>
+      <small>点选后将刊名加入检索词。尚未选择国内来源时会勾选「国内 · OpenAlex」。请核对所有来源，通用检索将同时收到这些词。</small>
+      <div class="journal-list">${catalog.map((c,i)=>btn('journal',`<span>${esc(c.name)}<small>${esc(c.issn)}</small></span>${icon('check',15)}`,'','',
+        `data-i="${i}" title="${esc(c.english_name||c.name_en)}" aria-pressed="${d.text.split('\n').some(t=>t.trim()===c.name)}"`)).join('')}</div>
+      <small>该目录不构成分区或收录证明。</small></details>`:''}
     <div class="query-options">
       ${periodPicker(d.period,'id="query-period"')}
       <label>每个来源上限<input id="limit" type="number" min="1" max="50" value="${esc(d.limit)}"></label>
@@ -70,26 +80,57 @@ const publicEndpoints={
   crossref:'https://api.crossref.org/works',
   europe_pmc:'https://www.ebi.ac.uk/europepmc/webservices/rest/search',
   openalex:'https://api.openalex.org/works',
-  cnjournals:'https://api.openalex.org/works'
+  cnjournals:'https://api.openalex.org/works',
+  cn_crossref:'https://api.crossref.org/works'
+}
+function matchesProvider(q) {
+  const target=publicEndpoints[q.source]
+  if(!target||q.endpoint&&target!==q.endpoint) return false
+  if(!q.url) return true
+  try {
+    const u=new URL(q.url)
+    return !u.hash&&!u.username&&!u.password&&u.origin+u.pathname===target
+  } catch {return false}
 }
 const dateSummary=data=>data.date_from==='1000-01-01'?`不限起始年份，至 ${esc(data.date_to)}`:`${esc(data.date_from)} 至 ${esc(data.date_to)}`
-export function queryPreview(data) {
-  const domestic=data.queries.find(q=>q.source==='cnjournals')
+export function queryPreview(data,catalog=[]) {
+  const domestic=data.queries.filter(q=>domesticSources.includes(q.source))
+  const scopes=domestic.map(q=>{
+    const ids=q.issns||[]
+    const titles=catalog.filter(c=>ids.includes(c.issn))
+    const names=ids.length>0&&ids.length<catalog.length?titles.map(c=>c.name+' ('+c.issn+')').join('、'):''
+    const words=q.params?.search||q.params?.['query.bibliographic']||q.params?.['query.title']
+    return `<small>${esc(sourceName(q.source))} · ${esc(names||(ids.length||'目录所列')+' 刊')}${words?' · '+esc(words):''}</small>`
+  }).join('')
   return `<div class="demo request-preview">
     <div class="row between wrap"><strong>将发送的查询</strong><span class="badge">本机预览 · 未联网</span></div>
     <p>${esc(data.terms.join(' · '))}</p>
     <small>${dateSummary(data)} · 每来源最多 ${esc(data.limit)} 条</small>
     <div class="destinations">${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b> <code>${esc(new URL(q.endpoint||publicEndpoints[q.source]).hostname)}</code></div>`).join('')}</div>
-    ${domestic?`<small>国内专查 · ${esc(domestic.issns?.length||'目录所列')} 刊${domestic.params?.search?' · '+esc(domestic.params.search):''}</small>`:''}
+    ${scopes}
     <details class="full-query"><summary>展开全部请求与参数</summary>
       ${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b>
-        <code>GET ${esc(q.endpoint||publicEndpoints[q.source])}</code><code>${esc(q.query)}</code>
+        <code>GET ${esc(q.url||q.endpoint||publicEndpoints[q.source])}</code><code>${esc(q.query)}</code>
         ${q.params?`<pre>${esc(JSON.stringify(q.params,null,2))}</pre>`:''}</div>`).join('')}
     </details>
     ${data.rationale?`<details><summary>检索词生成依据</summary><p>${esc(Array.isArray(data.rationale)?data.rationale.join(' '):data.rationale)}</p></details>`:''}
   </div>${warnings(data.warnings)}
   <label class="check"><input type="checkbox" id="search-consent">我同意将上方查询发送至 ${providerList(data.sources)} 检索一次，并在本项目保存检索记录与候选题录。</label>
   <div class="row end">${btn('close','取消','','outline')}${btn('searchOnce','联网检索一次','globe','primary','disabled')}</div>`
+}
+const doiRefresh=()=>`<div class="row between wrap"><small>每次修改后需重新预览。</small>${btn('previewDoi','本机预览','eye','primary')}</div>`
+export function validDoiPreview(data) {
+  if(!data?.preview_id||!Array.isArray(data.dois)||!data.dois.length||data.dois.length>8||
+    !Array.isArray(data.queries)||data.queries.length!==data.dois.length) return false
+  return data.queries.every((q,i)=>{
+    try {
+      const url=new URL(q.endpoint)
+      return q.doi===data.dois[i]&&q.source==='crossref'&&url.origin==='https://api.crossref.org'&&
+        !url.username&&!url.password&&!url.hash&&!url.search&&url.href===q.endpoint&&
+        decodeURIComponent(url.pathname)==='/works/'+q.doi&&q.query==='GET '+q.endpoint&&
+        (!q.url||q.url===q.endpoint)
+    } catch {return false}
+  })
 }
 export function historyPanel(p) {
   const records=p.search_history||[]
@@ -100,9 +141,9 @@ export function historyPanel(p) {
     ${records.map((r,i)=>`<article>
       <div class="row between wrap"><strong>${providerList(r.sources)}</strong>${r.kind==='import'?`<span class="badge neutral">导入 · ${esc(r.format)}</span>`:btn('repeatQuery','带入编辑','edit','text',`data-i="${i}"`)}</div>
       <small>${esc(r.time||r.searched_at)} · 新增 ${esc(r.added??'—')} 篇</small>
-      ${r.kind==='import'?'':`<p>${esc((r.terms||[]).join(' · '))}</p>
+      ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((r.dois||[]).join(' · '))}</p>`:`<p>${esc((r.terms||[]).join(' · '))}</p>
       <small>${dateSummary(r)} · 每来源上限 ${esc(r.limit??'—')}</small>`}
-      ${(r.providers||[]).map(x=>`<small>${esc(sourceName(x.source))} · ${esc(x.count??'—')} 条 · ${esc(x.message||x.status)}</small>`).join('')}
+      ${(r.providers||[]).map(x=>`<small>${esc(sourceName(x.source))} ${esc(x.doi||'')} · ${esc(x.count??'—')} 条 · ${esc(x.message||x.status)}</small>`).join('')}
       ${warnings(r.warnings)}</article>`).reverse().join('')}
   </details>${warnings(last.warnings)}`
 }
@@ -126,26 +167,28 @@ export function aiButton(cap,answer) {
   const label=answer?'查看 AI 建议':official(cap)?'AI 解读 · DeepSeek':'AI 解读'
   return btn('assistant',label,'orbit','outline ai-entry')
 }
-function assistantShell(cap,include=false) {
+function assistantShell(cap,r=null) {
   const title=official(cap)?'DeepSeek 官方接口':cap?.available?(cap.local?'已配置回环接口':'已配置自定义接口'):'未配置可用接口'
   return `<div class="stack">
     <div class="demo ai-status"><div class="row between wrap"><strong>${title}</strong><span class="badge neutral">按次授权</span></div>
       ${cap?.available?`<p>${esc(cap.model)} · <code>${esc(cap.endpoint)}</code></p>`:''}
       <small>${esc(cap?.detail||'当前工作台未提供 AI 接口，离线分析仍可使用。')}</small>
     </div>
-    <p>可选的方案与证据解读。默认仅提供方法和匹配的内置证据，不发送结构文件、坐标、分区表或用户核对记录。</p>
+    ${r?`<div><strong>当前实算　${esc(resultTitle(r))}</strong>
+      <p>本次包含下方列出的数值、计算方法与受控说明。${r.batch_source==='rdkit'?'解读对象为 GFN2-xTB 复算结果，原 MMFF94s 仅供说明构象来源。':''}</p></div>`:
+      '<p>可选的方案与证据解读。默认仅提供方法和匹配的内置证据，不发送实算结果、坐标、分区表或用户核对记录。</p>'}
     <details class="setup-help"><summary>接口设置与隐私</summary>
       <p>未自定义接口时，可使用 DeepSeek 官方接口，预览后输入本次专用密钥。请勿在项目或检索词中填写密钥。</p>
       <p>要改用其他服务，请在启动前设置 MOLWEAVE_AI_BASE_URL 和 MOLWEAVE_AI_MODEL，再重启工作台。可选 MOLWEAVE_AI_API_KEY 仅供对应自定义服务使用。使用回环接口也请核实服务是否转发数据。</p>
     </details>
-    ${cap?.available?`<label class="check"><input id="include-system" type="checkbox" ${include?'checked':''}>附带体系名称和研究方向简述，可能包含敏感信息</label>
+    ${cap?.available?`<label class="check"><input id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
     <div id="ai-preview" class="stack">${aiRefresh()}</div>`:''}
   </div>`
 }
 const aiRefresh=()=>`<div class="row between wrap"><small>仅在本机生成消息，可先核对再发送。</small>${btn('previewAi','预览完整消息','eye','primary')}</div>`
 function aiPreview(cap,data) {
   const password=official(cap)?'DeepSeek 官方 API 密钥':`仅用于此自定义服务的密钥${cap.local||cap.has_key?'（可选）':''}`
-  return `<details class="message-preview"><summary>展开完整消息（${data.messages.length} 条）和请求参数</summary>
+  return `${resultSummary(data.result_summary)}<details class="message-preview"><summary>展开完整消息（${data.messages.length} 条）和请求参数</summary>
     ${data.messages.map(m=>`<strong>${esc(m.role)}</strong><pre>${esc(m.content)}</pre>`).join('')}
     ${data.options?`<pre>${esc(JSON.stringify(data.options,null,2))}</pre>`:''}
   </details>
@@ -162,6 +205,7 @@ function aiAnswer(answer,p) {
   const papers=p.literature.filter(r=>ids.has(r.id)&&r.metadata_verified&&r.method_verified&&!r.user_review)
   return `<div class="stack">
     <div class="row between wrap"><strong>${esc(answer.model)}</strong><span class="badge amber">AI 建议 · 未核实</span></div>
+    ${answer.context?`<strong>${esc(answer.context)}</strong>`:''}
     <small>${esc(answer.endpoint)} · 仅保留在当前页面，不写入项目、报告或文献证据。请对照原文判断。</small>
     <p class="ai-text">${esc(answer.explanation)}</p>
     ${papers.length?`<details open><summary>本次涉及的内置证据</summary>${papers.map(r=>`<p>${esc(r.title)} · ${esc(r.year)}</p><small>${esc(r.relevance)}</small>`).join('')}</details>`:
@@ -176,7 +220,7 @@ function aiAnswer(answer,p) {
 }
 
 export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
-  let ticket=null
+  let ticket=null,activeRun=null
   const plan=()=>({plan_id:state.project.selected_plan_id})
   function invalidate() {
     ticket=null
@@ -201,14 +245,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     return busy('正在本机生成检索预览…',async()=>{
       const data=await api(endpoint('/literature/preview'),{...plan(),...options})
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
-        data.sources?.length!==data.queries.length||
+        !data.sources?.length||data.queries.some(q=>!data.sources.includes(q.source)||!matchesProvider(q))||
         !data.sources?.every(s=>Object.hasOwn(providers,s)&&data.queries.some(q=>q.source===s)))
         throw Error('本机返回的查询预览不完整，请重新预览。')
       if(reset&&state.query) state.undoQuery=state.query
       state.query=queryDraft(data)
       if(options.date_from) state.query.period=previous.period
       editQuery()
-      $('#query-preview').innerHTML=queryPreview(data)
+      $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals)
       ticket={kind:'search',id:data.preview_id,values:JSON.stringify(readDraft()),
         options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit}}
     })
@@ -224,8 +268,11 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     const body={...plan(),...ticket.options,online:true,consent:true,preview_id:ticket.id}
     invalidate()
     $('#query-preview').innerHTML=noPreview()
+    return collect('/literature',body)
+  }
+  function collect(path,body) {
     return busy('正在检索并合并候选文献…',async()=>{
-      const p=await api(endpoint('/literature'),body)
+      const p=await api(endpoint(path),body)
       keepSelection(p,true)
       const record=p.search_history?.at(-1)
       const s=state.search
@@ -239,12 +286,54 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       toast(msg+(record?.warnings?.length?'请查看检索记录中的来源提示。':''),Boolean(record?.warnings?.length))
     })
   }
+  function openDoi(value=state.doiDraft||'') {
+    state.doiDraft=value
+    dialog('按 DOI 精确补录',`<div class="stack">
+      <p>从 Crossref 逐条核对 DOI 与题录。只查询输入的 DOI，不访问出版商页面，缺项不会自动改用标题搜索。</p>
+      <label>DOI 或规范 DOI 链接 <span class="optional">每行一个，最多 8 项</span>
+        <textarea id="doi-input" rows="5" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="可直接粘贴 doi.org 链接">${esc(value)}</textarea></label>
+      <small>补录只生成候选，保留已有证据。完整题录可选入一般文库，严格引用需另行核验。</small>
+      <div class="stack" id="doi-preview">${doiRefresh()}</div></div>`,'discovery')
+  }
+  function previewDoi() {
+    const text=$('#doi-input').value
+    const dois=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
+    if(!dois.length||dois.length>8) throw Error('请每行填写一个 DOI，共 1–8 项。')
+    invalidate()
+    $('#doi-preview').innerHTML=doiRefresh()
+    return busy('正在本机校验 DOI…',async()=>{
+      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois})
+      if(!validDoiPreview(data)) throw Error('DOI 请求目标或内容不完整，请重新核对。')
+      ticket={kind:'doi',id:data.preview_id,text,dois:data.dois}
+      $('#doi-preview').innerHTML=`<div class="demo request-preview">
+        <div class="row between wrap"><strong>Crossref · ${data.dois.length} 项</strong><span class="badge">本机预览 · 未联网</span></div>
+        ${data.queries.map(q=>`<div><b>${esc(q.doi)}</b><code>${esc(q.query)}</code></div>`).join('')}
+      </div>${warnings(data.warnings)}
+      <label class="check"><input id="doi-consent" type="checkbox">我同意本次将上列 DOI 发送至 api.crossref.org，并保存查询记录和所得题录。</label>
+      <div class="row end">${btn('close','取消','','outline')}${btn('submitDoi','联网补录一次','globe','primary','disabled')}</div>`
+    })
+  }
+  function submitDoi() {
+    if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked||ticket.text!==$('#doi-input').value) return
+    const body={...plan(),dois:ticket.dois,consent:true,preview_id:ticket.id}
+    invalidate()
+    $('#doi-preview').innerHTML=doiRefresh()
+    return collect('/literature/doi',body)
+  }
+  const activeResult=()=>activeRun?state.project?.results.find(r=>r.run_id===activeRun):null
+  const answer=()=>activeRun?state.resultAdvice.get(activeRun):state.advice
+  function selectAssistant(index) {
+    const r=Number.isInteger(index)?state.project.results[index]:null
+    if(Number.isInteger(index)&&!canInterpret(state.project,r)) throw Error('请选择完整、可核对的本机计算。')
+    activeRun=r?.run_id||null
+    return answer()?displayAnswer():newAdvice()
+  }
   function displayAnswer() {
-    dialog('方案与证据解读',aiAnswer(state.advice,state.project),'discovery')
+    dialog(activeRun?'本次实算解读':'方案与证据解读',aiAnswer(answer(),state.project),'discovery')
   }
   function newAdvice() {
     const cap=state.boot.assistant
-    dialog('AI 解读方案与证据',assistantShell(cap),'discovery')
+    dialog(activeRun?'AI 解读本次实算':'AI 解读方案与证据',assistantShell(cap,activeResult()),'discovery')
     if(cap?.available) return previewAi()
   }
   function previewAi() {
@@ -252,11 +341,13 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     const include_system=$('#include-system').checked
     $('#ai-preview').innerHTML=aiRefresh()
     return busy('正在本机生成消息预览…',async()=>{
-      const data=await api(endpoint('/assistant/preview'),{...plan(),include_system})
+      const scope=activeRun?{run_id:activeRun}:{}
+      const data=await api(endpoint('/assistant/preview'),{...plan(),include_system,...scope})
       const cap=state.boot.assistant
       checkTarget(cap,data)
+      verifyResultPreview(state.project,activeResult(),data)
       $('#ai-preview').innerHTML=aiPreview(cap,data)
-      ticket={kind:'ai',id:data.preview_id,include_system,endpoint:data.endpoint,model:data.model,
+      ticket={kind:'ai',id:data.preview_id,scope,include_system,endpoint:data.endpoint,model:data.model,
         allowed:new Set(data.evidence_ids||[])}
     })
   }
@@ -264,7 +355,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     const current=ticket,key=$('#single-key')
     if(current?.kind!=='ai'||!$('#ai-consent')?.checked||!key?.reportValidity()||
       current.include_system!==$('#include-system').checked) return
-    const body={...plan(),preview_id:current.id,include_system:current.include_system,consent:true}
+    const body={...plan(),...current.scope,preview_id:current.id,include_system:current.include_system,consent:true}
     if(key.value.trim()) body.api_key=key.value.trim()
     if(key.required&&!body.api_key) throw Error('请输入本次密钥。')
     invalidate()
@@ -273,8 +364,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       try {
         const data=await api(endpoint('/assistant'),body)
         if(body.api_key&&JSON.stringify(data).includes(body.api_key)) throw Error('响应中含有敏感信息，已丢弃。')
-        state.advice={endpoint:current.endpoint,model:current.model,explanation:data.explanation,
+        const reply={endpoint:current.endpoint,model:current.model,explanation:data.explanation,
           terms:data.terms,warnings:data.warnings,evidence_ids:(data.evidence_ids||[]).filter(id=>current.allowed.has(id))}
+        if(activeRun) state.resultAdvice.set(activeRun,{...reply,context:resultTitle(activeResult())})
+        else state.advice=reply
         displayAnswer()
       } catch(error) {
         if(body.api_key&&error.message.includes(body.api_key)) throw Error('本次解读失败，请检查配置后重新预览。')
@@ -283,6 +376,12 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     })
   }
   function input(el) {
+    if(el.id==='doi-input') {
+      invalidate()
+      state.doiDraft=el.value
+      $('#doi-preview').innerHTML=doiRefresh()
+    }
+    if(el.id==='doi-consent') $('[data-act=submitDoi]').disabled=!el.checked
     if(el.closest('#query-editor')) {
       if(el.id==='query-period') {
         $('#query-dates').hidden=el.value!=='custom'
@@ -296,7 +395,9 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       if(el.id==='date-from'||el.id==='date-to') $('#query-period').value='custom'
       invalidate()
       state.query=readDraft()
-      $('.shared-source').hidden=!state.query.sources.includes('cnjournals')
+      $('.shared-source').hidden=!domesticSources.some(id=>state.query.sources.includes(id))
+      const terms=state.query.text.split('\n').map(t=>t.trim())
+      $$('[data-act=journal]').forEach(b=>b.setAttribute('aria-pressed',String(terms.includes(state.boot.cnjournals[b.dataset.i].name))))
       $('#query-preview').innerHTML=noPreview()
     }
     if(el.id==='search-consent') $('[data-act=searchOnce]').disabled=!el.checked
@@ -313,19 +414,32 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   const actions={
     lookup:openQuery,previewQuery:()=>previewQuery(),defaultQuery:()=>previewQuery(true),searchOnce,
-    repeatQuery:i=>replaceQuery(queryDraft(state.project.search_history[i])),
+    journal:i=>{
+      const item=state.boot.cnjournals[i]
+      const value=journalTerms($('#terms').value,item)
+      if(!domesticSources.some(id=>$(`[name=provider][value="${id}"]`).checked)) $('[name=provider][value=cnjournals]').checked=true
+      $('#terms').value=value
+      input($('#terms'))
+    },
+    repeatQuery:i=>{
+      const row=state.project.search_history[i]
+      if(row.kind==='doi') return openDoi(row.dois.join('\n'))
+      replaceQuery(queryDraft(row))
+    },
+    doiOpen:()=>openDoi(),previewDoi,submitDoi,
     undoQuery:()=>{
       state.query=state.undoQuery
       state.undoQuery=null
       editQuery()
     },
-    assistant:()=>state.advice?displayAnswer():newAdvice(),newAdvice,previewAi,advise,
+    assistant:()=>selectAssistant(),interpret:selectAssistant,newAdvice,previewAi,advise,
     useTerms:()=>{
-      const chosen=$$('[name=suggestion]:checked').map(el=>state.advice.terms[Number(el.value)])
+      const chosen=$$('[name=suggestion]:checked').map(el=>answer().terms[Number(el.value)])
       if(chosen.length) replaceQuery({...state.query||queryDraft(),text:chosen.join('\n')})
     },
     forgetAi:()=>{
-      state.advice=null
+      if(activeRun) state.resultAdvice.delete(activeRun)
+      else state.advice=null
       closeModal()
       render(true)
     }

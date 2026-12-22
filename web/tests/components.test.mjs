@@ -214,3 +214,106 @@ test('UTF-8, GB18030 and BOM UTF-16 import is local and portal links are fixed',
   assert.ok(form.includes('https://opaj.napstic.cn/periodicals'))
   assert.ok(!form.includes('?'))
 })
+
+import { batchRequest, representativeFile, displayFrames, validPreview, completeBatch, comparisonHTML } from '../assets/batch.js'
+import { initialFigure } from '../assets/pages.js'
+import { journalTerms, validDoiPreview, queryPreview } from '../assets/discovery.js'
+import { canInterpret, verifyResultPreview, resultSummary } from '../assets/result-ai.js'
+
+test('XYZ display is bounded and never replaces the original request',()=>{
+  const raw=text+'\r\n\r\n'+text+'\n'
+  assert.deepEqual(displayFrames(raw).map(g=>g.formula),['H2O','H2O'])
+  assert.deepEqual(displayFrames((text+'\n').repeat(9)),[])
+  assert.deepEqual(displayFrames(raw+'trailing'),[])
+  const model={...p,selected_plan_id:'xtb-gfn2'}
+  const req=batchRequest(model,null,raw)
+  assert.deepEqual(req,{plan_id:'xtb-gfn2',source:'xyz',text:raw})
+  assert.throws(()=>batchRequest(model,null,' '.repeat(5)))
+  assert.throws(()=>batchRequest(model,null,'a'.repeat(1000001)))
+  const view={preview_id:'test',source:'xyz',plan_id:'xtb-gfn2',system_id:'s1',method:'GFN2-xTB',multiplicity:1,
+    atom_count:3,frame_count:2,available_count:2,indices:[1,2],charge:0,total_atoms:6,timeout:600,sha256:'a'.repeat(64)}
+  assert.ok(validPreview(view,req))
+  for(const bad of [{timeout:601},{total_atoms:5},{indices:[2,1]},{indices:[1,1]},{atom_count:1},{sha256:''},{multiplicity:2}]){
+    assert.ok(!validPreview({...view,...bad},req))
+  }
+})
+test('existing RDKit and partial sampling records only reuse their own retained representatives',()=>{
+  const r={plan_id:'rdkit-conformers',engine:'rdkit',source:'rdkit',system_id:'s1',status:'success',
+    run_id:'123456abcdef',values:[{label:'代表构象数',value:3}]}
+  const f={run_id:r.run_id,scope:'result',system_id:'s1',path:'results/'+r.run_id+'/output/s1-conformers.xyz'}
+  const project={...p,selected_plan_id:r.plan_id,files:[f],results:[r]}
+  assert.equal(representativeFile(project,r),f)
+  const base={plan_id:r.plan_id,source:'rdkit',source_run_id:r.run_id}
+  assert.deepEqual(batchRequest(project,r,''),base)
+  assert.deepEqual(batchRequest(project,r,'2，1'),{...base,indices:[2,1]})
+  const partial={...r,status:'partial',representative_count:2}
+  assert.equal(representativeFile({...project,results:[partial]},partial),f)
+  for(const invalid of ['1','1,1','0,2','01,2','2,-1','4,1','2.0,1','2,<i>']) assert.throws(()=>batchRequest(project,r,invalid))
+  for(const invalid of [{representative_count:1},{source:'import'},{status:'failed'},{run_id:'other'},{comparison:true}])
+    assert.throws(()=>batchRequest(project,{...r,...invalid},'1,2'))
+  for(const invalid of [{files:[f,f]},{results:[r,r]},{files:[{...f,path:'s1-conformers.xyz'}]},{systems:[system,system]}])
+    assert.throws(()=>batchRequest({...project,...invalid},r,'1,2'))
+})
+// Synthetic scalars solely for UI admission and formatting tests.
+const batchSummary={engine:'xtb-batch',status:'success',method:'GFN2-xTB',basis:'内置参数化原子轨道',
+  medium:'gas',geometry:'fixed',charge:0,multiplicity:1,atom_count:3,frame_count:2,success_count:2,complete:true,
+  batch_source:'xyz',lowest_frame:1,spread_kj_mol:2.62549964,
+  units:{charge:'e',energy_eh:'Eh',relative_kj_mol:'kJ/mol',max_force_eh_bohr:'Eh/bohr',spread_kj_mol:'kJ/mol'},
+  limitations:['<text>'],
+  frames:[{frame_index:1,source_index:1,status:'success',energy_eh:-1,relative_kj_mol:0,max_force_eh_bohr:1e-10},
+    {frame_index:2,source_index:2,status:'success',energy_eh:-.999,relative_kj_mol:2.62549964,max_force_eh_bohr:.01}]}
+const batchRecord={...batchSummary,run_id:'123456789abc',plan_id:'xtb-gfn2',calculation_plan_id:'xtb-gfn2',
+  source:'xtb-batch',system_id:'s1'}
+const batchProject={...p,selected_plan_id:'xtb-gfn2',results:[batchRecord],figures:[{},batchRecord,batchRecord]}
+test('only a complete batch can provide a minimum, relative energy plot and AI result',()=>{
+  assert.ok(completeBatch(batchRecord))
+  assert.equal(initialFigure(batchProject),1)
+  assert.match(comparisonHTML(batchRecord,formatValue),/1e-10/)
+  const failed={...batchRecord,complete:false,status:'failed',success_count:1,
+    frames:[batchRecord.frames[0],{...batchRecord.frames[1],status:'failed',summary:'<test>未收敛'}]}
+  assert.ok(!completeBatch(failed))
+  assert.ok(!canInterpret(batchProject,failed))
+  const output=comparisonHTML(failed,formatValue)
+  assert.match(output,/&lt;test&gt;未收敛/)
+  assert.doesNotMatch(output,/ΔE|class="minimum"|本批最低|-0.999/)
+  for(const bad of [{lowest_frame:2},{frame_count:1},{frames:[...failed.frames]},{success_count:0}])
+    assert.ok(!completeBatch({...batchRecord,...bad}))
+})
+test('result AI requires the selected internal run, matching numerical fields and displayed outbound payload',()=>{
+  const view=s=>({mode:'result',run_id:batchRecord.run_id,result_summary:s,
+    messages:[{role:'user',content:JSON.stringify({result_summary:s,evidence:[]})}]})
+  const check=data=>verifyResultPreview(batchProject,batchRecord,data)
+  check(view(batchSummary))
+  assert.match(resultSummary(batchSummary),/&lt;text&gt;/)
+  assert.match(resultSummary(batchSummary),/2\.62549964 kJ\/mol/)
+  for(const bad of [{plan_id:'wrong'},{source:'import'},{status:'partial'},{comparison:true},{converged:false}])
+    assert.ok(!canInterpret(batchProject,{...batchRecord,...bad}))
+  assert.ok(!canInterpret({...batchProject,results:[batchRecord,batchRecord]},batchRecord))
+  for(const bad of [{run_id:'another'},{mode:'plan'},{messages:[{role:'user',content:'{}'}]}])
+    assert.throws(()=>check({...view(batchSummary),...bad}))
+  for(const bad of [{units:{}},{charge:1},{geometry:'optimized'},{log:'private'},{frames:[]},
+    {frames:[batchSummary.frames[0],{...batchSummary.frames[1],energy_eh:-.975}]}])
+    assert.throws(()=>check(view({...batchSummary,...bad})))
+  assert.throws(()=>verifyResultPreview(batchProject,null,view(batchSummary)))
+  verifyResultPreview(batchProject,null,{mode:'plan'})
+})
+test('catalog toggles one term, previews actual shared sources and only accepts exact Crossref DOI paths',()=>{
+  const item={name:'测试期刊',issn:'0000-0000'}
+  assert.equal(journalTerms('氢键',item),'氢键\n测试期刊')
+  assert.equal(journalTerms('氢键\n测试期刊',item),'氢键')
+  assert.throws(()=>journalTerms('a\n'.repeat(12),item))
+  const ui=queryPreview({terms:['氢键'],date_from:'1000-01-01',date_to:'2026-12-22',limit:1,
+    sources:['cn_crossref'],queries:[{source:'cn_crossref',issns:[item.issn],
+      endpoint:'https://api.crossref.org/works',params:{'query.title':'<tag>'}}]},[item,{name:'unused'}])
+  assert.match(ui,/测试期刊/)
+  assert.match(ui,/api\.crossref\.org/)
+  assert.match(ui,/不限起始年份/)
+  assert.doesNotMatch(ui,/<tag>/)
+  const doi='10.5555/test(1)'
+  const target='https://api.crossref.org/works/10.5555/test%281%29'
+  const preview=endpoint=>({preview_id:'test',dois:[doi],queries:[{source:'crossref',doi,endpoint,query:'GET '+endpoint}]})
+  assert.ok(validDoiPreview(preview(target)))
+  for(const url of [target+'?query=bad',target+'#hash',target.replace('api.','evil@api.'),
+    target.replace('api.','other.'),target.replace('test','another'),target.replace('/works/','/other/')])
+    assert.ok(!validDoiPreview(preview(url)))
+})

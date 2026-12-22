@@ -1,0 +1,294 @@
+import { $, $$, btn, esc, icon, localURL, warnings } from './ui.js'
+import { draftXYZ, legend, sceneHTML, Scene } from './scene.js'
+
+const xyzPlan='xtb-gfn2',rdkitPlan='rdkit-conformers'
+export const batchName='GFN2-xTB 多帧单点'
+const representatives=r=>r?.representative_count??r?.values?.find(v=>v.label==='代表构象数')?.value
+export function representativeFile(p,r) {
+  if(p.selected_plan_id!==rdkitPlan||r?.engine!=='rdkit'||!['success','partial'].includes(r.status)||!r.run_id||
+     r.comparison||r.source!=='rdkit'||r.plan_id!==rdkitPlan||r.system_id!=='s1'||p.systems.length!==1||
+     !Number.isInteger(representatives(r))||representatives(r)<2||representatives(r)>24||
+     p.results.filter(x=>x.run_id===r.run_id).length!==1) return
+  const files=p.files.filter(f=>f.run_id===r.run_id&&f.scope==='result'&&f.system_id===r.system_id&&
+    f.path===`results/${r.run_id}/output/s1-conformers.xyz`)
+  if(files.length===1) return files[0]
+}
+function matchingExample(p,boot) {
+  const example=boot.examples?.find(x=>x.name==='二甘醇二甲醚与锂离子')?.systems?.[0]
+  const s=p.systems[0]
+  return Boolean(boot.xtb_batch_example&&example&&p.systems.length===1&&s.format==='xyz'&&
+    s.charge===example.charge&&s.multiplicity===example.multiplicity&&s.text.trim()===example.text.trim())
+}
+export function batchEntry(p,boot) {
+  if(p.selected_plan_id!==xyzPlan||p.systems.length!==1) return ''
+  return `<div class="batch-entry">
+    <div class="row between wrap"><strong>多帧固定构型比较</strong>${btn('batchOpen','选择多帧 XYZ','layers','outline')}</div>
+    <small>同一体系 2–8 帧 · 单独预览与授权。${matchingExample(p,boot)?'可载入三帧锂配位示例。':'仅核对几何时，可用「导入本机文件」里的结构统计。'}</small>
+  </div>`
+}
+export function rerunEntry(p,r,index) {
+  if(!representativeFile(p,r)) return ''
+  return `<div class="batch-entry"><strong>${esc(representatives(r))} 个代表构象</strong>
+    <small>在相同几何上复算 GFN2-xTB，保留本轮构象与 MMFF94s 结果。</small>
+    ${btn('batchOpen','选择代表构象复算','layers','outline',`data-i="${index}"`)}</div>`
+}
+
+// The client-only display parser never supplies numerical data to the solver.
+export function displayFrames(text,maximum=8) {
+  if(!text?.trim()||text.length>2_000_000) return []
+  const lines=text.trim().replaceAll('\r\n','\n').split('\n')
+  const result=[]
+  for(let i=0;i<lines.length;) {
+    if(!lines[i].trim()) {i++;continue}
+    const count=Number(lines[i])
+    if(!Number.isInteger(count)||count<2||count>256||result.length>=maximum) return []
+    const geometry=draftXYZ(lines.slice(i,i+count+2).join('\n'))
+    if(!geometry) return []
+    result.push(geometry)
+    i+=count+2
+  }
+  return result
+}
+export function batchRequest(p,r,value) {
+  const plan_id=p.selected_plan_id
+  if(!r&&plan_id===xyzPlan) {
+    if(!value.trim()) throw Error('请输入或载入多帧 XYZ。')
+    if(value.length>1_000_000) throw Error('批次 XYZ 上限为 100 万字符。')
+    return {plan_id,source:'xyz',text:value}
+  }
+  if(!representativeFile(p,r)) throw Error('请先取得同一方案下成功的 RDKit 代表构象。')
+  const base={plan_id,source:'rdkit',source_run_id:r.run_id}
+  if(!value.trim()) return base
+  const indices=value.trim().split(/[\s,，、]+/)
+  if(indices.length<2||indices.length>8||new Set(indices).size!==indices.length||
+    indices.some(v=>!/^[1-9]\d*$/.test(v)||Number(v)>representatives(r)))
+    throw Error(`请按计算顺序填写 2–8 个不同的代表序号，范围为 1 至 ${representatives(r)}。`)
+  return {...base,indices:indices.map(Number)}
+}
+
+export function validPreview(data,request) {
+  const indices=data?.indices
+  return Boolean(data?.preview_id&&data.plan_id===request.plan_id&&data.source===request.source&&
+    data.system_id==='s1'&&data.method==='GFN2-xTB'&&/^[0-9a-f]{64}$/.test(data.sha256)&&data.multiplicity===1&&Number.isInteger(data.charge)&&
+    (request.source!=='rdkit'||data.source_run_id===request.source_run_id)&&
+    Number.isInteger(data.available_count)&&data.available_count>=data.frame_count&&
+    Number.isInteger(data.atom_count)&&data.atom_count>=2&&data.atom_count<=256&&
+    data.frame_count>=2&&data.frame_count<=8&&data.total_atoms===data.frame_count*data.atom_count&&
+    data.total_atoms<=1024&&Number.isFinite(data.timeout)&&data.timeout>0&&data.timeout<=600&&
+    Array.isArray(indices)&&indices.length===data.frame_count&&new Set(indices).size===indices.length&&
+    indices.every(id=>Number.isInteger(id)&&id>0&&id<=data.available_count)&&
+    (request.indices?JSON.stringify(request.indices)===JSON.stringify(indices):indices.every((id,i)=>id===i+1)))
+}
+export const xtbSetup=`<details class="setup-help"><summary>如何启用本机 GFN2-xTB</summary>
+    <p>若便携包附带安装助手，请从解压目录手动打开。Windows 用 Setup-xTB.cmd，Linux 用 sh setup-xtb.sh，macOS 可用 Setup-xTB.command。按提示授权下载和启用后，重启同目录工作台。</p>
+    <p>也可自行在独立环境安装 tblite，将 MOLWEAVE_XTB_PYTHON 设为该环境的 Python 解释器绝对路径并重启。预览无需安装。</p>
+  </details>`
+const refresh=()=>`<div class="row between wrap"><small>仅在本机校验，编辑后须重新预览。</small>
+  ${btn('batchPreview','预览批次','eye','primary')}</div>`
+function batchDialog(p,boot,r,value) {
+  const example=!r&&matchingExample(p,boot)
+  const fields=r?`<div>
+    ${r.status==='partial'?'<p class="warning">原采样部分完成，仅可使用本轮已校验的代表构象。</p>':''}
+    <strong>RDKit · 本轮 ${esc(representatives(r))} 个代表构象</strong>
+    <small>${esc(r.recorded_at?new Date(r.recorded_at).toLocaleString('zh-CN'):'')} · 请按原代表序号选择，构象文件由本机服务核对。</small>
+  </div>
+  <label>按计算顺序填写代表序号<input id="batch-value" value="${esc(value)}" placeholder="例如 2, 1，留空由本机选取前几项" autocomplete="off" maxlength="128"></label>
+  <small>留空默认取前 8 项以内，受总原子数限制。原方案和原力场结果保留。</small>`:
+  `<div class="row between wrap"><label for="batch-value">多帧 XYZ（Å）</label>
+    <div class="row wrap">${example?btn('batchExample','载入锂配位示例','molecule','text'):''}${btn('batchFile','选择文件','upload','text')}</div>
+  </div>
+  <textarea id="batch-value" spellcheck="false" class="structure" wrap="off" rows="6"
+    placeholder="每帧依次为原子数、注释、元素与三列坐标。按文件顺序计算。">${esc(value)}</textarea>
+  ${example?'<small>示例含 3 帧人工构建的初猜，均未优化，不代表平衡分布。</small>':''}`
+  return `<div class="batch-work">
+    <div class="batch-view">
+      ${sceneHTML()}
+      <div id="frame-tabs" class="tabs"></div>
+      <small>切换画面只检查坐标，不会更改所选帧。连线按距离示意。</small>
+    </div>
+    <div class="stack">
+      <div><h3>${esc(p.systems[0].name)}</h3>
+        <p>气相固定几何单点，2–8 帧，每帧 2–256 个原子，合计最多 1024 个原子。请保持同一原子顺序、组成、电荷与单重态。</p>
+      </div>
+      ${fields}
+      <div class="stack" id="batch-preview">${refresh()}</div>
+    </div>
+  </div>`
+}
+function batchPreview(data) {
+  const details=[
+    ['顺序',`${data.source==='rdkit'?'代表':'帧'} ${data.indices.join(' → ')}`],
+    ['计算规模',`${data.frame_count} × ${data.atom_count} = ${data.total_atoms} 个原子`],
+    ['总电荷 / 多重度',`${data.charge>0?'+':''}${data.charge} e / ${data.multiplicity}`],
+    ['总时限',`${data.timeout} 秒 · 按帧串行`]
+  ]
+  return `<div class="demo batch-confirm">
+    <div class="row between wrap"><strong>${esc(data.method)} · ${data.frame_count} 帧</strong>
+      <span class="badge ${data.ready===true?'':'amber'}">${data.ready===true?'本机已配置':'仅预览'}</span></div>
+    <dl>${details.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <p>${esc(data.purpose)}</p>
+    <details><summary>模型、假设和批次指纹</summary>
+      <p>${esc(data.method)} / ${esc(data.basis)}</p>
+      ${(data.assumptions||[]).map(t=>`<small>${esc(t)}</small>`).join('')}
+      <code>SHA-256　${esc(data.sha256)}</code>
+    </details>
+  </div>
+  ${warnings(data.warnings)}
+  ${data.ready===true?`<label class="check"><input type="checkbox" id="batch-consent">已核对原子顺序和同元素原子的对应关系、电子态及预算，同意将上述构型交给本机 tblite 计算本批次并保存输出。</label>
+    <div class="row end">${btn('close','取消','','outline')}${btn('batchRun','运行本批次','play','primary','disabled')}</div>`:
+    '<p>本机未配置 xTB，尚未运行。启用引擎后需重新预览。</p>'+xtbSetup}`
+}
+
+export function completeBatch(r) {
+  return r?.engine==='xtb-batch'&&r.status==='success'&&r.complete===true&&r.success_count===r.frame_count&&
+    Array.isArray(r.frames)&&r.frame_count>=2&&r.frame_count<=8&&r.frames.length===r.frame_count&&
+    new Set(r.frames.map(f=>f.source_index)).size===r.frame_count&&
+    r.frames.every((f,i)=>Number.isInteger(f.source_index)&&f.source_index>=1&&f.frame_index===i+1&&
+      f.status==='success'&&Number.isFinite(f.energy_eh)&&
+      Number.isFinite(f.relative_kj_mol)&&f.relative_kj_mol>=0&&Number.isFinite(f.max_force_eh_bohr)&&f.max_force_eh_bohr>=0)&&
+    Number.isInteger(r.lowest_frame)&&r.lowest_frame>=1&&r.lowest_frame<=r.frame_count&&
+    r.frames[r.lowest_frame-1].relative_kj_mol===0&&
+    r.frames[r.lowest_frame-1].energy_eh===Math.min(...r.frames.map(f=>f.energy_eh))
+}
+export function comparisonHTML(r,format) {
+  if(r.engine!=='xtb-batch') return ''
+  const rdkit=r.batch_source==='rdkit',done=completeBatch(r)
+  const cell=(v,ok)=>ok&&Number.isFinite(v)?`<td title="${v}">${esc(format(v))}</td>`:'<td>—</td>'
+  return `<section class="comparison-table">
+    <div class="row between wrap"><strong>${rdkit?'RDKit 代表构象':'多帧 XYZ'} · ${esc(r.success_count)} / ${esc(r.frame_count)} 成功</strong>
+      ${done?`<span class="badge">本批最低 · 帧 ${r.lowest_frame}</span>`:'<span class="badge amber">批次不完整</span>'}
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="固定几何逐帧比较">
+    <table><thead><tr><th>帧 / ${rdkit?'代表':'原序'}</th><th>总能<br>Eₕ</th>${done?'<th>ΔE<br>kJ/mol</th>':''}<th>最大力<br>Eₕ/bohr</th></tr></thead>
+    <tbody>${(r.frames||[]).map(f=>{
+      const ok=f.status==='success'
+      return `<tr class="${done&&f.frame_index===r.lowest_frame?'minimum':''}">
+        <th scope="row">${esc(f.frame_index)} / ${esc(f.source_index)}</th>
+        ${cell(f.energy_eh,ok)}${done?cell(f.relative_kj_mol,ok):''}${cell(f.max_force_eh_bohr,ok)}</tr>
+        ${ok?'':`<tr><td colspan="3" class="failure">帧 ${esc(f.frame_index)} 未成功 · ${esc(f.summary||'请查阅本批次记录')}</td></tr>`}`
+    }).join('')}</tbody></table></div>
+    <small>${done?'ΔE 为各帧相对本批最低总能的差值。固定构型初筛，不能据此推断布居、自由能或全局最低点。':'仅保留成功帧的原始结果。缺少完整数据，不能排序或确定最低帧。'}${rdkit?'请勿混用 MMFF94s 与 GFN2-xTB 的能量基准。':''}</small>
+  </section>`
+}
+
+export function batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile}) {
+  let scene,source,frames=[],ticket,timer,previous
+  function destroy() {
+    clearTimeout(timer)
+    timer=null
+    scene?.destroy()
+    scene=source=ticket=previous=null
+    frames=[]
+  }
+  function showFrame(i) {
+    const frame=frames[i]
+    const sameAtoms=scene.data&&frame&&scene.data.atoms.length===frame.atoms.length&&
+      frame.atoms.every((a,j)=>a.element===scene.data.atoms[j].element)
+    const preserve=sameAtoms?{rx:scene.rx,ry:scene.ry,rz:scene.rz,tx:scene.tx,ty:scene.ty,zoom:scene.zoom,
+      labels:scene.labels,measuring:scene.measuring,pair:scene.pair.slice()}:null
+    const title=frame?`<h2>${source?'代表':'帧'} ${i+1}</h2><small>${frame.atoms.length} 个原子</small>`:''
+    scene.set(frame,title,legend(frame?.atoms),`${icon('layers',40)}<p>${source?'暂无可预览的构象，请检查本轮文件。':'载入多帧 XYZ 后可逐帧查看构型。'}</p>`)
+    if(preserve) {
+      Object.assign(scene,preserve)
+      scene.hint()
+    }
+    $$('#frame-tabs button').forEach((el,n)=>{
+      el.classList.toggle('active',i===n)
+      el.setAttribute('aria-pressed',String(i===n))
+    })
+  }
+  function updateFrames(text) {
+    frames=displayFrames(text,source?24:8)
+    $('#frame-tabs').innerHTML=frames.map((_,i)=>btn('showFrame',`${source?'代表':'帧'} ${i+1}`,'','',`data-i="${i}"`)).join('')
+    showFrame(0)
+  }
+  function invalidate() {
+    ticket=null
+    $('#batch-preview').innerHTML=refresh()
+    if(previous!=null) $('#batch-preview').insertAdjacentHTML('beforeend',btn('undoBatch','撤销替换','reset','text'))
+  }
+  function remember(value) {
+    if(source) state.batchRep={run:source.run_id,value}
+    else state.batchText=value
+  }
+  function replace(text,undo=false) {
+    const field=$('#batch-value')
+    if(text.length>1_000_000) throw Error('批次 XYZ 上限为 100 万字符。')
+    previous=undo?null:field.value
+    field.value=text
+    remember(field.value)
+    invalidate()
+    clearTimeout(timer)
+    timer=null
+    updateFrames(field.value)
+  }
+  async function open(index) {
+    const p=state.project,r=Number.isInteger(index)?p.results[index]:null
+    const file=r?representativeFile(p,r):null
+    if(r?!file:p.selected_plan_id!==xyzPlan) throw Error('当前没有可用于复算的结果。')
+    const value=r?(state.batchRep?.run===r.run_id?state.batchRep.value:''):state.batchText||''
+    dialog(batchName,batchDialog(p,state.boot,r,value),'wide structure-modal batch-modal')
+    source=r
+    scene=new Scene($('.batch-view .scene'))
+    updateFrames(r?'':value)
+    if(r) await busy('正在读取本轮代表构象…',async()=>{
+      const url=localURL(file.url)
+      if(!url||new URL(url).pathname!==endpoint('/files/'+file.id)) throw Error('构象文件缺少本项目的有效地址。')
+      const res=await fetch(url,{mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store'})
+      if(!res.ok) throw Error('无法读取本轮代表构象，请检查项目文件。')
+      updateFrames(await res.text())
+    })
+  }
+  function input(el) {
+    if(el.id==='batch-consent') $('[data-act=batchRun]').disabled=!el.checked
+    if(el.id!=='batch-value') return
+    previous=null
+    remember(el.value)
+    invalidate()
+    clearTimeout(timer)
+    if(!source) timer=setTimeout(()=>{timer=null;updateFrames(el.value)},180)
+  }
+  function preview() {
+    const value=$('#batch-value').value
+    invalidate()
+    const body=batchRequest(state.project,source,value)
+    return busy('本机正在核对组成、电子态和帧序…',async()=>{
+      const data=await api(endpoint('/xtb/preview'),body)
+      const system=state.project.systems[0]
+      if(!validPreview(data,body)||data.charge!==system.charge||data.multiplicity!==system.multiplicity||
+        (source&&data.available_count!==representatives(source))) throw Error('批次预览与当前输入不相符，请重新核对。')
+      if(!source&&timer) {
+        clearTimeout(timer)
+        updateFrames(value)
+        timer=null
+      }
+      ticket={body,value,preview_id:data.preview_id,ready:data.ready===true}
+      $('#batch-preview').innerHTML=batchPreview(data)
+      if(source&&frames.length) showFrame(data.indices[0]-1)
+      $('#batch-preview').scrollIntoView({block:'nearest'})
+    })
+  }
+  function execute() {
+    if(!ticket?.ready||!$('#batch-consent')?.checked) return
+    if(ticket.value!==$('#batch-value').value) {
+      invalidate()
+      throw Error('批次内容已改变，需重新预览。')
+    }
+    const data={...ticket.body,preview_id:ticket.preview_id,consent:true}
+    closeModal()
+    return job('xtb-batch',data)
+  }
+  const actions={
+    batchOpen:open,showFrame,batchPreview:preview,batchRun:execute,
+    batchExample:()=>replace(state.boot.xtb_batch_example),
+    undoBatch:()=>replace(previous,true),
+    batchFile:()=>{
+      const field=$('#batch-value')
+      pickFile('.xyz,.txt',async file=>{
+        const text=await readFile(file,4*1024**2)
+        if(field.isConnected) replace(text)
+      })
+    }
+  }
+  return {actions,destroy,input}
+}

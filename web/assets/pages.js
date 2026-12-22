@@ -1,3 +1,5 @@
+import { resultAction } from './result-ai.js'
+import { batchEntry, rerunEntry, comparisonHTML, completeBatch, xtbSetup } from './batch.js'
 import { aiButton } from './discovery.js'
 import { esc, btn, icon, primary, option, warnings, engineName, localURL } from './ui.js'
 
@@ -141,7 +143,7 @@ export function runView({project:p,boot,job,advice}) {
       ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p):''}
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>CP2K 可下载输入文件，配置后也可在此授权运行。运行前请检查周期边界、基组、势函数与收敛条件。</p>':''}
-      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。</p>':''}
+      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。保留至少两个代表构象后，可在「计算记录」中选择构象复算 GFN2-xTB。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
     <div class="columns">
@@ -150,8 +152,9 @@ export function runView({project:p,boot,job,advice}) {
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
         ${job?`<p class="job">${esc(job.message)}</p>`:''}
         ${engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
-        ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?`<details class="setup-help"><summary>如何启用本机 GFN2-xTB</summary><p>请在独立环境安装 tblite，再将 MOLWEAVE_XTB_PYTHON 设为该环境的 Python 解释器绝对路径并重启工作台。可先下载参数与坐标核对。</p></details>`:''}
+        ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
+        ${plan.ready?batchEntry(p,boot):''}
         ${p.structures.length&&drawTools.length?`<details class="renderer">
           <summary>外部渲染 · ${drawTools.map(engineName).join(' / ')}</summary>
           <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
@@ -180,23 +183,50 @@ function quantities(values) {
   return list('display')+(rows.some(v=>v.display!==v.raw)?
     `<details class="raw-values"><summary>查看原始数值</summary>${list('raw')}</details>`:'')
 }
-export function resultView({project:p,figure}) {
+// Prefer the comparison plot for the newest completed batch over a single geometry.
+export function initialFigure(p) {
+  const last=p.results.at(-1)
+  if(completeBatch(last)&&last.run_id) {
+    const idx=p.figures.findIndex(x=>x.run_id===last.run_id)
+    if(idx>=0) return idx
+  }
+  return Math.max(0,p.figures.length-1)
+}
+function batchFigures(p,r,current) {
+  if(!completeBatch(r)||!r.run_id) return ''
+  const links=p.figures.map((f,i)=>{
+    if(f.run_id!==r.run_id) return ''
+    const view=f.title.match(/结构视图 ([AB])$/)
+    const label=view?'最低帧 '+view[1]:f.title.includes('相对能')?'能量与力':f.title
+    return btn('viewRunFigure',esc(label),'','',
+      `data-i="${i}" aria-pressed="${i===current}" title="${esc(f.title)}"`)
+  }).join('')
+  return links?`<div class="row wrap batch-figures">${links}</div>`:''
+}
+export function resultView({project:p,figure,resultAdvice}) {
   const fig=p.figures[figure]
   const vector=fig?.path&&p.files.find(f=>f.kind==='svg'&&f.path===fig.path.replace(/\.png$/i,'.svg'))
-  const related=fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
+  const batch=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-batch')
+  const related=batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
       <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
       ${chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small><p>${esc(r.summary)}</p>
-    ${quantities(r.values)}
+    ${comparisonHTML(r,formatValue)}
+    ${batchFigures(p,r,figure)}
+    ${r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
+      `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
+    ${rerunEntry(p,r,p.results.length-i-1)}
     ${atomicResults(r,p,p.results.length-i-1)}
     ${warnings(r.warnings)}
+    ${resultAction(p,r,p.results.length-i-1,resultAdvice)}
   </article>`).join('')
   const figures=!fig?`<div class="no-results">${icon('cube',40)}<h3>暂无可显示的图像</h3>
     <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
+    ${batch?`<small>GFN2-xTB 多帧单点 · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     <button type="button" class="figure" data-act="lightbox" title="放大查看"><img src="${esc(localURL(fig.url))}" alt="${esc(fig.title)}"></button>
     <div class="thumbs">${p.figures.map((x,i)=>`<button type="button" data-act="figure" data-i="${i}" aria-pressed="${i===figure}" title="${esc(x.title)}">
       <img loading="lazy" src="${esc(localURL(x.url))}" alt="${esc(x.title)}"></button>`).join('')}</div>

@@ -191,7 +191,8 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           ${btn('verified',`近两年严格筛选 (${good.length})`,'',tab?'active':'')}
           ${btn('pending',`其他与候选 (${other.length})`,'',view==='pending'?'active':'')}
         </div>
-        <p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
+        <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
+          ${btn('doiOpen','按 DOI 补录','plus','text')}</div>
         ${historyPanel(p)}
         ${general?`<div class="book-tools">
           <div class="row between wrap">

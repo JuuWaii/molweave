@@ -1,4 +1,4 @@
-"""Optional loopback-only integration fixture for referrer.cjs. Not application code."""
+"""Loopback-only browser integration fixture. Not application code."""
 
 import json
 import os
@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from molweave import cnjournals
 from molweave.__main__ import main
-from molweave.literature import online
+from molweave.literature import doi, online
 
 
 class LocalModel(BaseHTTPRequestHandler):
@@ -40,6 +40,25 @@ def block_remote(event, args):
         raise RuntimeError("Unexpected resolver request in offline test")
 
 
+def sample_doi(identifier, deadline):
+    if identifier != "10.5555/mw-test":
+        raise TimeoutError
+    return {
+        "status": "ok",
+        "message-type": "work",
+        "message": {
+            "DOI": identifier,
+            "type": "journal-article",
+            "title": ["DOI 补录测试样本（非真实论文）"],
+            "container-title": ["仅供测试刊名"],
+            "author": [{"family": "Test", "given": "Only"}],
+            "published-online": {"date-parts": [[2019, 10, 1]]},
+            "volume": "7",
+            "page": "10-12",
+        },
+    }
+
+
 def serve():
     sys.addaudithook(block_remote)
     os.environ.pop("MOLWEAVE_AI_API_KEY", None)
@@ -62,6 +81,8 @@ def serve():
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_request_openalex", return_value=[]),
             patch.object(cnjournals, "search", return_value=[sample]),
+            patch.object(cnjournals, "search_crossref", return_value=[]),
+            patch.object(doi, "_request_doi", side_effect=sample_doi),
         ):
             main()
 

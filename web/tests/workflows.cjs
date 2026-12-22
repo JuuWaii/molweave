@@ -1,0 +1,365 @@
+// Real workbench requests. A local fake model and synthetic literature providers block internet access.
+// MW_WEB_XTB_PYTHON explicitly opts in to actual tblite and RDKit jobs with built-in examples only.
+// MW_WEB_PYSCF_PYTHON explicitly opts in to the local water dimer HF job.
+const assert=require('node:assert/strict')
+const {spawn,execFileSync}=require('node:child_process')
+const {once}=require('node:events')
+const fs=require('node:fs')
+const path=require('node:path')
+const root=path.resolve(__dirname,'../..')
+const local=path.join(root,'.local','web')
+const playwright=require(require.resolve('playwright',{paths:[local,__dirname]}))
+const python=process.env.MW_WEB_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
+fs.mkdirSync(local,{recursive:true})
+const work=fs.mkdtempSync(path.join(local,'flows-'))
+console.log('Artifacts',work)
+const env={...process.env,PYTHONDONTWRITEBYTECODE:'1',TMPDIR:work,TEMP:work,TMP:work}
+for(const k of Object.keys(env)) if(k.startsWith('MOLWEAVE_')) delete env[k]
+const calculate=Boolean(env.MW_WEB_XTB_PYTHON)
+if(calculate) env.MOLWEAVE_XTB_PYTHON=env.MW_WEB_XTB_PYTHON
+if(env.MW_WEB_PYSCF_PYTHON) env.MOLWEAVE_PYSCF_PYTHON=env.MW_WEB_PYSCF_PYTHON
+const start=()=>spawn(python,['-c',"import runpy; runpy.run_path('web/tests/offline_service.py',run_name='__main__')",
+  '--port','0','--no-browser'],{cwd:root,env,stdio:['ignore','pipe','inherit']})
+const act=name=>`[data-act="${name}"]`
+
+async function check(type,base,boot) {
+  const browser=await playwright[type].launch({env,...(type==='chromium'&&!env.MW_CHROMIUM_BUNDLED?{channel:'chrome'}:{})})
+  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1380,height:930}})
+  page.setDefaultTimeout(12000)
+  const failures=[],writes=[]
+  page.on('pageerror',e=>failures.push(e.message))
+  page.on('request',req=>{
+    if(req.method()==='POST') writes.push({path:new URL(req.url()).pathname,body:req.postDataJSON()})
+  })
+  await page.route('**/*',route=>{
+    if(new URL(route.request().url()).origin===base) return route.continue()
+    failures.push('nonlocal request')
+    return route.abort()
+  })
+  const el=s=>page.locator(s).first()
+  const click=s=>el(s).click()
+  const go=i=>click(`nav [data-i="${i}"]`)
+  const wait=()=>page.waitForSelector('#app:not([aria-busy])')
+  const resize=width=>page.setViewportSize({width,height:width<700?844:930})
+  const shot=async name=>{
+    await page.waitForTimeout(150)
+    const layout=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open],dialog[open] .modal-body')]
+      .map(x=>[x.tagName,x.clientWidth,x.scrollWidth]))
+    await page.screenshot({path:path.join(work,type+'-'+name+'.png')})
+    assert.ok(layout.every(([,w,scroll])=>scroll<=w+1),JSON.stringify(layout))
+  }
+  const post=async (selector,suffix,code=200)=>{
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST'),click(selector)
+    ])
+    const body=await response.json()
+    assert.equal(response.status(),code,suffix+' '+(body.error||''))
+    await wait()
+    return body
+  }
+  const latest=suffix=>writes.filter(x=>x.path.endsWith(suffix)).at(-1)?.body
+  async function plan(name,id) {
+    const i=boot.examples.findIndex(e=>e.name.includes(name))
+    assert.ok(i>=0)
+    await click(act('examples'))
+    await click(`${act('example')}[data-i="${i}"]`)
+    const p=await post('#generate','/projects')
+    const index=p.plans.findIndex(r=>r.id===id&&r.ready)
+    assert.ok(index>=0)
+    await click(`${act('focus')}[data-i="${index}"]`)
+    return post(act('selectPlan'),'/select')
+  }
+  async function job(p,button) {
+    assert.ok(calculate||env.MW_WEB_PYSCF_PYTHON)
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base+'/api/projects/'+p.id&&r.request().method()==='GET',{timeout:120000}),
+      click(act(button))
+    ])
+    const recorded=await response.json()
+    await wait()
+    assert.equal(recorded.selected_plan_id,p.selected_plan_id)
+    assert.equal(recorded.results.length,p.results.length+1,JSON.stringify(recorded.warnings))
+    assert.equal(recorded.results.at(-1).status,'success',recorded.results.at(-1).summary)
+    return recorded
+  }
+  async function runBatch(p,preview,indices) {
+    const request=latest('/xtb/preview')
+    assert.deepEqual(preview.indices,indices)
+    assert.equal(preview.ready,true)
+    assert.ok(await el(act('batchRun')).isDisabled())
+    await page.check('#batch-consent')
+    const recorded=await job(p,'batchRun')
+    assert.deepEqual(latest('/xtb/run'),{...request,consent:true,preview_id:preview.preview_id})
+    const result=recorded.results.at(-1)
+    assert.equal(result.engine,'xtb-batch')
+    assert.equal(result.complete,true)
+    assert.equal(result.batch_source,request.source)
+    assert.deepEqual(result.frames.map(f=>f.source_index),indices)
+    for(const f of result.frames) {
+      const min=result.frames[result.lowest_frame-1]
+      assert.ok(Math.abs((f.energy_eh-min.energy_eh)*2625.49964-f.relative_kj_mol)<0.0001)
+      assert.ok(Number.isFinite(f.max_force_eh_bohr))
+    }
+    assert.equal(await page.locator('.comparison-table tbody tr').count(),indices.length)
+    assert.equal(await page.locator('.comparison-table .minimum').count(),1)
+    assert.match(await el('.results .pane h2').innerText(),/相对能/)
+    assert.ok(await page.locator('.batch-figures button').count()>=2)
+    await shot('result-'+request.source)
+    await page.locator('.batch-figures button').last().click()
+    assert.doesNotMatch(await el('.results .pane h2').innerText(),/相对能/)
+    await click('.batch-figures button')
+    console.log('PASS real GFN2-xTB',request.source,result.frames.map(f=>[f.source_index,f.relative_kj_mol]))
+    return recorded
+  }
+  async function explain(p) {
+    const result=p.results.at(-1)
+    const view=await post(act('interpret'),'/assistant/preview')
+    assert.equal(view.mode,'result')
+    assert.equal(view.run_id,result.run_id)
+    assert.equal(view.local,true)
+    const content=JSON.stringify(view.messages)
+    assert.ok(!content.includes(result.run_id)&&!content.includes(p.id))
+    assert.ok(!content.includes('force_vectors_au')&&!content.includes('s1-conformers.xyz'))
+    await page.waitForSelector('.ai-summary')
+    assert.ok(await el(act('advise')).isDisabled())
+    const visible=await page.innerText('.ai-summary')
+    for(const row of (result.frames||[result])) assert.ok(visible.includes(String(row.energy_eh)))
+    await el('.ai-summary').scrollIntoViewIfNeeded()
+    await shot('summary-'+(result.batch_source||result.engine))
+    await page.check('#ai-consent')
+    await page.check('#include-system')
+    assert.equal(await page.locator('#ai-consent').count(),0)
+    await page.uncheck('#include-system')
+    const updated=await post(act('previewAi'),'/assistant/preview')
+    assert.ok(!await page.isChecked('#ai-consent'))
+    await page.check('#ai-consent')
+    await post(act('advise'),'/assistant')
+    assert.deepEqual(latest('/assistant'),{plan_id:p.selected_plan_id,run_id:result.run_id,
+      preview_id:updated.preview_id,include_system:false,consent:true})
+    assert.match(await page.innerText('.ai-text'),/本机接口测试/)
+    await click(act('forgetAi'))
+    console.log('PASS real API result preview and one local simulated AI response',result.engine)
+  }
+  async function literature(){
+    await go(4)
+    await resize(390)
+    await post(act('lookup'),'/literature/preview')
+    await page.fill('#terms','氢键')
+    await click('.catalog summary')
+    await click(act('journal'))
+    assert.equal(await page.isChecked('[name=provider][value=cnjournals]'),true)
+    assert.ok((await page.inputValue('#terms')).includes(boot.cnjournals[0].name))
+    await page.check('[name=provider][value=cn_crossref]')
+    await page.check('[name=provider][value=openalex]')
+    await shot('journal')
+    const q=await post(act('previewQuery'),'/literature/preview')
+    assert.equal(q.sources.length,5)
+    const cn=q.queries.find(x=>x.source==='cn_crossref')
+    assert.equal(new URL(cn.endpoint).hostname,'api.crossref.org')
+    assert.ok(cn.issns.includes(boot.cnjournals[0].issn))
+    assert.match(await page.innerText('.request-preview'),/api\.crossref\.org/)
+    assert.match(await page.innerText('.request-preview'),/api\.openalex\.org/)
+    await el('#search-consent').scrollIntoViewIfNeeded()
+    await shot('query')
+    await page.check('#search-consent')
+    const before=await post(act('searchOnce'),'/literature')
+    assert.equal(before.search_history.at(-1).providers.length,5)
+    await click(act('doiOpen'))
+    const bad='https://example.invalid/10.5555/mw-test'
+    await page.fill('#doi-input',bad)
+    await post(act('previewDoi'),'/literature/doi/preview',422)
+    assert.equal(await page.inputValue('#doi-input'),bad)
+    assert.equal(await page.locator('#doi-consent').count(),0)
+    const raw='https://doi.org/10.5555/MW-Test\ndoi:10.5555/mw-test'
+    await page.fill('#doi-input',raw)
+    const dedup=await post(act('previewDoi'),'/literature/doi/preview')
+    assert.deepEqual(dedup.dois,['10.5555/mw-test'])
+    await page.check('#doi-consent')
+    await page.fill('#doi-input',raw+'\n10.5555/timeout')
+    assert.equal(await page.locator('#doi-consent').count(),0)
+    const view=await post(act('previewDoi'),'/literature/doi/preview')
+    assert.ok(!await page.isChecked('#doi-consent'))
+    assert.match(await page.innerText('#doi-preview'),/GET https:\/\/api\.crossref\.org\/works\/10.5555\/mw-test/)
+    await resize(320)
+    await shot('doi')
+    await page.check('#doi-consent')
+    const p=await post(act('submitDoi'),'/literature/doi')
+    assert.deepEqual(latest('/literature/doi'),{plan_id:p.selected_plan_id,dois:view.dois,
+      preview_id:view.preview_id,consent:true})
+    const entry=p.search_history.at(-1)
+    assert.equal(entry.kind,'doi')
+    assert.deepEqual(entry.dois,view.dois)
+    assert.ok(entry.providers.some(x=>x.status==='timeout'))
+    const record=p.literature.find(x=>x.doi==='10.5555/mw-test')
+    assert.ok(record&&!record.verified&&!record.eligible?.jcr&&!record.eligible?.cas)
+    assert.deepEqual(p.selected_literature_ids,before.selected_literature_ids)
+    await click('.search-history summary')
+    await click('.search-history '+act('repeatQuery'))
+    assert.equal(await page.inputValue('#doi-input'),view.dois.join('\n'))
+    assert.equal(await page.locator('#doi-consent').count(),0)
+    await click('dialog '+act('close'))
+    await click('.book-tabs '+act('verified'))
+    await page.waitForSelector('[name=scheme]')
+    console.log('PASS five simulated literature sources, scoped journal, DOI deduplication, partial timeout, retry and strict isolation')
+  }
+  async function zip(source){
+    await go(4)
+    const download=page.waitForEvent('download',{timeout:30000}).catch(()=>null)
+    const [r]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/export')&&r.request().method()==='POST'),click(act('export'))
+    ])
+    if(!r.ok()){
+      failures.push('ZIP '+r.status()+' '+(await r.json()).error)
+      console.error(failures.at(-1))
+      await wait()
+      return
+    }
+    const file=await download
+    assert.ok(file,'Missing ZIP download')
+    const archive=path.join(work,type+'-'+source+'.zip')
+    await file.saveAs(archive)
+    const check=`import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert not z.testzip()
+    for name in ("input/frames.xyz","records/frames.json","input/snapshot.json","comparison/s1-xtb-batch.csv"):
+        assert any(p.endswith("xtb-batch/"+name) for p in z.namelist()), name
+    for doc in z.namelist():
+        if doc.endswith((".html",".json",".md")):
+            assert "本机接口测试".encode() not in z.read(doc)
+`
+    execFileSync(python,['-c',check,archive],{env})
+    console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
+  }
+  try {
+    console.log(type,browser.version(),calculate?'real local CPU jobs enabled':'no engine')
+    await page.goto(base)
+    await page.waitForSelector('#generate')
+    let p=await plan('锂离子','xtb-gfn2')
+    await click(act('batchOpen'))
+    await click(act('batchExample'))
+    assert.equal(await page.locator('#frame-tabs button').count(),3)
+    await click('#frame-tabs button[data-i="2"]')
+    assert.match(await page.innerText('.batch-view .scene-title'),/帧 3/)
+    await shot('frames')
+    await click(act('undoBatch'))
+    assert.equal(await page.inputValue('#batch-value'),'')
+    const bad='2\nwrong\nH 0 0 0\nH 0 0 1'
+    await page.fill('#batch-value',bad)
+    await post(act('batchPreview'),'/xtb/preview',422)
+    assert.equal(await page.inputValue('#batch-value'),bad)
+    await click(act('batchExample'))
+    const view=await post(act('batchPreview'),'/xtb/preview')
+    assert.equal(view.frame_count,3)
+    assert.equal(view.atom_count,24)
+    assert.equal(view.charge,1)
+    await page.waitForSelector('.batch-confirm')
+    await shot('preview')
+    await resize(390)
+    await el('#batch-preview').scrollIntoViewIfNeeded()
+    await shot('mobile')
+    assert.equal(view.ready,calculate)
+    assert.ok(!latest('/xtb/run'))
+    if(!calculate){
+      assert.equal(await page.locator('#batch-consent').count(),0)
+      assert.equal(await page.locator(act('batchRun')).count(),0)
+      await click('dialog '+act('close'))
+      console.log('PASS standalone batch preview, no configured engine and no run control')
+    } else {
+      await page.check('#batch-consent')
+      const raw=await page.inputValue('#batch-value')
+      await page.fill('#batch-value',raw+'\n')
+      assert.equal(await page.locator('#batch-consent').count(),0)
+      await click('dialog '+act('close'))
+      await click(act('batchOpen'))
+      assert.equal(await page.inputValue('#batch-value'),raw+'\n')
+      const [file]=await Promise.all([page.waitForEvent('filechooser'),click(act('batchFile'))])
+      await file.setFiles({name:'glyme.xyz',mimeType:'text/plain',buffer:Buffer.from(raw)})
+      await page.waitForSelector(act('undoBatch'))
+      assert.equal(await page.inputValue('#batch-value'),raw)
+      await resize(1380)
+      p=await runBatch(p,await post(act('batchPreview'),'/xtb/preview'),[1,2,3])
+      await explain(p)
+      await zip('xyz')
+      await go(2)
+      await click('[data-engine=xtb]')
+      await page.check('#consent')
+      p=await job(p,'confirm')
+      assert.equal(p.results.at(-1).engine,'xtb')
+      await explain(p)
+    }
+    await literature()
+    if(calculate) {
+      await resize(1024)
+      await click(act('new'))
+      const butane=await plan('丁烷','rdkit-conformers')
+      await click('[data-engine=rdkit]')
+      await page.check('#consent')
+      const conformers=await job(butane,'confirm')
+      const previous=conformers.results.at(-1)
+      assert.equal(previous.engine,'rdkit')
+      assert.equal(await page.locator(act('interpret')).count(),0)
+      await resize(390)
+      await click(act('batchOpen'))
+      await page.waitForSelector('.batch-view .scene:not(.empty)')
+      assert.ok(await page.locator('#frame-tabs button').count()>=2)
+      const automatic=await post(act('batchPreview'),'/xtb/preview')
+      assert.ok(!Object.hasOwn(latest('/xtb/preview'),'indices'))
+      assert.equal(automatic.indices[0],1)
+      await page.fill('#batch-value','2, 2')
+      const count=writes.length
+      await click(act('batchPreview'))
+      await page.waitForSelector('.modal-notice.error')
+      assert.equal(writes.length,count)
+      await page.fill('#batch-value','2，1')
+      const preview=await post(act('batchPreview'),'/xtb/preview')
+      assert.deepEqual(latest('/xtb/preview'),{plan_id:'rdkit-conformers',source:'rdkit',
+        source_run_id:previous.run_id,indices:[2,1]})
+      await shot('representatives')
+      const second=await runBatch(conformers,preview,[2,1])
+      assert.deepEqual(second.results[0],previous)
+      assert.equal(second.results.at(-1).source_run_id,previous.run_id)
+      await el('.comparison-table').scrollIntoViewIfNeeded()
+      await shot('comparison')
+      await explain(second)
+      await zip('rdkit')
+    }
+    if(env.MW_WEB_PYSCF_PYTHON) {
+      await resize(1024)
+      await click(act('new'))
+      const water=await plan('水二聚体','hf-sto3g')
+      await click('[data-engine=pyscf]')
+      await page.check('#consent')
+      const hf=await job(water,'confirm')
+      assert.equal(hf.results.at(-1).engine,'pyscf')
+      console.log('PASS real PySCF HF / STO-3G',hf.results.at(-1).energy_eh)
+      await explain(hf)
+    }
+    assert.deepEqual(failures,[])
+    console.log('PASS',type,'no external browser requests or page errors')
+  } catch(e) {
+    await page.screenshot({path:path.join(work,type+'-failure.png')}).catch(()=>{})
+    console.error('Page errors',failures,'last writes',writes.slice(-3).map(w=>w.path))
+    console.error(await page.locator('#notice,.modal-notice').allInnerTexts())
+    throw e
+  } finally {await browser.close()}
+}
+async function main(){
+  const types=process.argv.slice(2)
+  for(const type of types.length?types:['chromium']){
+    // Give each suite a separate project store and server, including its ordinary request limits.
+    assert.ok(['chromium','webkit','firefox'].includes(type))
+    env.MOLWEAVE_HOME=path.join(work,type+'-projects')
+    const server=start()
+    try {
+      const [chunk]=await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Server exited')})])
+      const base=String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+      assert.ok(base)
+      const boot=await (await fetch(base+'/api/bootstrap')).json()
+      assert.ok(boot.xtb_batch_example)
+      await check(type,base,boot)
+    } finally {
+      if(server.exitCode===null&&server.pid){server.kill('SIGTERM');await once(server,'exit')}
+    }
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
