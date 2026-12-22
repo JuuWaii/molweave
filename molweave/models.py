@@ -108,8 +108,10 @@ class SearchOptions(Payload):
     limit: int = Field(default=15, ge=1, le=50)
     page: int = Field(default=1, ge=1, le=10)
 
+    journal_issn: str | None = Field(default=None, min_length=8, max_length=9)
+
     def options(self):
-        return self.model_dump(include=set(SearchOptions.model_fields))
+        return self.model_dump(include=set(SearchOptions.model_fields), exclude_none=True)
 
 
 class SearchPreview(SearchOptions, PlanChoice):
@@ -186,8 +188,25 @@ class StartJob(Payload):
     consent: bool
 
 
+class DistanceScan(Payload):
+    anchor_a: int = Field(ge=1, le=256)
+    anchor_b: int = Field(ge=1, le=256)
+    start_angstrom: float = Field(ge=1, le=20, allow_inf_nan=False)
+    stop_angstrom: float = Field(ge=1, le=20, allow_inf_nan=False)
+    count: int = Field(ge=3, le=8)
+
+    @model_validator(mode="after")
+    def bounds(self):
+        if self.anchor_a == self.anchor_b:
+            raise ValueError("两个锚原子必须分属不同片段")
+        if self.stop_angstrom - self.start_angstrom < (self.count - 1) * (0.01 - 1e-12):
+            raise ValueError("距离须从小到大，间隔至少 0.01 Å")
+        return self
+
+
 class BatchPreview(PlanChoice):
-    source: Literal["xyz", "rdkit"]
+    source: Literal["xyz", "rdkit", "distance"]
+    scan: DistanceScan | None = None
     source_run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
     text: str | None = Field(default=None, min_length=1, max_length=1_000_000)
     indices: list[Annotated[int, Field(ge=1, le=512)]] | None = Field(
@@ -196,6 +215,14 @@ class BatchPreview(PlanChoice):
 
     @model_validator(mode="after")
     def input_source(self):
+        if self.source == "distance":
+            if self.scan is None or self.model_fields_set.intersection(
+                {"text", "source_run_id", "indices"}
+            ):
+                raise ValueError("距离序列只接受保存的两片段和本次采样参数，不能另传帧或来源")
+            return self
+        if "scan" in self.model_fields_set:
+            raise ValueError("只有两片段距离序列可指定采样参数")
         if self.source == "xyz":
             if not self.text or self.source_run_id is not None or self.indices is not None:
                 raise ValueError("上传多帧 XYZ 时请只提供文本")

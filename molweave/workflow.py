@@ -11,6 +11,7 @@ from . import (
     bibliography,
     chemistry,
     compute,
+    distance,
     ensemble,
     literature,
     records,
@@ -227,7 +228,17 @@ def same_plan(p, request):
 
 
 def search_preview(p, request):
-    return literature.preview_search(p, same_plan(p, request), **request.options())
+    view = literature.preview_search(p, same_plan(p, request), **request.options())
+    if request.journal_issn is not None:
+        code = view.get("journal_issn")
+        if (
+            not code
+            or code.replace("-", "") != request.journal_issn.upper().replace("-", "")
+            or not view["queries"]
+            or any(q.get("journal_issn") != code for q in view["queries"])
+        ):
+            raise Conflict("无法确认所有来源都支持该 ISSN，请重新选择来源并预览")
+    return view
 
 
 def lookup(store, p, request, previews):
@@ -246,6 +257,8 @@ def lookup(store, p, request, previews):
         params = {
             key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
         }
+        if "journal_issn" in view:
+            params["journal_issn"] = view["journal_issn"]
         refs = literature.search_literature(p, plan, online=True, **params)
     result = records.add_search(p, refs, view)
     event(
@@ -337,6 +350,11 @@ def assistant_preview(p, request, *, store=None):
         or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
     ):
         raise Conflict("只可解读当前方案内已完成的 xTB 或 PySCF 计算")
+    if result["source"] == "xtb-batch":
+        if store is None:
+            raise Conflict("缺少批次来源记录")
+        if distance.replay(store, p, result) is not None and request.include_system:
+            raise Conflict("距离序列仅允许解读核对后的数值摘要")
     if result["source"] == "xtb-relax":
         from .relaxation import verified_xyz
 

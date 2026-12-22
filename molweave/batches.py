@@ -3,7 +3,8 @@
 import hashlib
 from dataclasses import dataclass
 
-from . import chemistry, compute, ensemble, workflow
+from . import __version__, chemistry, compute, distance, ensemble, workflow
+from .models import BatchPreview
 from .storage import Conflict, Forbidden, Missing, encode, timestamp, uid
 
 
@@ -61,18 +62,27 @@ def prepare(store, p, request):
     parent = workflow.same_plan(p, request)
     rdkit = request.source == "rdkit"
     if parent["id"] != ("rdkit-conformers" if rdkit else "xtb-gfn2"):
-        raise Conflict("多帧 XYZ 需选择 GFN2-xTB 方案，复算代表构象需选择原 RDKit 方案")
-    plan = chemistry.batch_xtb_plan(p)
-    raw, count, partial = (request.text, None, False)
-    if rdkit:
-        raw, count, partial = _representatives(store, p, request.source_run_id)
-    info = ensemble.prepare_xtb_frames(p, text=raw, source=request.source, indices=request.indices)
+        raise Conflict("多帧 XYZ 与片段距离序列需选择 GFN2-xTB 方案，复算代表构象需选择原 RDKit 方案")
+    s = p["systems"][0]
+    count, partial = None, False
+    if request.source == "distance":
+        plan = chemistry.distance_xtb_plan(p)
+        distance.check_structure(store, p)
+        scan = request.scan.model_dump()
+        info = ensemble.prepare_distance_frames(p, scan=scan)
+        raw = s["text"]
+        info.update(scan=scan, fragments=s["fragments"], preview_frames=info["frames"])
+    else:
+        plan = chemistry.batch_xtb_plan(p)
+        raw = request.text
+        if rdkit:
+            raw, count, partial = _representatives(store, p, request.source_run_id)
+        info = ensemble.prepare_xtb_frames(p, text=raw, source=request.source, indices=request.indices)
     frames = info.pop("frames")
     if rdkit and info["available_count"] != count:
         raise Conflict("代表构象 XYZ 的帧数与本轮记录不符，请重新检查来源")
     if partial:
         info["warnings"].append("原采样部分完成，复算仅涉及已保留且选中的代表构象。")
-    s = p["systems"][0]
     view = dict(
         info,
         plan_id=parent["id"],
@@ -92,7 +102,7 @@ def prepare(store, p, request):
         sha256=_sha("".join(frames)),
         source_sha256=_sha(raw),
     )
-    return Batch(view, plan, frames, request.text)
+    return Batch(view, plan, frames, None if rdkit else raw)
 
 
 def authorize(store, p, request, previews):
@@ -118,19 +128,32 @@ def run(store, p, batch):
     current = store.load(p["id"])
     if current["updated_at"] != p["updated_at"] or current["selected_plan_id"] != view["plan_id"]:
         raise Conflict("排队期间项目发生改变，请重新预览")
+    extra = {}
+    if view["source"] == "distance":
+        args = BatchPreview(plan_id=view["plan_id"], source="distance", scan=view["scan"])
+        if prepare(store, current, args) != batch:
+            raise Conflict("排队期间片段、锚原子或距离发生改变，请重新预览")
+        extra = {"scan": view["scan"]}
     if view["source"] == "rdkit":
         raw, count, _ = _representatives(store, current, view["source_run_id"])
         if _sha(raw) != view["source_sha256"] or count != view["available_count"]:
             raise Conflict("排队期间代表构象发生改变，请重新预览")
     rid = uid()[:12]
     prefix = f"results/{rid}/xtb-batch"
-    snapshot = {"run_id": rid, "started_at": timestamp(), "preview": view, "plan": batch.plan}
+    snapshot = {
+        "run_id": rid,
+        "started_at": timestamp(),
+        "preview": view,
+        "plan": batch.plan,
+        "version": __version__,
+    }
     inputs = [
         ("snapshot.json", "批次来源、预算与实际子方案", snapshot),
         ("frames.xyz", "实际计算的规范 XYZ 帧", "".join(batch.frames)),
     ]
     if batch.original is not None:
-        inputs.append(("original.xyz", "多帧 XYZ 输入原文", batch.original))
+        label = "两片段原始 XYZ" if view["source"] == "distance" else "多帧 XYZ 输入原文"
+        inputs.append(("original.xyz", label, batch.original))
     with store.transaction(p) as bundle:
 
         def collect(folder, writer):
@@ -140,11 +163,10 @@ def run(store, p, batch):
         data = collect(
             "output",
             lambda out: compute.run_xtb_batch(
-                p, batch.plan, out, frames=batch.frames, timeout=view["timeout"]
+                p, batch.plan, out, frames=batch.frames, timeout=view["timeout"], **extra
             ),
         )
         rows = data["results"]
-        collect("records", lambda out: _write(out, [("frames.json", "各帧完整计算记录", rows)]))
         comparison = collect(
             "comparison",
             lambda out: ensemble.compare_xtb(
@@ -155,6 +177,7 @@ def run(store, p, batch):
                 results=rows,
                 indices=view["indices"],
                 source=view["source"],
+                **extra,
             ),
         )
         (result,) = comparison["results"]
@@ -165,7 +188,13 @@ def run(store, p, batch):
             indices=view["indices"],
             input_sha256=view["sha256"],
         )
+        if view["source"] == "distance":
+            distance.check_table(batch, result, rows)
         result["warnings"] = list(dict.fromkeys([*view["warnings"], *result.get("warnings", [])]))
         p["warnings"].extend(view["warnings"])
         workflow.record_results(p, workflow.selected(p), bundle, [result], rid, "xtb-batch")
+        records = [("frames.json", "各帧完整计算记录", rows)]
+        if view["source"] == "distance":
+            records.append(("distance.json", "实测锚距、逐帧诊断与比较记录", result))
+        collect("records", lambda out: _write(out, records))
     return result["status"] == "success" and result["complete"] is True

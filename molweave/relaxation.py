@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 from hashlib import sha256
 
-from . import __version__, batches, chemistry, compute, ensemble, workflow
+from . import __version__, batches, chemistry, compute, distance, ensemble, workflow
 from .models import BatchPreview, NewProject, RelaxPreview, RelaxStructure
 from .storage import Conflict, Forbidden, Missing, timestamp, uid
 
@@ -83,6 +83,8 @@ def _batch_input(store, p, rid):
     if not row.get("complete") or row.get("calculation_plan_id") != "xtb-gfn2":
         raise Conflict("局部松弛只能接收完整成功的 GFN2-xTB 批次")
     source = row["batch_source"]
+    if source == "distance":
+        return row, distance.replay(store, p, row)
     original = None
     if source == "xyz":
         original = _read(store, p, rid, "xtb-batch/input/original.xyz")

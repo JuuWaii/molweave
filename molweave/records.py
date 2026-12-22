@@ -83,6 +83,7 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
             "date_to",
             "limit",
             "page",
+            "journal_issn",
             "format",
             "dois",
         )

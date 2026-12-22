@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import __version__, frequencies, literature, records, relaxation
+from . import __version__, distance, frequencies, literature, records, relaxation
 from .attribution import ATTRIBUTION, CREDIT, NAME, SOURCE, TERMS, notices
 from .models import RelaxStructure
 from .rendering import COMPARISON
@@ -244,6 +244,8 @@ def history_item(hit):
         dates = "不限年份"
     else:
         detail = sources + " · " + (" / ".join(hit["terms"]) or "固定主题词")
+        if hit.get("journal_issn"):
+            detail += f" · 单刊 ISSN {hit['journal_issn']}（仅作检索条件）"
         detail += f" · 第 {hit.get('page', 1)} 页"
         if hit.get("limit"):
             detail += f" · 每来源至多 {hit['limit']} 条"
@@ -264,10 +266,23 @@ def history_item(hit):
 
 
 def batch_table(doc, result, files):
+    scan = result.get("scan")
     if result["batch_source"] == "rdkit":
         doc.line(
             f"从 RDKit 记录 {result['source_run_id']} 读取所选代表构象。"
             "这里只比较 GFN2-xTB 单点能，不与 MMFF94s 势能相减。所选方案的文献不自动适用于本次复算。"
+        )
+    elif result["batch_source"] == "distance":
+        doc.line(
+            f"刚性片段间距离序列 · 固定片段 1，沿原始锚原子 {scan['anchor_a']} → {scan['anchor_b']} "
+            f"的方向整体平移片段 2。初始锚距 {result['initial_distance_angstrom']:.9g} Å，"
+            f"目标区间 {scan['start_angstrom']:g} 至 {scan['stop_angstrom']:g} Å，"
+            f"含端点等距采样 {scan['count']} 帧。实际距离按各帧坐标计算。"
+        )
+        doc.line(
+            "本批仅比较固定取向下复合物的总电子能。采样最低点不能确定平衡距离，"
+            "曲线不代表反应路径，不能据此求势垒、结合能或自由能。另行选帧松弛时会解除刚性与锚距限制。",
+            "aside",
         )
     else:
         doc.line("来源为本次上传或粘贴的多帧 XYZ，按输入顺序编号。")
@@ -284,7 +299,7 @@ def batch_table(doc, result, files):
         rows.append(
             [
                 row["frame_index"],
-                row["source_index"],
+                format(row["distance_angstrom"], ".9g") if scan else row["source_index"],
                 "成功" if ok else row.get("summary") or "未完成",
                 format(row["energy_eh"], ".13g") if ok else "—",
                 display_value(row["relative_kj_mol"]) if complete else "—",
@@ -292,16 +307,27 @@ def batch_table(doc, result, files):
             ]
         )
     doc.table(
-        ["批次帧", "来源序号", "状态", "总能 / Eh", "相对能 / kJ·mol⁻¹", "最大原子力 / Eh·Bohr⁻¹"], rows
+        [
+            "批次帧",
+            "实测锚距 / Å" if scan else "来源序号",
+            "状态",
+            "总能 / Eh",
+            "相对能 / kJ·mol⁻¹",
+            "最大原子力 / Eh·Bohr⁻¹",
+        ],
+        rows,
     )
     doc.line("相对能由未舍入的总能计算。峰值为该帧各原子力矢量模长的最大值。", "small")
     links = {
         "input/snapshot.json": "计算条件与来源",
-        "input/frames.xyz": "本批计算坐标",
+        "input/frames.xyz": "刚性平移轨迹 XYZ" if scan else "本批计算坐标",
         "records/frames.json": "逐帧原始记录",
         "comparison/s1-xtb-batch.csv": "比较表 CSV",
         "comparison/s1-xtb-batch-lowest.xyz": "最低能输入帧 XYZ",
     }
+    if scan:
+        links["input/original.xyz"] = "两片段原始 XYZ"
+        links["records/distance.json"] = "距离与受力明细"
     prefix = f"results/{result['run_id']}/xtb-batch/"
     paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
@@ -617,7 +643,9 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     for row in p["results"]:
-        if row["source"] == frequencies.ENGINE and row["status"] == "success":
+        if row["source"] == "xtb-batch" or row.get("batch_source") == "distance":
+            distance.replay(store, p, row)
+        elif row["source"] == frequencies.ENGINE and row["status"] == "success":
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
         elif row["source"] == "xtb-relax" and row["status"] == "success":
             relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
@@ -684,6 +712,10 @@ def make_archive(store, p):
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
+                    "xtb_distance_count": sum(
+                        r["source"] == "xtb-batch" and r.get("batch_source") == "distance"
+                        for r in p["results"]
+                    ),
                     "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
                     "xtb_tight_count": sum(
                         r["source"] == "xtb-relax" and r.get("precision") == "tight"
