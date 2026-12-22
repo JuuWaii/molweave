@@ -21,6 +21,7 @@ def app():
     files = dict.fromkeys(bundle.REQUIRED, b"# fixture")
     files["molweave/__init__.py"] = b'__version__ = "0.0.0-test"'
     files["LICENSE"] = files["NOTICE"] = f"{bundle.LICENSE_ID} {bundle.PROJECT_URL}".encode()
+    files["README.md"] = files["NOTICE"]
     files["requirements.txt"] = (ROOT / "requirements.txt").read_bytes()
     files["web/index.html"] = b'<script src="/assets/app.js"></script>'
     files[bundle.CATALOG] = (ROOT / bundle.CATALOG).read_bytes()
@@ -140,6 +141,21 @@ def test_bad_manifest_fails(app, tmp_path):
             out.writestr(info, b"# changed" if info.filename.endswith("/server.py") else data)
     with pytest.raises(ValueError, match="SHA-256"):
         bundle.verify(altered)
+
+
+def test_readme_links_use_this_zip_only(app, tmp_path):
+    app["README.md"] += b" [license](LICENSE) [heading](#here) [upstream](https://example.invalid/)"
+    app["molweave/compute/README.md"] = b"[notice](../../NOTICE) [data](../../tests/data%20set.py#x)"
+    source = tmp_path / "with-docs.zip"
+    bundle.write_zip(source, app, "source", "TEST", development={"tests/data set.py": b"# fixture"})
+    assert bundle.verify(source)["target"] == "source"
+    # The same path on disk or in another build cannot satisfy this ZIP's links.
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/data set.py").write_bytes(b"# fixture")
+    other = tmp_path / "missing-doc-target.zip"
+    bundle.write_zip(other, app, "source", "TEST")
+    with pytest.raises(ValueError, match="molweave/compute/README.md"):
+        bundle.verify(other)
 
 
 def test_frontend_and_dependency_drift(app):
@@ -312,9 +328,10 @@ def test_v02_modules_and_attribution_required(app, name):
 
 
 def test_attribution_applies_to_every_archive(app):
-    for name in ("LICENSE", "NOTICE"):
-        with pytest.raises(ValueError, match="NOTICE"):
-            bundle.validate_app({**app, name: b"MIT"})
+    for name in ("LICENSE", "NOTICE", "README.md"):
+        for invalid in (b"MIT", bundle.PROJECT_URL.encode(), bundle.LICENSE_ID.encode()):
+            with pytest.raises(ValueError, match="NOTICE"):
+                bundle.validate_app({**app, name: invalid})
     for target in bundle.TARGETS:
         launch = {name: data for name, data, _ in bundle.launchers(target)}
         for token in [
@@ -361,6 +378,8 @@ def test_curation_does_not_package_personal_bibliographies():
         "molweave/chemistry/vibration-reference.json",
         "tests/compute/evidence/xtb-frequencies/extra.xyz",
         "tests/compute/evidence/xtb-frequencies/project.json",
+        "tests/compute/evidence/xtb-tight/alternate-job.json",
+        "tests/compute/evidence/xtb-tight/experiment.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -453,7 +472,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         with pytest.raises(ValueError, match="SHA"):
             release.collect(tmp_path, bad)
     doc = app["README.md"]
-    app["README.md"] = b"changed"
+    app["README.md"] = doc + b" changed"
     with pytest.raises(ValueError, match="应用文件"):
         release.collect(tmp_path, sha)
     app["README.md"] = doc
@@ -504,7 +523,9 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/frequency.js",
         "web/assets/curation.js",
         "web/assets/library.js",
+        "web/assets/precision.js",
         "web/assets/relax.js",
+        "web/assets/search-pages.js",
         "web/assets/switch.js",
         "web/assets/vibrations.js",
         "web/assets/result-ai.js",
@@ -523,14 +544,18 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/release/curation.py": b"# test",
         "tests/release/recompute.py": b"# test",
         "tests/release/xtb_frequencies.py": b"# test",
+        "tests/release/xtb_refine.py": b"# test",
         "tests/release/project_guards.py": b"# test",
         "tests/ci/xtb-linux-arm64.txt": b"@EXPLICIT",
         "web/tests/workflows.cjs": b"// test",
         "web/tests/advanced.cjs": b"// test",
         "web/tests/frequencies.cjs": b"// test",
+        "web/tests/refinement.cjs": b"// test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
         "tests/compute/evidence/xtb-relax/s1-xtb-relax.out": b"fixture",
         "tests/compute/evidence/xtb-relax/s1-xtb-relax-job.json": b"{}",
+        "tests/compute/evidence/xtb-tight/s1-xtb-relax-job.json": b"{}",
+        "tests/compute/evidence/xtb-tight/s1-xtb-relax.out": b"fixture",
         "tests/compute/evidence/xtb-frequencies/geometry.xyz": b"fixture",
         "tests/compute/evidence/xtb-frequencies/s1-xtb-frequencies-job.json": b"{}",
         "tests/compute/evidence/xtb-frequencies/s1-xtb-frequencies.out": b"fixture",
@@ -544,6 +569,8 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "web/tests/node_modules/pkg/index.cjs",
         "tests/home.json",
         "tests/compute/evidence/xtb-frequencies/private.xyz",
+        "tests/compute/evidence/xtb-tight/personal.json",
+        "tests/compute/evidence/xtb-tight/private.out",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

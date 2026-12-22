@@ -38,6 +38,34 @@ def check_frequency_math(np):
         raise RuntimeError("频率分析所需的 NumPy 线性代数自检失败，请核对便携包。")
 
 
+def check_local_previews():
+    """Exercise the matching planner and query builder without starting either job."""
+    from molweave import __version__, chemistry, literature, visual
+
+    project = chemistry.xtb_frequency_example()
+    system = project["systems"][0]
+    system["id"] = "s1"
+    project.update(
+        version=__version__,
+        selected_plan_id="xtb-gfn2",
+        structures=[visual.prepare_structure(system)],
+    )
+    project["plans"] = chemistry.propose_plans(project)
+    standard = chemistry.relax_xtb_plan(project)
+    tight = chemistry.relax_xtb_plan(project, precision="tight")
+    if (
+        standard.get("precision", "standard") != "standard"
+        or tight.get("precision") != "tight"
+        or tight.get("accuracy") != 0.0001
+    ):
+        raise RuntimeError("标准与精细松弛方案自检失败，请核对程序版本。")
+    view = literature.preview_search(
+        project, tight, terms=["CO2"], sources=["crossref"], limit=2, page=2
+    )
+    if view["page"] != 2 or view["queries"][0]["params"].get("offset") != 2:
+        raise RuntimeError("文献选页预览自检失败，请核对程序版本。")
+
+
 def check():
     from io import BytesIO
 
@@ -116,6 +144,7 @@ def check():
     if Chem.MolFromSmiles("O").GetNumAtoms() != 1 or np.dot([1, 2], [3, 4]) != 11:
         raise RuntimeError("RDKit or NumPy check failed")
     check_frequency_math(np)
+    check_local_previews()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

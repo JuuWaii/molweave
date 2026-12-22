@@ -77,7 +77,7 @@ def test_dont_issue_receipts_on_failure(tmp_path, monkeypatch, failure):
     assert not folder.exists()
 
 
-def test_browser_checks_cover_original_advanced_and_frequency_workflows(tmp_path, monkeypatch):
+def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkeypatch):
     calls = []
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(xtb.native, "native_target", lambda: "linux-x86_64")
@@ -87,18 +87,20 @@ def test_browser_checks_cover_original_advanced_and_frequency_workflows(tmp_path
         assert check and timeout > 0 and command[1].is_file()
         assert (cwd / "web/tests/advanced.cjs").is_file()
         assert (cwd / "web/tests/frequencies.cjs").is_file()
+        assert (cwd / "web/tests/refinement.cjs").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
-        flags = ("MW_WEB_FIXTURE", "MW_WEB_ADVANCED", "MW_WEB_FREQUENCIES")
-        calls.append((command[1].name, *(env.get(key) for key in flags)))
+        flags = ("MW_WEB_FIXTURE", "MW_WEB_ADVANCED", "MW_WEB_FREQUENCIES", "MW_WEB_REFINEMENT")
+        calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
     monkeypatch.setattr(xtb.subprocess, "run", capture)
     xtb.browser_checks(tmp_path / "临时 UI", tmp_path, "1" * 40, tmp_path / "interpreter")
     assert calls == [
-        ("referrer.cjs", "1", None, None),
-        ("browser.cjs", None, None, None),
-        ("workflows.cjs", None, None, None),
-        ("workflows.cjs", None, "1", None),
-        ("workflows.cjs", None, None, "1"),
+        ("referrer.cjs", {"MW_WEB_FIXTURE": "1"}),
+        ("browser.cjs", {}),
+        ("workflows.cjs", {}),
+        ("workflows.cjs", {"MW_WEB_ADVANCED": "1"}),
+        ("workflows.cjs", {"MW_WEB_FREQUENCIES": "1"}),
+        ("workflows.cjs", {"MW_WEB_REFINEMENT": "1"}),
     ]
 
 

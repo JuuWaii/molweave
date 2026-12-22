@@ -128,19 +128,21 @@ def browser_checks(root, bundles, commit, interpreter):
         "offline_service.py",
         "advanced.cjs",
         "frequencies.cjs",
+        "refinement.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
     ):
         shutil.copyfile(scripts / name, tests / name)
     check_browser_inputs(app, bundles, commit, target, [app / fixture, *tests.iterdir()])
-    # Each optional branch returns early. Keep all three workflow runs independent.
+    # Each optional branch returns early. Keep the default and every branch independent.
     for script, options, flags in (
         ("referrer.cjs", ["chromium"], {"MW_WEB_FIXTURE": "1"}),
         ("browser.cjs", [], {}),
         ("workflows.cjs", ["chromium"], {}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ADVANCED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FREQUENCIES": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_REFINEMENT": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

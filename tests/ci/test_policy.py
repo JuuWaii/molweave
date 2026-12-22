@@ -42,6 +42,7 @@ def test_public_read_only_workflow():
     assert 'tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA"' in WORKFLOW
     xtb, collect = WORKFLOW.split("\n  xtb:\n")[1].split("\n  collect:\n")
     assert "matrix: *platforms" in xtb and "--receipt dist/tested" in xtb
+    assert "matrix.target == 'linux-x86_64' && '--ui'" in xtb
     assert "name: tested-${{ github.sha }}-${{ matrix.target }}" in xtb
     assert "path: dist/tested/${{ matrix.target }}.json" in xtb
     assert "needs: [native, xtb]" in collect

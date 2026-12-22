@@ -82,6 +82,37 @@ def test_frequency_math_checks_lapack_result_and_vectors(launcher, monkeypatch):
         launcher.check_frequency_math(np)
 
 
+def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_path):
+    import socket
+    import subprocess
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Offline startup check attempted a network connection or external process")
+
+    monkeypatch.setenv("MOLWEAVE_HOME", str(tmp_path / "用户 数据"))
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    launcher.check_local_previews()
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("error", ["precision", "page", "offset"])
+def test_local_previews_detect_mixed_versions(launcher, monkeypatch, error):
+    from molweave import chemistry, literature
+
+    if error == "precision":
+        old_plan = chemistry.relax_xtb_plan
+        monkeypatch.setattr(chemistry, "relax_xtb_plan", lambda p, **options: old_plan(p))
+    else:
+        preview = {"page": 1 if error == "page" else 2, "queries": [{"params": {}}]}
+        if error == "page":
+            preview["queries"][0]["params"]["offset"] = 2
+        monkeypatch.setattr(literature, "preview_search", lambda *args, **kwargs: preview)
+    with pytest.raises(RuntimeError, match="自检失败"):
+        launcher.check_local_previews()
+
+
 def test_bound_address_is_browser_target(launcher, monkeypatch, capsys, tmp_path):
     import uvicorn
 

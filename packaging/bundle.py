@@ -11,6 +11,7 @@ import tarfile
 from hashlib import sha256
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -81,7 +82,9 @@ REQUIRED = {
     "web/assets/curation.js",
     "web/assets/frequency.js",
     "web/assets/library.js",
+    "web/assets/precision.js",
     "web/assets/relax.js",
+    "web/assets/search-pages.js",
     "web/assets/switch.js",
     "web/assets/vibrations.js",
     "web/assets/result-ai.js",
@@ -168,13 +171,15 @@ def selected(name):
 
 
 FREQUENCY_FIXTURES = "tests/compute/evidence/xtb-frequencies/"
+TIGHT_FIXTURES = "tests/compute/evidence/xtb-tight/"
+REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES)
 
 
 def check_resources(names):
     for name in names:
         p = PurePosixPath(name)
-        if name.startswith(FREQUENCY_FIXTURES) and not developer_file(name):
-            raise ValueError(f"请核实新增频率回放数据和来源 {name}")
+        if name.startswith(REVIEWED_FIXTURES) and not developer_file(name):
+            raise ValueError(f"请核实新增回放数据和来源 {name}")
         if (
             name.startswith(
                 (
@@ -207,6 +212,8 @@ DEV_FILES = {
     FREQUENCY_FIXTURES + "geometry.xyz",
     FREQUENCY_FIXTURES + "s1-xtb-frequencies-job.json",
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
+    TIGHT_FIXTURES + "s1-xtb-relax-job.json",
+    TIGHT_FIXTURES + "s1-xtb-relax.out",
     "tests/release/glyme.json",
     "tests/visual/spectra.json",
     "tests/ci/package.json",
@@ -218,7 +225,7 @@ def developer_file(name):
     """Reviewed development files in the source ZIP only, never in the portable runtime."""
     if name in DEV_FILES:
         return True
-    if name.startswith(FREQUENCY_FIXTURES):
+    if name.startswith(REVIEWED_FIXTURES):
         return False
     p = PurePosixPath(name)
     if any(
@@ -376,10 +383,10 @@ def validate_app(app):
         raise ValueError(f"必需文件为空 {sorted(empty)}")
     if not all(
         token.encode() in app[name]
-        for name in ("LICENSE", "NOTICE")
+        for name in ("LICENSE", "NOTICE", "README.md")
         for token in (LICENSE_ID, PROJECT_URL)
     ):
-        raise ValueError("请检查 LICENSE 非商业署名许可与 NOTICE 来源")
+        raise ValueError("请检查 LICENSE、NOTICE 和 README.md 的非商业署名许可与来源")
     check_catalog(app[CATALOG])
     inputs.check_requirements(app["requirements.txt"])
     for name, data in app.items():
@@ -557,6 +564,22 @@ def blocked_runtime(name):
     )
 
 
+def check_readme_links(archive, manifest):
+    """Resolve inline Markdown file links against this ZIP, never the build machine."""
+    for name in manifest:
+        if posixpath.basename(name) != "README.md" or name.startswith("runtime/"):
+            continue
+        text = archive.read("MolWeave/" + name).decode("utf-8")
+        for link in re.findall(r"\]\(([^)\s]+)\)", text):
+            address = urlsplit(link)
+            if address.scheme or address.netloc or not address.path:
+                continue
+            relative = unquote(address.path)
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), relative))
+            if dest not in manifest:
+                raise ValueError(f"包内 README 链接没有对应文件 {name} → {link}")
+
+
 def verify(path):
     manifest = {}
     with ZipFile(path) as archive:
@@ -599,6 +622,7 @@ def verify(path):
             manifest[name] = sha256(data).hexdigest()
         if manifest != json.loads(archive.read("MolWeave/MANIFEST.json")):
             raise ValueError("文件清单或 SHA-256 不匹配")
+        check_readme_links(archive, manifest)
         if validate_app(app) != meta["version"]:
             raise ValueError("版本不匹配")
         for name, data, executable in launchers(target):
