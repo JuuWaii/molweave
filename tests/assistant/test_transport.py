@@ -316,3 +316,66 @@ def test_workbench_roundtrip_no_persistence(service, settings, tmp_path, answer)
                 assert (
                     b"mock-workbench" not in content and answer["explanation"].encode() not in content
                 )
+
+
+def test_workbench_result_ticket_binds_task_even_when_numbers_match(service, tmp_path, answer):
+    """Two offline replays of a 0.2 record have identical messages but distinct local identities."""
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from molweave.compute import _xtb
+    from molweave.server import create_app
+    from molweave.storage import Store
+
+    archive = Path(__file__).parents[1] / "compute" / "evidence" / "xtb-gfn2"
+    row = _xtb.result(
+        *[
+            (archive / ("s1-xtb" + ext)).read_bytes().replace(b"\r\n", b"\n")
+            for ext in ("-job.json", "-raw.json", ".out")
+        ]
+    )
+    ids = ("001122aabbcc", "001122aabbdd")
+    with TestClient(
+        create_app(tmp_path), base_url="http://127.0.0.1:8765", client=("127.0.0.1", 4011)
+    ) as c:
+        state = c.get("/api/bootstrap").json()
+        c.headers["X-MolWeave-Token"] = state["token"]
+        item = next(ex for ex in state["examples"] if ex["name"] == "二甘醇二甲醚与锂离子")
+        pid = c.post(
+            "/api/projects", json={k: v for k, v in item.items() if k != "description"}
+        ).json()["id"]
+        base = "/api/projects/" + pid
+        plan = {"plan_id": "xtb-gfn2"}
+        assert c.post(base + "/select", json=plan).status_code == 200
+        store = Store(tmp_path)
+        p = store.load(pid)
+        p["results"] = [dict(row, run_id=rid, source="xtb", **plan) for rid in ids]
+        store.save(p)
+        url = base + "/assistant"
+        scope = [plan | {"run_id": rid} for rid in ids]
+
+        def issue(params):
+            response = c.post(url + "/preview", json=params)
+            assert response.status_code == 200
+            return response.json()
+
+        a, b = map(issue, scope)
+        assert a["run_id"] != b["run_id"] and a["messages"] == b["messages"]
+        assert a["result_summary"]["energy_eh"] == row["energy_eh"]
+        request = scope[0] | {"consent": True, "api_key": "mock-private-key"}
+        for other in (b, issue(plan)):
+            assert c.post(url, json=request | {"preview_id": other["preview_id"]}).status_code == 409
+        assert not service.calls
+        request["preview_id"] = a["preview_id"]
+        service.body = reply(answer | {"explanation": "固定几何下的受力可提示需要复核的构型。"})
+        response = c.post(url, json=request)
+        assert response.status_code == 200 and "本机记录" in response.json()["explanation"]
+        assert c.post(url, json=request).status_code == 409
+        assert len(service.calls) == 1
+        post = service.calls[0][2]
+        assert post["messages"] == a["messages"]
+        assert not any(
+            token in str(post) for token in (*ids, pid, "mock-private-key", "xyz", "raw_sha256")
+        )
+        assert store.load(pid) == p

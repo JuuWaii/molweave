@@ -1,18 +1,22 @@
-"""Opt-in plan explanations. The server binds consent to a fresh, recomputed preview."""
+"""Opt-in explanations. The server binds consent to a fresh, recomputed preview."""
 
 from __future__ import annotations
 
 from . import _transport
 from ._protocol import decode, encode, instruction, messages, parse_response
+from ._results import summarize
 from ._transport import capabilities, configuration, credential
 
 __all__ = ["advise", "capabilities", "preview"]
 
 
-def preview(project: dict, plan: dict, *, include_system: bool = False) -> dict:
+def preview(
+    project: dict, plan: dict, *, include_system: bool = False, run_id: str | None = None
+) -> dict:
     """Build the exact messages offline. Never preview secrets, headers or project files."""
     target, key = configuration()
-    content, evidence_ids, warnings = messages(project, plan, include_system)
+    summary = None if run_id is None else summarize(project, plan, run_id)
+    content, evidence_ids, warnings = messages(project, plan, include_system, summary=summary)
     options = target.options()
     if not target.local:
         warnings.append("请求会发往所示第三方，可能产生费用并由服务商留存。")
@@ -28,6 +32,14 @@ def preview(project: dict, plan: dict, *, include_system: bool = False) -> dict:
         "evidence_ids": evidence_ids,
         "warnings": warnings,
     }
+    if summary is not None:
+        # Workflow binds the local run selector to the ticket outside the model client.
+        data.update(mode="result", result_summary=summary)
+        if any(
+            isinstance(identifier, str) and len(identifier) >= 8 and identifier in content[1]["content"]
+            for identifier in (project.get("id"), run_id)
+        ):
+            raise ValueError("请移除体系名称或方向中的内部标识后重试。")
     raw = encode(data)
     if key and key in raw:
         raise ValueError("AI 预览可能含敏感信息，未生成。")
@@ -49,10 +61,16 @@ def _body(view, target):
             raise ValueError
         role, user = view["messages"]
         data = decode(user["content"])
+        mode = view.get("mode", "plan")
+        result = mode == "result"
+        required = {"result_summary" if result else "plan", "evidence"}
         if (
-            role != instruction("system" in data)
+            mode not in ("plan", "result")
+            or ("result_summary" in view) != result
+            or (result and encode(view["result_summary"]) != encode(data["result_summary"]))
+            or role != instruction("system" in data, result=result)
             or user["role"] != "user"
-            or set(data) - {"plan", "evidence", "system"}
+            or set(data) - {"system"} != required
             or [r["id"] for r in data["evidence"]] != view["evidence_ids"]
             or set(user) != {"role", "content"}
         ):
@@ -70,4 +88,6 @@ def advise(preview: dict, *, api_key: str | None = None, timeout: int = 45) -> d
     if any(secret and secret in payload for secret in (key, preset)):
         raise ValueError("AI 消息可能含敏感信息，未发送。")
     raw = _transport.send(target, payload.encode("utf-8"), key, timeout)
-    return parse_response(raw, preview["evidence_ids"], (key, preset))
+    return parse_response(
+        raw, preview["evidence_ids"], (key, preset), summary=preview.get("result_summary")
+    )

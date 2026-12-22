@@ -1,0 +1,335 @@
+"""Project-local result admission and reconstruction. Never serialize a result wholesale."""
+
+from __future__ import annotations
+
+import math
+
+from ..compute._common import EH_KJ, ELEMENTS
+
+_LEVELS = {
+    "xtb-gfn2": ("GFN2-xTB", "内置参数化原子轨道"),
+    "hf-sto3g": ("HF", "STO-3G"),
+    "pbe0-svp": ("PBE0", "def2-SVP"),
+    "rdkit-conformers": ("ETKDGv3 + MMFF94s", "分子力场，无轨道基组"),
+}
+_INVALID = "结果字段缺失、数值无效或与当前方案、体系不一致，无法生成可信的解读摘要。"
+_FIXED = "气相固定几何单点，未进行几何优化、频率或热力学校正。不能据此认定平衡结构或自由能。"
+_XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
+_RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
+
+
+class _Ineligible(ValueError):
+    """Safe for the client. Never expose malformed project values in exceptions."""
+
+
+def _check(condition):
+    if not condition:
+        raise _Ineligible(_INVALID)
+
+
+def _number(x, *, minimum=-1e8):
+    _check(type(x) in (int, float) and minimum <= x < 1e8 and math.isfinite(x))
+    return x
+
+
+def _integer(x, low, high):
+    _check(type(x) is int and low <= x <= high)
+    return x
+
+
+def _matches(x, expected):
+    _check(math.isclose(_number(x), expected, rel_tol=1e-9, abs_tol=1e-8))
+    return x
+
+
+def _one(project, run_id):
+    rows = [r for r in project["results"] if r.get("run_id") == run_id]
+    if not isinstance(run_id, str) or not run_id.strip() or len(rows) != 1:
+        raise _Ineligible("请在当前项目中明确选择一次仅含一条完整结果的计算。")
+    row = rows[0]
+    _check(
+        row.get("plan_id") == project["selected_plan_id"]
+        and row.get("source") == row.get("engine")
+        and not row.get("comparison")
+        and not row.get("association")
+        and row.get("system_id") == "s1"
+    )
+    return row
+
+
+def _xtb(row, out):
+    n = out["atom_count"]
+    _check(row["converged"] is True and row["medium"] == "gas")
+    _check(_number(row["electronic_temperature_k"]) == 300)
+    forces = row["force_vectors_au"]
+    gradients = row["gradient_eh_bohr"]
+    _check(all(isinstance(v, list) and len(v) == n for v in (forces, gradients)))
+    norms = []
+    for vector, gradient in zip(forces, gradients, strict=True):
+        _check(all(isinstance(v, list) and len(v) == 3 for v in (vector, gradient)))
+        _check(all(_number(f) == -_number(g) for f, g in zip(vector, gradient, strict=True)))
+        norms.append(math.hypot(*vector))
+    if "scf_history_eh" in row:
+        history = row["scf_history_eh"]
+        _check(isinstance(history, list) and len(history) > 0)
+        _integer(row["scf_steps"], len(history), len(history))
+        _check(abs(_number(history[-1]) - _number(row["energy_eh"])) <= 1e-8)
+    peak = _integer(row["max_force_atom"], 1, n)
+    _check(norms[peak - 1] == max(norms))
+    force = _matches(_number(row["max_force_eh_bohr"], minimum=0), max(norms))
+    rms = math.sqrt(math.fsum(v * v for v in norms) / (3 * n))
+    _matches(_number(row["rms_gradient_eh_bohr"], minimum=0), rms)
+    out.update(
+        converged=True,
+        energy_eh=_number(row["energy_eh"]),
+        electronic_temperature_k=300,
+        max_force_atom=peak,
+        max_force_eh_bohr=force,
+        rms_gradient_eh_bohr=row["rms_gradient_eh_bohr"],
+    )
+    out["units"].update(
+        max_force_eh_bohr="Eh/bohr", rms_gradient_eh_bohr="Eh/bohr", electronic_temperature_k="K"
+    )
+    out["limitations"].extend([_XTB, "电子温度只用于电子占据处理，不能当作体系温度或热力学采样。"])
+
+
+def _representatives(project, run_id, out):
+    parent = _one(project, run_id)
+    _check(parent["engine"] == "rdkit" and parent["status"] in ("success", "partial"))
+    if parent["status"] == "partial":
+        out["limitations"].append("原 RDKit 采样仅部分完成，复算限于实际保留并选中的代表。")
+    count = parent.get("representative_count")
+    if count is None:
+        # 0.2 records use this fixed label. No label or value-list text is transmitted.
+        (count,) = (v["value"] for v in parent["values"] if v.get("label") == "代表构象数")
+    return _integer(count, 2, 24)
+
+
+def _batch(project, row, out):
+    n = _integer(row["frame_count"], 2, 8)
+    frames = row["frames"]
+    _check(
+        row["complete"] is True
+        and _integer(row["success_count"], n, n) == n
+        and isinstance(frames, list)
+        and len(frames) == n
+        and n * out["atom_count"] <= 1024
+        and row["calculation_plan_id"] == "xtb-gfn2"
+    )
+    rdkit = project["selected_plan_id"] == "rdkit-conformers"
+    source = "rdkit" if rdkit else "xyz"
+    _check(row["batch_source"] == source)
+    if rdkit:
+        limit = _representatives(project, row["source_run_id"], out)
+        out["limitations"].append(_RD)
+    else:
+        _check(not row.get("source_run_id"))
+        limit = n
+    rows = []
+    seen = set()
+    for i, frame in enumerate(frames, 1):
+        _check(frame["status"] == "success")
+        _integer(frame["frame_index"], i, i)
+        original = _integer(frame["source_index"], 1, limit)
+        _check(original not in seen and (rdkit or original == i))
+        seen.add(original)
+        rows.append(
+            {
+                "frame_index": i,
+                "source_index": original,
+                "status": "success",
+                "energy_eh": _number(frame["energy_eh"]),
+                "relative_kj_mol": _number(frame["relative_kj_mol"], minimum=0),
+                "max_force_eh_bohr": _number(frame["max_force_eh_bohr"], minimum=0),
+            }
+        )
+    low = _integer(row["lowest_frame"], 1, n)
+    minimum = min(f["energy_eh"] for f in rows)
+    _check(rows[low - 1]["energy_eh"] == minimum)
+    for frame in rows:
+        expected = (frame["energy_eh"] - minimum) * EH_KJ
+        _check(math.isclose(frame["relative_kj_mol"], expected, rel_tol=1e-7, abs_tol=1e-6))
+    spread = _number(row["spread_kj_mol"], minimum=0)
+    _matches(spread, max(f["relative_kj_mol"] for f in rows))
+    out.update(
+        batch_source=source,
+        frame_count=n,
+        success_count=n,
+        complete=True,
+        lowest_frame=low,
+        spread_kj_mol=spread,
+        frames=rows,
+    )
+    out["units"].update(max_force_eh_bohr="Eh/bohr", relative_kj_mol="kJ/mol", spread_kj_mol="kJ/mol")
+    out["limitations"].extend(
+        [
+            _XTB,
+            "仅比较同组成、同电荷及同电子态的本批次输入。最低帧不代表全局最低点，相对能不能给出热力学布居。",
+            "接近或并列时须复核排序，帧序号与来源序号均从 1 起算。",
+        ]
+    )
+
+
+def _pyscf(row, structure, out):
+    groups = structure.get("fragments", [])
+    steps = row["steps"]
+    _check(isinstance(steps, list) and len(steps) == 1 + 2 * len(groups))
+    _check(all(s["converged"] is True for s in steps))
+    system = steps[0]
+    energy = _matches(row["energy_eh"], _number(system["energy_eh"]))
+    hf = out["method"] == "HF"
+    mult = out["multiplicity"]
+    reference = ("R" if mult == 1 else "U") + ("HF" if hf else "KS")
+    electrons = sum(ELEMENTS.index(a["element"]) for a in structure["atoms"]) - out["charge"]
+    _check(
+        system["label"] == "system"
+        and system["ghost_basis"] is False
+        and system["reference"] == reference
+        and system["electrons"] == electrons
+        and electrons >= mult - 1
+        and (electrons - mult + 1) % 2 == 0
+    )
+    out.update(converged=True, energy_eh=energy, reference=reference)
+    if hf:
+        _check(out["atom_count"] <= 12 and out["charge"] == 0 and mult == 1)
+        out["limitations"].append("HF/STO-3G 仅作教学对照，最小基组和缺失电子相关会限制精度。")
+    else:
+        _check(row["xc"] == "PBE0" and row["grid_level"] == 3 and out["charge"] >= 0)
+        out["limitations"].append("PBE0 未加色散校正，def2-SVP 无弥散函数，需复核基组和网格收敛。")
+    if mult != 1:
+        out["s2"] = _number(system["s2"], minimum=0)
+        out["units"]["s2"] = "ℏ²"
+        out["limitations"].append("非限制参考态，应对照目标自旋检查自旋污染。")
+    if "homo_eh" in system or "lumo_eh" in system:
+        h, l = _number(system["homo_eh"]), _number(system["lumo_eh"])
+        _check(mult == 1 and h <= l)
+        out.update(homo_eh=h, lumo_eh=l)
+        out["units"].update(homo_eh="Eh", lumo_eh="Eh")
+        out["limitations"].append("轨道能级之差不能直接视为光学激发能。")
+    cp_keys = ("interaction_kj_mol", "interaction_cp_kj_mol", "bsse_kj_mol")
+    if not groups:
+        _check(not any(k in row for k in cp_keys))
+        out["limitations"].append("未做片段能量差，整体总能不能给出相互作用能。")
+        return
+    _check(2 <= len(groups) <= 8 and out["charge"] == 0 and mult == 1)
+    for i, indices in enumerate(groups, 1):
+        for ghost in (False, True):
+            step = steps[2 * i - 1 + int(ghost)]
+            expected_label = ("ghost_" if ghost else "fragment_") + str(i)
+            _check(
+                step["label"] == expected_label
+                and step["ghost_basis"] is ghost
+                and step["active"] == indices
+            )
+    plain = math.fsum(_number(s["energy_eh"]) for s in steps[1::2])
+    ghost_total = math.fsum(_number(s["energy_eh"]) for s in steps[2::2])
+    _matches(row["eh_to_kj_mol"], EH_KJ)
+    for key, delta in zip(
+        cp_keys, (energy - plain, energy - ghost_total, plain - ghost_total), strict=True
+    ):
+        out[key] = _matches(row[key], delta * EH_KJ)
+        out["units"][key] = "kJ/mol"
+    out["limitations"].append(
+        "反平衡校正只估计基组重叠误差。冻结几何相互作用能不包含形变、热校正和溶剂贡献。"
+    )
+
+
+def _summary(project, plan, run_id):
+    row = _one(project, run_id)
+    engine = row["engine"]
+    if engine not in ("xtb", "xtb-batch", "pyscf"):
+        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整多帧批次和 PySCF 固定几何单点。")
+    if row.get("status") != "success":
+        raise _Ineligible("仅支持完整成功的计算，不能解读失败、未收敛或部分完成的任务。")
+    pid = project["selected_plan_id"]
+    _check(
+        plan["id"] == pid
+        and plan["ready"] is True
+        and (plan["method"], plan["basis"]) == _LEVELS[pid]
+        and plan["system_ids"] == ["s1"]
+        and row.get("converged", True) is True
+        and row.get("medium", "gas") == "gas"
+        and not plan.get("solvent_model")
+    )
+    xtb = engine != "pyscf"
+    if xtb:
+        _check(pid == "xtb-gfn2" or (engine == "xtb-batch" and pid == "rdkit-conformers"))
+    else:
+        _check(pid in ("hf-sto3g", "pbe0-svp"))
+    method, basis = _LEVELS["xtb-gfn2" if xtb else pid]
+    _check((row["method"], row["basis"]) == (method, basis))
+    (structure,) = project["structures"]
+    (source,) = project["systems"]
+    _check(
+        structure["id"] == source["id"] == "s1"
+        and not structure.get("cell")
+        and not structure.get("periodic")
+        and not any(structure.get("pbc", []))
+        and isinstance(structure["atoms"], list)
+        and structure.get("fragments", []) == source.get("fragments", [])
+    )
+    n = _integer(len(structure["atoms"]), 2 if xtb else 1, 256 if xtb else 24)
+    q = _integer(source["charge"], -6 if xtb else -100, 6 if xtb else 100)
+    m = _integer(source["multiplicity"], 1, 1 if xtb else 100)
+    for key, expected in (("charge", q), ("multiplicity", m)):
+        _integer(structure[key], expected, expected)
+        if xtb or key in row:
+            _integer(row[key], expected, expected)
+    if xtb or "atom_count" in row:
+        _integer(row["atom_count"], n, n)
+    out = {
+        "engine": engine,
+        "status": "success",
+        "method": method,
+        "basis": basis,
+        "medium": "gas",
+        "geometry": "fixed",
+        "atom_count": n,
+        "charge": q,
+        "multiplicity": m,
+        "units": {"energy_eh": "Eh", "charge": "e"},
+        "limitations": [_FIXED],
+    }
+    if engine == "xtb":
+        _xtb(row, out)
+    elif engine == "xtb-batch":
+        _batch(project, row, out)
+    else:
+        _pyscf(row, structure, out)
+    return out
+
+
+def summarize(project, plan, run_id):
+    try:
+        return _summary(project, plan, run_id)
+    except _Ineligible:
+        raise
+    except (KeyError, ValueError, TypeError, IndexError, AttributeError, ArithmeticError):
+        raise ValueError(_INVALID) from None
+
+
+def readout(summary):
+    """Write numbers from the validated record locally, never from generated text."""
+    name = summary["method"]
+    if summary["engine"] == "xtb-batch":
+        low = summary["lowest_frame"]
+        frame = summary["frames"][low - 1]
+        return (
+            f"本机记录 · {name}，共 {summary['frame_count']} 帧。"
+            f"本批最低记录为第 {low} 帧（来源序号 {frame['source_index']}），"
+            f"总能 {frame['energy_eh']:.12g} Eh，批内跨度 {summary['spread_kj_mol']:.6g} kJ/mol。"
+        )
+    if summary["engine"] == "pyscf":
+        name += "/" + summary["basis"]
+    text = f"本机记录 · {name} 固定几何总能 {summary['energy_eh']:.12g} Eh。"
+    if "max_force_eh_bohr" in summary:
+        text += (
+            f"最大力在第 {summary['max_force_atom']} 个原子，"
+            f"模长 {summary['max_force_eh_bohr']:.6g} Eh/bohr。"
+        )
+    if "interaction_cp_kj_mol" in summary:
+        text += (
+            f"冻结几何相互作用能在反平衡校正前为 {summary['interaction_kj_mol']:.6g} kJ/mol，"
+            f"校正后为 {summary['interaction_cp_kj_mol']:.6g} kJ/mol。"
+        )
+    return text
