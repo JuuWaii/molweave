@@ -34,11 +34,11 @@ MODULES = (
 )
 PROJECT_URL = "https://github.com/JuuWaii/molweave"
 LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
+PUBLIC_FILES = ("LICENSE", "NOTICE", "CITATION.cff")
 CATALOG = "molweave/literature/catalog.json"
 REQUIRED = {
     "README.md",
-    "LICENSE",
-    "NOTICE",
+    *PUBLIC_FILES,
     "molweave/assistant/_protocol.py",
     "molweave/assistant/_results.py",
     "molweave/assistant/_transport.py",
@@ -46,6 +46,7 @@ REQUIRED = {
     "molweave/bibliography/_normalize.py",
     "molweave/bibliography/_tagged.py",
     "molweave/chemistry/tight_binding.py",
+    "molweave/chemistry/alpb.py",
     "molweave/chemistry/distance.py",
     "molweave/chemistry/relaxation.py",
     "molweave/chemistry/frequencies.py",
@@ -56,6 +57,8 @@ REQUIRED = {
     "molweave/cnjournals/_query.py",
     "molweave/literature/records.py",
     "molweave/compute/_xtb.py",
+    "molweave/compute/_alpb.py",
+    "molweave/compute/_alpb_worker.py",
     "molweave/compute/_distance.py",
     "molweave/compute/_xtb_worker.py",
     "molweave/compute/_opt_worker.py",
@@ -68,10 +71,13 @@ REQUIRED = {
     "molweave/examples.py",
     "molweave/batches.py",
     "molweave/distance.py",
+    "molweave/solvation.py",
     "molweave/library.py",
     "molweave/relaxation.py",
     "molweave/frequencies.py",
     "molweave/ensemble/_batch.py",
+    "molweave/ensemble/_alpb.py",
+    "molweave/ensemble/_alpb_plots.py",
     "molweave/ensemble/_distance.py",
     "molweave/ensemble/_relax_plots.py",
     "molweave/ensemble/_frequency_plots.py",
@@ -82,6 +88,8 @@ REQUIRED = {
     "molweave/cnjournals/_crossref.py",
     "molweave/ensemble/_comparison.py",
     "web/assets/batch.js",
+    "web/assets/alpb.js",
+    "web/assets/citation.js",
     "web/assets/catalog.js",
     "web/assets/curation.js",
     "web/assets/distance.js",
@@ -97,6 +105,7 @@ REQUIRED = {
     "molweave/literature/doi.py",
     "molweave/literature/doaj.py",
     "molweave/literature/journal.py",
+    "molweave/literature/software.py",
     "molweave/attribution.py",
     "molweave/records.py",
     "molweave/consent.py",
@@ -166,8 +175,7 @@ def selected(name):
         return p.suffix in {".js", ".css", ".png", ".svg", ".webp", ".woff2", ".txt", ".md"}
     return name in {
         "README.md",
-        "LICENSE",
-        "NOTICE",
+        *PUBLIC_FILES,
         "LICENSE.md",
         "LICENSE.txt",
         "CHANGELOG.md",
@@ -180,7 +188,8 @@ def selected(name):
 FREQUENCY_FIXTURES = "tests/compute/evidence/xtb-frequencies/"
 TIGHT_FIXTURES = "tests/compute/evidence/xtb-tight/"
 DISTANCE_FIXTURES = "tests/compute/evidence/xtb-gfn2/distance/"
-REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES, DISTANCE_FIXTURES)
+ALPB_FIXTURES = "tests/compute/evidence/xtb-alpb/"
+REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES, DISTANCE_FIXTURES, ALPB_FIXTURES)
 
 
 def check_resources(names):
@@ -225,6 +234,11 @@ DEV_FILES = {
     *(
         f"{DISTANCE_FIXTURES}s1-xtb-f{frame:02d}{suffix}"
         for frame in (1, 2, 3)
+        for suffix in ("-job.json", "-raw.json", ".out")
+    ),
+    *(
+        f"{ALPB_FIXTURES}s1-xtb-{medium}{suffix}"
+        for medium in ("gas", "alpb")
         for suffix in ("-job.json", "-raw.json", ".out")
     ),
     "tests/release/glyme.json",
@@ -276,8 +290,7 @@ def snapshot(preview=False, *, development=None):
                 "web",
                 *(["packaging", "tests", *sorted(DEV_FILES)] if development is not None else []),
                 "requirements.txt",
-                "LICENSE",
-                "NOTICE",
+                *PUBLIC_FILES,
                 "CHANGELOG.md",
                 "README.md",
             )
@@ -389,6 +402,31 @@ def check_catalog(content):
             raise ValueError("离线文献题录或方法证据不完整")
 
 
+def check_citation(data, version):
+    """Accept this project's fixed CFF layout without executing packaged code or parsing YAML."""
+    fields = data.decode("utf-8").replace("\r\n", "\n").removesuffix("\n").split("\n")
+    message = fields.pop(1) if len(fields) > 1 else ""
+    expected = [
+        "cff-version: 1.2.0",
+        "type: software",
+        'title: "MolWeave 机理谱"',
+        "authors:",
+        '  - name: "MolWeave contributors"',
+        f'version: "{version}"',
+        f'repository-code: "{PROJECT_URL}"',
+        f'url: "{PROJECT_URL}"',
+        f'license-url: "{PROJECT_URL}/blob/main/LICENSE"',
+    ]
+    if (
+        fields != expected
+        or not re.fullmatch(r'message: "[^"\\\x00-\x1f]*"', message)
+        or "下载、使用、修改和分发时保留 MolWeave 的来源与署名" not in message
+        or "非商业免费，商用须事先另获书面许可" not in message
+        or "Commercial use requires prior written permission." not in message
+    ):
+        raise ValueError("请核对 CITATION.cff 中的软件版本、来源、作者和许可声明")
+
+
 def validate_app(app):
     if missing := REQUIRED - app.keys():
         raise ValueError(f"应用尚不完整 {sorted(missing)}")
@@ -411,12 +449,15 @@ def validate_app(app):
         if name.endswith(".py"):
             compile(data, name, "exec")
     check_frontend(app)
-    match = re.search(
-        rb'__version__\s*=\s*["\x27]([0-9][a-zA-Z0-9.\-]*)["\x27]', app["molweave/__init__.py"]
+    versions = re.findall(
+        rb'(?m)^__version__[ \t]*=[ \t]*["\x27]([0-9][a-zA-Z0-9.\-]*)["\x27][ \t]*\r?$',
+        app["molweave/__init__.py"],
     )
-    if not match:
-        raise ValueError("缺少版本号")
-    return match[1].decode()
+    if len(versions) != 1:
+        raise ValueError("请在 molweave/__init__.py 中明确指定唯一版本号")
+    version = versions[0].decode()
+    check_citation(app["CITATION.cff"], version)
+    return version
 
 
 def native(target, name, data):
@@ -508,9 +549,9 @@ def launchers(target):
         )
         data = (inputs.HERE / "launch" / src).read_bytes().replace(b"\r\n", b"\n")
         if name == "START-HERE.txt" and not all(
-            term.encode() in data for term in ("LICENSE", "NOTICE", PROJECT_URL, LICENSE_ID)
+            term.encode() in data for term in (*PUBLIC_FILES, PROJECT_URL, LICENSE_ID)
         ):
-            raise ValueError("启动说明缺少许可与来源信息")
+            raise ValueError("启动说明缺少许可、来源或软件引用信息")
         if name.endswith(".cmd"):
             data = data.replace(b"\n", b"\r\n")
         yield name, data, name.endswith((".sh", ".command"))

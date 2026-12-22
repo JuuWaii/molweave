@@ -95,7 +95,40 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     launcher.check_local_previews()
     launcher.check_distance_and_journal()
+    launcher.check_solvent_preview()
+    launcher.check_software_citation()
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"id": "xtb-gfn2"},
+        {"engines": ["xtb"]},
+        {"convention": "reference"},
+        {"solvent": "water"},
+        {"solvent_zh": "水"},
+    ],
+)
+def test_paired_example_must_keep_its_solvent_and_engine(launcher, monkeypatch, changed):
+    from molweave import chemistry
+
+    original = chemistry.alpb_xtb_plan
+    monkeypatch.setattr(chemistry, "alpb_xtb_plan", lambda project: original(project) | changed)
+    with pytest.raises(RuntimeError, match="ALPB"):
+        launcher.check_solvent_preview()
+
+
+@pytest.mark.parametrize("name", ["CITATION.cff", "MolWeave.ris", "MolWeave.enw", "MolWeave.bib"])
+def test_citation_files_must_match_running_software(launcher, monkeypatch, name):
+    from molweave import __version__, attribution
+
+    files = attribution.software_files()
+    # The version in the note may still be current while the actual record is stale.
+    files[name] = files[name].replace(__version__.encode(), b"0.0.0-stale", 1)
+    monkeypatch.setattr(attribution, "software_files", lambda: files)
+    with pytest.raises(RuntimeError, match="软件引用"):
+        launcher.check_software_citation()
 
 
 @pytest.mark.parametrize("error", ["frame", "distance", "issn", "provider"])

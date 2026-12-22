@@ -38,7 +38,7 @@ def check_frequency_math(np):
         raise RuntimeError("频率分析所需的 NumPy 线性代数自检失败，请核对便携包。")
 
 
-def example_project(project):
+def example_project(project, plan_id="xtb-gfn2"):
     """Prepare a fresh in-memory example, without creating a user project."""
     from molweave import __version__, chemistry, visual
 
@@ -46,7 +46,7 @@ def example_project(project):
     system["id"] = "s1"
     project.update(
         version=__version__,
-        selected_plan_id="xtb-gfn2",
+        selected_plan_id=plan_id,
         structures=[visual.prepare_structure(system)],
     )
     project["plans"] = chemistry.propose_plans(project)
@@ -102,6 +102,47 @@ def check_distance_and_journal():
         raise RuntimeError("单刊 ISSN 预览自检失败，请核对程序版本。")
 
 
+def check_solvent_preview():
+    """The paired example must not silently fall back to the gas-only plan."""
+    from molweave import chemistry
+
+    project = example_project(chemistry.xtb_alpb_example(), "xtb-alpb")
+    plan = chemistry.alpb_xtb_plan(project)
+    if (
+        plan.get("id") != "xtb-alpb"
+        or plan.get("engines") != ["xtb-alpb"]
+        or plan.get("solvent") != "acetonitrile"
+        or plan.get("solvent_zh") != "乙腈"
+        or plan.get("convention") != "gsolv"
+    ):
+        raise RuntimeError("乙腈 ALPB 配对方案自检失败，请核对程序版本。")
+
+
+def check_software_citation():
+    """Check the same offline citation data offered by the workbench, without a project."""
+    from molweave import __version__, attribution
+
+    files = attribution.software_files()
+    citation = attribution.software_citation()
+    versions = {
+        "CITATION.cff": f'version: "{__version__}"',
+        "MolWeave.ris": f"ET  - {__version__}",
+        "MolWeave.enw": f"%7 {__version__}",
+        "MolWeave.bib": f"  version = {{{__version__}}},",
+    }
+    if (
+        citation.get("version") != __version__
+        or citation.get("license_url") != attribution.LICENSE_URL
+        or not all(
+            marker.encode() in files.get(name, b"").splitlines()
+            and attribution.SOURCE.encode() in files[name]
+            and attribution.AUTHOR.encode() in files[name]
+            for name, marker in versions.items()
+        )
+    ):
+        raise RuntimeError("软件引用与运行版本或来源不符，请核对发行包。")
+
+
 def check():
     from io import BytesIO
 
@@ -147,6 +188,8 @@ def check():
         chemistry.xtb_batch_example,
         chemistry.xtb_distance_example,
         chemistry.distance_xtb_plan,
+        chemistry.alpb_solvents,
+        ensemble.compare_alpb,
         ensemble.prepare_xtb_frames,
         ensemble.prepare_distance_frames,
         ensemble.compare_xtb,
@@ -162,6 +205,9 @@ def check():
         compute.verify_xtb_relaxation,
         compute.verify_xtb_frequencies,
         compute.verify_xtb_distance,
+        compute.write_alpb_inputs,
+        compute.run_xtb_alpb,
+        compute.verify_xtb_alpb,
         cnjournals.preview_crossref,
         cnjournals.preview_doaj,
         cnjournals.search_doaj,
@@ -186,6 +232,8 @@ def check():
     check_frequency_math(np)
     check_local_previews()
     check_distance_and_journal()
+    check_solvent_preview()
+    check_software_citation()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

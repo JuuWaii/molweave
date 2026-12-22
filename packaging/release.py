@@ -75,7 +75,7 @@ def collect(folder, commit, *, tested=None):
         "assets": rows,
     }
     data = "".join(f"{r['sha256']}  {r['name']}\n" for r in rows)
-    for name in ("LICENSE", "NOTICE"):
+    for name in bundle.PUBLIC_FILES:
         (folder / name).write_bytes(app[name])
     (folder / "RELEASE.json").write_bytes(bundle.encoded(report))
     (folder / "SHA256SUMS").write_bytes(data.encode("ascii"))

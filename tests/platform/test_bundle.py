@@ -20,6 +20,8 @@ import bundle
 def app():
     files = dict.fromkeys(bundle.REQUIRED, b"# fixture")
     files["molweave/__init__.py"] = b'__version__ = "0.0.0-test"'
+    citation = (ROOT / "CITATION.cff").read_bytes()
+    files["CITATION.cff"] = re.sub(rb'(?m)^version: "[^"]+"', b'version: "0.0.0-test"', citation)
     files["LICENSE"] = files["NOTICE"] = f"{bundle.LICENSE_ID} {bundle.PROJECT_URL}".encode()
     files["README.md"] = files["NOTICE"]
     files["requirements.txt"] = (ROOT / "requirements.txt").read_bytes()
@@ -107,6 +109,7 @@ def test_reproducible_and_offline(app, tmp_path):
         manifest = json.loads(archive.read("MolWeave/MANIFEST.json"))
         assert "molweave/solid/__init__.py" in manifest
         assert "install-online.sh" in manifest
+        assert archive.read("MolWeave/CITATION.cff") == app["CITATION.cff"]
         assert manifest["web/index.html"] == hashlib.sha256(app["web/index.html"]).hexdigest()
         assert not any(n.startswith("runtime/") for n in manifest)
         archive.extractall(tmp_path)
@@ -140,6 +143,25 @@ def test_bad_manifest_fails(app, tmp_path):
             data = original.read(info)
             out.writestr(info, b"# changed" if info.filename.endswith("/server.py") else data)
     with pytest.raises(ValueError, match="SHA-256"):
+        bundle.verify(altered)
+
+
+def test_wrong_citation_version_rejected_even_with_updated_manifest(app, tmp_path):
+    path = tmp_path / "clean.zip"
+    altered = tmp_path / "stale.zip"
+    bundle.write_zip(path, app, "source", "TEST")
+    old = app["CITATION.cff"].replace(b"0.0.0-test", b"0.7.0")
+    with ZipFile(path) as original, ZipFile(altered, "w") as out:
+        for info in original.infolist():
+            data = original.read(info)
+            if info.filename == "MolWeave/CITATION.cff":
+                data = old
+            if info.filename == "MolWeave/MANIFEST.json":
+                manifest = json.loads(data)
+                manifest["CITATION.cff"] = hashlib.sha256(old).hexdigest()
+                data = bundle.encoded(manifest)
+            out.writestr(info, data)
+    with pytest.raises(ValueError, match="CITATION.cff"):
         bundle.verify(altered)
 
 
@@ -309,6 +331,7 @@ def test_runtime_excludes_unused_clients_and_unlicensed_fonts():
     [
         "LICENSE",
         "NOTICE",
+        "CITATION.cff",
         "molweave/assistant/_transport.py",
         "molweave/assistant/_protocol.py",
         "molweave/chemistry/tight_binding.py",
@@ -338,6 +361,7 @@ def test_attribution_applies_to_every_archive(app):
         for token in [
             "LICENSE",
             "NOTICE",
+            "CITATION.cff",
             bundle.LICENSE_ID,
             bundle.PROJECT_URL,
             "MolWeave 机理谱 · MolWeave contributors",
@@ -349,6 +373,47 @@ def test_attribution_applies_to_every_archive(app):
             f"licenses/LICENSE.{name}.txt"
             for name in ("boost", "RingDecomposerLib", "chemdraw", "coordgenlibs", "maeparser", "inchi")
         }
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("cff-version: 1.2.0", "cff-version: 1.0.0"),
+        ("0.0.0-test", "0.7.0"),
+        ("MolWeave contributors", "Another author"),
+        ("MolWeave 机理谱", "Unknown"),
+        ("type: software", "type: dataset"),
+        ("非商业免费，商用须事先另获书面许可", ""),
+        ("Commercial use requires prior written permission.", ""),
+        ("repository-code: ", "repository-code: https://example.invalid/\nextra: "),
+        ("url: ", "url: file:///tmp/example\nextra: "),
+        ("/blob/main/LICENSE", "/blob/main/README.md"),
+        ("authors:", 'version: "1.0.0"\nauthors:'),
+        ("authors:", 'doi: "unverified"\nauthors:'),
+    ],
+)
+def test_citation_metadata_cannot_drift(app, before, after):
+    raw = app["CITATION.cff"]
+    app["CITATION.cff"] = raw.replace(before.encode(), after.encode(), 1)
+    assert app["CITATION.cff"] != raw
+    with pytest.raises(ValueError, match="CITATION.cff"):
+        bundle.validate_app(app)
+
+
+def test_repository_citation_matches_running_version():
+    from molweave import __version__
+
+    bundle.check_citation((ROOT / "CITATION.cff").read_bytes(), __version__)
+    assert not bundle.selected("projects/CITATION.cff")
+    assert not bundle.selected("molweave/CITATION.cff")
+
+
+def test_citation_cannot_match_only_a_commented_or_duplicate_version(app):
+    name = "molweave/__init__.py"
+    original = app[name]
+    for extra in (b"# ", b'__version__ = "0.7.0"\n'):
+        with pytest.raises(ValueError, match="唯一版本号"):
+            bundle.validate_app({**app, name: extra + original})
 
 
 @pytest.mark.parametrize("module", ["cnjournals", "bibliography"])
@@ -383,6 +448,8 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/xtb-tight/experiment.out",
         "tests/compute/evidence/xtb-gfn2/distance/private.json",
         "tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f04.out",
+        "tests/compute/evidence/xtb-alpb/s1-xtb-water-job.json",
+        "tests/compute/evidence/xtb-alpb/user.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -479,12 +546,20 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
     with pytest.raises(ValueError, match="应用文件"):
         release.collect(tmp_path, sha)
     app["README.md"] = doc
+    # A valid record alone cannot substitute for the bytes in the accepted commit.
+    citation = app["CITATION.cff"]
+    app["CITATION.cff"] = citation.rstrip(b"\r\n")
+    with pytest.raises(ValueError, match="应用文件"):
+        release.collect(tmp_path, sha)
+    app["CITATION.cff"] = citation
     with pytest.raises(ValueError, match="原生实测记录"):
         release.collect(tmp_path, sha, tested=tmp_path / "absent")
     assert not (tmp_path / "SHA256SUMS").exists() and not (tmp_path / "RELEASE.json").exists()
     report = release.collect(tmp_path, sha)
     assert report["commit"] == sha and report["assets"][0]["sha256"] == digest
     assert report["license"] == bundle.LICENSE_ID and report["source"] == bundle.PROJECT_URL
+    for name in ("LICENSE", "NOTICE", "CITATION.cff"):
+        assert (tmp_path / name).read_bytes() == app[name]
     assert (tmp_path / "SHA256SUMS").read_text() == line
     assert json.loads((tmp_path / "RELEASE.json").read_bytes()) == report
     with pytest.raises(ValueError, match="不得混入"):
@@ -497,6 +572,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/assistant/_results.py",
         "molweave/batches.py",
         "molweave/distance.py",
+        "molweave/solvation.py",
         "molweave/chemistry/batch.py",
         "molweave/library.py",
         "molweave/relaxation.py",
@@ -504,6 +580,9 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/chemistry/frequencies.py",
         "molweave/chemistry/relaxation.py",
         "molweave/chemistry/distance.py",
+        "molweave/chemistry/alpb.py",
+        "molweave/compute/_alpb.py",
+        "molweave/compute/_alpb_worker.py",
         "molweave/compute/_opt_worker.py",
         "molweave/compute/_freq_worker.py",
         "molweave/compute/_frequencies.py",
@@ -514,6 +593,8 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/curation/_fields.py",
         "molweave/curation/requirements.txt",
         "molweave/ensemble/_batch.py",
+        "molweave/ensemble/_alpb.py",
+        "molweave/ensemble/_alpb_plots.py",
         "molweave/ensemble/_distance.py",
         "molweave/ensemble/_relax_plots.py",
         "molweave/ensemble/_frequency_plots.py",
@@ -524,8 +605,11 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/literature/doi.py",
         "molweave/literature/doaj.py",
         "molweave/literature/journal.py",
+        "molweave/literature/software.py",
         "molweave/cnjournals/_crossref.py",
         "web/assets/batch.js",
+        "web/assets/alpb.js",
+        "web/assets/citation.js",
         "web/assets/catalog.js",
         "web/assets/frequency.js",
         "web/assets/issn.js",
@@ -550,6 +634,9 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
     dev = {
         "tests/release/xtb_batch.py": b"# test",
         "tests/release/xtb_distance.py": b"# test",
+        "tests/release/xtb_alpb.py": b"# test",
+        "tests/release/software_citation.py": b"# test",
+        "tests/release/test_alpb_release.py": b"# test",
         "tests/release/test_distance_release.py": b"# test",
         "tests/release/xtb_relax.py": b"# test",
         "tests/release/curation.py": b"# test",
@@ -563,6 +650,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "web/tests/frequencies.cjs": b"// test",
         "web/tests/refinement.cjs": b"// test",
         "web/tests/distance.cjs": b"// test",
+        "web/tests/alpb.cjs": b"// test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
         **{
             f"tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f{frame}{suffix}": b"fixture"
@@ -579,6 +667,10 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
+    for medium in ("gas", "alpb"):
+        for suffix in ("-job.json", "-raw.json", ".out"):
+            name = f"tests/compute/evidence/xtb-alpb/s1-xtb-{medium}{suffix}"
+            dev[name] = (ROOT / name).read_bytes()
     assert all(bundle.developer_file(n) and not bundle.selected(n) for n in dev)
     bundle.check_resources(dev)
     for name in [
@@ -589,6 +681,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/compute/evidence/xtb-tight/personal.json",
         "tests/compute/evidence/xtb-tight/private.out",
         "tests/compute/evidence/xtb-gfn2/distance/s2-xtb-f01-job.json",
+        "tests/compute/evidence/xtb-alpb/private.json",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

@@ -133,6 +133,8 @@ def test_portable_check_does_not_contend_with_running_service(tmp_path):
     shutil.copytree(
         ROOT / "molweave", bundle / "molweave", ignore=shutil.ignore_patterns("__pycache__")
     )
+    for name in ("LICENSE", "NOTICE", "CITATION.cff", "README.md"):
+        shutil.copyfile(ROOT / name, bundle / name)
     (bundle / "web").mkdir()
     shutil.copyfile(ROOT / "web/index.html", bundle / "web/index.html")
     manifest = {

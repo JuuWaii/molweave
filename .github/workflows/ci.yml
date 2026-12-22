@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       xtb:
-        description: 授权四平台联网安装并启用 GFN2-xTB，实算单点、多帧、片段距离采样、标准与精细松弛及频率，离线核对选页与单刊 ISSN。全部通过后汇总，关闭时仅生成诊断包
+        description: 授权四平台联网安装并启用 GFN2-xTB，实算气相与 ALPB 配对、单点、多帧、片段距离采样、标准与精细松弛及频率。离线核对软件引用、选页和单刊 ISSN。全部通过后汇总，关闭时仅生成诊断包
         type: boolean
         default: true
 
@@ -101,7 +101,7 @@ jobs:
       - name: Build the application source ZIP once
         if: matrix.target == 'linux-x86_64'
         run: python -IB packaging/bundle.py build --target source
-      - name: Verify, extract and exercise the actual launchers
+      - name: Check launchers, software citation files and offline previews in each ZIP
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/check_portable.py dist/bundles "$GITHUB_SHA"
@@ -145,7 +145,7 @@ jobs:
       - name: Prepare headless Chrome tests for the packaged UI
         if: matrix.target == 'linux-x86_64'
         run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-      - name: Verify installer, xTB jobs, distance sampling, refinement, frequencies and offline ISSN paging
+      - name: Verify installer, xTB gas and ALPB pair, batches, distance, refinement, frequencies and ISSN
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" --receipt dist/tested ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}
