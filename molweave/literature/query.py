@@ -6,6 +6,7 @@ import re
 import unicodedata
 from datetime import date
 
+from .journal import journal_filter
 from .online import METHODS, TOPICS, UPSTREAMS, endpoint, parameters, query_suffix
 
 SOURCES = tuple(UPSTREAMS)
@@ -364,7 +365,20 @@ def validate_page(page, sources):
 
 
 def build_preview(
-    project, plan, topics, method, *, terms, sources, date_from, date_to, limit, start, today, page=1
+    project,
+    plan,
+    topics,
+    method,
+    *,
+    terms,
+    sources,
+    date_from,
+    date_to,
+    limit,
+    start,
+    today,
+    page=1,
+    journal_issn=None,
 ):
     sources = list(SOURCES[:2]) if sources is None else sources
     if (
@@ -376,11 +390,17 @@ def build_preview(
         raise ValueError(f"请选择 1 至 {len(SOURCES)} 个有效检索入口，不可重复")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
+    scope = journal_filter(journal_issn, sources)
     validate_page(page, sources)
     first, last = _date_option(date_from, start), _date_option(date_to, today)
     if not date(1000, 1, 1) <= first <= last <= today:
         raise ValueError("请确认起止日期顺序，结束日期不得晚于今天")
     warnings = []
+    if scope:
+        warnings.append(
+            f"限定 ISSN {scope['journal_issn']}，只保留题录中明确列出该号的文章。"
+            "同刊的其他纸本或电子刊号不自动替代，命中不代表方法、收录或分区已核实。"
+        )
     systems = _systems(project)
     defect_terms = _unique(
         [
@@ -458,7 +478,7 @@ def build_preview(
                 f"国内期刊（{name}）与通用 {name} 共享数据和限额。重复命中只计一条，失败不自动切换来源。"
             )
             continue
-        params = parameters(source, terms, first, last, limit, page=page)
+        params = parameters(source, terms, first, last, limit, page=page, **scope)
         suffix = query_suffix(source, params)
         if len(suffix) > 7500:
             raise ValueError("检索式编码后过长，请减少关键词")
@@ -477,6 +497,7 @@ def build_preview(
                 "upstream": UPSTREAMS[source],
                 "page": page,
                 "limit": limit,
+                **scope,
                 "query": f"GET {target} · {query}",
                 "params": params,
                 "endpoint": target,
@@ -493,6 +514,7 @@ def build_preview(
         "date_to": last.isoformat(),
         "limit": limit,
         "page": page,
+        **scope,
         "systems": systems,
         "mechanisms": mechanisms,
         "method": known_method,

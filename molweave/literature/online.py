@@ -13,6 +13,8 @@ from threading import Lock
 from time import monotonic, sleep
 from urllib.parse import quote, urlencode
 
+from .journal import article_issns
+
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
 TOPICS = {
     "hbond": "hydrogen bond",
@@ -180,19 +182,27 @@ def endpoint(source):
     return f"https://{host}{path}"
 
 
-def parameters(source, terms, start, end, limit, *, legacy=False, page=1):
+def parameters(source, terms, start, end, limit, *, legacy=False, page=1, journal_issn=None):
     paged = {"page": page} if page > 1 else {}
+    if journal_issn is not None and (legacy or source not in ("crossref", "doaj")):
+        raise ValueError("单刊 ISSN 只适用于通用 Crossref 和 DOAJ 的显式检索。")
     if source == "doaj":
         from .doaj import expression
 
-        return {"expression": expression(terms, start, end), "pageSize": limit, **paged}
+        expr = expression(terms, start, end)
+        if journal_issn:
+            expr = f'bibjson.journal.issns:"{journal_issn}" AND {expr}'
+        return {"expression": expr, "pageSize": limit, **paged}
     if source == "crossref":
+        filters = f"type:journal-article,from-pub-date:{start},until-pub-date:{end}"
+        if journal_issn:
+            filters += f",issn:{journal_issn}"
         return {
             **({} if legacy else {"query.title": terms[0]}),
             "query.bibliographic": " ".join(terms),
             "rows": limit,
             **({"offset": (page - 1) * limit} if page > 1 else {}),
-            "filter": f"type:journal-article,from-pub-date:{start},until-pub-date:{end}",
+            "filter": filters,
             "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
             "published-online,published-print,published,ISSN,update-to",
         }
@@ -246,7 +256,7 @@ def _read_json(host, target, deadline):
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.6", "Accept": "application/json"},
+            headers={"User-Agent": "MolWeave/0.7", "Accept": "application/json"},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())
@@ -648,6 +658,8 @@ def _fetch(query, terms, start, end, requested_limit=15):
     label = _LABELS[source]
     params = query["params"]
     page = query.get("page", 1)
+    journal_issn = query.get("journal_issn")
+    rejected_issn = 0
 
     def result(status, rows, detail):
         imprecise = sum(len(r["date"]) < 10 for r in rows)
@@ -658,11 +670,18 @@ def _fetch(query, terms, start, end, requested_limit=15):
             detail += f" 其中 {incomplete} 条题录不完整，暂不可导出。"
         if status == "ok" and (imprecise or incomplete):
             status = "partial"
+        scope = {}
+        if journal_issn:
+            scope = {"journal_issn": journal_issn, "rejected_issn": rejected_issn}
+            detail = f"限定 ISSN {journal_issn}。{detail}"
+            if rejected_issn:
+                detail += f" 已排除 {rejected_issn} 条刊号缺失、无效、冲突或不匹配的记录。"
         return rows, {
             "source": source,
             "upstream": UPSTREAMS[source],
             "page": page,
             "limit": requested_limit,
+            **scope,
             "status": status,
             "count": len(rows),
             "imprecise_dates": imprecise,
@@ -741,9 +760,18 @@ def _fetch(query, terms, start, end, requested_limit=15):
     rows = []
     for position, raw in enumerate(data[:limit], 1):
         try:
+            if journal_issn:
+                actual = article_issns(source, raw)
+                if journal_issn not in actual:
+                    rejected_issn += 1
+                    continue
             record = parse(raw)
             if not record:
                 continue
+            if journal_issn:
+                # Keep all actual ISSNs. The requested code might be the second
+                # one, and must not replace the journal's other edition.
+                record["issns"] = actual
             published = record["date"]
             if not start[: len(published)] <= published <= end[: len(published)]:
                 continue
@@ -782,12 +810,12 @@ def _fetch(query, terms, start, end, requested_limit=15):
         )
     if not data:
         return result("empty", [], "此页未返回题录，可更换页码、关键词或日期后重新预览。")
-    if len(rows) < len(data[:limit]):
-        return result(
-            "partial" if rows else "empty",
-            rows,
-            f"保留 {len(rows)} 条，已跳过 {len(data[:limit]) - len(rows)} 条日期不符或格式不支持的记录。",
-        )
+    skipped = len(data[:limit]) - len(rows) - rejected_issn
+    if skipped or rejected_issn:
+        detail = f"保留 {len(rows)} 条。"
+        if skipped:
+            detail = f"保留 {len(rows)} 条，已跳过 {skipped} 条日期不符或格式不支持的记录。"
+        return result("partial" if rows else "empty", rows, detail)
     return result("ok", rows, f"返回 {len(rows)} 条题录。")
 
 

@@ -420,6 +420,7 @@ def _merge_pair(old, new):
             row.get("mode", "keyword"),
             row.get("page"),
             row.get("limit"),
+            row.get("journal_issn"),
             row.get("metadata_url"),
             row.get("source_id"),
             row.get("import_format"),

@@ -453,6 +453,7 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
                 ref["evidence"] += " · DOAJ 仅提供文章题录，期刊语种不代表文章语种。"
             pages = dict.fromkeys(
                 f"{LABELS[r['source']]} 第 {r['page']} 页（每页 {r['limit']} 条）"
+                + (f" 单刊 ISSN {r['journal_issn']}" if r.get("journal_issn") else "")
                 for r in ref["source_records"]
                 if r.get("mode") == "keyword"
                 and r.get("source") in UPSTREAMS
@@ -490,6 +491,7 @@ def preview_search(
     date_to: str | None = None,
     limit: int = 15,
     page: int = 1,
+    journal_issn: str | None = None,
     as_of: date | None = None,
 ) -> dict:
     """Build the actual provider parameters locally, before requesting permission."""
@@ -512,6 +514,7 @@ def preview_search(
         date_to=date_to,
         limit=limit,
         page=page,
+        journal_issn=journal_issn,
         start=window_start(today),
         today=today,
     )
@@ -630,6 +633,8 @@ def _interactive(refs, plan, preview, warnings):
         for paper in rows:
             ref = _reference({**paper, "searched_at": searched_at}, None, plan)
             ref["source_records"][0].update(page=preview["page"], limit=preview["limit"])
+            if "journal_issn" in preview:
+                ref["source_records"][0]["journal_issn"] = preview["journal_issn"]
             rows_online.append(ref)
     combined = merge_references([*refs.values(), *rows_online])
     refs.clear()
@@ -660,11 +665,14 @@ def search_literature(
     date_to: str | None = None,
     limit: int = 15,
     page: int = 1,
+    journal_issn: str | None = None,
 ) -> list[dict]:
     if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
         raise ValueError("请提供项目、方案和明确的联网选项")
     if any(not isinstance(plan.get(k, ""), str) for k in ("method", "basis", "id")):
         raise ValueError("方案方法、基组和标识应为文本")
+    if journal_issn is not None and (not online or terms is None or sources is None):
+        raise ValueError("单刊 ISSN 检索须先预览公开检索词和支持的来源，并授权本次联网。")
     validate_page(page, sources if isinstance(sources, list) else [])
     if page > 1 and (not online or terms is None or sources is None):
         raise ValueError("指定页码须先预览公开检索词与来源，并单独授权本次联网。")
@@ -701,6 +709,7 @@ def search_literature(
                 date_to=date_to,
                 limit=limit,
                 page=page,
+                journal_issn=journal_issn,
                 as_of=today,
             )
             info = _interactive(refs, plan, preview, warnings)

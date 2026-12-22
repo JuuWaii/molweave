@@ -95,7 +95,7 @@ def _issn(s: str) -> str:
     if not s:
         return ""
     if not re.fullmatch(r"[0-9]{4}-?[0-9]{3}[0-9Xx]", s):
-        raise ValueError("ISSN 格式应为 1234-567X")
+        raise ValueError("ISSN 格式应为 1050-124X 或 1050124X")
     digits = s.upper().replace("-", "")
     total = sum((8 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(digits))
     if total % 11:
