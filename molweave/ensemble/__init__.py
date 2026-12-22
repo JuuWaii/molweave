@@ -1,5 +1,6 @@
 """Local conformer screening and analysis of nonperiodic XYZ ensembles."""
 
+from ._alpb import compare_alpb
 from ._batch import prepare_xtb_frames
 from ._comparison import compare_xtb
 from ._conformers import run_calculation
@@ -11,6 +12,7 @@ from ._trajectory import analyze_trajectory
 
 __all__ = [
     "analyze_trajectory",
+    "compare_alpb",
     "compare_xtb",
     "displace_frequency_mode",
     "prepare_distance_frames",

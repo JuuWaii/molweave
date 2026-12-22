@@ -1,6 +1,6 @@
-# 构象筛查、多帧 XYZ 统计、批量单点、局部松弛与振型分析
+# 构象筛查、多帧 XYZ 统计、单点对照、局部松弛与振型分析
 
-复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计、批次与松弛预览、已存振型的回读和导出可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点、局部松弛和谐振频率实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
+复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计、批次与松弛预览、已存振型的回读和导出可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。气相与 ALPB 配对、批量单点、局部松弛和谐振频率实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
 
 ## 接入
 
@@ -16,6 +16,16 @@
 [ETKDGv3](https://www.rdkit.org/docs/source/rdkit.Chem.rdDistGeom.html) 单线程、种子 1729，目标 24 个，每个最多 30 次嵌入尝试。从 SMILES 重新加氢采样。每个最多 500 步 [MMFF94s 最小化](https://www.rdkit.org/docs/source/rdkit.Chem.rdForceFieldHelpers.html)，仅接受收敛码 0、坐标和势能有限、从三维反推的立体化学一致的项。无有效构象抛出错误，未全部通过标为 partial。按势能升序与已有代表依次比对，固定重原子编号，等权对齐 RMSD ≤ 0.35 Å 且相差 ≤ 0.10 kcal/mol 时归并。可能合并仅氢取向不同的构象或保留对称等价项。势能只供初筛，不能判定全局最低、自由能、布居或速率。
 
 输出代表构象 SDF、多帧 XYZ、最低势能 XYZ、代表表和逐项审计 CSV。代表序号从 1 开始，原始 RDKit ID 从 0 开始。可用时取首个两侧有重原子邻居、两端非 sp 的非环单键，各取编号最小的重原子邻居定义二面角。图中至多显示 5 个代表的二面角示意。
+
+## 气相与 ALPB 配对单点
+
+`compare_alpb(project, plan, out_dir, *, results)` 只接收已选 `xtb-alpb` 方案和本次依次生成的气相、ALPB 两条记录。限一个已准备的 2–256 原子非周期闭壳层单重态体系，须明确指定一种支持的介质。工作台核验输入、日志和原始数值。本模块再核对坐标、原子顺序、电荷、电子态、单位、数值设置与两侧收敛记录。两次独立计算共享同一几何和取向、同一总时限。ALPB 使用 `gsolv` 约定，300 K 只用于电子占据。
+
+- `s1-xtb-alpb-comparison.csv` 逐行列出气相、ALPB 的状态、总能（Eh）、最大原子力（Eh/bohr）和序号。仅完整配对时，在 ALPB 行给出**ALPB 减气相**的总能差（Eh、kJ/mol）。负值表示该构型的 ALPB 模型总能较低。
+- `s1-xtb-alpb-atoms.csv` 按输入顺序从 1 编号，给出两侧部分电荷（e）、三维力及模长（Eh/bohr）。力等于能量的负梯度。变化量同样取 ALPB 减气相，`norm_delta_force_eh_bohr` 先逐分量相减再取模，能反映等模长力的方向变化。
+- 完整成功时另出两组同名 PNG、SVG。能量图以零差值为中心。逐原子图分别按电荷变化绝对值、力矢量变化模长各列最多 8 个原子，左右两列的原子顺序可能不同。任一侧失败则只出两份 CSV，失败侧数值及全部差值留空。来源或单位矛盾时拒绝导出。
+
+两侧均未重新优化。模型对整体取向可能有小幅数值依赖，避免过度解读末位变化。该差值不能直接给出实验溶剂化自由能、溶解度、结合能或反应机理。部分电荷依赖模型，不能据此指定氧化态。
 
 ## 批量 GFN2-xTB 单点
 
@@ -89,6 +99,8 @@
 运行 `python -m pytest tests/ensemble tests/core/test_workbench.py::test_rdkit_then_multiframe_analysis`。macOS arm64、Python 3.11、RDKit 2026.09.3 下通过丁烷实算和 SDF 复算、手性与双键回读、刚体运动及镜像、手工位移水二聚体、失败与上限、API 授权及 ZIP 集成测试。未在该岗位实测原生 Windows、Linux 或真实 VMD。
 
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
+
+配对测试见 `tests/ensemble/test_alpb.py`。同一开关下实算聚醚锂与乙腈、水二聚体与水，逐原子核对导出电荷、负梯度和力矢量差，检查交换输入、日志或原始结果时拒绝回读。合成记录另测正负及零能差、单位缺失、失败和等模长力的方向变化。
 
 松弛测试见 `tests/ensemble/test_relaxation.py`。同一实算开关下，已用四水合锂验证标准收敛及限制为 1 步时的未收敛输出，用线性二氧化碳验证精修续算。另在本机工作台核对聚醚锂 XYZ 批次和乱序丁烷代表批次的指定帧、续算、ZIP 及旧项目回读。四水合锂从原结构直接精修至 240 步时仍未收敛，导出 241 点供诊断。合成记录只用于检查字段、数值边界、状态和绘图。
 
