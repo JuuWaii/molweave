@@ -1,6 +1,41 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.7.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.8.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.8.0 · 软件引用和 ALPB 介质对照
+
+保留 0.1–0.7 的项目版本和已存计划。新安装包携带原始 LICENSE、NOTICE、README.md 和 CITATION.cff。导出旧项目时，`metadata/project.json.version` 仍取建项版本，`exported_by_version` 与软件署名取实际导出版本。
+
+### 本机软件引文
+
+- `GET /api/bootstrap` 在已有字段外返回 `software_citation`，包含 `version,zh,en,license_url,downloads`。后者将 `ris,enw,bib,cff` 分别映射到同源的 `GET /api/software/{ext}`。四个文件名依次为 `MolWeave.ris`、`MolWeave.enw`、`MolWeave.bib`、`CITATION.cff`，以 UTF-8 下载。不需建项，不读取用户资料，不接收文件路径或远端链接。
+- `literature.software.credit_lines() -> dict[str,str]` 返回 zh/en 两行。`citation_files() -> dict[str,bytes]` 仅输出 RIS、ENW、BibTeX 三个固定文件。`attribution.software_files()` 合并根 CFF 的原始字节与 ATTRIBUTION.txt。CFF 按 [1.2.0 规范](https://github.com/citation-file-format/citation-file-format/blob/main/schema-guide.md#license-url) 使用集体作者 MolWeave contributors 和项目许可链接 `license-url`。不声明标准 SPDX 许可、日期或 DOI。
+- 项目报告的 `software/` 包含以上五项，路径记录于 `manifest.json` 的 `software_citation_files`。即使没有选论文也提供。三个研究书目集合、参考文献计数、两种分区、AI 和用户核对记录均与软件署名分开，下载引文不能改变项目。
+
+### 选择及授权
+
+`chemistry.xtb_alpb_example()` 追加为第 15 个示例“聚醚锂与乙腈溶剂对照”。创建项目时传入示例的 name、direction、solvent 和 systems。选 `xtb-alpb` 后，准备好的项目仅生成 `inputs/xtb-alpb/s1-xtb-{gas,alpb}-job.json`，此时不调用解释器。启动配置沿用 `MOLWEAVE_XTB_PYTHON`。能力状态见 `capabilities["xtb-alpb"]`。无法启动时仍可生成和预览输入。
+
+| 操作 | 参数与返回 |
+| --- | --- |
+| `GET /api/bootstrap` | `alpb_solvents` 与 `chemistry.alpb_solvents()` 返回一致的英文代码到中文名的映射。仅支持 water、acetonitrile、methanol、ethanol、acetone、dmso、thf、toluene。 |
+| `POST /api/projects/{pid}/xtb/alpb/preview` | 以下 JSON 示例。返回预览与 `preview_id`。限与所选方案相符的小写英文代码。 |
+| `POST /api/projects/{pid}/xtb/alpb/run` | 原参数加 `preview_id` 和布尔 `consent=true`，返回 Job。通过既有 `GET /api/jobs/{id}` 轮询，完成后重读项目。 |
+
+```json
+{"plan_id":"xtb-alpb","solvent":"acetonitrile"}
+```
+
+- 预览含 `plan_id,system_id,system_name,atom_count,charge,multiplicity,method,basis,solvent,solvent_zh,convention,purpose,assumptions,warnings,ready`，另有规范 XYZ 原文 `xyz`、其 UTF-8 摘要 `sha256`、用户 s1 输入原文摘要 `source_sha256`、两个复算文件摘要 `input_sha256.gas` 和 `input_sha256.alpb`。数值设置为 `media=["gas","alpb"],point_count=2,timeout=600,accuracy=0.1,max_iter=250,electronic_temperature_k=300`。两次自洽独立、串行且共用 600 秒。电子温度仅用于占据。
+- 采用已有回环、同源与令牌校验。确认凭证绑定操作、项目、修订、方案、输入和设置，600 秒内一次有效，排队后复核。禁止从普通 `/run`、批次、轨迹、外来日志、松弛或频率入口复用配对、混传路径或更改几何。原始结构的 VMD 或 PyMOL 出图仍需独立授权。
+- `chemistry.alpb_xtb_plan(project) -> dict` 重建并核对计划。唯一 engine 与 task 为 `xtb-alpb`，`solvent_model="ALPB"`，`convention="gsolv"`。一份已准备好的有限非周期 s1，2–256 个原子，闭壳层基态单重态，总电荷 −6 至 +6。两侧比较固定组成、电子态、原子顺序、原始坐标和取向下的模型总能。命名介质遵循 tblite 0.8.0 的等体积 gsolv 约定。不替换溶剂，不以气相回退。刚性旋转可能使 ALPB 数值略变，不自动旋转、平均或加算，不能赋予末位差异物理含义。
+
+### 计算、结果与重启
+
+- `compute.write_alpb_inputs(project,plan,out_dir)` 输出两个固定 job。`compute.run_xtb_alpb(project,plan,out_dir,*,timeout=600)` 输出 files、warnings 和有序的 gas、alpb 两个结果。每个单点 engine 为 `xtb`，`medium` 区分两侧，只有后者指定 solvent 和 convention。气相失败时保留第二侧未执行说明，不在失败侧填充测量值。
+- `ensemble.compare_alpb(project,plan,out_dir,*,results)` 返回 files、warnings、figures 和一个结果。结果 `engine=source=plan_id="xtb-alpb"`，含 `gas,alpb` 各侧状态、energy_eh、max_force_eh_bohr、max_force_atom、atomic_charges_e、force_vectors_au。两侧成功时 `complete=true`，`delta_eh,delta_kj_mol` 为 ALPB 减气相。任一侧失败时 `status="failed",complete=false`，差值为 null，仅保存可核对的单点、两份 CSV 和诊断，无对照图。差值不代表实验自由能、溶解度、结合或反应机理。
+- 每次保留独立 `results/{rid}/xtb-alpb/`。共同几何与预览快照存于 `input/{geometry.xyz,snapshot.json}`。快照附 plan、project_id、run_id、version、started_at，不保存授权。两侧在 `output/` 用 `s1-xtb-{gas,alpb}` 前缀保存复算参数、实际日志、原始数值和记录。比较表和逐原子表放在 `comparison/`，文件名为 `s1-xtb-alpb-{comparison,atoms}.csv`，成功时另有 PNG、SVG。原始记录和对照结果分别进入 `records/{points.json,comparison.json}`，`manifest.xtb_alpb_count` 统计所有配对含失败。
+- 导出和解读前重读已登记文件、摘要及单点顺序。完整配对以 `compute.verify_xtb_alpb(project,plan,*,results,jobs,logs,raw_outputs)` 离线复核，最后三项为保留原换行的 UTF-8 字符串列表。重启后不要求引擎可用。只有两侧均成功并复核通过才接受 `/assistant/preview` 的 `plan_id,run_id,include_system=false`。单次独立同意后仅传送固定几何、有符号能差与单位、方法、介质、约定、状态和限制。排除个人输入、题录、逐原子数据、总能与文件信息。
 
 ## 0.7.0 · 刚性片段间距离序列和单刊精确检索
 
