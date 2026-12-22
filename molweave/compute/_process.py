@@ -16,6 +16,7 @@ _KEYS = {
 _WORKERS = {
     "pyscf": "_worker.py",
     "xtb": "_xtb_worker.py",
+    "xtb-alpb": "_alpb_worker.py",
     "xtb-relax": "_opt_worker.py",
     "xtb-frequencies": "_freq_worker.py",
 }
@@ -47,7 +48,7 @@ def capabilities() -> dict:
         if engine == "gaussian":
             detail += "需本地许可，可单独导出输入或导入日志。"
         elif engine == "xtb":
-            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、力、部分电荷、实验性局部几何松弛与谐振频率核验，可独立导出输入。"
+            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛与谐振频率核验，可独立导出输入。"
         else:
             detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。"
         result[engine] = {"available": present, "detail": detail}
@@ -88,7 +89,7 @@ def _environment(work, engine):
     ):
         env[key] = "1"
     env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
-    if engine in ("xtb", "xtb-relax", "xtb-frequencies"):
+    if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
         env["OMP_THREAD_LIMIT"] = "1"
     return env
 
@@ -180,12 +181,13 @@ def execute(engine, exe, work, deadline):
         failure = "输出超过 16 MiB，保留截断日志，计算不可采信。"
     if process.returncode and not failure:
         failure = f"程序异常退出（代码 {process.returncode}），请核查诊断日志。"
-        if engine in ("xtb", "xtb-relax", "xtb-frequencies"):
+        if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
             messages = {
                 b"XTB_SCC_NOT_CONVERGED": "GFN2-xTB 电荷自洽迭代未收敛，未采纳数值。",
                 b"TBLITE_VERSION_MISMATCH": "tblite 版本不匹配，请配置 0.8.0。",
                 b"TBLITE_INSTALLATION_ERROR": "无法加载 tblite 或依赖库，请检查独立 Python 环境和磁盘权限。",
                 b"TBLITE_CALCULATION_ERROR": "GFN2-xTB 计算失败，请核查几何、电荷和计算环境。",
+                b"TBLITE_ALPB_ERROR": "无法启用指定的 ALPB 介质，已停止计算。",
             }
             failure = messages.get(diag.strip(), failure)
         elif b"SCF_NOT_CONVERGED" in diag:

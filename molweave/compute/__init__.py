@@ -2,6 +2,7 @@
 
 from types import MappingProxyType
 
+from ._alpb import run_xtb_alpb, verify_xtb_alpb, write_alpb_inputs
 from ._distance import verify_xtb_distance
 from ._frequencies import run_xtb_frequencies, verify_xtb_frequencies
 from ._gaussian import parse_gaussian_log
@@ -17,11 +18,14 @@ __all__ = [
     "capabilities",
     "parse_gaussian_log",
     "run_calculation",
+    "run_xtb_alpb",
     "run_xtb_batch",
     "run_xtb_frequencies",
     "run_xtb_relaxation",
+    "verify_xtb_alpb",
     "verify_xtb_distance",
     "verify_xtb_frequencies",
     "verify_xtb_relaxation",
+    "write_alpb_inputs",
     "write_xtb_inputs",
 ]

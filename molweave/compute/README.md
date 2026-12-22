@@ -4,6 +4,9 @@
 
 - `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
+- `write_alpb_inputs(project, plan, out_dir)` 为已选的 `xtb-alpb` 方案导出两个独立输入，返回 files、warnings，不启动或探测计算程序。
+- `run_xtb_alpb(project, plan, out_dir, *, timeout=600)` 在单独预览和授权后运行配对，返回 files、results、warnings。results 固定按气相、ALPB 排列。各自的 status 反映成功或失败。
+- `verify_xtb_alpb(project, plan, *, results, jobs, logs, raw_outputs)` 仅离线复核完整成功配对。通过时返回 None，不通过时抛出 ValueError。
 - `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600, scan=None)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。仅刚性两片段距离序列传入 scan。
 - `verify_xtb_distance(project, plan, *, frames, scan, results, jobs, logs, raw_outputs)` 离线重建距离序列，逐帧复核成功批次，不启动计算。通过时返回 None，缺失、不完整或记录不一致时抛出 ValueError。
 - `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600, precision="standard")` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
@@ -33,7 +36,7 @@ $env:MOLWEAVE_XTB_PYTHON = (Get-Command python.exe).Source
 conda deactivate
 ```
 
-从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py`、`_opt_worker.py` 和 `_freq_worker.py` 三份独立脚本。用户每次授权后，工作台调用对应的计算接口，单点为 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`。所有计算在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
+从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py`、`_alpb_worker.py`、`_opt_worker.py` 和 `_freq_worker.py` 四份独立脚本。用户每次授权后，工作台调用对应的计算接口，单点为 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`。所有计算在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
 
 ### PySCF 和 Gaussian
 
@@ -59,11 +62,20 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 本地模板接受单个非周期分子、封端有限链或已组装的簇。使用 XYZ、PDB 或已生成三维初猜的单组分 SMILES。总电荷 −6 至 +6，闭壳层单重态，2–256 个原子，允许 H、Li、Be、B、C、N、O、F、Na、Mg、Al、Si、P、S、Cl、K、Ca、Ga、Ge、As、Se、Br、I。SMILES 建模另有规模和元素限制。电荷与电子数检查无法确认真实基态，请核对质子化、反离子、端基和几何。
 
-采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 最多 250 轮，电子占据温度 300 K。单点、批次和标准松弛的精度参数为 0.1，精细松弛和独立频率核验为 0.0001。允许坐标中显式给出的溶剂分子，不启用连续介质。单点和批次保持气相几何固定。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
+采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 最多 250 轮，电子占据温度 300 K。单点、批次和标准松弛的精度参数为 0.1，精细松弛和独立频率核验为 0.0001。普通单点和批次保持气相几何固定，可保留输入中显式给出的溶剂分子。只有独立的 `xtb-alpb` 配对方案启用隐式介质。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
 
 - `-job.json` 与导出的复算输入一致。`.out` 保存引擎版本和迭代表。超时或未收敛时保留已有日志，结果标为失败，不采纳最后一轮能量。
 - `-raw.json` 保存能量、梯度、部分电荷和轨道占据。`-result.json` 记录校验值、能量 `energy_eh`（Eh）、梯度 `gradient_eh_bohr` 与力 `force_vectors_au`（均为 N×3，Eh/bohr，F = −∇E）、`atomic_charges_e`（e）和最大受力原子。收敛表可核对时附 `scf_history_eh`。
 - `-atoms.csv` 按从 1 起算的输入顺序列坐标、片段、梯度、力和部分电荷。分组必须完整且无重叠。`fragment_charges_e` 是完整簇中各组的电荷和。部分电荷依赖模型，不代表氧化态。
+
+### 同一固定几何的气相与 ALPB 对照
+
+在项目中明确指定一种介质，再选择 `xtb-alpb`。可用介质为水、乙腈、甲醇、乙醇、丙酮、二甲基亚砜、四氢呋喃和甲苯。配对只使用已准备好的同一份 s1 几何、原子顺序、取向、电荷和单重态，原子间距至少 0.50 Å。不旋转、不重新建模、不做溶液相优化。介质缺失、冲突或超出支持范围时需重新选择。
+
+1. 用 `chemistry.alpb_xtb_plan(project)` 核对方案。工作台每次授权两个单线程子进程，串行使用同一总时限 600 秒。气相不添加相互作用，第二次从全新的计算器开始，调用 `Calculator.add("alpb-solvation", solvent, "gsolv")`，使用 tblite 0.8.0 的命名溶剂参数。两边均最多 250 轮电子自洽，不共享初始电子解。
+2. 文件前缀依次为 `s1-xtb-gas` 和 `s1-xtb-alpb`。复算时把各自的 `-job.json` 复制为不同空目录的 `job.json`，配置单线程，分别在对应目录用可信独立解释器加 `-I -B -u` 运行可信源码中 `molweave/compute/_alpb_worker.py` 的绝对路径。核对正常退出、标准输出和各自的 `done.json`。气相输入中的 `pair_solvent` 只用于标识配对对象。
+3. `-raw.json` 中的 `settings.interaction` 是实际添加的相互作用参数，气相为空列表。日志记录程序版本、输入摘要、参数、自洽过程、总能和原始数值摘要。复核时把 `records/points.json` 读取为 results，按气相、ALPB 顺序将 `-job.json`、`.out`、`-raw.json` 分别读成 jobs、logs、raw_outputs 三个 UTF-8 文本列表，保留原换行。离线复核可发现记录间不一致，独立复算才能再次求得数值。
+4. `ensemble.compare_alpb` 对完整成功配对按 ALPB 减气相计算有符号总能差。部分电荷、原子力和对照 CSV 由该模块汇总。气相失败会停止后续计算，任一项失败均无差值。隐式介质数值可能随整体取向略变，避免解读末位差异。该固定几何模型对照不能直接给出实验溶剂化自由能、溶解度或结合能。
 
 ### 多帧复算
 

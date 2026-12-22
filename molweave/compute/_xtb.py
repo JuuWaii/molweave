@@ -243,8 +243,12 @@ def _cycles(log, energy, max_iter):
 
 def result(payload, data, log):
     """Accept only a complete worker result, never a last unconverged SCC iterate."""
+    return point_result(payload, data, log, json.loads(data))
+
+
+def point_result(payload, data, log, raw, *, geometry=None):
+    """Validate common observables after the caller checks any job-specific metadata."""
     params = json.loads(payload)
-    raw = json.loads(data)
     n = len(params["numbers"])
     versions = raw["versions"]
     energy = raw["energy_eh"]
@@ -304,7 +308,7 @@ def result(payload, data, log):
         value(f"最大部分电荷（{elements[high]}{high + 1}）", charges[high], "e"),
         value("部分电荷总和", math.fsum(charges), "e"),
     ]
-    notes = NOTES.copy()
+    notes = NOTES.copy() if geometry is None else []
     groups = params["fragments"]
     totals = [math.fsum(charges[i - 1] for i in g) for g in groups]
     if groups:
@@ -338,14 +342,14 @@ def result(payload, data, log):
         versions=versions,
         status="success",
         converged=True,
-        medium="gas",
+        medium="gas" if geometry is None else params["medium"],
         electronic_temperature_k=params["electronic_temperature_k"],
         summary=f"GFN2-xTB 固定几何单点收敛。共 {n} 个原子，最大力出现在 {elements[peak]}{peak + 1}。",
         values=values,
         warnings=notes,
         energy_eh=energy,
         atom_count=n,
-        xyz=xyz(params),
+        xyz=xyz(params) if geometry is None else geometry,
         charge=params["charge"],
         multiplicity=params["multiplicity"],
         gradient_eh_bohr=gradient,
