@@ -195,6 +195,7 @@ export class Scene {
       if(act==='rotate' || act==='measure') {
         this.measuring=act==='measure'
         if(this.measuring) this.pair=[]
+        else if(this.data?.anchors) this.pair=this.defaultPair.slice()
         this.hint()
       }
       if(act==='labels') this.labels=!this.labels
@@ -270,7 +271,7 @@ export class Scene {
       const component=k=>data.cell.reduce((sum,row,j)=>sum+((i>>j)&1)*row[k],0)
       return {x:component(0),y:component(1),z:component(2)}
     }):[]
-    const geometry=atoms.concat(this.cellCorners)
+    const geometry=data?.anchors&&data.frameBounds?data.frameBounds:atoms.concat(this.cellCorners)
     this.frameBounds=data?.frameBounds
     this.colors=atoms.map(a=>channels(a.element))
     this.center=['x','y','z'].map(key=>{
@@ -408,6 +409,13 @@ export class Scene {
       const offset=small?19:25, sign=dx<0?-1:1
       ctx.font=`600 ${small?12:14}px system-ui`
       tag(ctx,label,a.x+dx*t+sign*dy*offset/d,a.y+dy*t-sign*dx*offset/d,'#ffffffed','#006e68',small?6:9)
+    }
+    if(data.anchors&&!this.measuring&&!this.labels) {
+      ctx.font='600 12px system-ui'
+      data.anchors.forEach((index,i)=>{
+        const p=this.points[index]
+        tag(ctx,atoms[index].element+(index+1),p.x,p.y,i?'#6055a5ed':'#006e68ed','#fff',5)
+      })
     }
     if(this.labels || this.measuring) {
       ctx.font='600 12px system-ui'

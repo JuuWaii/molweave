@@ -682,3 +682,95 @@ test('paged previews bind actual provider URL, limit and page or offset',()=>{
     }
   }
 })
+
+import { normalizeISSN } from '../assets/issn.js'
+import { distanceModel, scanRequest, checkDistanceFrames } from '../assets/distance.js'
+import { startLabel } from '../assets/precision.js'
+
+test('one ISSN is an explicit, validated scope and stays separate from ranks, words and paging',()=>{
+  assert.equal(normalizeISSN('1000324x'),'1000-324X')
+  assert.equal(normalizeISSN('2041-1723'),'2041-1723')
+  for(const raw of [null,0,'','0','1234-5678','00000000','1000-３２４X','1000 324X','1234-5679,2041-1723'])
+    assert.equal(normalizeISSN(raw),null)
+  const row={...lookup,journal_issn:'1000-324X',sources:['crossref','doaj'],page:2}
+  const {kind,...options}=row
+  const saved=savedSearch(row,p.selected_plan_id,providers)
+  assert.deepEqual(saved,options)
+  const d=queryDraft({...options,journal_issn:'1000324x'})
+  assert.deepEqual(searchOptions(d),options)
+  assert.match(pageHint(d,[row]),/已有检索记录/)
+  assert.doesNotMatch(pageHint({...d,journal_issn:''},[row]),/已有检索记录/)
+  assert.ok(!('journal_issn' in searchOptions({...d,journal_issn:''})))
+  for(const id of ['openalex','cnjournals','cn_crossref','cn_doaj','europe_pmc']){
+    const sources=['crossref',id]
+    assert.throws(()=>searchOptions({...d,sources,page:1}),/Crossref 和 DOAJ/)
+    assert.equal(savedSearch({...row,sources,page:1},p.selected_plan_id,providers),null)
+  }
+  assert.throws(()=>searchOptions({...d,journal_issn:'1234-5678'}),/校验位/)
+  assert.equal(savedSearch({...row,journal_issn:'1234-5678'},p.selected_plan_id,providers),null)
+})
+test('both request forms must carry the exact confirmed journal number, page and limit',()=>{
+  const journal_issn='1234-5679'
+  const filter='type:journal-article,issn:'+journal_issn,expression=`bibjson.journal.issns:"${journal_issn}" AND 氢键`
+  for(const [source,endpoint,params,suffix] of [
+    ['doaj','https://doaj.org/api/search/articles/',{page:2,pageSize:5,expression},encodeURIComponent(expression)+'?pageSize=5&page=2'],
+    ['crossref','https://api.crossref.org/works',{offset:5,rows:5,filter},'?rows=5&offset=5&filter='+encodeURIComponent(filter)]]){
+    const q={source,endpoint,params,journal_issn,page:2,url:endpoint+suffix}
+    assert.ok(matchesProvider(q,2,5,journal_issn))
+    assert.ok(!matchesProvider(q,2,5,'1000-324X'))
+    for(const diff of [{url:q.url.replace(journal_issn,'1000-324X')},{source:'cn_'+source},{journal_issn:undefined},
+      {url:q.url+'&filter=issn%3A2041-1723'},{params:{...params,expression:'氢键',filter:'type:journal-article'}}])
+      assert.ok(!matchesProvider({...q,...diff},2,5,journal_issn))
+  }
+})
+
+const pose=d=>`4\nfixture\nO 0 0 0\nH 0 1 0\nO ${d} 0 0\nH ${d} 1 0`
+const pair={...batchProject,systems:[{...system,text:pose(3),fragments:[[1,2],[3,4]]}],structures:[draftXYZ(pose(3))]}
+const scan={anchor_a:1,anchor_b:3,start_angstrom:2.8,stop_angstrom:3.2,count:3}
+const measured={atom_count:4,frame_count:3,scan,source_sha256:'c'.repeat(64),initial_distance_angstrom:3,
+  distances_angstrom:[2.8,3,3.2]}
+test('distance uses global one-based groups, original vector and all coordinates of both rigid fragments',()=>{
+  const req=scanRequest(pair,scan)
+  assert.deepEqual(req,{plan_id:'xtb-gfn2',source:'distance',scan})
+  const frames=measured.distances_angstrom.map(pose)
+  const view={...req,...measured,preview_frames:frames,available_count:3,fragments:pair.systems[0].fragments,timeout:600}
+  const checked=checkDistanceFrames(pair,req,view)
+  assert.deepEqual(checked[2].anchors,[0,2])
+  assert.equal(checked[0].frameBounds,checked[2].frameBounds)
+  assert.equal(checked[0].frameBounds.length,12)
+  assert.equal(checked[0].atoms[3].x,2.8)
+  for(const fragments of [[],[[1,2,3]],[[1,2],[2,4]],[[1,2],[3,5]]])
+    assert.equal(distanceModel({...pair,systems:[{...pair.systems[0],fragments}]}),null)
+  for(const change of [{anchor_a:3},{anchor_b:1},{anchor_a:0},{count:2},{count:9},{count:3.5},{start_angstrom:0},
+    {stop_angstrom:21},{stop_angstrom:2.8},{stop_angstrom:2.81},{start_angstrom:NaN},{text:'extra'}])
+    assert.throws(()=>scanRequest(pair,{...scan,...change}))
+  for(const bad of [{source_run_id:'other'},{scan:{...scan,anchor_b:4}},{fragments:[[3,4],[1,2]]},{timeout:601},
+    {distances_angstrom:[2.8,3.02,3.2]},{initial_distance_angstrom:3.1},{source_sha256:''},
+    ...['H 0 1 0','H 3 1 0','O 3 0 0'].map(line=>({preview_frames:[frames[0],frames[1].replace(line,line.slice(0,-1)+'0.2'),frames[2]]}))])
+    assert.throws(()=>checkDistanceFrames(pair,req,{...view,...bad}))
+})
+test('distance results, unconstrained origin and aggregate-only summaries reject incomplete or excess data',()=>{
+  const r={...batchRecord,...measured,batch_source:'distance',success_count:3,frames:measured.distances_angstrom.map((v,i)=>({
+    ...batchRecord.frames[+Boolean(i)],distance_angstrom:v,frame_index:i+1,source_index:i+1}))}
+  const project={...pair,results:[r]}
+  assert.ok(completeBatch(r))
+  assert.match(comparisonHTML(r,formatValue,0),/区间端点/)
+  assert.match(comparisonHTML(r,formatValue,0),/relaxDistance/)
+  assert.match(startLabel(project,{start_source:'batch',source_run_id:r.run_id,frame_index:3}),/3\.2000 Å.*解除距离/)
+  for(const bad of [{success_count:2},{distances_angstrom:[2.8,3,4]},{batch_source:'xyz'},
+    {frames:[{...r.frames[0],distance_angstrom:2.9},...r.frames.slice(1)]}]){
+    const failed={...r,...bad}
+    assert.ok(!completeBatch(failed)&&!canInterpret(project,failed))
+    assert.doesNotMatch(comparisonHTML(failed,formatValue,0),/relaxDistance|本批最低 · 帧|ΔE/)
+  }
+  const summary={engine:r.engine,batch_source:'distance',method:r.method,basis:r.basis,medium:'gas',geometry:'fixed',
+    status:'success',complete:true,frame_count:3,spread_kj_mol:r.spread_kj_mol,max_force_eh_bohr:.01,
+    lowest_at_boundary:true,units:{spread_kj_mol:'kJ/mol',max_force_eh_bohr:'Eh/bohr'},limitations:['仅供测试']}
+  const check=(result_summary,extra={})=>verifyResultPreview(project,r,{mode:'result',run_id:r.run_id,evidence_ids:[],
+    result_summary,messages:[{role:'user',content:JSON.stringify({result_summary,evidence:[],...extra})}]})
+  check(summary)
+  for(const bad of [{frames:r.frames},{scan},{atom_count:4},{lowest_at_boundary:false},{max_force_eh_bohr:1},{limitations:[]}])
+    assert.throws(()=>check({...summary,...bad}))
+  assert.throws(()=>check(summary,{system:'fixture'}))
+  assert.throws(()=>check(summary,{evidence:['a']}))
+})

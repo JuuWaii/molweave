@@ -877,3 +877,48 @@ dialog.discovery {width:min(720px,95vw)}
   .relax-modal .batch-view:has(.scene.empty) {display:none}
   .relax-modal .batch-view .scene:not(.expanded) {height:clamp(240px,35dvh,340px)}
 }
+
+/* Two rigid fragments share a fixed preview scale. */
+.scan-groups,.scan-params {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.scan-groups>div {background:var(--bg);padding:12px;border-radius:9px;display:flex;flex-direction:column}
+.scan-groups strong {font-size:14px;color:var(--active)}
+.scan-groups>div+div strong {color:#69469a}
+.scan-groups summary,.scan-groups small {font-size:13px;overflow-wrap:anywhere}
+.scan-groups label {margin-top:auto;padding-top:10px}
+.scan-params {grid-template-columns:1fr 1fr .74fr}
+.scan-params label,.scan-params input,.scan-params select {min-width:0}
+.scan-budget {background:var(--aqua);color:var(--active);padding:10px 12px;border-radius:8px;font-size:13px}
+.scan-modal .batch-view {scroll-margin:72px 0 14px}
+.scan-modal #frame-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-variant-numeric:tabular-nums}
+.scan-modal #frame-tabs button {padding:6px 1px}
+.scan-modal #frame-tabs small {margin:0;font-size:12px;color:inherit}
+.comparison-table .text {font-size:inherit;padding:2px 0;text-underline-offset:3px;text-decoration:underline}
+.issn-search>.text {padding:0}
+#issn-fields {margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px}
+#issn-fields .row {margin:5px 0}
+#issn-fields .text {flex:none}
+#journal-issn {font-variant-numeric:tabular-nums;min-width:0}
+#journal-issn[aria-invalid=true] {border-color:var(--warning)}
+#issn-status:not(:empty) {margin-top:8px;color:var(--active)}
+#issn-status>small {color:inherit}
+@media (prefers-color-scheme:dark) {
+  .scan-groups>div+div strong {color:#d3bafb}
+}
+@media (max-width:420px) {
+  .scan-groups,.scan-params {gap:7px}
+  .scan-groups>div {padding:9px}
+  .scan-params input,.scan-params select {padding-inline:5px}
+  .scan-modal #frame-tabs {gap:4px}
+  .scan-modal #frame-tabs small {font-size:11px}
+  #issn-fields {padding:10px}
+  #issn-fields .optional {display:block;margin:3px 0}
+}
+.scan-table {container-type:inline-size}
+@container (max-width:370px) {
+  .scan-table table,.scan-table tbody {display:block}
+  .scan-table thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .scan-table tbody tr {display:grid;grid-template-columns:1fr 1fr;align-items:center;border-bottom:1px solid var(--line)}
+  .scan-table tbody :is(th,td) {border:0;text-align:left;padding:5px 7px}
+  .scan-table [data-label]::before {content:attr(data-label);display:block;font-size:11px;color:var(--dim);font-weight:400}
+  .scan-table .failure {grid-column:1/-1}
+}

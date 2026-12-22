@@ -1,3 +1,4 @@
+import { angstrom } from './distance.js'
 // Follow the saved solver configuration. A small residual alone does not imply a tighter run.
 const levels={
   standard:{id:'standard',title:'标准松弛',steps:80,max:120,atoms:96,accuracy:.1,force:.0005},
@@ -54,7 +55,11 @@ export function validRelaxation(p,r) {
 }
 const time=r=>r?.recorded_at?new Date(r.recorded_at).toLocaleString('zh-CN'):''
 export function startLabel(p,r) {
-  if(r.start_source==='batch') return `批次帧 ${r.frame_index} · 来源序号 ${r.source_index}`
+  if(r.start_source==='batch') {
+    const batch=p.results.find(x=>x.run_id===r.source_run_id)
+    if(batch?.batch_source==='distance') return `距离序列帧 ${r.frame_index} · 起点 ${angstrom(batch.frames?.[r.frame_index-1]?.distance_angstrom)} · 已解除距离条件`
+    return `批次帧 ${r.frame_index} · 来源序号 ${r.source_index}`
+  }
   if(r.start_source==='relaxed') {
     const parent=p.results.find(x=>x.run_id===r.source_run_id)
     return `标准松弛末态 · ${time(parent)||'来源待核'}`

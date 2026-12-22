@@ -1,3 +1,4 @@
+import { angstrom } from './distance.js'
 import { $, btn, esc, icon, option, warnings } from './ui.js'
 import { completeBatch, xtbSetup } from './batch.js'
 import { draftXYZ, legend, Scene, sceneHTML } from './scene.js'
@@ -12,7 +13,7 @@ const termination={
   converged:'达到力阈值',step_limit:'已达步数上限',evaluation_limit:'已达评估次数上限',
   electronic_failure:'电子计算未成功',timeout:'达到时限',failed:'计算未完成'
 }
-function eligible(p,batch,precision='standard') {
+export function canRelax(p,batch,precision='standard') {
   const spec=level(precision)
   if(!spec) return false
   if(batch?.engine===calc) return precision==='tight'&&refinementSource(p,batch)
@@ -24,7 +25,7 @@ function eligible(p,batch,precision='standard') {
     batch.plan_id===p.selected_plan_id&&[sp,'rdkit-conformers'].includes(batch.plan_id)
 }
 export function relaxEntry(p,batch,index) {
-  if(!eligible(p,batch)) return ''
+  if(!canRelax(p,batch)) return ''
   if(batch) return btn('relaxOpen','从本批选一帧松弛','molecule','text relax-launch',`data-i="${index}"`)
   return `<div class="batch-entry">
     <div class="row between wrap"><strong>局部几何松弛 <span class="optional">实验性</span></strong>
@@ -33,7 +34,7 @@ export function relaxEntry(p,batch,index) {
   </div>`
 }
 export function relaxRequest(p,origin,steps,frame,precision='standard') {
-  if(!eligible(p,origin,precision)) throw Error('请选择符合该精度的初始结构、完整批次或已收敛标准末态。')
+  if(!canRelax(p,origin,precision)) throw Error('请选择符合该精度的初始结构、完整批次或已收敛标准末态。')
   const spec=level(precision)
   if(!validSteps(steps,spec)) throw Error(`最大步数须为 1–${spec.max} 的整数。`)
   const base={plan_id:p.selected_plan_id,max_steps:steps}
@@ -47,7 +48,7 @@ export function checkRelaxPreview(p,origin,body,v) {
   const s=p.systems[0],point=origin?.frames?.[body.frame_index-1]
   const geometry=draftXYZ(v.xyz||'')
   if(!v.preview_id||v.plan_id!==body.plan_id||v.source!==body.source||!sha(v.source_sha256)||
-     !eligible(p,origin,body.precision)||configuration(v)!==level(body.precision)||
+     !canRelax(p,origin,body.precision)||configuration(v)!==level(body.precision)||
      (v.source_run_id??null)!==(body.source_run_id??null)||
      (body.source!=='batch'&&(v.frame_index!=null||v.source_index!=null))||
      (body.source==='relaxed'&&(origin?.engine!==calc||v.source_run_id!==origin.run_id||
@@ -60,7 +61,7 @@ export function checkRelaxPreview(p,origin,body,v) {
      v.max_steps!==body.max_steps) throw Error('本机返回的起点、精度、电子态或计算预算不符，请重新预览。')
   return geometry
 }
-const frameLabel=(batch,f)=>`帧 ${f.frame_index} · ${batch.batch_source==='rdkit'?'代表':'原序'} ${f.source_index} · ΔE ${Number(f.relative_kj_mol.toPrecision(6))} kJ/mol${f.frame_index===batch.lowest_frame?' · 本批最低':''}`
+const frameLabel=(batch,f)=>`帧 ${f.frame_index} · ${batch.batch_source==='distance'?angstrom(f.distance_angstrom):(batch.batch_source==='rdkit'?'代表 ':'原序 ')+f.source_index} · ΔE ${Number(f.relative_kj_mol.toPrecision(6))} kJ/mol${f.frame_index===batch.lowest_frame?' · 本批最低':''}`
 const refresh=()=>`<div class="row between wrap"><small>仅核对起点和预算，不启动引擎。</small>
     ${btn('relaxPreview','预览起点','eye','primary')}</div>`
 function cost(spec,steps) {
@@ -81,7 +82,8 @@ function form(p,origin) {
       ${refine?`<div class="refine-parent"><strong>起点 · ${esc(relaxationLabel(p,origin))}</strong>
         <small>使用这一条标准松弛的收敛末态，保留原结果。起点力为 ${Number(origin.max_force_eh_bohr.toPrecision(6))} Eₕ/bohr。</small></div>`:
         batch?`<label>本批次起点<select id="relax-frame">
-        <option value="">请选择一帧</option>${batch.frames.map(f=>option(f.frame_index,frameLabel(batch,f))).join('')}</select></label>`:
+        <option value="">请选择一帧</option>${batch.frames.map(f=>option(f.frame_index,frameLabel(batch,f))).join('')}</select></label>
+        ${batch.batch_source==='distance'?'<small>起点来自刚性片段距离序列。松弛时解除距离条件，片段间距和内部几何均可变化。</small>':''}`:
         '<strong>起点 · 本项目已准备的初始结构</strong>'}
       <div class="relax-options">
         <label>精度<select id="relax-precision" ${refine||large?'disabled':''}>
@@ -96,12 +98,12 @@ function form(p,origin) {
     </div>
   </div>`
 }
-function confirmation(v) {
+function confirmation(v,origin) {
   return `<section class="demo batch-confirm">
     <div class="row between wrap"><strong>${esc(v.method)} · ${level(v.precision).title} · ${v.atom_count} 个原子</strong>
       <span class="badge ${v.ready===true?'':'amber'}">${v.ready===true?'本机已配置':'仅预览'}</span></div>
     <dl>
-      <div><dt>起点</dt><dd>${v.source==='relaxed'?'标准松弛末态':v.source==='batch'?`本批帧 ${v.frame_index} · 来源序号 ${v.source_index}`:'项目初始结构'}</dd></div>
+      <div><dt>起点</dt><dd>${v.source==='relaxed'?'标准松弛末态':v.source==='batch'?`本批帧 ${v.frame_index} · ${origin?.batch_source==='distance'?angstrom(origin.frames[v.frame_index-1].distance_angstrom)+'，后续无约束':'来源序号 '+v.source_index}`:'项目初始结构'}</dd></div>
       <div><dt>电荷 / 多重度</dt><dd>${v.charge} e / 1</dd></div>
       <div><dt>上限</dt><dd>${v.max_steps} 步 · ${v.max_evaluations} 次评估 · ${v.timeout} 秒</dd></div>
       <div><dt>最大原子力</dt><dd>≤ ${v.force_threshold_eh_bohr} Eₕ/bohr</dd></div>
@@ -159,14 +161,17 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
     $('#relax-preview').innerHTML=refresh()
     scene.set(null,'','',`${icon('molecule',38)}<p>预览后可核对本轮起点。</p>`)
   }
-  function open(index,refine=false) {
+  function open(index,refine=false,frame) {
     const p=state.project,row=Number.isInteger(index)?p.results[index]:null
     const id=refine?'tight':'standard'
-    if(refine!==(row?.engine===calc)||!eligible(p,row,id)) throw Error('当前起点不适合本机松弛。')
+    if(refine!==(row?.engine===calc)||!canRelax(p,row,id)) throw Error('当前起点不适合本机松弛。')
+    if(frame!==undefined&&(row?.batch_source!=='distance'||!Number.isInteger(frame)||row.frames[frame-1]?.frame_index!==frame))
+      throw Error('所选距离帧待核对，请重新打开计算记录。')
     dialog(refine?'从标准松弛末态精修':'GFN2-xTB 松弛 · 实验性',form(p,row),'wide batch-modal structure-modal relax-modal')
     origin=row
     precision=id
     steps={standard:level().steps,tight:level('tight').steps}
+    if(frame!==undefined) $('#relax-frame').value=frame
     scene=new Scene($('.batch-view .scene'))
     invalidate()
   }
@@ -192,7 +197,7 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
       const view=await api(endpoint('/xtb/relax/preview'),body)
       const geometry=checkRelaxPreview(state.project,origin,body,view)
       scene.set(geometry,`<h2>${view.source==='relaxed'?'标准松弛末态':origin?'帧 '+view.frame_index:'初始结构'}</h2><small>${view.atom_count} 个原子</small>`,legend(geometry.atoms),'')
-      $('#relax-preview').innerHTML=confirmation(view)
+      $('#relax-preview').innerHTML=confirmation(view,origin)
       ticket={body,id:view.preview_id,ready:view.ready===true}
       $('#relax-preview').scrollIntoView({block:'nearest'})
     })
@@ -219,5 +224,5 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
       toast('已填入新草稿，原项目保留。请核对研究方向、电子态和片段。'+(data.warnings||[]).join(' '),Boolean(data.warnings?.length))
     }))
   }
-  return {actions:{relaxOpen:open,refineRelax:i=>open(i,true),relaxPreview:preview,relaxRun:run,relaxUse:use},input,destroy}
+  return {actions:{relaxOpen:open,relaxDistance:(i,frame)=>open(i,false,frame),refineRelax:i=>open(i,true),relaxPreview:preview,relaxRun:run,relaxUse:use},input,destroy}
 }

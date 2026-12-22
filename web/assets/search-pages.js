@@ -1,3 +1,4 @@
+import { issnError, normalizeISSN } from './issn.js'
 import { btn, esc, option, tool } from './ui.js'
 
 export const lastPage=10
@@ -14,7 +15,8 @@ export function savedSearch(row,plan,providers) {
     !Array.isArray(row.sources)||!row.sources.length||row.sources.some(id=>typeof id!=='string'||!Object.hasOwn(providers,id))||
     row.sources.length!==new Set(row.sources).size||pmcBlocked(row)||!Array.isArray(row.terms)||
     !row.terms.length||row.terms.length>12||row.terms.some(s=>typeof s!=='string'||!s.trim()||/[\r\n]/.test(s)||[...s].length>96)) return null
-  return {terms:[...row.terms],sources:[...row.sources],date_from:row.date_from,date_to:row.date_to,limit:row.limit,page:row.page??1}
+  if(row.journal_issn!==undefined&&(!normalizeISSN(row.journal_issn)||issnError(row))) return null
+  return {...(row.journal_issn?{journal_issn:normalizeISSN(row.journal_issn)}:{}),terms:[...row.terms],sources:[...row.sources],date_from:row.date_from,date_to:row.date_to,limit:row.limit,page:row.page??1}
 }
 export function pageControls(d) {
   return `<div class="online-pager row between wrap">
@@ -27,13 +29,14 @@ export function pageControls(d) {
   </div><div id="query-page-note" role="status"></div>`
 }
 export function pageHint(d,records=[]) {
+  if(issnError(d)) return '<small>请先调整单刊条件，或清空 ISSN 后按普通来源检索。</small>'
   if(pmcBlocked(d)) return `<div class="pmc-warning">
     <strong>Europe PMC 在本工作台只支持第 1 页</strong>
     <p>当前保留全部已选来源。请返回第 1 页${d.sources.length>1?'，或明确移除 Europe PMC 后预览其余来源':'，或改选其他来源'}。</p>
     <div class="row wrap">${btn('queryFirst','回到第 1 页','back','text')}
       ${d.sources.length>1?btn('removePMC','移除 Europe PMC','','outline'):''}</div></div>`
   const same=records.some(r=>r.kind==='online'&&(r.page??1)===d.page&&r.date_from===d.date_from&&r.date_to===d.date_to&&
-    r.limit===Number(d.limit)&&Array.isArray(r.sources)&&r.sources.length===d.sources.length&&d.sources.every(s=>r.sources.includes(s))&&
+    (r.journal_issn||null)===normalizeISSN(d.journal_issn)&&r.limit===Number(d.limit)&&Array.isArray(r.sources)&&r.sources.length===d.sources.length&&d.sources.every(s=>r.sources.includes(s))&&
     Array.isArray(r.terms)&&r.terms.join('\n')===d.text.trim())
   const note=d.sources.includes('europe_pmc')?'本工作台的 Europe PMC 仅支持第 1 页。':
     d.page===lastPage?'第 10 页为本工作台上限。':'只查询所选页，下一页可能为空或与本页重复。'
@@ -67,5 +70,5 @@ export function historyActions(i,settings,latest=false) {
 }
 export function pageStats(row) {
   const returned=Number.isInteger(row.returned)?`返回 ${row.returned} 条 · `:''
-  return `检索第 ${esc(row.page??1)} 页 · ${returned}新增 ${esc(row.added??'—')} 篇`
+  return `${row.journal_issn?'ISSN '+esc(row.journal_issn)+' · ':''}检索第 ${esc(row.page??1)} 页 · ${returned}新增 ${esc(row.added??'—')} 篇`
 }

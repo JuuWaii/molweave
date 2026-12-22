@@ -1,6 +1,6 @@
 import { validRelaxation, relaxationLabel } from './precision.js'
 import { frequencyEngine, frequencyEntry, frequencyReport, completeFrequencies } from './vibrations.js'
-import { relaxEntry, relaxReport } from './relax.js'
+import { canRelax, relaxEntry, relaxReport } from './relax.js'
 import { resultAction } from './result-ai.js'
 import { batchEntry, rerunEntry, comparisonHTML, completeBatch, xtbSetup } from './batch.js'
 import { aiButton } from './discovery.js'
@@ -220,7 +220,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
-    ${comparisonHTML(r,formatValue)}
+    ${comparisonHTML(r,formatValue,r.batch_source==='distance'&&canRelax(p,r)?p.results.length-i-1:null)}
     ${batchFigures(p,r,figure)}
     ${r.engine==='xtb-batch'?relaxEntry(p,r,p.results.length-i-1):''}
     ${relaxReport(p,r,p.results.length-i-1,formatValue,download,figure)}
@@ -239,7 +239,7 @@ export function resultView({project:p,figure,resultAdvice}) {
   const figures=!fig?`<div class="no-results">${icon('cube',40)}<h3>暂无可显示的图像</h3>
     <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
-    ${batch?`<small>GFN2-xTB 多帧单点 · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
+    ${batch?`<small>GFN2-xTB ${batch.batch_source==='distance'?'刚性距离序列':'多帧单点'} · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${vibration?`<small>GFN2-xTB 谐振核验 · ${esc(new Date(vibration.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${relaxation?`<small>GFN2-xTB · ${esc(relaxationLabel(p,relaxation))}</small>`:''}
     <button type="button" class="figure" data-act="lightbox" title="放大查看"><img src="${esc(localURL(fig.url))}" alt="${esc(fig.title)}"></button>

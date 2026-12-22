@@ -1,3 +1,4 @@
+import { chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
 import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
 import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
 import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
@@ -26,12 +27,13 @@ export function queryDraft(data={}) {
     const r=dateRange(key)
     return r.date_from===data.date_from&&r.date_to===data.date_to
   })||'custom'
-  return {page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
+  return {journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
     date_from:data.date_from||dateRange('2y').date_from,date_to:data.date_to||localDate(),limit:String(data.limit??15)}
 }
 export function searchOptions(draft) {
   const {text,sources,date_from,date_to,page=1}=draft
   if(!validPage(page)) throw Error('检索页码须为 1–10 的整数。')
+  if(issnError(draft)) throw Error(issnError(draft))
   if(pmcBlocked(draft)) throw Error('Europe PMC 只支持第 1 页，请先调整页码或来源。')
   if(draft.period==='custom'&&(!date_from||!date_to)) throw Error('自定义时间需填写起止日期。')
   const terms=text.split(/\r?\n/).map(t=>t.trim()).filter(Boolean)
@@ -41,7 +43,7 @@ export function searchOptions(draft) {
   if(date_from&&date_to&&date_from>date_to) throw Error('起始日期不能晚于结束日期。')
   const limit=Number(draft.limit)
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
-  return {terms,sources,...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
+  return {terms,sources,...(draft.journal_issn?{journal_issn:normalizeISSN(draft.journal_issn)}:{}),...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
 const domesticSources=['cnjournals','cn_crossref','cn_doaj']
 const sharedHint='国内专查按目录 ISSN 限定，分别与通用 OpenAlex、Crossref 或 DOAJ 共用上游。共用数据不构成独立证据，失败时不自动切源。'
@@ -60,6 +62,7 @@ function queryEditor(d,undo,catalog=[]) {
       `<label class="check"><input name="provider" type="checkbox" value="${id}" ${d.sources.includes(id)?'checked':''}>${title}</label>`).join('')}</div>
     <small class="shared-source" ${domesticSources.some(id=>d.sources.includes(id))?'':'hidden'}>${sharedHint}</small>
     <small class="doaj-note" ${d.sources.some(s=>['doaj','cn_doaj'].includes(s))?'':'hidden'}>DOAJ 检索开放获取文章。检索命中只作候选，不证明原文方法、SCIE 收录或分区。</small>
+    ${issnPanel(d)}
     ${catalogPanel(catalog,d.text)}
     <div class="query-options">
       ${periodPicker(d.period,'id="query-period"')}
@@ -74,7 +77,7 @@ function queryEditor(d,undo,catalog=[]) {
   </div>`
 }
 function readDraft() {
-  return {page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
+  return {journal_issn:$('#journal-issn').value.trim(),page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
     date_from:$('#date-from').value,date_to:$('#date-to').value,limit:$('#limit').value}
 }
 const noPreview=()=>`<div class="row between wrap"><small>编辑后需重新预览，此步仅在本机处理。</small>${btn('previewQuery','预览查询','eye','primary')}</div>`
@@ -86,12 +89,12 @@ const publicEndpoints={
   cn_crossref:'https://api.crossref.org/works',
   doaj:'https://doaj.org/api/search/articles/',cn_doaj:'https://doaj.org/api/search/articles/'
 }
-export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSize??q.params?.rows??q.params?.per_page) {
+export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSize??q.params?.rows??q.params?.per_page,issn=q.journal_issn) {
   const target=publicEndpoints[q.source]
   if(!Object.hasOwn(publicEndpoints,q.source)||q.endpoint!==target) return false
   try {
     const url=new URL(q.url)
-    if(!pageMatches(q,page,limit,url)||url.href!==q.url||url.hash||url.username||url.password) return false
+    if(!pageMatches(q,page,limit,url)||!matchesISSN(q,url,issn)||url.href!==q.url||url.hash||url.username||url.password) return false
     if(q.source==='doaj'||q.source==='cn_doaj') {
       const expression=q.params.expression
       return Boolean(expression&&url.origin==='https://doaj.org'&&url.pathname.startsWith('/api/search/articles/')&&
@@ -114,6 +117,7 @@ export function queryPreview(data,catalog=[]) {
   return `<div class="demo request-preview">
     <div class="row between wrap"><strong>将发送的查询</strong><span class="badge">本机预览 · 未联网</span></div>
     <p>${esc(data.terms.join(' · '))}</p>
+    ${data.journal_issn?`<strong>仅查 ISSN ${esc(data.journal_issn)}</strong>`:''}
     <small>${dateSummary(data)} · 第 ${esc(data.page??1)} 页 · 每来源最多 ${esc(data.limit)} 条</small>
     <div class="destinations">${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b> <code>${esc(new URL(q.endpoint||publicEndpoints[q.source]).hostname)}</code></div>`).join('')}</div>
     ${scopes}
@@ -203,7 +207,8 @@ export function aiButton(cap,answer) {
   return btn('assistant',label,'orbit','outline ai-entry')
 }
 function assistantShell(cap,r=null) {
-  const isolated=['xtb-relax','xtb-frequencies'].includes(r?.engine)
+  const distance=r?.batch_source==='distance'
+  const isolated=distance||['xtb-relax','xtb-frequencies'].includes(r?.engine)
   const title=official(cap)?'DeepSeek 官方接口':cap?.available?(cap.local?'已配置回环接口':'已配置自定义接口'):'未配置可用接口'
   return `<div class="stack">
     <div class="demo ai-status"><div class="row between wrap"><strong>${title}</strong><span class="badge neutral">按次授权</span></div>
@@ -217,7 +222,7 @@ function assistantShell(cap,r=null) {
       <p>未自定义接口时，可使用 DeepSeek 官方接口，预览后输入本次专用密钥。请勿在项目或检索词中填写密钥。</p>
       <p>要改用其他服务，请在启动前设置 MOLWEAVE_AI_BASE_URL 和 MOLWEAVE_AI_MODEL，再重启工作台。可选 MOLWEAVE_AI_API_KEY 仅供对应自定义服务使用。使用回环接口也请核实服务是否转发数据。</p>
     </details>
-    ${cap?.available?`${isolated?'<small>只发送下列核验摘要和限制，不附加体系名称、方向、文献、频率列表或位移向量。</small>':''}
+    ${cap?.available?`${distance?'<small>只发送下列批次汇总和限制，排除体系信息、文献、片段、锚编号、坐标与逐帧数据。</small>':isolated?'<small>只发送下列核验摘要和限制，不附加体系名称、方向、文献、频率列表或位移向量。</small>':''}
     <label class="check" ${isolated?'hidden':''}><input ${isolated?'disabled':''} id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
     <div id="ai-preview" class="stack">${aiRefresh()}</div>`:''}
   </div>`
@@ -268,7 +273,8 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     $('#query-page-note').innerHTML=pageHint(d,state.project.search_history)
     $('[data-act=queryPrev]').disabled=d.page<=1
     $('[data-act=queryNext]').disabled=d.page>=10
-    const blocked=pmcBlocked(d)
+    syncISSN(d)
+    const blocked=pmcBlocked(d)||Boolean(issnError(d))
     $('[data-act=defaultQuery]').disabled=blocked
     const preview=$('[data-act=previewQuery]')
     if(preview) preview.disabled=blocked
@@ -308,9 +314,11 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const data=await api(endpoint('/literature/preview'),{...plan(),...options})
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
         !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
-        options.limit&&data.limit!==options.limit||options.sources&&(data.sources.length!==options.sources.length||
+        data.journal_issn!==options.journal_issn||options.limit&&data.limit!==options.limit||
+        options.date_from&&data.date_from!==options.date_from||options.date_to&&data.date_to!==options.date_to||
+        options.sources&&(data.sources.length!==options.sources.length||
           !options.sources.every(k=>data.sources.includes(k)))||data.queries.length!==data.sources.length||
-        data.queries.some(q=>!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit))||
+        data.queries.some(q=>q.journal_issn!==options.journal_issn||!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit,options.journal_issn))||
         !data.sources?.every(s=>Object.hasOwn(providers,s)&&data.queries.some(q=>q.source===s)))
         throw Error('本机返回的查询预览不完整，请重新预览。')
       if(reset&&state.query) state.undoQuery=state.query
@@ -319,12 +327,12 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       editQuery()
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals)
       ticket={kind:'search',id:data.preview_id,values:JSON.stringify(readDraft()),
-        options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.page>1?{page:data.page}:{})}}
+        options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
     })
   }
   function openQuery() {
     editQuery()
-    if(!state.query||!pmcBlocked(state.query)) return previewQuery(!state.query)
+    if(!state.query||!pmcBlocked(state.query)&&!issnError(state.query)) return previewQuery(!state.query)
   }
   async function searchOnce() {
     if(ticket?.kind!=='search'||!$('#search-consent')?.checked) return
@@ -487,6 +495,23 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   const actions={
     lookup:openQuery,previewQuery:()=>previewQuery(),defaultQuery:()=>previewQuery(true),searchOnce,
+    issnOpen:()=>{
+      const fields=$('#issn-fields')
+      fields.hidden=!fields.hidden
+      $('[data-act=issnOpen]').setAttribute('aria-expanded',String(!fields.hidden))
+      if(!fields.hidden) $('#journal-issn').focus()
+    },
+    issnClear:()=>{
+      const box=$('#journal-issn')
+      box.value=''
+      input(box)
+      box.focus()
+    },
+    issnCompatible:()=>{
+      chooseCompatible()
+      input($('#journal-issn'))
+      $('#journal-issn').focus()
+    },
     journal:i=>{
       const item=state.boot.cnjournals[i]
       const value=journalTerms($('#terms').value,item)

@@ -136,7 +136,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin}) {
       </div>
       <details class="fragments"><summary>${icon('right',14)}片段划分 <span>${s.fragments.trim()?s.fragments.split(/[|｜;；]/).length+' 个片段':'可选'}</span></summary>
         <input data-system="fragments" value="${esc(s.fragments)}" aria-label="片段原子序号" placeholder="1,2,3 | 4,5,6">
-        <small>按原子顺序从 1 起算，支持连续范围，如 1-6 | 7-9,11。更改结构后请核对。</small>
+        <small>按原子顺序从 1 起算，支持连续范围，如 1-6 | 7-9,11。更改结构后请核对。进行刚性距离比较时，单份 XYZ 请填写两个完整片段，例如 1-3 | 4-6。片段 1 固定，片段 2 平移，不得切断共价键。</small>
       </details>
       <div class="separator"></div>
       <div class="row between"><label for="direction">研究方向</label>${btn('directions','常见方向'+icon('down',14),'','text')}</div>

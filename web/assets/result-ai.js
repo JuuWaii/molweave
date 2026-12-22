@@ -25,7 +25,7 @@ const labels={
   max_force_eh_bohr:'最大力',rms_gradient_eh_bohr:'梯度均方根',homo_eh:'HOMO 能量',lumo_eh:'LUMO 能量',
   s2:'自旋平方期望值',interaction_kj_mol:'相互作用能',interaction_cp_kj_mol:'校正相互作用能',
   bsse_kj_mol:'基组重叠误差',batch_source:'构型来源',frame_count:'总帧数',success_count:'成功帧数',
-  complete:'完整性',lowest_frame:'本批最低帧号',spread_kj_mol:'能量跨度',
+  lowest_at_boundary:'最低采样能是否出现于端点',complete:'完整性',lowest_frame:'本批最低帧号',spread_kj_mol:'能量跨度',
   primary_step_angstrom:'主差分步长',check_step_angstrom:'对照步长',mode_count:'振型总数',negative_count:'主波数为负',
   low_count:'主波数绝对值小于 100 cm⁻¹',low_negative_count:'低频与负频重叠',uncertain_count:'待复核振型',
   minimum_verified:'已验证极小值',electronic_converged:'电子收敛',geometry_converged:'几何收敛',
@@ -58,6 +58,22 @@ export function verifyResultPreview(p,r,view) {
   if(JSON.stringify(payload.result_summary)!==JSON.stringify(s)||
     Object.keys(payload).some(k=>!['result_summary','evidence','system'].includes(k)))
     throw Error('结果摘要与待发送的完整消息不一致。')
+  function checkAggregate(expected,units) {
+    const exact=(obj,spec)=>obj&&Object.keys(obj).length===Object.keys(spec).length&&
+      Object.keys(spec).every(k=>obj[k]===spec[k])
+    const {limitations,units:actual,...values}=s
+    if(!exact(values,expected)||!exact(actual,units)||!Array.isArray(limitations)||!limitations.length||
+       limitations.some(t=>typeof t!=='string')||'system' in payload||!Array.isArray(payload.evidence)||payload.evidence.length||
+       !Array.isArray(view.evidence_ids)||view.evidence_ids.length)
+      throw Error('核验摘要与本机核验结果不一致或包含额外内容。')
+  }
+  if(r.engine==='xtb-batch'&&r.batch_source==='distance') {
+    const expected={engine:r.engine,batch_source:'distance',method:r.method,basis:r.basis,status:r.status,
+      medium:'gas',geometry:'fixed',complete:true,frame_count:r.frame_count,spread_kj_mol:r.spread_kj_mol,
+      max_force_eh_bohr:Math.max(...r.frames.map(f=>f.max_force_eh_bohr)),
+      lowest_at_boundary:r.frames[0].relative_kj_mol===0||r.frames.at(-1).relative_kj_mol===0}
+    return checkAggregate(expected,{spread_kj_mol:'kJ/mol',max_force_eh_bohr:'Eh/bohr'})
+  }
   if(r.engine===frequencyEngine) {
     const expected={engine:r.engine,method:r.method,basis:r.basis,status:r.status,electronic_converged:true,
       max_force_eh_bohr:r.max_force_eh_bohr,force_threshold_eh_bohr:.0005,
@@ -68,14 +84,7 @@ export function verifyResultPreview(p,r,view) {
       expected.source_force_threshold_eh_bohr=r.source_force_threshold_eh_bohr
       units.source_force_threshold_eh_bohr='Eh/bohr'
     }
-    const exact=(obj,spec)=>obj&&Object.keys(obj).length===Object.keys(spec).length&&
-      Object.keys(spec).every(k=>obj[k]===spec[k])
-    const {limitations,units:actual,...values}=s
-    if(!exact(values,expected)||!exact(actual,units)||!Array.isArray(limitations)||!limitations.length||
-       limitations.some(t=>typeof t!=='string')||'system' in payload||!Array.isArray(payload.evidence)||payload.evidence.length||
-       !Array.isArray(view.evidence_ids)||view.evidence_ids.length)
-      throw Error('频率摘要与本机核验结果不一致或包含额外内容。')
-    return
+    return checkAggregate(expected,units)
   }
   const source=p.systems[0]
   const relax=r.engine==='xtb-relax'
