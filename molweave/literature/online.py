@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import date
 from html import unescape
 from http.client import HTTPException, HTTPSConnection
-from time import monotonic
+from threading import Lock
+from time import monotonic, sleep
 from urllib.parse import urlencode
 
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
@@ -114,9 +116,37 @@ _LABELS = {
     "crossref": "Crossref",
     "europe_pmc": "Europe PMC",
     "openalex": "OpenAlex",
-    "cnjournals": "国内期刊",
+    "cnjournals": "国内期刊（OpenAlex）",
+    "cn_crossref": "国内期刊（Crossref）",
+}
+UPSTREAMS = {
+    "crossref": "crossref",
+    "europe_pmc": "europe_pmc",
+    "openalex": "openalex",
+    "cnjournals": "openalex",
+    "cn_crossref": "crossref",
 }
 _MAX_RESPONSE = 2_500_000
+_CROSSREF_LOCK = Lock()
+_next_crossref = 0.0
+
+
+@contextmanager
+def crossref_slot(deadline, *, single=False):
+    """Serialize the public Crossref pool, including the domestic ISSN view."""
+    global _next_crossref
+    if not _CROSSREF_LOCK.acquire(timeout=max(0, deadline - monotonic())):
+        raise TimeoutError
+    try:
+        delay = _next_crossref - monotonic()
+        if delay > 0:
+            sleep(min(delay, max(0, deadline - monotonic())))
+        if monotonic() >= deadline:
+            raise TimeoutError
+        _next_crossref = monotonic() + (0.21 if single else 1.01)
+        yield
+    finally:
+        _CROSSREF_LOCK.release()
 
 
 def endpoint(source):
@@ -155,26 +185,41 @@ def parameters(source, terms, start, end, limit, *, legacy=False):
 
 def _json_request(source, params):
     host, path = _ENDPOINTS[source]
-    deadline = monotonic() + 10
-    conn = HTTPSConnection(host, timeout=8)
+    target = path + "?" + urlencode(params)
+    if source == "crossref":
+        with crossref_slot(monotonic() + 10):
+            return _read_json(host, target, monotonic() + 10)
+    return _read_json(host, target, monotonic() + 10)
+
+
+def _read_json(host, target, deadline):
+    def remaining():
+        seconds = deadline - monotonic()
+        if seconds <= 0:
+            raise TimeoutError
+        return min(8, seconds)
+
+    conn = HTTPSConnection(host, timeout=remaining())
     try:
         conn.request(
             "GET",
-            path + "?" + urlencode(params),
-            headers={"User-Agent": "MolWeave/0.2", "Accept": "application/json"},
+            target,
+            headers={"User-Agent": "MolWeave/0.3", "Accept": "application/json"},
         )
+        if conn.sock:
+            conn.sock.settimeout(remaining())
         response = conn.getresponse()
         if response.status != 200:
             if response.status == 429:
                 raise _RateLimited
+            if response.status == 404:
+                raise _NotFound
             raise ValueError("服务未返回题录")
         buffer = bytearray()
         while len(buffer) <= _MAX_RESPONSE:
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise TimeoutError
+            timeout = remaining()
             if conn.sock:
-                conn.sock.settimeout(min(8, remaining))
+                conn.sock.settimeout(timeout)
             block = response.read1(min(65536, _MAX_RESPONSE + 1 - len(buffer)))
             if not block:
                 return json.loads(buffer)
@@ -185,6 +230,10 @@ def _json_request(source, params):
 
 
 class _RateLimited(ValueError):
+    pass
+
+
+class _NotFound(ValueError):
     pass
 
 
@@ -221,18 +270,56 @@ def _clean(value):
     return " ".join(re.sub(r"<[^>]*>|[\x00-\x08\x0b-\x1f\x7f]", "", unescape(value)).split())
 
 
-def _parse(item):
+def _crossref_author(person):
+    # Name-only deposits sometimes contain postal addresses. Keep only structured bylines.
+    family, given = (_clean(person.get(k)) for k in ("family", "given"))
+    if (
+        not family
+        or len(family) + len(given) > 200
+        or re.search(r"(?i)https?://|@|\bORCID\b", family + " " + given)
+    ):
+        return ""
+    if re.search(r"[\u3400-\u9fff]", family) and re.search(r"[\u3400-\u9fff]", given):
+        return family + given
+    return family + ", " + given if given else family
+
+
+def _parse(item, *, exact=False):
     doi = doi_key(item.get("DOI"))
-    if not doi or item.get("type") != "journal-article" or item.get("update-to"):
+    typ = item.get("type")
+    kind = {
+        "journal-article": "journal-article",
+        "proceedings-article": "conference",
+        "book": "book",
+        "monograph": "book",
+        "dissertation": "thesis",
+        "book-chapter": "other",
+    }.get(typ)
+    if (
+        not doi
+        or not kind
+        or (not exact and kind != "journal-article")
+        or item.get("update-to")
+        or item.get("is-retracted")
+        or item.get("subtype") in {"retraction", "correction", "withdrawal"}
+    ):
         return None
     if not isinstance(item.get("title"), list) or not isinstance(item.get("container-title", []), list):
         return None
     title = _clean(item["title"][0])
-    journal = _clean(item.get("container-title", [""])[0])
+    if re.match(
+        r"(?i)^(?:retract(?:ed|ion)\b|withdraw(?:n|al)\b|corrigendum\b|erratum\b|correction\b|撤稿|撤回声明|更正声明|勘误)",
+        title,
+    ):
+        return None
+    journal = _clean((item.get("container-title") or [""])[0])
+    if kind in {"book", "thesis"}:
+        journal = _clean(item.get("publisher")) or journal
+    if exact and not journal:
+        return None
     authors = []
     for person in item.get("author", [])[:100]:
-        parts = [_clean(person.get(k)) for k in ("family", "given")]
-        author = ", ".join(x for x in parts if x) or _clean(person.get("name"))
+        author = _crossref_author(person)
         if author:
             authors.append(author)
     # Use the earliest publication, never the Crossref deposited/indexed dates.
@@ -241,6 +328,8 @@ def _parse(item):
         for k in ("published-online", "published-print", "published")
         if k in item
     ]
+    if exact and not parts and "issued" in item:
+        parts = [item["issued"]["date-parts"][0]]
     if not title or not parts or any(not p or not 1 <= len(p) <= 3 for p in parts):
         return None
     first = min(parts)
@@ -256,6 +345,7 @@ def _parse(item):
         "title": title,
         "journal": journal,
         "language": _clean(item.get("language")),
+        "document_type": kind,
         "authors": authors,
         "date": day.isoformat()[: (4, 7, 10)[len(first) - 1]],
         "doi": doi,
@@ -445,10 +535,10 @@ def _openalex(item):
     )
 
 
-def _cn_record(item):
+def _cn_record(item, source):
     from .records import normalize_paper
 
-    return normalize_paper(item, "cnjournals")
+    return normalize_paper(item, source)
 
 
 def _fetch(query, terms, start, end, requested_limit=15):
@@ -457,10 +547,21 @@ def _fetch(query, terms, start, end, requested_limit=15):
     params = query["params"]
 
     def result(status, rows, detail):
+        imprecise = sum(len(r["date"]) < 10 for r in rows)
+        incomplete = sum(bool(r.get("metadata_incomplete") or not r.get("authors")) for r in rows)
+        if imprecise:
+            detail += f" 其中 {imprecise} 条只有年或月，不能核准具体发表日或严格引用。"
+        if incomplete:
+            detail += f" 其中 {incomplete} 条题录不完整，暂不可导出。"
+        if status == "ok" and (imprecise or incomplete):
+            status = "partial"
         return rows, {
             "source": source,
+            "upstream": UPSTREAMS[source],
             "status": status,
             "count": len(rows),
+            "imprecise_dates": imprecise,
+            "incomplete_records": incomplete,
             "message": label + " " + detail,
         }
 
@@ -473,12 +574,18 @@ def _fetch(query, terms, start, end, requested_limit=15):
             data = _request_openalex(params)
             parse = _openalex
             limit = params["per_page"]
-        elif source == "cnjournals":
+        elif source in ("cnjournals", "cn_crossref"):
             from molweave import cnjournals
 
             limit = requested_limit
-            data = cnjournals.search(list(terms), start, end, limit)
-            parse = _cn_record
+            if source == "cn_crossref":
+                with crossref_slot(monotonic() + 10):
+                    data = cnjournals.search_crossref(list(terms), start, end, limit)
+            else:
+                data = cnjournals.search(list(terms), start, end, limit)
+
+            def parse(item):
+                return _cn_record(item, source)
         else:
             data = _request_europe_pmc(params)
             parse = _europe_pmc
@@ -486,7 +593,7 @@ def _fetch(query, terms, start, end, requested_limit=15):
     except TimeoutError:
         return result("timeout", [], "超时，其他来源不受影响。")
     except _RateLimited:
-        return result("error", [], "请求受到限流，请稍后再试。")
+        return result("rate_limited", [], "上游限流，请稍后重新预览，未切换来源。")
     except (
         HTTPException,
         ImportError,
@@ -501,6 +608,8 @@ def _fetch(query, terms, start, end, requested_limit=15):
         OverflowError,
     ):
         return result("error", [], "暂不可用或返回格式异常。")
+    if not isinstance(data, list):
+        return result("error", [], "题录格式异常，未切换来源。")
     rows = []
     for raw in data[:limit]:
         try:
@@ -522,13 +631,16 @@ def _fetch(query, terms, start, end, requested_limit=15):
             rows.append(record)
         except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
             continue
-    if getattr(data, "status", None) == "timeout":
-        return result("timeout", rows, "超时，其他来源不受影响。")
-    if getattr(data, "warnings", []):
+    status = getattr(data, "status", None)
+    if status == "timeout":
+        return result("timeout", rows, "请求超时，未切换来源。")
+    if status == "rate_limited" or getattr(data, "rate_limited", False):
+        return result("rate_limited", rows, "上游限流，请稍后重新预览，未切换来源。")
+    if status in ("partial", "error") or getattr(data, "warnings", []):
         return result(
             "partial" if rows else "error",
             rows,
-            "部分目录不可用，已保留可用题录。" if rows else "目录请求失败或未返回可用题录。",
+            f"部分记录不可用，已保留 {len(rows)} 条。" if rows else "目录请求失败或未返回可用题录。",
         )
     if not data:
         return result("empty", [], "未找到题录，可修改关键词或日期后重新预览。")
@@ -538,16 +650,38 @@ def _fetch(query, terms, start, end, requested_limit=15):
             rows,
             f"保留 {len(rows)} 条，已跳过 {len(data[:limit]) - len(rows)} 条日期不符或格式不支持的记录。",
         )
-    return result("ok", rows, f"返回 {len(rows)} 条可用题录。")
+    return result("ok", rows, f"返回 {len(rows)} 条题录。")
 
 
 def retrieve(preview):
-    """At most one request per selected provider, in deterministic preview order."""
-    with ThreadPoolExecutor(max_workers=len(preview["queries"])) as pool:
-        tasks = [
-            pool.submit(
-                _fetch, q, preview["terms"], preview["date_from"], preview["date_to"], preview["limit"]
+    """Run independent services in parallel, sharing quota between views of one service."""
+    groups = {}
+    for q in preview["queries"]:
+        groups.setdefault(UPSTREAMS[q["source"]], []).append(q)
+
+    def run(group):
+        limited = False
+        for q in group:
+            source = q["source"]
+            if limited:
+                yield (
+                    [],
+                    {
+                        "source": source,
+                        "upstream": UPSTREAMS[source],
+                        "status": "skipped",
+                        "count": 0,
+                        "message": _LABELS[source] + " 与前项共享上游，因限流未发送。",
+                    },
+                )
+                continue
+            rows, info = _fetch(
+                q, preview["terms"], preview["date_from"], preview["date_to"], preview["limit"]
             )
-            for q in preview["queries"]
-        ]
-        return [task.result() for task in tasks]
+            limited = info["status"] == "rate_limited"
+            yield rows, info
+
+    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+        tasks = [pool.submit(list, run(group)) for group in groups.values()]
+        by_source = {info["source"]: (rows, info) for task in tasks for rows, info in task.result()}
+    return [by_source[q["source"]] for q in preview["queries"]]

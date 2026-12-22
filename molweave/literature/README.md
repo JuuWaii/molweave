@@ -1,14 +1,22 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.2，使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals` 和 `molweave.bibliography`，无需附带原文或用户分区表。
+适配 MolWeave v0.3，兼容 0.1 与 0.2 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals` 和 `molweave.bibliography`，无需附带原文或用户分区表。
 
 ## 检索与导入
 
 - `search_literature(project, plan)` 默认离线。返回列表，另存其 `.warnings` 和 `.search_info`，后者含实际查询、UTC 检索时间、各源状态及数量。某源超时、限流或无有效记录时保留其余结果。
 - `preview_search(project, plan, *, terms=None, sources=None, date_from=None, date_to=None, limit=15)` 在本机按已识别的中英文体系名、分子式、方向和方法生成建议，展示将发出的请求参数。用户可修改 1–12 个公开词、来源、起止日期及每源 1–50 条的上限。近 1/2/5/10 年或自定义区间均传入具体日期，全部年份从 `1000-01-01` 起，各库实际收录范围不同。预览后逐次授权才向 `search_literature` 传 `online=True` 与预览中的五个选项。检索词本身可透露研究方向，须先确认。旧接口只传 `online=True` 时仍用固定主题词查询 Crossref。
-- 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works) 和国内期刊。国内期刊由 `cnjournals` 通过 OpenAlex 按目录限定，四个选项共用三个服务。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。
+- 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works)、国内 OpenAlex（`cnjournals`）或国内 Crossref（`cn_crossref`）。两个国内入口按本机目录限定 ISSN。可将完整刊名或 ISSN 单列为一个词，另列主题词。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。国内入口对缺日或缺月的记录要求整个已知年月区间落在选定日期范围内，只给年份的当年题录可能因此缺席。
+- 五个入口共用三个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
 - 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
 - `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
+
+## 按 DOI 精确补录
+
+1. 调用 `preview_dois(dois)` 离线检查 1–8 项输入。支持常用 ASCII DOI、`doi:` 前缀和规范 `doi.org` 或 `dx.doi.org` 链接。统一小写并按首次出现顺序去重，展示每条 GET 请求。含账号、查询串、锚点、嵌套网址、路径或不可识别字符时整批不发送。含特殊符号的早期 DOI 可改用本地书目导入。
+2. 核对公开范围并单独授权，服务层消费一次性预览后调用 `lookup_dois(project, plan, dois=view["dois"], online=True)`。仅向固定 `https://api.crossref.org/works/` 路径追加已编码的 DOI。按序请求，整批时间预算 45 秒。忽略原输入网址，不访问出版商页面，不发体系、项目名、邮箱或其他个人信息。关闭重定向，拒收 DOI 不一致的返回值。
+3. 每项结果保存在 `.search_info["providers"]`，含 DOI、状态、数量及安全提示。未找到只说明 Crossref 本次未返回相应记录。部分失败保留成功项，题录字段不全提示待核。保留首次发表日或原有年、月精度，未提供日时不补日期。无效更新、类型不支持或缺发表信息的记录不补录。
+4. 仅返回本批候选，由服务层与项目题录合并后重算分区。重复补录不会覆盖内置方法证据。已过两年但书目完整的记录可选入普通书目。DOI 精确命中不能自动证明计算方法、基组或相关性。
 
 ## 严格引用和普通书目
 
@@ -55,7 +63,7 @@ Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Do
 
 ## 验证
 
-在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。另以公开词实连三个服务，验证四种检索选项。五种本地样例导入 6 条并合并为 4 条，其中 1 条无 DOI。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
+在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。另以公开词实连三个服务，验证五种检索入口、限流跳过、跨入口去重和 DOI 精确补录。对失败项、日期不完整、撤稿提示、重定向和总超时的测试使用合成响应。五种本地样例导入 6 条并合并为 4 条，其中 1 条无 DOI。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
 
 MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave
 

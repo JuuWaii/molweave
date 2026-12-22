@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .export import bibliography_exportable, candidate_exportable
-from .online import TOPICS, crossref, doi_key, retrieve
+from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve
 from .query import build_preview
 from .rankings import JOURNALS, classify
 from .records import (
@@ -397,6 +397,13 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
             journal_origin(ref, directory)
             _dated(ref, today)
             classify(ref, rankings, today)
+            shared = {
+                "crossref": "Crossref",
+                "openalex": "OpenAlex",
+            }
+            for upstream, name in shared.items():
+                if sum(UPSTREAMS.get(s) == upstream for s in ref["sources"]) > 1:
+                    ref["evidence"] += f" · 通用与国内入口共享 {name} 上游，按同一题录处理"
             if ref["domestic_evidence"]:
                 ref["evidence"] += " · " + ref["domestic_evidence"]
             if ref.get("domestic_conflict"):

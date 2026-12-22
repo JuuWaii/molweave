@@ -1,5 +1,6 @@
 """MolWeave literature and bibliographic evidence."""
 
+from .doi import lookup_dois, preview_dois
 from .export import export_bibliography, export_candidates, export_endnote
 from .rankings import import_rankings
 from .records import filter_references, merge_references, reference_key
@@ -13,8 +14,10 @@ __all__ = [
     "export_endnote",
     "filter_references",
     "import_rankings",
+    "lookup_dois",
     "merge_references",
     "normalize_references",
+    "preview_dois",
     "preview_search",
     "reference_key",
     "review_reference",

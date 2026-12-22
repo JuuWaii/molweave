@@ -9,14 +9,15 @@ from datetime import date
 from hashlib import sha256
 from urllib.parse import unquote, urlsplit
 
-from .online import doi_key
+from .online import UPSTREAMS, doi_key
 
 LABELS = {
     "builtin": "内置文献",
     "crossref": "Crossref",
     "europe_pmc": "Europe PMC",
     "openalex": "OpenAlex",
-    "cnjournals": "国内期刊",
+    "cnjournals": "国内期刊（OpenAlex）",
+    "cn_crossref": "国内期刊（Crossref）",
     "cnki": "知网",
     "wanfang": "万方",
     "vip": "维普",
@@ -85,6 +86,11 @@ def _norm(value):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(value)).casefold()).strip(".。")
 
 
+def _journal_name(value):
+    # Same spelling variants accepted by the ISSN-scoped domestic Crossref view.
+    return re.sub(r"[.\-‐‑–—]", "", _norm(value).replace("&", "and"))
+
+
 def _citation_key(ref):
     parts = [
         ref.get("title", ""),
@@ -131,10 +137,16 @@ def journal_origin(ref, directory):
         ref.get("domestic_conflict", False) or len(flags) > 1 or len(countries) > 1 or len(matches) > 1
     )
     if matches:
+        from molweave.cnjournals._catalog import edition_matches
+
         entry = directory[matches[0]]
-        titles = {_norm(entry["name"]), _norm(entry["english_name"])}
+        titles = {_journal_name(entry["name"]), _journal_name(entry["english_name"])}
         if (
-            any(row.get("journal") and _norm(row["journal"]) not in titles for row in raw)
+            any(row.get("journal") and _journal_name(row["journal"]) not in titles for row in raw)
+            or any(
+                row.get("date") and not edition_matches(entry["issn"], int(row["date"][:4]))
+                for row in raw
+            )
             or False in flags
         ):
             conflict = True
@@ -148,7 +160,7 @@ def journal_origin(ref, directory):
     if conflict:
         ref.update(domestic_conflict=True, domestic=None, country="unknown")
         ref["domestic_evidence"] = (
-            "刊名、ISSN 或出版国别存在冲突，国内归属待核实。" + ref["domestic_evidence"]
+            "刊名、ISSN、出版年份或国别存在冲突，国内归属待核实。" + ref["domestic_evidence"]
         )
 
 
@@ -160,6 +172,10 @@ def classify_fields(ref):
             else "crossref"
         ]
     ref.setdefault("source_records", [])
+    ref["upstreams"] = list(dict.fromkeys(UPSTREAMS[s] for s in ref["sources"] if s in UPSTREAMS))
+    for row in ref["source_records"]:
+        if row.get("source") in UPSTREAMS:
+            row["upstream"] = UPSTREAMS[row["source"]]
     ref.setdefault("searched_at", "")
     ref.setdefault("search_terms", [])
     ref.setdefault("matched_terms", [])
@@ -231,7 +247,9 @@ def normalize_paper(item, source):
         "country": _text(item.get("country", "unknown")),
         "domestic": item.get("domestic") if type(item.get("domestic")) is bool else None,
         "document_type": _text(item.get("document_type") or "journal-article"),
-        "metadata_url": url or ("https://doi.org/" + doi if doi else ""),
+        "metadata_url": (_url(item.get("metadata_url")) if source in UPSTREAMS else "")
+        or url
+        or ("https://doi.org/" + doi if doi else ""),
         "source_url": url,
         "metadata_incomplete": bool(item.get("metadata_incomplete")),
     }
@@ -288,6 +306,7 @@ def _merge_pair(old, new):
     def record_id(row):
         return (
             row["source"],
+            row.get("mode", "keyword"),
             row.get("metadata_url"),
             row.get("date"),
             row.get("source_id"),
@@ -309,6 +328,7 @@ def _merge_pair(old, new):
             [*old.get("sources", ["builtin"] if builtin(old) else []), *new.get("sources", [])]
         )
     )
+    result["upstreams"] = list(dict.fromkeys(UPSTREAMS[s] for s in result["sources"] if s in UPSTREAMS))
     if (
         not result.get("method_verified")
         and "builtin" not in result["sources"]

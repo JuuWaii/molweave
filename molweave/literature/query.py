@@ -7,9 +7,9 @@ import unicodedata
 from datetime import date
 from urllib.parse import urlencode
 
-from .online import METHODS, TOPICS, endpoint, parameters
+from .online import METHODS, TOPICS, UPSTREAMS, endpoint, parameters
 
-SOURCES = ("crossref", "europe_pmc", "openalex", "cnjournals")
+SOURCES = tuple(UPSTREAMS)
 
 # Match longer names first. A known name may generate a public term, but a
 # free-form project title, structure text or internal sample name never does.
@@ -290,7 +290,7 @@ def _systems(project):
     return _unique(names)
 
 
-def _validate_terms(terms, project):
+def _validate_terms(terms, project, sources):
     if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
         raise ValueError("请输入 1 至 12 个公开检索词")
     raw_structures = {
@@ -298,14 +298,30 @@ def _validate_terms(terms, project):
         for s in project.get("systems", [])
         if isinstance(s, dict) and s.get("format") in {"smiles", "xyz", "pdb", "cif", "poscar"}
     }
+    journal_names = set()
+    if {"cnjournals", "cn_crossref"}.intersection(sources):
+        from molweave.cnjournals import catalog
+
+        journal_names = {
+            unicodedata.normalize("NFKC", journal[field]).casefold()
+            for journal in catalog()
+            for field in ("name", "english_name")
+        }
     clean = []
     for term in terms:
+        normalized = unicodedata.normalize("NFKC", term).strip() if isinstance(term, str) else ""
+        title = (
+            normalized[1:-1].strip()
+            if normalized.startswith("《") and normalized.endswith("》")
+            else normalized
+        )
+        known_title = title.casefold() in journal_names
         if (
             not isinstance(term, str)
             or not 1 <= len(term) <= 96
             or not any(c.isalnum() for c in term)
             or any(unicodedata.category(c) in {"Cc", "Cs", "Cf", "Zl", "Zp"} for c in term)
-            or re.search(r'[:@"<>\\`{}|;&?#=]|\.\.|//', term)
+            or (not known_title and re.search(r'[:@"<>\\`{}|;&?#=]|\.\.|//', normalized))
             or re.search(
                 r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,})",
                 term,
@@ -345,11 +361,11 @@ def build_preview(
     sources = list(SOURCES[:2]) if sources is None else sources
     if (
         not isinstance(sources, list)
-        or not 1 <= len(sources) <= 4
+        or not 1 <= len(sources) <= len(SOURCES)
         or not all(s in SOURCES for s in sources)
         or len(set(sources)) != len(sources)
     ):
-        raise ValueError("请从四种已知来源中选择一至四种，不可重复")
+        raise ValueError("请从五个检索入口中选择一至五个，不可重复")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
     first, last = _date_option(date_from, start), _date_option(date_to, today)
@@ -401,15 +417,22 @@ def build_preview(
         terms = suggested or ["computational chemistry"]
     if not systems:
         warnings.append("未识别出可公开的体系词，请在预览中确认通用名称或分子式。")
-    terms = _validate_terms(terms, project)
+    terms = _validate_terms(terms, project, sources)
     if first < start:
         warnings.append("可将各年份的完整题录选入普通书目并导出 RIS 或 ENW。仅严格参考文献限定近两年。")
     queries = []
     for source in sources:
-        if source == "cnjournals":
+        if source in ("cnjournals", "cn_crossref"):
             from molweave import cnjournals
 
-            queries.append(cnjournals.preview(list(terms), first.isoformat(), last.isoformat(), limit))
+            preview = cnjournals.preview if source == "cnjournals" else cnjournals.preview_crossref
+            query = preview(list(terms), first.isoformat(), last.isoformat(), limit)
+            upstream = UPSTREAMS[source]
+            queries.append({**query, "upstream": upstream})
+            name = "Crossref" if upstream == "crossref" else "OpenAlex"
+            warnings.append(
+                f"国内期刊（{name}）与通用 {name} 共享数据和限额。重复命中只计一条，失败不自动切换来源。"
+            )
             continue
         params = parameters(source, terms, first, last, limit)
         if len(urlencode(params)) > 7500:
@@ -419,11 +442,19 @@ def build_preview(
         )
         target = endpoint(source)
         queries.append(
-            {"source": source, "query": f"GET {target} · {query}", "params": params, "endpoint": target}
+            {
+                "source": source,
+                "upstream": UPSTREAMS[source],
+                "query": f"GET {target} · {query}",
+                "params": params,
+                "endpoint": target,
+                "url": target + "?" + urlencode(params),
+            }
         )
     return {
         "terms": terms,
         "sources": list(sources),
+        "upstreams": _unique(UPSTREAMS[s] for s in sources),
         "queries": queries,
         "warnings": warnings,
         "date_from": first.isoformat(),
