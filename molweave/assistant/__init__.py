@@ -68,7 +68,7 @@ def _body(view, target):
             mode not in ("plan", "result")
             or ("result_summary" in view) != result
             or (result and encode(view["result_summary"]) != encode(data["result_summary"]))
-            or role != instruction("system" in data, result=result)
+            or role != instruction("system" in data, summary=view.get("result_summary"))
             or user["role"] != "user"
             or set(data) - {"system"} != required
             or [r["id"] for r in data["evidence"]] != view["evidence_ids"]

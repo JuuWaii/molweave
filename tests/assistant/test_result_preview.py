@@ -336,6 +336,93 @@ def test_model_cannot_rewrite_measurements_or_authorize_actions(answer, monkeypa
     assert "第 2 帧" in response["explanation"] and "AI 解读" in response["explanation"]
 
 
+@pytest.mark.parametrize(
+    ("case", "focus"),
+    [
+        ("batch", "本批最低总能"),
+        ("rdkit", "本批最低总能"),
+        ("xtb-gfn2", "负梯度"),
+        ("hf-sto3g/water", "前线轨道"),
+        ("pbe0-svp/dimer", "基组重叠误差"),
+        ("pbe0-cation", "自旋污染"),
+    ],
+)
+def test_result_instruction_is_specific_and_example_is_accepted(case, focus):
+    p, plan = batch(case == "rdkit") if case in {"batch", "rdkit"} else archived(case)
+    view = assistant.preview(p, plan, run_id=RID)
+    prompt = view["messages"][0]["content"]
+    assert focus in prompt and "禁止出现数字" in prompt and "禁止推断" in prompt
+    example = next(line for line in prompt.splitlines() if line.startswith("{"))
+    answer = json.loads(example)
+    assert set(answer) == {"explanation", "terms", "warnings", "evidence_ids"}
+    body = json.dumps({"choices": [{"message": {"content": example}}]}).encode()
+    parsed = assistant._protocol.parse_response(body, [], (), summary=view["result_summary"])
+    assert parsed["explanation"].endswith(answer["explanation"])
+    assert "本次的合规示例" not in assistant.preview(p, plan)["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "能量差约为 2.49 kJ/mol。",
+        "力小于０.００７。",
+        "能量差为三点五千焦。",
+        "第三帧宜优先选取。",
+        "结构稳定。",
+        "梯度反映局部结构稳定性。",
+        "本次结构已完成几何优化。",
+        "梯度表明优化收敛。",
+        "受力大小反映局部松弛程度。",
+        "不能得到自由能，但结构已优化。",
+        "前线轨道能隙对应光学激发能。",
+        "自旋平方期望值偏离整数表明自旋污染。",
+        "This is a stable conformer.",
+        "The geometry is optimized.",
+    ],
+)
+def test_result_unreliable_claim_is_distinct_from_bad_json(claim, answer):
+    p, plan = batch()
+    summary = assistant.preview(p, plan, run_id=RID)["result_summary"]
+    for field in ({"explanation": claim}, {"warnings": [claim]}):
+        content = json.dumps(answer | field, ensure_ascii=False)
+        body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+        with pytest.raises(RuntimeError, match="数值或超出.*已拦截") as err:
+            assistant._protocol.parse_response(body, [], (), summary=summary)
+        assert claim not in str(err.value) and "JSON" not in str(err.value)
+
+
+def test_result_negative_caveats_still_allowed(answer):
+    p, plan = archived("hf-sto3g/water")
+    summary = assistant.preview(p, plan, run_id=RID)["result_summary"]
+    answer["explanation"] = "轨道能隙不能直接视为光学激发能。"
+    answer["warnings"] = ["不能判断构型稳定性，不能据此断定结构已优化。"]
+    body = json.dumps({"choices": [{"message": {"content": json.dumps(answer)}}]}).encode()
+    parsed = assistant._protocol.parse_response(body, [], (), summary=summary)
+    assert parsed["explanation"].endswith(answer["explanation"])
+    assert answer["warnings"][0] in parsed["warnings"]
+
+
+def test_pyscf_reference_state_is_a_literal_search_term_only(answer):
+    p, plan = archived("pbe0-cation")
+    summary = assistant.preview(p, plan, run_id=RID)["result_summary"]
+
+    def parse(content, scope=summary):
+        body = json.dumps({"choices": [{"message": {"content": json.dumps(content)}}]}).encode()
+        return assistant._protocol.parse_response(body, [], (), summary=scope)
+
+    answer["terms"] = ["spin contamination", "reference state"]
+    assert parse(answer)["terms"] == answer["terms"]
+    with pytest.raises(RuntimeError):
+        parse(answer, None)
+    with pytest.raises(RuntimeError):
+        parse(answer | {"explanation": "reference state"})
+    with pytest.raises(RuntimeError):
+        parse(answer | {"evidence_ids": ["ref-forged"]})
+    for term in ("reference", "reference state 7", "reference state DOI", "references"):
+        with pytest.raises(RuntimeError):
+            parse(answer | {"terms": [term]})
+
+
 def test_archived_glyme_batch_roundtrip(monkeypatch, tmp_path):
     """Replay archived workers through the actual comparison and result-summary code."""
     import sys

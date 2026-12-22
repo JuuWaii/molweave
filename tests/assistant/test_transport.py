@@ -378,4 +378,16 @@ def test_workbench_result_ticket_binds_task_even_when_numbers_match(service, tmp
         assert not any(
             token in str(post) for token in (*ids, pid, "mock-private-key", "xyz", "raw_sha256")
         )
+        for failure, notice in (
+            (reply(answer | {"explanation": "能量为 1.23 kJ/mol，说明结构稳定。"}), "已拦截"),
+            (reply({"unknown": "PRIVATE"}), "格式不符"),
+        ):
+            service.body = failure
+            request["preview_id"] = issue(scope[0])["preview_id"]
+            count = len(service.calls)
+            rejected = c.post(url, json=request)
+            assert rejected.status_code == 503 and notice in rejected.text
+            assert all(s not in rejected.text for s in ("1.23", "PRIVATE", "mock-private-key"))
+            assert c.post(url, json=request).status_code == 409
+            assert len(service.calls) == count + 1
         assert store.load(pid) == p
