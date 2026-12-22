@@ -361,6 +361,42 @@ _JOURNALS = (
         "自然科学",
         "https://science.scu.edu.cn/zh/info/12025/",
     ),
+    (
+        "通信学报",
+        "Journal on Communications",
+        "1000-436X",
+        "通信与光纤",
+        "https://www.joconline.com.cn/zh/home/",
+    ),
+    # The English and Chinese editions are distinct serials (2096-5117 and 2096-5125).
+    (
+        "全球能源互联网（英文）",
+        "Global Energy Interconnection",
+        "2096-5117",
+        "能源与储能",
+        "https://www.gei-journal.com/en/",
+    ),
+    (
+        "超分子材料",
+        "Supramolecular Materials",
+        "2667-2405",
+        "超分子化学",
+        "https://www.keaipublishing.com/en/journals/supramolecular-materials/",
+    ),
+    (
+        "先进粉体材料（英文）",
+        "Advanced Powder Materials",
+        "2772-834X",
+        "粉体材料",
+        "https://www.keaipublishing.com/en/journals/advanced-powder-materials/",
+    ),
+    (
+        "材料导报：能源（英文）",
+        "Materials Reports: Energy",
+        "2666-9358",
+        "能源材料",
+        "https://www.keaipublishing.com/en/journals/materials-reports-energy/",
+    ),
 )
 
 _ALIASES = {
@@ -417,9 +453,17 @@ _ALIASES = {
         "Sichuan Daxue Xuebao, Ziran Kexue ban",
         "Acta Scientiarum Naturalium Universitatis Szechuanensis",
     ),
+    "1000-436X": ("Tongxin xuebao", "Journal of China Institute of Communications"),
+    "2667-2405": ("SUPMAT",),
+    "2772-834X": ("先进粉体材料",),
+    "2666-9358": ("材料导报：能源", "Materials Reports. Energy", "MATRE"),
 }
 # Supplementary identifiers are scoped to the same journal and publication country.
-_EXTRA_ISSNS = {"2791-0091": ("2790-8119",)}
+_EXTRA_ISSNS = {
+    "2791-0091": ("2790-8119",),
+    "1000-436X": ("2097-5562",),
+    "2096-5117": ("2590-0358",),
+}
 # Publication languages are navigation hints only. Never assign them to an article.
 _LANGUAGES = {
     **{
@@ -452,6 +496,7 @@ _LANGUAGES = {
             "1007-4252",
             "1001-1609",
             "1008-0562",
+            "1000-436X",
         )
     },
     **{
@@ -475,6 +520,10 @@ _LANGUAGES = {
             "2666-5549",
             "2772-6835",
             "2791-0091",
+            "2096-5117",
+            "2667-2405",
+            "2772-834X",
+            "2666-9358",
         )
     },
     "1000-6818": ("zh", "en"),
@@ -498,8 +547,12 @@ def title_matches(journal, value):
 
 @lru_cache(maxsize=1)
 def _index():
+    from molweave.literature.journal import journal_code
+
     keys = {}
     for entry in catalog():
+        if any(journal_code(code) != code for code in entry["issns"]):
+            raise ValueError("国内期刊目录须使用规范 ISSN。")
         for term in (entry["name"], entry["english_name"], *entry["aliases"], *entry["issns"]):
             key = journal_key(term)
             if keys.setdefault(key, entry["issn"]) != entry["issn"]:

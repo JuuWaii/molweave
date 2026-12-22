@@ -87,7 +87,7 @@ def _read_json(host, params):
             "GET",
             doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params),
             headers={
-                "User-Agent": "MolWeave/0.6 (+https://github.com/JuuWaii/molweave)",
+                "User-Agent": "MolWeave/0.7 (+https://github.com/JuuWaii/molweave)",
                 "Accept": "application/json",
             },
         )
@@ -202,6 +202,8 @@ def _author(row):
 
 
 def _record(item, selected, query, start, end):
+    from molweave.literature.journal import journal_code
+
     kind = {"article": "journal-article", "review": "review"}.get(item.get("type"))
     if not kind or item.get("is_retracted") is not False or item.get("language") not in ("zh", "en"):
         return None
@@ -219,15 +221,22 @@ def _record(item, selected, query, start, end):
     codes = src.get("issn") or []
     if not isinstance(codes, list) or len(codes) > 12:
         return None
-    reported = {v.upper() for v in [*codes, src.get("issn_l")] if isinstance(v, str)}
+    reported = {journal_code(v) for v in codes}
+    if src.get("issn_l") not in (None, ""):
+        reported.add(journal_code(src["issn_l"]))
     year = item["publication_year"]
     if type(year) is not int or not 1000 <= year <= 2999:
         return None
-    matches = {
-        selected[v]["issn"]
-        for v in reported.intersection(selected)
-        if edition_matches(selected[v]["issn"], year)
-    }
+    known = {selected[v]["issn"] for v in reported.intersection(selected)}
+    # OpenAlex has one source for these two consecutive editions. Check its
+    # name against the family, then select only the edition valid that year.
+    if len(known) > 1 and known != {"1006-9240", "1674-7224"}:
+        return None
+    if src.get("display_name") and not any(
+        title_matches(selected[code], src["display_name"]) for code in known
+    ):
+        return None
+    matches = {code for code in known if edition_matches(code, year)}
     if len(matches) != 1:
         return None
     issn = matches.pop()
@@ -299,6 +308,7 @@ def _record(item, selected, query, start, end):
 def _doaj_record(item, selected, query, start, end):
     # Use the identical article parser for both DOAJ views. A journal entry is not a paper.
     from molweave.literature.doaj import parse_article
+    from molweave.literature.journal import article_issns
 
     row = parse_article(item)
     if not row or not row["source_id"]:
@@ -314,15 +324,16 @@ def _doaj_record(item, selected, query, start, end):
         not isinstance(country, str) or country.strip().upper() not in ("CN", "UNKNOWN", "")
     ):
         return None
-    reported_codes = {code.upper().replace("-", "") for code in codes if isinstance(code, str)}
-    matches = {selected[code]["issn"] for code in row["issns"] if code in selected}
+    reported_codes = article_issns("doaj", item)
+    if not reported_codes or set(reported_codes) != set(row["issns"]):
+        return None
+    matches = {selected[code]["issn"] for code in reported_codes if code in selected}
     if len(matches) != 1:
         return None
     main = matches.pop()
     journal = selected[main]
     if (
         main not in query["issns"]
-        or not any(code.replace("-", "") in reported_codes for code in journal["issns"])
         or not edition_matches(main, row["year"])
         or not title_matches(journal, row["journal"])
     ):

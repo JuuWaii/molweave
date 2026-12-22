@@ -44,15 +44,16 @@ def _published(item, start, end):
 
 
 def _journal(item, catalog, allowed, year):
+    from molweave.literature.journal import article_issns
+
     codes = item.get("ISSN")
     names = item.get("container-title")
     if not isinstance(codes, list) or not 1 <= len(codes) <= 12:
         return None
     if not isinstance(names, list) or not 1 <= len(names) <= 8:
         return None
-    if any(not isinstance(v, str) or not re.fullmatch("[0-9]{4}-[0-9]{3}[0-9Xx]", v) for v in codes):
-        return None
-    known = {catalog[code]["issn"] for code in catalog.keys() & {v.upper() for v in codes}}
+    reported = article_issns("crossref", item)
+    known = {catalog[code]["issn"] for code in reported if code in catalog}
     if len(known) != 1:
         return None
     issn = known.pop()
@@ -61,7 +62,7 @@ def _journal(item, catalog, allowed, year):
     journal = catalog[issn]
     if any(not isinstance(v, str) or not title_matches(journal, _text(v)) for v in names):
         return None
-    return journal
+    return journal, [code for code in journal["issns"] if code in reported]
 
 
 def _author(row):
@@ -88,10 +89,11 @@ def parse_item(item, catalog, query, start, end):
     if not doi or not day:
         return None
     year = int(day[:4])
-    journal = _journal(item, catalog, query["issns"], year)
+    match = _journal(item, catalog, query["issns"], year)
     titles = item.get("title")
-    if not journal or not isinstance(titles, list) or not titles or not isinstance(titles[0], str):
+    if not match or not isinstance(titles, list) or not titles or not isinstance(titles[0], str):
         return None
+    journal, codes = match
     title = _text(titles[0])
     if not title or _NOTICE.match(title):
         return None
@@ -99,8 +101,6 @@ def parse_item(item, catalog, query, start, end):
     if not isinstance(byline, list):
         return None
     authors = [name for person in byline[:100] if (name := _author(person))]
-    reported = {v.upper() for v in item["ISSN"]}
-    codes = [code for code in journal["issns"] if code in reported]
     title_key = _key(title)
     return {
         "title": title,

@@ -115,8 +115,18 @@ def _scope(terms):
         journal_only = term.startswith("《") and term.endswith("》")
         if entry := match_journal(term):
             wanted.append(entry["issn"])
-        elif re.fullmatch(r"(?:[ep]?issn\s*:?.*|[0-9]{4}-?[0-9]{3}[0-9x])", _key(term)):
-            raise ValueError("该 ISSN 未列入国内期刊目录，请改用通用来源。")
+        elif re.fullmatch(
+            r"[0-9]{4}-?[0-9]{3}[0-9x](?:[\s,、;/|]+[0-9]{4}-?[0-9]{3}[0-9x])+", _key(term)
+        ):
+            raise ValueError("国内目录选多刊时，每个 ISSN 请单独一行。")
+        elif re.fullmatch(r"(?:[ep]?issn\s*:?.*|[0-9]{4}[-‐‑–— ]?[0-9]{3}[0-9x])", _key(term)):
+            from molweave.literature.journal import journal_code
+
+            # Check errors separately from a valid number outside the directory.
+            journal_code(re.sub(r"^[ep]?issn\s*:?\s*", "", _key(term)))
+            raise ValueError(
+                "该 ISSN 未列入国内期刊目录，请改选通用 Crossref 或 DOAJ，并填写指定 ISSN。"
+            )
         elif journal_only:
             raise ValueError("该刊名未列入国内期刊目录，请核对刊名或改用通用来源。")
         elif _INVALID.search(_key(term)):

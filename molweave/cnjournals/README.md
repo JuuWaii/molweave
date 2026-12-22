@@ -11,6 +11,14 @@
 
 同一刊也可输入 `ISSN: 2096-5125`。多个刊名取并集，未指定时查询全部目录。用《》标明刊名时，未识别的刊名会提示核对。只给刊名时，Crossref 与 OpenAlex 按出版时间倒序，DOAJ 保留接口顺序。
 
+## 选择国内刊物或指定单个 ISSN
+
+- **按国内目录选刊**时，每行输入一个中英文刊名、已登记的罗马字别名或刊号。多个刊号请分行填写。例如选国内 DOAJ，输入 `Tongxin xuebao` 和 `光纤` 两行，可查[《通信学报》](https://www.joconline.com.cn/zh/home/)。[印刷版 1000-436X](https://portal.issn.org/resource/ISSN/1000-436X) 和[电子版 2097-5562](https://portal.issn.org/resource/ISSN/2097-5562) 在本地指向同一刊。结果只保留上游实际报告的刊号，缺失的 DOI 或语种不猜测。
+- **按一个确切的 ISSN 查询**时，选择通用 Crossref、DOAJ 或两者，在指定 ISSN 框填写一个校验位有效的刊号，另填公开主题词。该入口支持目录外刊号，按单号核对文章，不扩展到另一版本。仅限通用来源，混选国内入口时须先调整来源或清除指定 ISSN。未指定时省略 `journal_issn`，国内模块原有函数签名不变。
+- 目录选刊和指定单号都只是查询条件。仅凭关键词、用户填写的刊号、相似刊名或中文题名，不能认定国内归属、文章语种、SCIE 收录、分区或原文核验。题录实际刊号缺失或冲突时，不使用用户填写的刊号补齐。
+
+例如，中文刊[《全球能源互联网》](https://www.gei-journal.com/cn/elsePage/aboutUs.html)（Journal of Global Energy Interconnection，2096-5125）与英文刊 [Global Energy Interconnection](https://www.gei-journal.com/en/) 是不同的目录项。英文刊的[印刷版 2096-5117](https://portal.issn.org/resource/ISSN/2096-5117) 和[电子版 2590-0358](https://portal.issn.org/resource/ISSN/2590-0358) 同属一刊。查询英文刊可用 `energy storage`，例如[这篇储能论文](https://doi.org/10.1016/j.gloei.2020.10.004)。
+
 ## 三个可选来源
 
 | 来源 | 离线预览 | 经本次确认后联网 | 请求目标 |
@@ -41,9 +49,11 @@
 
 ## 离线目录与维护
 
-`catalog()` 返回 53 个目录项，包括历史刊名，保留 0.5 前 50 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
+`catalog()` 返回 58 个目录项，包括历史刊名，保留 0.6 原有 53 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
 
 `match_journal(term)` 只按整行匹配，返回对应的目录项副本或 `None`。例如 `Gongye shui chuli` 可定位[工业水处理](https://www.iwt.cn/)。[Nano Research Energy](https://www.sciopen.com/journal/2791-0091) 的[印刷版](https://portal.issn.org/resource/ISSN/2791-0091)和[电子版](https://portal.issn.org/resource/ISSN/2790-8119)定位同一刊。期刊归属不能由作者姓名、单位、题名文字或网站域名推断。
+
+其他可按中文名查询的英文期刊包括[超分子材料](https://cmse.buct.edu.cn/2022/1101/c4920a173516/page.htm)（[Supramolecular Materials](https://www.keaipublishing.com/en/journals/supramolecular-materials/)）、[先进粉体材料（英文）](https://news2.csu.edu.cn/info/1002/163684.htm)（[Advanced Powder Materials](https://www.keaipublishing.com/en/journals/advanced-powder-materials/)）和[材料导报：能源（英文）](https://pilab.dhu.edu.cn/qjl/2023/0406/c17370a322415/page.htm)（[Materials Reports: Energy](https://www.keaipublishing.com/en/journals/materials-reports-energy/)）。上游如果使用英文或罗马字刊名，DOAJ 与 Crossref 题录保留原名。
 
 要复查罗马字刊名，可选择国内 DOAJ、放宽日期范围，按下面四行输入，预览每页 4 条的第 2 页。实际命中随上游改变。
 
