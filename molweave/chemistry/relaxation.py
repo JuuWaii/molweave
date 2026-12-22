@@ -5,7 +5,7 @@ from dataclasses import replace
 from .batch import RDKIT, batch_xtb_plan
 from .context import MAIN, context
 from .planning import plans
-from .tight_binding import ALKALI
+from .tight_binding import ALKALI, frequency_issues
 
 # Unoptimized tetrahedral seed. O radii 1.99, 2.06, 1.97, 2.03 Å,
 # O-H 0.9572 Å, H-O-H 104.52 degrees. Rotate waters independently
@@ -50,8 +50,11 @@ def xtb_relax_example() -> dict:
     }
 
 
-def relax_xtb_plan(project: dict) -> dict:
-    """Check shared single-point eligibility. Source provenance and budget are separate."""
+def relax_xtb_plan(project: dict, *, precision: str = "standard") -> dict:
+    """Rebuild the recipe, leaving verification of the chosen start to the host."""
+    if not isinstance(precision, str) or precision not in ("standard", "tight"):
+        raise ValueError("松弛精度仅支持 standard（标准）或 tight（精细）。")
+    tight = precision == "tight"
     # A current, valid batch *recipe* suffices for this check. The workflow
     # separately requires an actual successful batch for any frame source.
     try:
@@ -60,6 +63,10 @@ def relax_xtb_plan(project: dict) -> dict:
         raise ValueError(f"几何松弛需先通过单点准入。{exc}") from exc
     c = replace(context(project), legacy=False)
     s = c.systems[0]
+    # Share the finite, unlabeled model checks without calling frequency_xtb_plan,
+    # which itself requires the standard relaxation recipe.
+    if tight and (issues := frequency_issues(c)):
+        raise ValueError("精细松弛限符合谐振核验模型条件的体系。" + " ".join(issues))
     if not 2 <= c.size <= 96:
         raise ValueError("局部几何松弛限 2–96 原子，请先复核模型边界。单点预算不能沿用。")
     if c.pre_v04:
@@ -76,19 +83,40 @@ def relax_xtb_plan(project: dict) -> dict:
     ):
         raise ValueError("当前局部松弛将移动所有原子，不能执行冻结、几何约束或扫描。")
     rdkit = project["selected_plan_id"] == RDKIT
-    origin = (
-        "只从已完整成功的本项目批次选择一帧，保留 RDKit 代表序号与帧号。MMFF94s 势能不能与 xTB 总能相减。"
-        if rdkit
-        else "起点为已准备的原结构，或本项目已完整成功的批次中的一帧。批次最低单点能不保证松弛后排序。"
-    )
-    purpose = (
-        "用 GFN2-xTB 原子力和 L-BFGS 对一个起点做无约束局部几何松弛，为后续高层次优化筛选候选结构。"
-    )
-    electronic = (
-        "tblite 的 accuracy 为 0.1，自洽最多 250 轮。300 K 用于电子占据，不能作核温度或热力学采样。"
-    )
+    if tight:
+        origin = (
+            "从已完整成功的 RDKit 代表构象批次选一帧，保留代表序号和帧号。MMFF94s 势能不能与 xTB 总能相减。"
+            if rdkit
+            else "可从已准备的原结构或完整成功批次中的一帧起步。批次最低单点能不保证松弛后排序。"
+        )
+        origin += "也可从本项目当前方案已成功的标准松弛末态精修一次。不能接续未收敛点或已有的精细末态。"
+        purpose = "用 GFN2-xTB 和 L-BFGS 精细松弛一个气相构型，降低残余力对后续局部曲率核验的影响。"
+        electronic = (
+            "tblite 的 accuracy=0.0001 收紧电子自洽的数值阈值，最多 250 轮。300 K 仅用于电子占据。"
+            "每次求力可能更耗时。该参数不能衡量模型对实验的准确率。"
+        )
+        budget = (
+            "限 2–32 原子，允许 1–240 步，工作台默认 200 步。评估上限为步数预算的两倍加一，"
+            "含起点及回溯试探，默认 401 次，至多 481 次，限时 600 秒。"
+        )
+        force_limit = "0.00001"
+    else:
+        # Historical previews and saved standard plans retain their original fields.
+        origin = (
+            "只从已完整成功的本项目批次选择一帧，保留 RDKit 代表序号与帧号。MMFF94s 势能不能与 xTB 总能相减。"
+            if rdkit
+            else "起点为已准备的原结构，或本项目已完整成功的批次中的一帧。批次最低单点能不保证松弛后排序。"
+        )
+        purpose = (
+            "用 GFN2-xTB 原子力和 L-BFGS 对一个起点做无约束局部几何松弛，为后续高层次优化筛选候选结构。"
+        )
+        electronic = (
+            "tblite 的 accuracy 为 0.1，自洽最多 250 轮。300 K 用于电子占据，不能作核温度或热力学采样。"
+        )
+        budget = "单次 2–96 原子，1–120 步。评估次数最多为步数预算的两倍加一，含起点及试探点，限时 600 秒。资源上限不保证收敛或模型精度。"
+        force_limit = "0.0005"
     convergence = (
-        "每次计算须核实电子自洽。几何收敛另要求最大原子力向量模长 maxᵢ ‖Fᵢ‖₂ ≤ 0.0005 Eh/bohr。"
+        f"每次计算须核实电子自洽。几何收敛另要求最大原子力向量模长 maxᵢ ‖Fᵢ‖₂ ≤ {force_limit} Eh/bohr。"
         "能量下降、单个力分量或电子收敛均不能替代该判据。"
     )
     limits = (
@@ -101,9 +129,17 @@ def relax_xtb_plan(project: dict) -> dict:
         "气相非周期有限模型，显式配体及溶剂均可移动。未使用隐式介质或几何约束。请检查松弛后是否解离、转移质子或改变成键。",
         electronic,
         convergence,
-        "单次 2–96 原子，1–120 步。评估次数最多为步数预算的两倍加一，含起点及试探点，限时 600 秒。资源上限不保证收敛或模型精度。",
+        budget,
         limits,
     ]
+    if tight:
+        checks.extend(
+            [
+                "起点重新求能量和力，已达标可零步结束。电子失败、超时或耗尽预算时，末次接受点只供排查。",
+                "同一参数化模型下收紧数值阈值不能消除方法误差。单次精修不能证明最低能构型、过渡态或完全稳定。",
+                "频率须另行授权。该任务以相同电子精度复查中心，独立力上限为 0.0005 Eh/bohr。低频和虚频仍须检查振型及差分步长。",
+            ]
+        )
     if rdkit:
         checks.append(
             "从多个不同扭转构象分别松弛。按对称性和原子映射去重，同一局部构型不可按起点数重复计权。"
@@ -122,12 +158,14 @@ def relax_xtb_plan(project: dict) -> dict:
         reference = "超出本地分子 DFT 复核模板。另用支持全部元素的含色散 DFT，核实重元素 ECP 与基组配套，从双 ζ 扩至三 ζ 极化基组。对阴离子及弱结合结构另检验弥散函数与线性相关。"
     plan = c.plan(
         "xtb-relax",
-        "GFN2-xTB · 实验性局部几何松弛",
+        "GFN2-xTB · 精细几何松弛" if tight else "GFN2-xTB · 实验性局部几何松弛",
         "气相有限体系的几何预优化",
         purpose,
         single["method"],
         single["basis"],
-        "低至中，随电子结构评估次数增加",
+        "单次自洽与几何迭代均可能增加，成本取决于起点和软模式"
+        if tight
+        else "低至中，随电子结构评估次数增加",
         "GFN2-xTB 的紧凑价层轨道降低重复求力的成本，多极静电和自洽 D4 描述定向非键作用与色散。采用内置参数，无需另选 Gaussian 基组。L-BFGS 利用近期梯度变化估计曲率，适于局部预优化。",
         [
             "紧凑轨道和参数化近似可能偏离真实的离子极化、电荷转移及弱相互作用。阴离子须检查电子是否束缚。",
@@ -149,4 +187,13 @@ def relax_xtb_plan(project: dict) -> dict:
         notes=[limits, "需独立核实优化方法证据，不继承原单点或构象方案的文献结论。"],
     )
     plan.update(purpose=purpose, assumptions=checks)
+    if tight:
+        plan.update(precision="tight", accuracy=0.0001)
+        plan["rationale"] += (
+            "在柔性构象和离子配位簇中，小的残余力也可能影响软模式。更严格的电子自洽有助于减少梯度噪声，"
+            "更小的受力阈值使结构更接近该模型上的驻点，两项判据分别检查。"
+        )
+        plan["steps"].append(
+            "比较精修前后几何、最大原子力和振型。若需比较能差，先按相同电子精度重新评估各候选，避免把数值设置差异算入结构变化。"
+        )
     return plan
