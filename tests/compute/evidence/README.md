@@ -10,6 +10,18 @@ SCC 在第 12 轮收敛，总能 −32.12154977917656 Eh，最大原子力为第
 
 按[计算模块说明](../../../molweave/compute/README.md)运行 `python -m pytest tests/compute/test_xtb.py`。默认只回放归档和验证异常分支。另开真实计算后会重算中心及位移几何、三片段 Li(H₂O)₂⁺、86 原子封端聚醚，并强制一轮迭代验证未收敛处理。聚醚的初始 UFF 松弛在本机 300 步内未收敛，测试仅核对固定几何下的电子自洽、数据维数及守恒。任何一项都不证明构型稳定或给出结合自由能。
 
+### 三帧 GFN2-xTB 复算
+
+在上述隔离环境中固定同一配体，独立计算三组人工几何。相对电子能按 (Eᵢ − Eₘᵢₙ) × 2625.49963948 得到。仅比较本批输入几何，不能据此确定平衡配位或反应路径。
+
+| Li24 位移 / Å | 总能 / Eh | 相对能 / kJ mol⁻¹ | 最大力 / Eh bohr⁻¹ | 逐帧证据 |
+| --- | ---: | ---: | ---: | --- |
+| 原位 | −32.12154977918 | 0 | 0.017904 | [输入](xtb-gfn2/batch/s1-xtb-f01-job.json) · [日志](xtb-gfn2/batch/s1-xtb-f01.out) · [数值](xtb-gfn2/batch/s1-xtb-f01-raw.json) |
+| x +0.25 | −32.11953819213 | 5.28142 | 0.015707 | [输入](xtb-gfn2/batch/s1-xtb-f02-job.json) · [日志](xtb-gfn2/batch/s1-xtb-f02.out) · [数值](xtb-gfn2/batch/s1-xtb-f02-raw.json) |
+| z +0.35 | −32.11499923092 | 17.19846 | 0.016962 | [输入](xtb-gfn2/batch/s1-xtb-f03-job.json) · [日志](xtb-gfn2/batch/s1-xtb-f03.out) · [数值](xtb-gfn2/batch/s1-xtb-f03-raw.json) |
+
+`python -m pytest tests/compute/test_xtb_batch.py` 默认离线回放三帧及异常分支。配置解释器并设置 `MOLWEAVE_TEST_XTB=1` 后会重新计算三帧、RDKit 丁烷代表构象及重复坐标分片样例，还将仅在测试中限制第二帧自洽迭代至一轮，验证该帧不收敛时仍保存其他两帧的真实数值。
+
 ## PySCF
 
 以下五次任务在 macOS ARM64、Python 3.11.17、PySCF 2.15.0、NumPy 2.4.6、SciPy 1.17.1 上完成，PBE0 采用 LibXC 7.1.2。每一目录的 s1 表示该次计算的首个体系。-job.json 记录输入坐标（Å）、电子态和数值选项。.out 为实际标准输出。-result.json 含逐项收敛结果、输入和输出的 SHA-256。网格由复算生成，不在测试目录内重复保存。

@@ -21,6 +21,12 @@ def calculate():
         raise SystemExit("TBLITE_VERSION_MISMATCH")
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    if "frame_index" in job:
+        index = job["frame_index"]
+        if type(index) is not int or not 1 <= index <= 8:
+            raise SystemExit("INVALID_XTB_JOB")
+        print(f"frame={index} input_sha256={digest}", flush=True)
     if (
         job["method"] != "GFN2-xTB"
         or job["tblite"] != version
@@ -69,7 +75,7 @@ def calculate():
         raise
     output = {
         "method": "GFN2-xTB",
-        "input_sha256": hashlib.sha256(payload).hexdigest(),
+        "input_sha256": digest,
         "versions": versions,
         "converged": True,
         "energy_eh": float(result.get("energy")),

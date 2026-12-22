@@ -26,9 +26,9 @@ NOTES = [
 ]
 
 
-def job(project, plan, structures):
+def job(project, plan, structures, *, batch=False):
     """Build from checked coordinates, never from browser-supplied worker parameters."""
-    from molweave.chemistry import xtb_ready
+    from molweave import chemistry
 
     expected = {
         "id": "xtb-gfn2",
@@ -39,7 +39,13 @@ def job(project, plan, structures):
         "engines": ["xtb"],
         "solvent_model": "",
     }
-    if any(plan.get(k) != v for k, v in expected.items()) or not xtb_ready(project):
+    if batch:
+        # A conformer project keeps its selected RDKit plan. Recheck the separate
+        # single-point plan against the unmodified original project.
+        eligible = chemistry.batch_xtb_plan(project) == plan
+    else:
+        eligible = chemistry.xtb_ready(project)
+    if any(plan.get(k) != v for k, v in expected.items()) or not eligible:
         raise ValueError("当前体系与 GFN2-xTB 固定几何方案不匹配，请核对准入条件并重新选择。")
     sites, q, m, groups = structures["s1"]
     original = project["systems"][0]
@@ -98,8 +104,60 @@ def job(project, plan, structures):
     }
 
 
+def frame_jobs(project, plan, structures, frames):
+    """Validate all frames before any process starts. Only positions can change."""
+    from molweave.visual import prepare_structure
+
+    if not isinstance(frames, list) or not 2 <= len(frames) <= 8:
+        raise ValueError("批量单点需要 2–8 帧已经核对的独立 XYZ。")
+    base = job(project, plan, structures, batch=True)
+    n = len(base["elements"])
+    if n * len(frames) > 1024:
+        raise ValueError("批量单点合计不能超过 1024 个原子。")
+
+    jobs = []
+    for index, text in enumerate(frames, 1):
+        if not isinstance(text, str) or not 1 <= len(text) <= 131072:
+            raise ValueError(f"第 {index} 帧不是有效的单帧 XYZ。")
+        lines = text.strip("\r\n").splitlines()
+        if len(lines) != n + 2 or lines[0].strip() != str(n):
+            raise ValueError(f"第 {index} 帧的原子数或行数与原体系不一致。")
+        # Only the state label written by ensemble.prepare_xtb_frames is allowed.
+        if lines[1] != _frame_title(base):
+            raise ValueError(f"第 {index} 帧电荷、多重度或格式与预览不符，请重新核对。")
+        source = dict(project["systems"][0], format="xyz", text=text)
+        try:
+            frame = prepare_structure(source)
+            frame_hash = sha256(text.encode()).hexdigest()
+        except ValueError as exc:
+            raise ValueError(f"第 {index} 帧需可解析的非周期 Å 坐标。") from exc
+        if (
+            frame["cell"]
+            or frame["periodic"]
+            or any(frame["pbc"])
+            or [a["element"] for a in frame["atoms"]] != base["elements"]
+        ):
+            raise ValueError(f"第 {index} 帧元素顺序或周期边界与原体系不符。")
+        coords = [[a[k] for k in "xyz"] for a in frame["atoms"]]
+        if any(abs(x) >= 1e5 for row in coords for x in row) or any(
+            math.dist(a, b) < 0.5 for i, a in enumerate(coords) for b in coords[:i]
+        ):
+            raise ValueError(f"第 {index} 帧的坐标超出范围或原子相距不足 0.50 Å。")
+        params = dict(base, positions_angstrom=coords, frame_index=index, frame_sha256=frame_hash)
+        if xyz(params) != text:
+            raise ValueError(f"第 {index} 帧与规范 XYZ 不一致，请重新预览。")
+        jobs.append(params)
+    return jobs
+
+
+def _frame_title(job):
+    return f"MolWeave {METHOD} Angstrom charge={job['charge']} multiplicity=1"
+
+
 def xyz(job):
     title = f"{METHOD} Angstrom charge={job['charge']} multiplicity=1 fixed geometry"
+    if "frame_index" in job:
+        title = _frame_title(job)
     rows = [str(len(job["numbers"])), title]
     for el, coords in zip(job["elements"], job["positions_angstrom"], strict=True):
         rows.append(el + " " + " ".join(str(x) for x in coords))
@@ -163,6 +221,12 @@ def result(payload, data, log):
     gradient = raw["gradient_eh_bohr"]
     charges = raw["atomic_charges_e"]
     occupations = raw["orbital_occupations_e"]
+    digest = sha256(payload).hexdigest()
+    lines = log.splitlines()
+    if "frame_index" in params:
+        marker = f"frame={params['frame_index']} input_sha256={digest}".encode()
+        if [row for row in lines if row.startswith(b"frame=")] != [marker]:
+            raise ValueError("GFN2-xTB 日志与本帧输入不匹配。")
     if (
         set(raw)
         != {
@@ -176,7 +240,7 @@ def result(payload, data, log):
             "orbital_occupations_e",
         }
         or set(versions) != {"tblite", "python", "numpy"}
-        or raw["input_sha256"] != sha256(payload).hexdigest()
+        or raw["input_sha256"] != digest
         or raw["method"] != METHOD
         or raw["converged"] is not True
         or versions["tblite"] != VERSION
@@ -184,7 +248,7 @@ def result(payload, data, log):
             re.fullmatch(r"[0-9][a-zA-Z0-9.+_-]{0,31}", versions[k]) for k in ("numpy", "python")
         )
         or not _numeric(energy)
-        or f"GFN2-xTB energy (Eh) = {energy:.16g}".encode() not in log.splitlines()
+        or f"GFN2-xTB energy (Eh) = {energy:.16g}".encode() not in lines
         or not isinstance(gradient, list)
         or len(gradient) != n
         or not all(_vector(row, 3) for row in gradient)

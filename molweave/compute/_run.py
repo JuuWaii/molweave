@@ -3,6 +3,7 @@
 import json
 import math
 import re
+import subprocess
 import sys
 import time
 from hashlib import sha256
@@ -422,10 +423,56 @@ def run_calculation(
         jobs = _open_jobs(project, plan, structures)
     else:
         jobs = _decks(project, plan, structures, inputs)
-    exe = executable(engine)
-    results, files, warnings = [], [], []
+    return _run_jobs(plan, out_dir, engine, structures, jobs, time.monotonic() + timeout)
+
+
+def run_xtb_batch(
+    project: dict, plan: dict, out_dir: Path, *, frames: list[str], timeout: int = 600
+) -> dict:
+    """Run an authorized, prevalidated set of fixed geometries against a single deadline."""
+    if type(timeout) is not int or not 1 <= timeout <= 600:
+        raise ValueError("批量单点总时限须为 1 至 600 秒的整数。")
     deadline = time.monotonic() + timeout
+    _check_output(out_dir)
+    if (
+        not isinstance(project, dict)
+        or project.get("selected_plan_id") not in ("xtb-gfn2", "rdkit-conformers")
+        or not isinstance(plan, dict)
+    ):
+        raise ValueError("请先选择已就绪的 GFN2-xTB 或 RDKit 构象方案。")
+    # The original selection remains intact, including for archived RDKit projects.
+    view = dict(project, selected_plan_id="xtb-gfn2")
+    structures = _structures(view, plan, "xtb")
+    prepared = _xtb.frame_jobs(project, plan, structures, frames)
+    jobs = [("s1", f"s1-xtb-f{i:02d}", _json(j)) for i, j in enumerate(prepared, 1)]
+    return _run_jobs(plan, out_dir, "xtb", structures, jobs, deadline, batch=True)
+
+
+def _execute_frame(exe, work, deadline):
+    """Keep earlier successes if a child fails. Never refresh the batch deadline."""
+    if exe is None:
+        return b"", b"", "本地 tblite 环境不可用，未启动本帧。"
+    if time.monotonic() >= deadline:
+        return b"", b"", "整批运行超时，未启动本帧。"
+    try:
+        log, diag, failure = execute("xtb", exe, work, deadline)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return b"", b"", "本帧计算进程异常，请检查本地解释器及运行环境。"
+    if not failure and time.monotonic() > deadline:
+        failure = "本帧超出整批运行时限，未采纳数值。"
+    return log, diag, failure
+
+
+def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False):
+    try:
+        exe = executable(engine)
+    except (OSError, RuntimeError):
+        if not batch:
+            raise
+        exe = None
+    results, files, warnings = [], [], []
     for sid, stem, payload in jobs:
+        file_start = len(files)
         with TemporaryDirectory(prefix="mw-run-") as scratch:
             work = Path(scratch)
             source = "input.gjf" if engine == "gaussian" else "job.json"
@@ -435,7 +482,14 @@ def run_calculation(
                 files.append(
                     _save(out_dir, sid, stem + "-job.json", payload, "json", title + " 复算输入")
                 )
-            log, diag, failure = execute(engine, exe, work, deadline)
+            if batch:
+                params = json.loads(payload)
+                frame_index = params["frame_index"]
+                xyz = _xtb.xyz(params).encode()
+                files.append(_save(out_dir, sid, stem + ".xyz", xyz, "xyz", "GFN2-xTB 固定几何（Å）"))
+                log, diag, failure = _execute_frame(exe, work, deadline)
+            else:
+                log, diag, failure = execute(engine, exe, work, deadline)
             if log:
                 files.append(_save(out_dir, sid, stem + ".out", log, "log", stem + " 原始输出"))
             if diag:
@@ -514,13 +568,29 @@ def run_calculation(
                         result["warnings"].append(f"未能导出{label}网格。")
             if result["status"] != "success":
                 warnings.append(f"{stem} 未通过计算完整性检查。{failure}")
+            if batch:
+                result.update(
+                    frame_index=frame_index,
+                    frame_sha256=params["frame_sha256"],
+                    xyz_sha256=sha256(xyz).hexdigest(),
+                    atom_count=len(params["numbers"]),
+                    charge=params["charge"],
+                    multiplicity=params["multiplicity"],
+                )
             result.update(
                 input_sha256=sha256(payload).hexdigest(),
-                output_sha256=sha256(log).hexdigest(),
                 job_label=stem,
             )
+            if log or not batch:
+                result["output_sha256"] = sha256(log).hexdigest()
             files.append(
                 _save(out_dir, sid, stem + "-result.json", _json(result), "json", stem + " 计算记录")
             )
+            if batch:
+                for f in files[file_start:]:
+                    f["frame_index"] = frame_index
+                    f["label"] = f"第 {frame_index} 帧 · " + f["label"]
             results.append(result)
+    if batch and warnings:
+        warnings.append("存在失败或未运行的帧，请勿据此确定批次最低能构型或相对能。")
     return {"results": results, "files": files, "warnings": warnings}

@@ -4,6 +4,7 @@
 
 - `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
+- `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
 - `parse_gaussian_log(text, *, system_id="s1")` 只读日志文本。工作台上限 10 MiB，模块上限 16 MiB、64 步。多步日志以 steps 分开记录，顶层仅汇总末步。evidence_lines 从 1 起算。success 表示已识别记录通过检查，外部导入仍需核对体系、方法、基组和物理意义。
 
@@ -59,6 +60,15 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 - `-job.json` 与导出的复算输入一致。`.out` 保存引擎版本和迭代表。超时或未收敛时保留已有日志，结果标为失败，不采纳最后一轮能量。
 - `-raw.json` 保存能量、梯度、部分电荷和轨道占据。`-result.json` 记录校验值、能量 `energy_eh`（Eh）、梯度 `gradient_eh_bohr` 与力 `force_vectors_au`（均为 N×3，Eh/bohr，F = −∇E）、`atomic_charges_e`（e）和最大受力原子。收敛表可核对时附 `scf_history_eh`。
 - `-atoms.csv` 按从 1 起算的输入顺序列坐标、片段、梯度、力和部分电荷。分组必须完整且无重叠。`fragment_charges_e` 是完整簇中各组的电荷和。部分电荷依赖模型，不代表氧化态。
+
+### 多帧复算
+
+原项目选中 GFN2-xTB 时可提交多帧 XYZ。选中 RDKit 构象方案时，可复用该项目已校验的代表构象。由工作台核对运行记录、文件归属和摘要，原方案及力场结果保留。请人工确认同元素原子的身份、片段、质子化与立体化学一致。固定几何单点不代表轨迹动力学。
+
+1. 使用 `chemistry.batch_xtb_plan(project)` 获取子计划，使用 `ensemble.prepare_xtb_frames(...)` 获取规范 XYZ 列表和来源序号。每批 2–8 帧，合计至多 1024 个原子位置。
+2. 明确授权后将原项目、子计划和规范 `frames` 传给 `run_xtb_batch`。执行前重新核对全批电子态、元素顺序、非周期边界与接触距离。各帧串行启动独立进程，使用不同临时目录，重复坐标也逐一计算。整批共用 1–600 秒时限。
+3. 每帧文件前缀为 `s1-xtb-f01` 至 `s1-xtb-f08`。按帧保存 XYZ、上述单点产物和可用诊断。输入 `-job.json` 包含帧序号与规范 XYZ 的 SHA-256，日志和原始数值均记录该 JSON 的 SHA-256。单独复算时将该帧的输入复制为新空目录内的 `job.json`，按单点配置在该目录运行独立解释器 `-I -B -u` 加可信 `_xtb_worker.py` 的绝对路径，核对标准输出及 `done.json`。
+4. 将整批 results 和来源序号传给 `ensemble.compare_xtb`。超时、启动失败、未收敛或摘要不符的帧标为 failed，未启动的帧保留输入及原因。任何一帧失败都不产生全批最低帧、排序或相对能。
 
 ## PySCF 和 Gaussian 计算范围和产物
 
