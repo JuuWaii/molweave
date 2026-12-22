@@ -1,6 +1,6 @@
 """v0.5 checks for non-destructive plan selection and local-only source previews."""
 
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 
 def check_examples(client):
@@ -145,3 +145,72 @@ def check_page_url(query, page, limit):
     }[query["upstream"]]
     for name, value in ((key, limit), (page_key, expected)):
         assert params[name] == [str(value)] and query["params"][name] == value
+
+
+def check_issn(client, original):
+    """Preview a single journal under the offline socket guard. Never approve a search."""
+    path = "/api/projects/" + original["id"]
+    endpoint = path + "/literature"
+    request = client.request
+    sources = ["crossref", "doaj"]
+    args = {
+        "plan_id": original["selected_plan_id"],
+        "sources": sources,
+        "terms": ["hydrogen bonding"],
+        "page": 2,
+        "limit": 5,
+    }
+    catalog = {number for journal in client.state["cnjournals"] for number in journal["issns"]}
+    domestic = next(s for s in ("0253-3820", "1000-0593", "1000-0569") if s not in catalog)
+    assert "2041-1723" not in catalog
+    preview = endpoint + "/preview"
+    for number in ("", "0000-0000", "2041-1724", "2041-1723,0253-3820"):
+        request(preview, dict(args, journal_issn=number), expected=422)
+    for mixed in ("cn_crossref", "cn_doaj", "openalex"):
+        request(preview, dict(args, journal_issn=domestic, sources=["crossref", mixed]), expected=422)
+    unfiltered = request(preview, args)
+    assert not unfiltered.get("journal_issn")
+    tickets = {unfiltered["preview_id"]}
+    for number in (domestic, "2041-1723", "1000-324X"):
+        entered = number.replace("-", "").lower()
+        view = request(preview, dict(args, journal_issn=entered))
+        assert view["journal_issn"] == number and view["terms"] == args["terms"]
+        assert view["sources"] == sources and view["preview_id"] not in tickets
+        tickets.add(view["preview_id"])
+        for source, query in zip(sources, view["queries"], strict=True):
+            assert source == query["source"] and query["journal_issn"] == number
+            check_page_url(query, page=2, limit=5)
+            check_journal_url(query, number)
+        fields = (
+            "terms",
+            "sources",
+            "date_from",
+            "date_to",
+            "limit",
+            "page",
+            "journal_issn",
+            "preview_id",
+        )
+        payload = {k: view[k] for k in fields}
+        request(
+            endpoint, dict(payload, plan_id=args["plan_id"], online=True, consent=False), expected=403
+        )
+    assert request(path) == original
+    print(
+        f"Exact ISSN {domestic}, 2041-1723 and X normalization: local filters and no-consent gates OK"
+    )
+
+
+def check_journal_url(query, number):
+    url = urlsplit(query["url"])
+    assert url.scheme == "https"
+    if query["source"] == "crossref":
+        assert url.netloc == "api.crossref.org"
+        filters = query["params"]["filter"]
+        assert parse_qs(url.query)["filter"] == [filters]
+        assert [f for f in filters.split(",") if f.startswith("issn:")] == [f"issn:{number}"]
+    else:
+        assert query["source"] == "doaj" and url.netloc == "doaj.org"
+        expression = query["params"]["expression"]
+        assert expression.startswith(f'bibjson.journal.issns:"{number}" AND ')
+        assert unquote(url.path) == "/api/search/articles/" + expression

@@ -464,6 +464,7 @@ def exercise(root, version, xtb_python):
     relax = None
     frequency = None
     refine = None
+    distance = None
     if not version.startswith(("0.1.", "0.2.")):
         import xtb_batch as batch
 
@@ -476,6 +477,9 @@ def exercise(root, version, xtb_python):
 
         if not version.startswith("0.5."):
             import xtb_refine as refine
+
+            if not version.startswith("0.6."):
+                import xtb_distance as distance
     with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
@@ -505,6 +509,9 @@ def exercise(root, version, xtb_python):
                 (linear,) = [p for p in spectra if p["results"][-1]["linear"]]
                 refined = refine.exercise(second, linear, wait_job)
                 spectra.remove(linear)  # Both CO2 spectra are verified together after restart.
+        if distance:
+            project_guards.check_issn(second, reading)
+            sampled = distance.exercise(second, wait_job)
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
@@ -518,6 +525,8 @@ def exercise(root, version, xtb_python):
                     frequency.restored(third, item, archive_for, lambda **data: recompute(root, **data))
             if refine and xtb_python:
                 refine.restored(third, refined, archive_for, lambda **data: recompute(root, **data))
+            if distance:
+                distance.restored(third, sampled, archive_for)
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

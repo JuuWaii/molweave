@@ -101,7 +101,7 @@ def coordinates(text):
 
 def verify_numbers(batch, records):
     xyz = batch["batch_source"] == "xyz"
-    indices = [1, 2, 3] if xyz else RD_INDICES
+    indices = RD_INDICES if batch["batch_source"] == "rdkit" else [1, 2, 3]
     energies = [record["energy_eh"] for record in records]
     lowest = min(energies)
     assert batch["lowest_frame"] == energies.index(lowest) + 1
@@ -128,7 +128,7 @@ def verify_numbers(batch, records):
             assert abs(energy - ref_energy) < 1e-6 and abs(peak - ref_peak) < 1e-5
 
 
-def check_archive(client, archive, project):
+def check_archive(client, archive, project, *, distance_preview=None):
     (batch,) = [r for r in project["results"] if r["engine"] == "xtb-batch"]
     prefix = f"results/{batch['run_id']}/xtb-batch/"
     files = [item for item in project["files"] if item.get("run_id") == batch["run_id"]]
@@ -155,7 +155,16 @@ def check_archive(client, archive, project):
     frames = read("input/frames.xyz")
     assert hashlib.sha256(frames).hexdigest() == view["sha256"] == batch["input_sha256"]
     canonical = coordinates(frames.decode())
-    if batch["batch_source"] == "xyz":
+    if distance_preview is not None:
+        assert batch["batch_source"] == "distance"
+        assert manifest["xtb_distance_count"] == 1
+        assert stored["plan"]["batch_source"] == "distance"
+        assert view["fragments"] == distance_preview["fragments"]
+        assert read("input/original.xyz") == project["systems"][0]["text"].encode()
+        assert frames == "".join(distance_preview["preview_frames"]).encode()
+        for key in ("scan", "initial_distance_angstrom", "distances_angstrom", "source_sha256"):
+            assert view[key] == batch[key] == distance_preview[key]
+    elif batch["batch_source"] == "xyz":
         original = read("input/original.xyz").decode()
         assert hashlib.sha256(original.encode()).hexdigest() == view["source_sha256"]
         assert original == client.state["xtb_batch_example"]
@@ -176,6 +185,16 @@ def check_archive(client, archive, project):
         params = json.loads(job)
         assert params["frame_index"] == i
         assert record["frame_sha256"] == params["frame_sha256"]
+        if distance_preview is not None:
+            xyz = distance_preview["preview_frames"][i - 1].encode()
+            assert hashlib.sha256(xyz).hexdigest() == record["frame_sha256"]
+            assert read(stem + ".xyz") == xyz
+            assert params["batch_source"] == "distance" and params["scan"] == view["scan"]
+            assert params["source_sha256"] == view["source_sha256"]
+            assert params["distance_angstrom"] == view["distances_angstrom"][i - 1]
+            assert params["fragments"] == record["fragments"] == view["fragments"]
+            assert record == json.loads(read(stem + "-result.json"))
+            assert record["input_sha256"] == hashlib.sha256(job).hexdigest()
         assert record["xyz_sha256"] == hashlib.sha256(read(stem + ".xyz")).hexdigest()
         assert record["output_sha256"] == hashlib.sha256(read(stem + ".out")).hexdigest()
         assert frame == [
@@ -196,6 +215,10 @@ def check_archive(client, archive, project):
     for row, key in zip(table, batch["frames"], strict=True):
         assert row["source"] == batch["batch_source"] and row["method"] == "GFN2-xTB"
         assert row["status"] == "success"
+        if distance_preview is not None:
+            assert int(row["anchor_a"]) == view["scan"]["anchor_a"]
+            assert int(row["anchor_b"]) == view["scan"]["anchor_b"]
+            assert float(row["distance_angstrom"]) == key["distance_angstrom"]
         for field in (
             "frame_index",
             "source_index",
