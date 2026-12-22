@@ -13,6 +13,7 @@ from molweave.literature.journal import journal_code
 DATES = ("1000-01-01", "2026-12-22")
 DAY = date(2026, 12, 22)
 PLAN = {"id": "example"}
+ANALYTICAL_ALIAS = "CHINESE JOURNAL OF ANALYTICAL CHEMISTRY (CHINESE VERSION)"
 
 
 @pytest.fixture(autouse=True)
@@ -216,3 +217,65 @@ def test_non_catalog_issn_and_chinese_text_never_prove_domestic_origin(monkeypat
     assert ref["source_records"][0]["journal_issn"] == "2041-1723"
     assert ref["domestic"] is None and not ref["verified"] and not ref["scie"]
     assert not any(ref["eligible"].values())
+
+
+@pytest.mark.parametrize(
+    "code,title,accepted",
+    [
+        ("0253-3820", ANALYTICAL_ALIAS, True),
+        ("0254-1793", ANALYTICAL_ALIAS, False),
+        ("0253-3820", "Chinese Journal of Analytical Chemistry (English Version)", False),
+        ("2095-1779", "Journal of Pharmaceutical Analysis (Chinese Version)", False),
+    ],
+)
+def test_analytical_chemistry_alias_in_both_crossref_views(monkeypatch, code, title, accepted):
+    # Synthetic citation, with the historical title as deposited in Crossref.
+    item = {
+        "DOI": "10.5555/synthetic-spectroscopy",
+        "type": "journal-article",
+        "title": ["Spectroscopy test record"],
+        "container-title": [title],
+        "ISSN": [code],
+        "published": {"date-parts": [[2013, 7, 2]]},
+    }
+    monkeypatch.setattr(_online, "_request_crossref", lambda _: [item])
+    monkeypatch.setattr(online, "_request", lambda _: [item])
+    domestic = cn.search_crossref([code, "spectroscopy"], *DATES)
+    (ref,) = literature.search_literature(
+        {},
+        PLAN,
+        online=True,
+        terms=["spectroscopy"],
+        sources=["crossref"],
+        journal_issn=code,
+        date_from=DATES[0],
+        date_to=DATES[1],
+        as_of=DAY,
+    )
+    if accepted:
+        assert cn.match_journal(title) == cn.match_journal(code)
+        (row,) = domestic
+        assert row["journal"] == title and row["language"] == "unknown"
+        assert ref["domestic"] is True and code in ref["domestic_evidence"]
+    else:
+        assert not domestic
+        assert ref["domestic"] is None and ref["domestic_conflict"]
+    assert ref["journal"] == title and ref["language"] == "unknown"
+    assert not ref["verified"] and not ref["scie"] and not any(ref["eligible"].values())
+
+
+@pytest.mark.parametrize(
+    "code,title", [("0253-3820", ANALYTICAL_ALIAS), ("2095-1779", "Journal of Pharmaceutical Analysis")]
+)
+def test_doaj_country_conflict_still_blocks_domestic_origin(monkeypatch, code, title):
+    journal = {"issns": [code], "title": title, "country": "NL"}
+    bib = {"title": "Synthetic spectroscopy record", "year": "2025", "journal": journal}
+    item = {"id": "a" * 32, "bibjson": bib}
+    monkeypatch.setattr(_online, "_request_doaj", lambda _: [item])
+    monkeypatch.setattr(online, "_request_doaj", lambda _: [item])
+    assert not cn.search_doaj([code], *DATES)
+    (ref,) = literature.search_literature(
+        {}, PLAN, online=True, terms=["spectroscopy"], sources=["doaj"], journal_issn=code, as_of=DAY
+    )
+    assert ref["source_records"][0]["country"] == "NL"
+    assert ref["domestic_conflict"] and ref["domestic"] is None and ref["country"] == "unknown"

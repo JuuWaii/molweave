@@ -68,6 +68,8 @@
 | [中国稀土学报](https://xtxb.cbpt.cnki.net/portal) | [Journal of the Chinese Society of Rare Earths](https://xtxbe.cbpt.cnki.net/portal) | [1000-4343](https://portal.issn.org/resource/ISSN/1000-4343) | 可用 Zhongguo xitu xuebao。 |
 | [稀土学报（英文版）](https://xtxb.cbpt.cnki.net/portal/journal/portal/client/news/xtxb_277eff6a-932e-47e9-89e8-c6c7f4847abc) | Journal of Rare Earths | [1002-0721](https://portal.issn.org/resource/ISSN/1002-0721) | 与中文版分别登记，两个刊号需分开核对。 |
 
+《分析化学》的历史英文刊名 [CHINESE JOURNAL OF ANALYTICAL CHEMISTRY (CHINESE VERSION)](https://openalex.org/sources/S88565281) 仅对应 `0253-3820`。检索时保留完整版本后缀。刊名、刊号或来源国别冲突时，国内归属仍待核实。刊名中的 Chinese 不能用于判定文章语种、SCIE 收录或期刊分区。
+
 例如在国内来源中分三行输入 `1000-4343`、`1002-0721` 和 `配位`，可预览两刊联合检索。若导入题录的刊名与刊号指向不同刊物，国内归属待核对。也可按下方人工入口查阅期刊资料，跨平台收录情况和全文权限请以各平台为准。
 
 ### 罗马字刊名示例

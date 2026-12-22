@@ -500,7 +500,11 @@ _ALIASES = {
     "2667-2405": ("SUPMAT",),
     "2772-834X": ("先进粉体材料",),
     "2666-9358": ("材料导报：能源", "Materials Reports. Energy", "MATRE"),
-    "0253-3820": ("Fenxi huaxue", "Analytical Chemistry, Chinese"),
+    "0253-3820": (
+        "Fenxi huaxue",
+        "Analytical Chemistry, Chinese",
+        "CHINESE JOURNAL OF ANALYTICAL CHEMISTRY (CHINESE VERSION)",
+    ),
     "0254-1793": ("Yaowu fenxi zazhi",),
     "2095-1779": ("药物分析学报",),
     "1000-4343": ("Zhongguo xitu xuebao", "Journal of the Chinese Rare Earth"),
