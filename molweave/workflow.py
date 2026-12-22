@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 
 from . import (
@@ -255,6 +256,26 @@ def assistant_preview(p, request):
     return {**view, "run_id": request.run_id}
 
 
+# Result terms are shown to the user and can be copied into a later search. Keep
+# names such as "free energy", "reference state" or "GFN2-xTB" usable, while
+# rejecting declarations disguised as a keyword. Never filter the user's own query.
+_RESULT_TERM_CLAIM = re.compile(
+    r"(?:自由能|结合能|能量|势垒|速率|布居|稳定性)\s*(?:已经?|显著|明显|大幅)?"
+    r"(?:降低|升高|上升|下降|增大|减小|提高|增加|减少|为[正负零]|最[高低])"
+    r"|(?:构型|构象|结构|体系)(?:已经?|最|更|较|非常)?(?:稳定(?!性|度|化|剂)|达到平衡|优化完成)"
+    r"|(?:[零〇一二两三四五六七八九十百千万]+|\d+)\s*(?:千焦|千卡|电子伏|哈特里|原子单位)"
+    r"|\b(?:is|was|are|were)\s+(?:(?:more|most|less|fully)\s+)?"
+    r"(?:stable|unstable|optimi[sz]ed|negative|positive|lower|higher)\b"
+    r"|\b(?:energy|population|rate|barrier)\s+(?:increases|decreases|drops|rises)\b",
+    re.IGNORECASE,
+)
+
+
+def check_result_terms(terms):
+    if any(_RESULT_TERM_CLAIM.search(term) for term in terms):
+        raise RuntimeError("AI 检索建议含无法核实的数值或结论，已拦截。请核对本机记录。")
+
+
 def explain(p, request, previews):
     if not request.consent:
         raise Forbidden("AI 解读需要本次单独授权")
@@ -265,6 +286,8 @@ def explain(p, request, previews):
     key = request.api_key.get_secret_value() if request.api_key else None
     try:
         result = assistant.advise(view, api_key=key, timeout=45)
+        if request.run_id:
+            check_result_terms(result.get("terms", []))
     except (RuntimeError, ValueError) as exc:
         if key and key in str(exc):
             raise RuntimeError("解释服务未返回有效结果，请核对配置后重新预览") from None

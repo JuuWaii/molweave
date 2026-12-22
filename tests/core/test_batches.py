@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from molweave import assistant, compute
+from molweave import assistant, compute, workflow
 
 requires_xtb = pytest.mark.skipif(
     os.getenv("MOLWEAVE_TEST_XTB") != "1", reason="需授权使用独立 tblite 环境"
@@ -251,3 +251,47 @@ def test_legacy_representative_count_and_revision_guard(service, tmp_path):
     payload = desk.approved()
     desk.post("/references", {"ids": []})
     assert "预览" in str(desk.post("/xtb/run", payload, 409))
+
+
+def test_result_term_is_not_another_conclusion_field():
+    workflow.check_result_terms(
+        [
+            "free energy",
+            "reference state",
+            "GFN2-xTB",
+            "结合能",
+            "离子稳定性",
+            "结构稳定性",
+            "energy decrease",
+        ]
+    )
+    for claim in (
+        "自由能降低",
+        "势垒显著升高",
+        "能量差三千焦",
+        "geometry is fully optimized",
+        "free energy decreases",
+    ):
+        with pytest.raises(RuntimeError, match="已拦截"):
+            workflow.check_result_terms([claim])
+
+
+@requires_xtb
+def test_term_claim_in_real_result_explanation_is_rejected_once(service, monkeypatch):
+    desk = BatchDesk(service)
+    result = desk.job("/xtb/run", desk.approved())
+    choice = {**desk.plan, "run_id": result["results"][-1]["run_id"]}
+    view = desk.post("/assistant/preview", choice)
+    calls = []
+
+    def reply(*args):
+        calls.append(1)
+        data = {"explanation": "请复核输入构型。", "terms": ["自由能降低"], "warnings": []}
+        return json.dumps({"choices": [{"message": {"content": json.dumps(data)}}]}).encode()
+
+    monkeypatch.setattr(assistant._transport, "send", reply)
+    request = {**choice, "consent": True, "preview_id": view["preview_id"], "api_key": "local-fake-key"}
+    rejected = str(desk.post("/assistant", request, 503))
+    assert "检索建议" in rejected and "自由能降低" not in rejected
+    desk.post("/assistant", request, 409)
+    assert calls == [1] and desk.c.get(desk.url).json() == result
