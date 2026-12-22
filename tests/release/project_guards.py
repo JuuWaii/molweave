@@ -1,6 +1,6 @@
 """v0.5 checks for non-destructive plan selection and local-only source previews."""
 
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 def check_examples(client):
@@ -101,3 +101,47 @@ def check_sources(client, original):
     request(endpoint, dict(payload, plan_id=plan, online=True, consent=False), expected=403)
     assert request(path) == original
     print("DOAJ / domestic ISSN previews gated, original source history and selections intact")
+
+
+def check_pages(client, original):
+    """Check per-provider request URLs under the service's offline socket guard."""
+    path = "/api/projects/" + original["id"]
+    endpoint = path + "/literature"
+    preview = endpoint + "/preview"
+    sources = ["crossref", "openalex", "doaj", "cnjournals", "cn_crossref", "cn_doaj"]
+    args = {
+        "plan_id": original["selected_plan_id"],
+        "terms": ["物理化学学报", "氢键"],
+        "sources": sources,
+        "limit": 7,
+    }
+    request = client.request
+    first = request(preview, args)
+    assert first["page"] == 1 and first["sources"] == sources
+    for page in (0, 11):
+        request(preview, dict(args, page=page), expected=422)
+    request(preview, dict(args, sources=["crossref", "europe_pmc"], page=2), expected=422)
+    view = request(preview, dict(args, page=10))
+    assert view["page"] == 10 and view["limit"] == 7 and view["preview_id"] != first["preview_id"]
+    assert view["sources"] == sources
+    for source, query in zip(sources, view["queries"], strict=True):
+        assert query["source"] == source
+        check_page_url(query, page=10, limit=7)
+    fields = ("preview_id", "terms", "sources", "date_from", "date_to", "limit", "page")
+    payload = {k: view[k] for k in fields}
+    request(endpoint, dict(payload, plan_id=args["plan_id"], online=True, consent=False), expected=403)
+    assert request(path) == original
+    print("Literature pages: default, explicit page, offsets, limits, Europe PMC and no consent OK")
+
+
+def check_page_url(query, page, limit):
+    url = urlsplit(query["url"])
+    params = parse_qs(url.query)
+    assert url.scheme == "https"
+    key, page_key, expected = {
+        "crossref": ("rows", "offset", (page - 1) * limit),
+        "openalex": ("per_page", "page", page),
+        "doaj": ("pageSize", "page", page),
+    }[query["upstream"]]
+    for name, value in ((key, limit), (page_key, expected)):
+        assert params[name] == [str(value)] and query["params"][name] == value

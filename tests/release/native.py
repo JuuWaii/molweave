@@ -463,6 +463,7 @@ def exercise(root, version, xtb_python):
     batch = None
     relax = None
     frequency = None
+    refine = None
     if not version.startswith(("0.1.", "0.2.")):
         import xtb_batch as batch
 
@@ -472,6 +473,9 @@ def exercise(root, version, xtb_python):
     if not version.startswith(("0.1.", "0.2.", "0.3.", "0.4.")):
         import project_guards
         import xtb_frequencies as frequency
+
+        if not version.startswith("0.5."):
+            import xtb_refine as refine
     with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
@@ -494,6 +498,13 @@ def exercise(root, version, xtb_python):
             project_guards.check_plan(second, reading)
             project_guards.check_plan(second, completed)
             spectra = frequency.exercise(second, glyme, completed, wait_job)
+        if refine:
+            project_guards.check_pages(second, reading)
+            refine.check_preview(second, glyme)
+            if xtb_python:
+                (linear,) = [p for p in spectra if p["results"][-1]["linear"]]
+                refined = refine.exercise(second, linear, wait_job)
+                spectra.remove(linear)  # Both CO2 spectra are verified together after restart.
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
@@ -505,6 +516,8 @@ def exercise(root, version, xtb_python):
             if frequency:
                 for item in spectra:
                     frequency.restored(third, item, archive_for, lambda **data: recompute(root, **data))
+            if refine and xtb_python:
+                refine.restored(third, refined, archive_for, lambda **data: recompute(root, **data))
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

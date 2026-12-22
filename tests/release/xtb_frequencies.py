@@ -85,6 +85,9 @@ def run(client, project, source, wait_job):
         <= view["force_threshold_eh_bohr"]
         == 0.0005
     )
+    if not client.state["version"].startswith("0.5."):
+        assert view["source_precision"] == source.get("precision", "standard")
+        assert view["source_force_threshold_eh_bohr"] == source["force_threshold_eh_bohr"]
     assert view["atom_count"] == n and view["charge"] == source["charge"] and view["multiplicity"] == 1
     assert view["xyz"].encode() == start
     assert view["sha256"] == sha256(start).hexdigest() == source["relaxed_sha256"] == item["sha256"]
@@ -120,6 +123,9 @@ def run(client, project, source, wait_job):
     assert all(f in result["files"] for f in project["files"])
     row = result["results"][-1]
     assert set(view["warnings"]).issubset(row["warnings"])
+    if "source_precision" in view:
+        for key in ("source_precision", "source_force_threshold_eh_bohr", "force_threshold_eh_bohr"):
+            assert row[key] == view[key]
     assert row["source"] == row["engine"] == row["calculation_plan_id"] == ENGINE
     assert (
         row["plan_id"] == PLAN
@@ -261,22 +267,27 @@ def check_mode(client, project, row, raw, xyz):
 def restored(client, project, archive_for, recompute):
     path = "/api/projects/" + project["id"]
     assert client.request(path) == project and not client.state["capabilities"]["xtb"]["available"]
-    row = project["results"][-1]
-    (source,) = [r for r in project["results"] if r["run_id"] == row["source_run_id"]]
-    assert source["engine"] == "xtb-relax" and source["geometry_converged"]
-    start_path = f"results/{source['run_id']}/xtb-relax/analysis/relaxed.xyz"
-    root = f"results/{row['run_id']}/{ENGINE}/"
     with archive_for(client, project) as archive:
-        assert json.loads(archive.read("manifest.json"))["xtb_frequencies_count"] == 1
+        check_spectra(client, project, archive, recompute, [project["results"][-1]])
 
-        def read(name):
+
+def check_spectra(client, project, archive, recompute, rows):
+    assert json.loads(archive.read("manifest.json"))["xtb_frequencies_count"] == len(rows)
+    assert rows == [r for r in project["results"] if r["engine"] == ENGINE]
+    for item in project["files"]:
+        data = archive.read(item["path"])
+        assert sha256(data).hexdigest() == item["sha256"]
+        if any(item["path"].startswith(f"results/{r['run_id']}/{ENGINE}/") for r in rows):
+            assert data == client.request(item["url"])
+    for row in rows:
+        (source,) = [r for r in project["results"] if r["run_id"] == row["source_run_id"]]
+        assert source["engine"] == "xtb-relax" and source["geometry_converged"]
+        start_path = f"results/{source['run_id']}/xtb-relax/analysis/relaxed.xyz"
+        root = f"results/{row['run_id']}/{ENGINE}/"
+
+        def read(name, root=root):
             return archive.read(root + name)
 
-        for item in project["files"]:
-            data = archive.read(item["path"])
-            assert sha256(data).hexdigest() == item["sha256"]
-            if item["path"].startswith(root):
-                assert data == client.request(item["url"])
         start = read("input/geometry.xyz")
         assert start == archive.read(start_path)
         assert sha256(start).hexdigest() == source["relaxed_sha256"] == row["geometry_sha256"]
@@ -332,6 +343,8 @@ def restored(client, project, archive_for, recompute):
             assert root + chart + ".png" in text and "频率" in text
             assert row["source_run_id"] in text and row["geometry_sha256"] in text
             assert all(word in text for word in ("cm⁻¹", "低频", "虚频", "简并", "过渡态", "强度"))
-    check_mode(client, project, row, raw, start.decode())
-    assert run(client, project, source, None) == project
-    print("Frequency provenance, archive, mode preview and both displacement signs OK without engine")
+        check_mode(client, project, row, raw, start.decode())
+        assert run(client, project, source, None) == project
+        print(
+            "Frequency provenance, archive, mode preview and both displacement signs OK without engine"
+        )

@@ -94,6 +94,18 @@ def exercise(client, project, wait_job):
 
 
 def verify_steps(result, raw, events, initial, converged):
+    assert raw["atom_count"] == 24 and raw["charge"] == raw["multiplicity"] == 1
+    assert raw["max_steps"] == (120 if converged else 1)
+    delta = verify_trajectory(result, raw, events, initial, converged, LIMIT)
+    first, last = raw["trajectory"][0], raw["trajectory"][-1]
+    energy, peak = GLYME[0 if converged else 1]
+    assert abs(first["energy_eh"] - energy) < 1e-6 and abs(first["max_force_eh_bohr"] - peak) < 1e-5
+    if converged:
+        assert -40 < delta < -30 and last["max_force_eh_bohr"] < first["max_force_eh_bohr"]
+
+
+def verify_trajectory(result, raw, events, initial, converged, limit):
+    """Compare the accepted steps and stopping condition with the worker's actual gradients."""
     for key in (
         "status",
         "method",
@@ -112,12 +124,11 @@ def verify_steps(result, raw, events, initial, converged):
     ):
         assert result[key] == raw[key], key
     assert raw["method"] == "GFN2-xTB" and raw["optimizer"] == "L-BFGS"
-    assert raw["atom_count"] == 24 and raw["charge"] == raw["multiplicity"] == 1
-    assert raw["force_threshold_eh_bohr"] == LIMIT
+    assert raw["atom_count"] == len(initial)
+    assert raw["force_threshold_eh_bohr"] == limit
     assert raw["geometry_converged"] is converged and raw["electronic_converged"] is True
     assert raw["status"] == ("success" if converged else "failed")
     assert raw["termination"] == events[-1]["reason"] == ("converged" if converged else "step_limit")
-    assert raw["max_steps"] == (120 if converged else 1)
     assert raw["max_evaluations"] == 2 * raw["max_steps"] + 1
     points = raw["trajectory"]
     assert 1 <= raw["steps"] == len(points) - 1 == events[-1]["steps"] <= raw["max_steps"]
@@ -127,11 +138,13 @@ def verify_steps(result, raw, events, initial, converged):
     for i, (point, history, event) in enumerate(zip(points, result["history"], accepted, strict=True)):
         assert point["step"] == history["step"] == event["step"] == i
         forces = point["force_vectors_au"]
-        assert len(forces) == 24 and all(len(v) == 3 and all(map(math.isfinite, v)) for v in forces)
+        assert len(forces) == len(initial) and all(
+            len(v) == 3 and all(map(math.isfinite, v)) for v in forces
+        )
         assert forces == [[-x for x in v] for v in event["gradient_eh_bohr"]]
         peak = max(math.hypot(*v) for v in forces)
         assert abs(peak - point["max_force_eh_bohr"]) < 1e-10
-        assert (peak <= LIMIT) == (converged and i == raw["steps"])
+        assert (peak <= limit) == (converged and i == raw["steps"])
         for key in ("energy_eh", "max_force_eh_bohr"):
             assert (
                 math.isfinite(point[key])
@@ -144,21 +157,18 @@ def verify_steps(result, raw, events, initial, converged):
         for atom, source, xyz in zip(frame, initial, event["positions_angstrom"], strict=True):
             assert atom[0] == source[0] and math.dist(atom[1:], xyz) < 1e-7
     first, last = points[0], points[-1]
-    energy, peak = GLYME[0 if converged else 1]
-    assert abs(first["energy_eh"] - energy) < 1e-6 and abs(first["max_force_eh_bohr"] - peak) < 1e-5
     assert result["initial_energy_eh"] == first["energy_eh"]
     assert result["initial_max_force_eh_bohr"] == first["max_force_eh_bohr"]
     assert result["final_energy_eh"] == last["energy_eh"]
     assert result["max_force_eh_bohr"] == last["max_force_eh_bohr"]
     delta = (last["energy_eh"] - first["energy_eh"]) * KJ_PER_MOL_PER_EH
     assert abs(result["delta_kj_mol"] - delta) < 1e-4
-    if converged:
-        assert -40 < delta < -30 and last["max_force_eh_bohr"] < first["max_force_eh_bohr"]
     print(
         f"Relaxation {raw['termination']}: {raw['steps']} steps / {raw['evaluations']} evaluations, "
         f"{first['energy_eh']:.10f} -> {last['energy_eh']:.10f} Eh ({delta:.6f} kJ/mol), "
         f"max force {first['max_force_eh_bohr']:.8f} -> {last['max_force_eh_bohr']:.8f} Eh/bohr"
     )
+    return delta
 
 
 def check_archive(client, archive, project):
