@@ -271,6 +271,7 @@ export class Scene {
       return {x:component(0),y:component(1),z:component(2)}
     }):[]
     const geometry=atoms.concat(this.cellCorners)
+    this.frameBounds=data?.frameBounds
     this.colors=atoms.map(a=>channels(a.element))
     this.center=['x','y','z'].map(key=>{
       let min=Infinity,max=-Infinity
@@ -336,8 +337,11 @@ export class Scene {
       bound=Math.max(bound, Math.hypot(a,b,c)+radii[i])
       return {x:coord(0),y:coord(1),z:coord(2),r:radii[i],ink:this.colors[i],near:[]}
     })
+    // Use one bounding sphere for all mode poses so apparent amplitudes retain a common scale.
+    if(this.frameBounds) for(const [i,p] of this.frameBounds.entries())
+      bound=Math.max(bound,Math.hypot(p.x-cx,p.y-cy,p.z-cz)+radii[i%radii.length])
     for(const p of this.cellCorners) bound=Math.max(bound,Math.hypot(p.x-cx,p.y-cy,p.z-cz))
-    const scale=this.zoom*Math.min(w*(w<550?.374:.406),h*.426)/Math.max(bound,1)
+    const scale=this.zoom*Math.min(w*(w<550?.374:.406),h*(this.frameBounds ? .367 : .426))/Math.max(bound,1)
     const X=w/2+this.tx-(w<550?12:0),Y=h/2+this.ty-(h>420?5:0)
     const project=p=>({ ...p,x:X+p.x*scale,y:Y+p.y*scale,z:p.z*scale,r:p.r*scale })
     this.points=points.map(project)

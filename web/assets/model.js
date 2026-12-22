@@ -102,7 +102,7 @@ function numeric(field,title,value,min) {
     <input type="number" data-system="${field}" min="${min}" max="999" value="${esc(value)}" placeholder="未知" aria-label="${title}">
     ${tool('decrease','减少'+title,'minus')}${tool('increase','增加'+title,'plus')}</span></label>`
 }
-export function inputView({draft,active,project,dirty,undo}) {
+export function inputView({draft,active,project,dirty,undo,draftOrigin}) {
   const s=draft.systems[active],multi=draft.systems.length>1
   const format=s.format
   return `<main class="workspace">${sceneHTML()}
@@ -110,7 +110,8 @@ export function inputView({draft,active,project,dirty,undo}) {
     <div class="fields">
       <div class="row between"><h1 tabindex="-1">体系与机理</h1>
         ${btn('examples','示例库'+icon('down',14),'layers','text')}</div>
-      ${multi||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}
+      ${draftOrigin?`<small class="shared-source">${esc(draftOrigin.label)} · 原项目保留，尚未新建</small>`:''}
+      ${multi||draftOrigin||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}
       ${multi?systemTabs(draft.systems,active,true):''}
       <div class="row between">
         <strong>分子或材料体系</strong>
@@ -146,7 +147,7 @@ export function inputView({draft,active,project,dirty,undo}) {
       </label>
     </div>
     <div class="submit-area">
-      <button class="primary" id="generate" type="submit">${project&&!dirty?'查看分析方案':project?'新建项目并生成方案':'生成分析方案'}${icon('next')}</button>
+      <button class="primary" id="generate" type="submit">${project&&!dirty?'查看分析方案':project||draftOrigin?'新建项目并生成方案':'生成分析方案'}${icon('next')}</button>
       <small>${icon('shield',15)}仅在本机处理，生成方案不会运行计算</small>
     </div>
   </form></main>`

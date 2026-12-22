@@ -93,7 +93,24 @@ def serve():
             "country": "CN",
             "source": "cnjournals",
         }
+        doaj = {
+            "id": "a" * 32,
+            "bibjson": {
+                "title": "氢键模拟样本（仅测试 DOAJ）",
+                "journal": {
+                    "title": "模拟测试期刊",
+                    "country": "CN",
+                    "language": ["zh"],
+                    "issns": ["1234-5679"],
+                },
+                "author": [{"name": "模拟署名"}],
+                "year": str(date.today().year - 1),
+                "month": "4",
+            },
+        }
         with (
+            patch.object(online, "_request_doaj", return_value=[doaj]),
+            patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_request_openalex", return_value=[]),

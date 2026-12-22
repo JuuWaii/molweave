@@ -1,0 +1,34 @@
+import { btn, esc, warnings } from './ui.js'
+
+const counters={
+  results:'计算和导入记录',files:'方案与结果文件',selected_literature:'已选正式文献',
+  selected_bibliography:'已选一般书目',searches:'检索记录',reviews:'原文核对记录'
+}
+export function switchPrompt(p,target,view,dirty) {
+  if(!view?.preview_id||view.plan_id!==target.id||view.current_plan_id!==p.selected_plan_id||
+    target.id===view.current_plan_id||typeof view.requires_confirmation!=='boolean'||
+    [...Object.keys(counters),'curated'].some(k=>!Number.isInteger(view.counts?.[k])||view.counts[k]<0))
+    throw Error('未能核实目标方案和原项目记录，请刷新后重试。')
+  const counts=view.counts
+  const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
+  return `<div class="stack plan-switch">
+    <div><small>准备尝试</small><h3>${esc(target.title)}</h3><p>${esc(target.method)} · ${esc(target.basis)}</p></div>
+    <div class="demo stack">
+      <strong>保留当前项目</strong>
+      <p>仅用原始体系、研究方向和溶剂填写新草稿。核对后再新建，不带入已有结果、书目、分区表或核对记录。</p>
+      ${dirty?'<small>当前有未保存的修改。建议返回原项目先保存。</small>':''}
+      <div class="row end">${btn('close','返回','','outline')}${btn('forkPlan','在新项目尝试','plus','primary')}</div>
+    </div>
+    <details class="replace-plan">
+      <summary>在原项目中更换方案${view.requires_confirmation?' · 会清除记录':''}</summary>
+      <div class="stack">
+        ${affected.length?`<strong>将重置　${affected.join('、')}</strong>`:''}
+        ${dirty?'<small>未保存的草稿和选择也会丢失。</small>':''}
+        ${counts.curated?`<small>已保存的 ${counts.curated} 份普通书目副本仍在原方案下，切回后需重新勾选。</small>`:''}
+        ${warnings(view.warnings)}
+        <label class="check"><input type="checkbox" id="consent">已核对影响范围，同意清除上述记录并在原项目中更换。此操作无法撤销。</label>
+        <div class="row end">${btn('confirm','确认更换原方案','trash','outline danger','disabled')}</div>
+      </div>
+    </details>
+  </div>`
+}

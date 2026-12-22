@@ -1,3 +1,4 @@
+import { doajInfo } from './catalog.js'
 import { curatedCard, editable } from './curation.js'
 import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, rankingRows } from './library.js'
 import { aiButton, historyPanel, sourceName } from './discovery.js'
@@ -68,6 +69,7 @@ export function reviewForm(ref,plan,index) {
       <strong>${esc(ref.title)}</strong>
       <small>${esc(ref.authors.join(', '))} · ${esc(ref.journal)} · ${esc(ref.date)} · 卷 ${esc(ref.volume)} · ${esc(ref.article_number||ref.pages)}</small>
       ${citationLinks(ref)}
+    ${doajInfo(ref)}
     </div>
     <p>当前方案　${esc(plan.title)} · ${esc(plan.method)} / ${esc(plan.basis)}</p>
     <label>原文 HTTPS 链接<input name="source_url" required type="url" pattern="https://.+" placeholder="https://…" maxlength="2048"></label>
@@ -123,6 +125,7 @@ function reference(ref,s,i,bookIndex) {
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
     ${citationLinks(ref)}
+    ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
     ${general&&editable(ref)?btn('bookCorrect','校补题录'+(doiURL(ref.doi)?' · 双源对照':''),'edit','text correct-link',`data-i="${i}"`):''}
     ${general?'<details class="book-details"><summary>方法、依据与核对记录</summary>':''}

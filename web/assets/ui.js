@@ -13,7 +13,7 @@ export const localURL = path => {
     return u.origin === location.origin && /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.href : ''
   } catch { return '' }
 }
-export const engineName = id => ({pyscf:'PySCF', gaussian:'Gaussian', vmd:'VMD', pymol:'PyMOL', cp2k:'CP2K', rdkit:'RDKit', xtb:'GFN2-xTB', 'xtb-batch':'GFN2-xTB 多帧单点', 'xtb-relax':'GFN2-xTB 几何松弛', trajectory:'多帧结构统计'})[id] || id
+export const engineName = id => ({pyscf:'PySCF', gaussian:'Gaussian', vmd:'VMD', pymol:'PyMOL', cp2k:'CP2K', rdkit:'RDKit', xtb:'GFN2-xTB', 'xtb-batch':'GFN2-xTB 多帧单点', 'xtb-relax':'GFN2-xTB 几何松弛', 'xtb-frequencies':'GFN2-xTB 谐振频率', trajectory:'多帧结构统计'})[id] || id
 const glyphs = {
   external:'M14 3h7v7M21 3 10 14M10 5H4v15h15v-6',
   plus: 'M5 12h14M12 5v14',
@@ -47,6 +47,7 @@ const glyphs = {
   cube:'m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10',
   molecule:'M8 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0M16 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M7 11.8l4-3.8m4 1 3 5',
   lab:'M8 2h8m-6 0v7L3 19q-1 2 1 2h16q2 0 1-2L14 9V2M7 13q4 3 10 0',
+  pause:'M8 4v16M16 4v16',
   play:'M6 3v18l15-9Z',
   server:'M3 3h18v7H3Zm0 11h18v7H3ZM7 6.5h.1M7 17.5h.1',
   eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',

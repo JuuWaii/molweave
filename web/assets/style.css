@@ -777,3 +777,63 @@ dialog.discovery {width:min(720px,95vw)}
   .comparison-field button {grid-column:2;grid-row:1}
   .curation-modal .modal-body {padding:16px}
 }
+
+/* The journal filter is local. Only explicitly selected titles enter the query. */
+.journal-filter {display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,1fr);gap:10px;margin-top:12px}
+.journal-filter input,.journal-filter select {padding:9px;font-size:14px}
+.journal-list button[hidden],.doaj-note[hidden] {display:none}
+#journal-note:not(:empty) {margin-top:7px;font-size:13px;color:var(--active)}
+.plan-switch>div:first-child h3,.plan-switch p {margin-top:6px}
+.replace-plan summary {font-weight:600}
+.replace-plan>.stack {gap:12px;margin-top:10px}
+.replace-plan .check {align-items:flex-start}
+.replace-plan .check input {margin-top:4px}
+@media(max-width:430px) {
+  .journal-filter {grid-template-columns:1fr}
+  .journal-filter label:last-child {display:flex;align-items:center;justify-content:space-between}
+  .journal-filter select {width:58%;margin:0}
+  .journal-list button {padding:8px 5px;line-height:1.45}
+  .journal-list button:not([aria-pressed=true]) .icon {display:none}
+}
+
+/* Frequencies and user-controlled mode trajectories. */
+.frequency-launch {margin-top:10px}
+.frequency-report {gap:12px;margin-top:14px}
+.frequency-report small {margin-top:0}
+.frequency-report summary,.mode-image summary {font-size:14px;font-weight:600;color:var(--teal)}
+.frequency-report .comparison-table {max-height:300px;overflow:auto}
+.frequency-report .comparison-table td:last-child {white-space:normal;min-width:72px}
+.frequency-report .comparison-table thead {position:sticky;top:0;background:var(--bg)}
+.frequency-report .comparison-table button {min-width:28px;justify-content:flex-start}
+.mode-choice select {min-width:0;flex:1;margin:0}
+.frequency-modal pre {max-height:170px;overflow:auto;font-size:12px}
+.frequency-modal .batch-view>small {margin-top:10px}
+.mode-modal .scene {height:clamp(345px,49dvh,485px)}
+.mode-transport {display:flex;align-items:center;gap:14px;margin-top:12px}
+.mode-transport button {padding:8px;min-width:42px}
+.mode-slider {flex:1;min-width:0}
+.mode-slider input[type=range] {width:100%;margin:0;padding:0;accent-color:var(--teal);cursor:pointer}
+.mode-slider .row {font-size:12px;color:var(--dim)}
+.mode-choices[hidden],#mode-draft:empty {display:none}
+.mode-choices button {flex:1;padding:9px}
+.mode-links {padding-top:12px;border-top:1px solid var(--line)}
+.mode-image img {width:100%;display:block;margin-top:10px;border-radius:8px}
+#mode-draft {scroll-margin:80px 0 18px}
+@media(max-width:800px) {
+  .mode-modal .scene {height:clamp(275px,37dvh,385px)}
+  .mode-transport {gap:8px}
+  .mode-choices button {font-size:13px;padding-inline:6px}
+  .mode-choice {flex-wrap:wrap}
+  .mode-choice select {flex-basis:100%}
+  .mode-choice button {width:100%}
+}
+.frequency-modal .batch-work summary {color:var(--teal);font-size:14px;font-weight:550}
+.doaj-info div {padding-block:8px;border-bottom:1px solid var(--line)}
+.doaj-info small {margin-top:5px}
+@media(max-width:450px) {
+  .frequency-report :is(table,thead,tbody) {display:block}
+  .frequency-report tr {display:grid;grid-template-columns:34px repeat(3,minmax(0,1fr));align-items:center;border-bottom:1px solid var(--line)}
+  .frequency-report .comparison-table :is(td,th) {padding-inline:2px;border:none}
+  .frequency-report thead th:last-child {display:none}
+  .frequency-report .comparison-table td:last-child {grid-column:1/-1;padding:0 2px 5px;color:var(--dim)}
+}

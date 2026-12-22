@@ -474,3 +474,107 @@ test('a corrected copy hides its candidate only in the matching general library,
   assert.deepEqual(ordinaryRecords({...mixed,curated:[]}),[paper,source])
   assert.deepEqual(mixed.literature,[paper,source])
 })
+
+import { frequencyEngine, frequencySource, checkFrequencyPreview, modeCounts, completeFrequencies,
+  checkTrajectory, checkDisplacement, waveNumber } from '../assets/vibrations.js'
+import { journalMatch, journalLanguages, doajInfo } from '../assets/catalog.js'
+import { matchesProvider } from '../assets/discovery.js'
+import { switchPrompt } from '../assets/switch.js'
+
+// Synthetic check cases exercise count overlap and UI guards. These are not experimental data.
+const modes=[[-50,-49,true],[80,81,true],[1800,1800,false]].map(([f,g,uncertain],i)=>({
+  index:i+1,frequency_cm1:f,check_frequency_cm1:g,delta_cm1:Math.abs(f-g),uncertain}))
+const freqRow={engine:frequencyEngine,source:frequencyEngine,calculation_plan_id:frequencyEngine,
+  run_id:'test-frequencies',source_run_id:relaxed.run_id,plan_id:relaxed.plan_id,method:'GFN2-xTB',basis:'test',
+  system_id:'s1',atom_count:3,charge:0,multiplicity:1,status:'success',termination:'completed',electronic_converged:true,
+  geometry_sha256:relaxed.relaxed_sha256,energy_eh:-1,max_force_eh_bohr:.0004,force_threshold_eh_bohr:.0005,
+  source_max_force_eh_bohr:relaxed.max_force_eh_bohr,steps_angstrom:[.005,.01],evaluations:37,max_evaluations:37,
+  timeout:600,linear:false,rigid_modes:6,modes,...modeCounts(modes)}
+const freqProject={...withRelax,structures:[draftXYZ(text)],results:[relaxed,freqRow]}
+test('frequency budget and eligibility are bound to one valid relaxation',()=>{
+  const v={...freqRow,preview_id:'preview',xyz:text,sha256:relaxed.relaxed_sha256,max_force_eh_bohr:relaxed.max_force_eh_bohr}
+  assert.ok(frequencySource(freqProject,relaxed))
+  assert.equal(checkFrequencyPreview(freqProject,relaxed,v).atoms.length,3)
+  for(const changes of [{max_evaluations:36},{steps_angstrom:[.01,.005]},{timeout:601},{source_run_id:'other'},
+    {charge:1},{xyz:text.replace('O 0','N 0')},{sha256:'1'.repeat(64)},{force_threshold_eh_bohr:.1}])
+    assert.throws(()=>checkFrequencyPreview(freqProject,relaxed,{...v,...changes}))
+  for(const changes of [{results:[relaxed,relaxed]},{systems:[system,system]},{selected_plan_id:'other'},
+    {structures:[{...draftXYZ(text),periodic:true}]},{systems:[{...system,multiplicity:3}]}])
+    assert.equal(frequencySource({...freqProject,...changes},relaxed),false)
+})
+test('only consistent, complete spectra expose actions, with overlapping low and negative counts',()=>{
+  assert.deepEqual(modeCounts(modes),{mode_count:3,negative_count:1,low_count:2,low_negative_count:1,uncertain_count:2})
+  assert.equal(waveNumber(-.00012),'-1.20e-4')
+  assert.ok(completeFrequencies(freqProject,freqRow)&&canInterpret(freqProject,freqRow))
+  for(const changes of [{status:'failed'},{termination:'force_limit'},{electronic_converged:false},{evaluations:33},
+    {energy_eh:null},{max_force_eh_bohr:.001},{source_max_force_eh_bohr:0},{source_run_id:'other'},{geometry_sha256:'other'},
+    {linear:true},{mode_count:2},{modes:[null,...modes.slice(1)]},{low_count:0},{uncertain_count:1},
+    {modes:[{...modes[0],uncertain:false},...modes.slice(1)]},{modes:[{...modes[0],delta_cm1:5},...modes.slice(1)]}]){
+    const r={...freqRow,...changes},p={...freqProject,results:[relaxed,r]}
+    assert.ok(!completeFrequencies(p,r)&&!canInterpret(p,r))
+  }
+})
+test('mode preview checks atom order, endpoints, internal frames and signed draft provenance',()=>{
+  const m=modes[0],row=x=>text.replace('O 0 0 0',`O ${x} 0 0`)
+  const xyz=[-.1,-.05,0,.05,.1].map(row)
+  const v={...m,mode_index:1,xyz:text,image_base64:'iVBORw0KGgoAAA==',trajectory_xyz:xyz.join('\n')}
+  const {frames}=checkTrajectory(freqProject,m,v)
+  for(const trajectory of [xyz.slice(1),[xyz[0],xyz[3],xyz[2],xyz[1],xyz[4]],[row(-.09),text,xyz[4]],
+    [xyz[0],text.replace('O 0','N 0'),xyz[4]]])
+    assert.throws(()=>checkTrajectory(freqProject,m,{...v,trajectory_xyz:trajectory.join('\n')}))
+  for(const sign of [-1,1]){
+    const draft={...freqRow,...v,sign,preview_id:'preview',sha256:'a'.repeat(64),max_displacement_angstrom:.1,xyz:row(.1*sign)}
+    checkDisplacement(freqProject,freqRow,m,frames,sign,draft)
+    for(const changes of [{xyz:row(-.1*sign)},{run_id:'other'},{sign:-sign},{mode_index:2},{charge:1},{geometry_sha256:'other'}])
+      assert.throws(()=>checkDisplacement(freqProject,freqRow,m,frames,sign,{...draft,...changes}))
+  }
+})
+test('frequency AI preview accepts only verified aggregate quantities and units',()=>{
+  const summary={engine:frequencyEngine,method:'GFN2-xTB',basis:'test',status:'success',electronic_converged:true,
+    max_force_eh_bohr:.0004,force_threshold_eh_bohr:.0005,primary_step_angstrom:.005,check_step_angstrom:.01,...modeCounts(modes),
+    limitations:['示例'],units:{max_force_eh_bohr:'Eh/bohr',force_threshold_eh_bohr:'Eh/bohr',primary_step_angstrom:'Å',check_step_angstrom:'Å'}}
+  function verify(changes={},extra={}) {
+    const result_summary={...summary,...changes}
+    verifyResultPreview(freqProject,freqRow,{result_summary,run_id:freqRow.run_id,mode:'result',evidence_ids:[],
+      messages:[{role:'user',content:JSON.stringify({result_summary,evidence:[],...extra})}]})
+  }
+  verify()
+  for(const change of [{modes},{charge:0},{units:{...summary.units,primary_step_angstrom:'nm'}},{low_negative_count:0}])
+    assert.throws(()=>verify(change))
+  for(const extra of [{system},{evidence:['paper']},{evidence:{length:0}},{name:'test'}]) assert.throws(()=>verify({},extra))
+})
+test('DOAJ request target, query path and result limit must match the preview',()=>{
+  const endpoint='https://doaj.org/api/search/articles/',params={pageSize:12,expression:'氢键 AND issn:1234-5679'}
+  const url=endpoint+encodeURIComponent(params.expression)+'?pageSize=12'
+  for(const source of ['doaj','cn_doaj']){
+    const q={endpoint,params,source,url}
+    assert.ok(matchesProvider(q))
+    for(const changed of [url+'#x',url+'&n=2',url.replace('pageSize=12','pageSize=13'),url.replace('doaj.org','doaj.org.example'),
+      url.replace('https://','https://user@'),url.replace('1234','1235')])
+      assert.equal(matchesProvider({...q,url:changed}),false)
+  }
+})
+test('catalog and DOAJ journal metadata never infer article language, verification or domestic status',()=>{
+  const journal={name:'示例学报',english_name:'Sample Journal',category:'物理化学',aliases:['示例刊'],issns:['1234-5679'],languages:['zh']}
+  for(const q of ['示例刊','12345679','物理化学',' SAMPLE JOURNAL ']) assert.ok(journalMatch(journal,q,'zh'))
+  assert.ok(!journalMatch(journal,'示例','en'))
+  const record={source:'cn_doaj',upstream:'doaj',journal_languages:['zh'],journal:'<test>',issns:journal.issns}
+  const ref={source_records:[record]}
+  assert.deepEqual(journalLanguages(ref),['zh'])
+  assert.ok(libraryMatches(ref,{journal:'12345679',journalLanguage:'zh',language:'unknown',domestic:'unknown'}))
+  for(const f of [{language:'zh'},{domestic:'true'},{journalLanguage:'en'}]) assert.ok(!libraryMatches(ref,f))
+  assert.equal(doajInfo({source_records:[{...record,upstream:'other'}]}),'')
+  assert.doesNotMatch(doajInfo(ref),/<test>/)
+})
+test('switch dialog offers an independent project before the explicit reset and rejects invalid previews',()=>{
+  const target={id:'target',title:'<test>'}
+  const v={plan_id:target.id,current_plan_id:p.selected_plan_id,preview_id:'test',requires_confirmation:true,
+    counts:{results:2,files:3,selected_literature:2,selected_bibliography:1,searches:1,reviews:0,curated:1}}
+  const view=switchPrompt(p,target,v,true)
+  assert.match(view,/在新项目尝试/)
+  assert.match(view,/计算和导入记录 2 项/)
+  assert.doesNotMatch(view,/<test>/)
+  assert.ok(view.indexOf('forkPlan')<view.indexOf('replace-plan'))
+  for(const changes of [{plan_id:'wrong'},{preview_id:null},{current_plan_id:'wrong'},{counts:{...v.counts,results:-1}}])
+    assert.throws(()=>switchPrompt(p,target,{...v,...changes},false))
+})

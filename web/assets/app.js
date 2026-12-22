@@ -1,3 +1,5 @@
+import { frequencies } from './frequency.js'
+import { switchPrompt } from './switch.js'
 import { curation } from './curation.js'
 import { relaxation } from './relax.js'
 import { batchController } from './batch.js'
@@ -19,7 +21,7 @@ let keyboard=false,focusKey='',nextFocus=null
 // Retain keyboard position across a re-render without persisting any user-entered values.
 function focusSelector(el) {
   if(!root.contains(el)) return ''
-  const keys=['data-act','data-i','data-book','data-ref','data-engine','data-scheme','data-system','data-field']
+  const keys=['data-act','data-i','data-book','data-ref','data-engine','data-mode','data-mode-list','data-scheme','data-system','data-field']
   if(el.matches('[name=scheme],[name=rank]')) keys.push('name','value')
   const attrs=keys.filter(k=>el.hasAttribute(k)).map(k=>`[${k}="${CSS.escape(el.getAttribute(k))}"]`)
   return attrs.length?el.localName+attrs.join(''):el.id?'#'+CSS.escape(el.id):''
@@ -34,11 +36,12 @@ document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) fo
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
-async function api(url,body) {
+async function api(url,body,zip=false) {
   let response
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
@@ -46,6 +49,10 @@ async function api(url,body) {
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
       body:body?JSON.stringify(body):undefined})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
+  if(zip&&response.ok) {
+    if(!/^application\/zip(?:;|$)/i.test(response.headers.get('content-type')||'')) throw Error('未返回有效的振型 ZIP。')
+    return response.blob()
+  }
   const data=await response.json().catch(()=>null)
   if(!response.ok||!data) throw Error(data?.error||`工作台返回异常（HTTP ${response.status}）`)
   return data
@@ -86,6 +93,7 @@ function closeModal() {
   discoveryUI.invalidate()
   batchUI.destroy()
   relaxUI.destroy()
+  frequencyUI.destroy()
   booksUI.destroy()
   dialogScene?.destroy()
   dialogScene=null
@@ -163,9 +171,9 @@ function render(keep=false) {
 function resetDiscovery() {
   Object.assign(state,{bookDrafts:new Map(),query:null,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null})
 }
-function fresh(example=null,fromResult=false) {
+function fresh(example=null,fromResult=false,draftOrigin=null) {
   resetDiscovery()
-  Object.assign(state,{project:null,search:null,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
+  Object.assign(state,{project:null,search:null,draftOrigin,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
     example:Boolean(example)&&!fromResult,dirty:fromResult,archive:null,job:null,undo:null})
   render()
 }
@@ -193,15 +201,17 @@ function keepSelection(p,merged=false) {
 }
 function load(p,step,keep=false,retain=false) {
   const pending=retain?state.search:null
+  const target=step===1&&state.draftOrigin?.planId
   if(!retain) resetDiscovery()
-  Object.assign(state,{project:p,step,active:0,dirty:false,example:false,archive:null,
-    focus:Math.max(0,p.plans.findIndex(x=>x.id===p.selected_plan_id)),
+  Object.assign(state,{project:p,step,draftOrigin:null,active:0,dirty:false,example:false,archive:null,
+    focus:Math.max(0,p.plans.findIndex(x=>x.id===(target||p.selected_plan_id))),
     undo:null,draft:draftFrom(p),search:resetSearch(p),figure:initialFigure(p),job:null})
   if(pending) {
     state.search=pending
     keepSelection(p)
   }
   render(keep)
+  if(target) toast(p.plans.some(x=>x.id===target)?'已新建独立项目并定位到目标方案，请核对后选择。':'当前输入未生成原目标方案，请检查新的方案列表。')
 }
 function dirty() {
   state.undo=null
@@ -243,12 +253,26 @@ async function create() {
 async function selectPlan() {
   const p=state.project,plan=p.plans[state.focus]
   if(plan.id===p.selected_plan_id) {state.step=2;render();return}
-  const apply=()=>busy('正在生成输入、匹配离线文献…',async()=>{
-    load(await api(endpoint('/select'),{plan_id:plan.id}),2)
+  const body={plan_id:plan.id}
+  const apply=extra=>busy('正在生成输入、匹配离线文献…',async()=>{
+    load(await api(endpoint('/select'),{...body,...extra}),2)
   })
-  if(p.selected_plan_id) confirmAction('更换分析方案？',`<p>将清空原方案的计算结果、相关文件、未保存的草稿与文献选择，保留初始结构。已保存的书目副本会保留在原方案下，切回后需重新勾选。请先导出需要保留的资料。</p>
-    <p>新方案为「${esc(plan.title)}」。</p>`,'确认更换',apply)
-  else await apply()
+  if(!p.selected_plan_id) return apply()
+  await busy('正在检查更换方案的影响…',async()=>{
+    const view=await api(endpoint('/select/preview'),body)
+    dialog('更换分析方案？',switchPrompt(p,plan,view,hasChanges()))
+    afterConfirm=()=>apply({preview_id:view.preview_id,confirmed:true})
+  })
+}
+function forkPlan() {
+  const p=state.project,target=p.plans[state.focus]
+  return replaceDraft(()=>busy('正在本机准备独立草稿…',async()=>{
+    const data=await api(endpoint('/fork'),{plan_id:target.id})
+    if(data.plan_id!==target.id||data.project?.systems?.length!==p.systems.length)
+      throw Error('未能核对目标方案或体系，请重试。')
+    fresh(data.project,true,{planId:target.id,label:'新项目试算 · '+target.title})
+    toast('原项目已保留。请核对输入与目标方案，新项目不沿用既有记录与授权。')
+  }))
 }
 async function readFile(file,limit) {
   if(!file||!file.size) throw Error('请选择非空文本文件。')
@@ -369,7 +393,8 @@ function importTrajectory(sample) {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    let data=batch?await api(endpoint(engine==='xtb-relax'?'/xtb/relax/run':'/xtb/run'),batch):
+    const route={'xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
+    let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const start=Date.now()
     while(['running','queued'].includes(data.status)) {
@@ -524,6 +549,7 @@ async function act(button) {
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
+  if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
@@ -631,6 +657,7 @@ async function act(button) {
     case 'structures':return structures()
     case 'compare':dialog('并列阅读方案',compareContent(p),'wide');return
     case 'selectPlan':return selectPlan()
+    case 'forkPlan':return forkPlan()
     case 'run':return run(button.dataset.engine)
     case 'fileTab':
       $$('[data-act=fileTab]').forEach((tab,j)=>{
@@ -768,6 +795,7 @@ document.addEventListener('input',e=>{
   booksUI.input(el)
   batchUI.input(el)
   relaxUI.input(el)
+  frequencyUI.input(el)
   discoveryUI.input(el)
   if(el.form?.id==='import-refs') {
     if(el.name!=='authorized') el.form.elements.authorized.checked=false

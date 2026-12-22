@@ -1,3 +1,4 @@
+import { completeFrequencies, frequencyEngine, modeCounts } from './vibrations.js'
 import { convergedRelax } from './relax.js'
 import { btn, engineName, esc } from './ui.js'
 import { completeBatch } from './batch.js'
@@ -7,6 +8,7 @@ export function canInterpret(p,r) {
   if(!r||r.status!=='success'||r.engine!==r.source||r.comparison||r.association||r.converged===false||
      r.plan_id!==p.selected_plan_id||!r.run_id||r.system_id!=='s1'||p.systems.length!==1||
      p.results.filter(x=>x.run_id===r.run_id).length!==1) return false
+  if(r.engine===frequencyEngine) return completeFrequencies(p,r)
   if(r.engine==='xtb-relax') return convergedRelax(r)&&r.calculation_plan_id==='xtb-relax'&&
     ['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)
   if(r.engine==='xtb-batch') return completeBatch(r)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
@@ -23,6 +25,8 @@ const labels={
   s2:'自旋平方期望值',interaction_kj_mol:'相互作用能',interaction_cp_kj_mol:'校正相互作用能',
   bsse_kj_mol:'基组重叠误差',batch_source:'构型来源',frame_count:'总帧数',success_count:'成功帧数',
   complete:'完整性',lowest_frame:'本批最低帧号',spread_kj_mol:'能量跨度',
+  primary_step_angstrom:'主差分步长',check_step_angstrom:'对照步长',mode_count:'振型总数',negative_count:'主波数为负',
+  low_count:'主波数绝对值小于 100 cm⁻¹',low_negative_count:'低频与负频重叠',uncertain_count:'待复核振型',
   minimum_verified:'已验证极小值',electronic_converged:'电子收敛',geometry_converged:'几何收敛',
   steps:'已接受步数',evaluations:'评估次数',initial_energy_eh:'起点总能',final_energy_eh:'收敛点总能',
   delta_kj_mol:'总能变化',initial_max_force_eh_bohr:'初始最大力',force_threshold_eh_bohr:'力阈值',
@@ -53,6 +57,20 @@ export function verifyResultPreview(p,r,view) {
   if(JSON.stringify(payload.result_summary)!==JSON.stringify(s)||
     Object.keys(payload).some(k=>!['result_summary','evidence','system'].includes(k)))
     throw Error('结果摘要与待发送的完整消息不一致。')
+  if(r.engine===frequencyEngine) {
+    const expected={engine:r.engine,method:r.method,basis:r.basis,status:r.status,electronic_converged:true,
+      max_force_eh_bohr:r.max_force_eh_bohr,force_threshold_eh_bohr:.0005,
+      primary_step_angstrom:.005,check_step_angstrom:.01,...modeCounts(r.modes)}
+    const units={max_force_eh_bohr:'Eh/bohr',force_threshold_eh_bohr:'Eh/bohr',primary_step_angstrom:'Å',check_step_angstrom:'Å'}
+    const exact=(obj,spec)=>obj&&Object.keys(obj).length===Object.keys(spec).length&&
+      Object.keys(spec).every(k=>obj[k]===spec[k])
+    const {limitations,units:actual,...values}=s
+    if(!exact(values,expected)||!exact(actual,units)||!Array.isArray(limitations)||!limitations.length||
+       limitations.some(t=>typeof t!=='string')||'system' in payload||!Array.isArray(payload.evidence)||payload.evidence.length||
+       !Array.isArray(view.evidence_ids)||view.evidence_ids.length)
+      throw Error('频率摘要与本机核验结果不一致或包含额外内容。')
+    return
+  }
   const source=p.systems[0]
   const relax=r.engine==='xtb-relax'
   if(s.medium!=='gas'||s.geometry!==(relax?'relaxed':'fixed')||s.charge!==source.charge||s.multiplicity!==source.multiplicity||

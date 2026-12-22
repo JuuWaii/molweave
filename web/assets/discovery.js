@@ -1,7 +1,8 @@
+import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
 import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
-import { $, $$, btn, esc, icon, option, warnings } from './ui.js'
+import { $, $$, btn, esc, option, warnings } from './ui.js'
 
-export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'OpenAlex',cnjournals:'国内 · OpenAlex',cn_crossref:'国内 · Crossref'}
+export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'OpenAlex',cnjournals:'国内 · OpenAlex',cn_crossref:'国内 · Crossref',doaj:'DOAJ',cn_doaj:'国内 · DOAJ'}
 const names={...providers,builtin:'内置库',manual:'人工书目',reuse:'本机复用',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
 export const sourceName=id=>Object.hasOwn(names,id)?names[id]:id
 export const periods={all:'全部时间','1y':'近 1 年','2y':'近 2 年','5y':'近 5 年','10y':'近 10 年',custom:'自定义'}
@@ -39,8 +40,8 @@ export function searchOptions(draft) {
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
   return {terms,sources,...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
-const domesticSources=['cnjournals','cn_crossref']
-const sharedHint='国内期刊专查按主刊 ISSN 限定，分别与通用 OpenAlex、Crossref 共用上游。共用数据不构成独立证据，失败时不会自动切换来源。'
+const domesticSources=['cnjournals','cn_crossref','cn_doaj']
+const sharedHint='国内专查按目录 ISSN 限定，分别与通用 OpenAlex、Crossref 或 DOAJ 共用上游。共用数据不构成独立证据，失败时不自动切源。'
 export function journalTerms(text,item) {
   const values=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
   const selected=values.includes(item.name)
@@ -55,11 +56,8 @@ function queryEditor(d,undo,catalog=[]) {
     <div class="row wrap"><strong>来源</strong>${Object.entries(providers).map(([id,title])=>
       `<label class="check"><input name="provider" type="checkbox" value="${id}" ${d.sources.includes(id)?'checked':''}>${title}</label>`).join('')}</div>
     <small class="shared-source" ${domesticSources.some(id=>d.sources.includes(id))?'':'hidden'}>${sharedHint}</small>
-    ${catalog.length?`<details class="catalog"><summary>点选国内期刊（${catalog.length}）</summary>
-      <small>点选后将刊名加入检索词。尚未选择国内来源时会勾选「国内 · OpenAlex」。请核对所有来源，通用检索将同时收到这些词。</small>
-      <div class="journal-list">${catalog.map((c,i)=>btn('journal',`<span>${esc(c.name)}<small>${esc(c.issn)}</small></span>${icon('check',15)}`,'','',
-        `data-i="${i}" title="${esc(c.english_name||c.name_en)}" aria-pressed="${d.text.split('\n').some(t=>t.trim()===c.name)}"`)).join('')}</div>
-      <small>该目录不构成分区或收录证明。</small></details>`:''}
+    <small class="doaj-note" ${d.sources.some(s=>['doaj','cn_doaj'].includes(s))?'':'hidden'}>DOAJ 检索开放获取文章。检索命中只作候选，不证明原文方法、SCIE 收录或分区。</small>
+    ${catalogPanel(catalog,d.text)}
     <div class="query-options">
       ${periodPicker(d.period,'id="query-period"')}
       <label>每个来源上限<input id="limit" type="number" min="1" max="50" value="${esc(d.limit)}"></label>
@@ -81,11 +79,21 @@ const publicEndpoints={
   europe_pmc:'https://www.ebi.ac.uk/europepmc/webservices/rest/search',
   openalex:'https://api.openalex.org/works',
   cnjournals:'https://api.openalex.org/works',
-  cn_crossref:'https://api.crossref.org/works'
+  cn_crossref:'https://api.crossref.org/works',
+  doaj:'https://doaj.org/api/search/articles/',cn_doaj:'https://doaj.org/api/search/articles/'
 }
-function matchesProvider(q) {
+export function matchesProvider(q) {
   const target=publicEndpoints[q.source]
   if(!target||q.endpoint&&target!==q.endpoint) return false
+  if(q.source==='doaj'||q.source==='cn_doaj') {
+    try {
+      const url=new URL(q.url),expression=q.params?.expression
+      return Boolean(expression&&q.endpoint===target&&url.href===q.url&&!url.hash&&!url.username&&!url.password&&
+        url.origin==='https://doaj.org'&&url.pathname.startsWith('/api/search/articles/')&&
+        decodeURIComponent(url.pathname.slice('/api/search/articles/'.length))===expression&&
+        url.search==='?pageSize='+q.params.pageSize&&Number.isInteger(q.params.pageSize)&&q.params.pageSize>=1&&q.params.pageSize<=50)
+    } catch {return false}
+  }
   if(!q.url) return true
   try {
     const u=new URL(q.url)
@@ -97,10 +105,10 @@ export function queryPreview(data,catalog=[]) {
   const domestic=data.queries.filter(q=>domesticSources.includes(q.source))
   const scopes=domestic.map(q=>{
     const ids=q.issns||[]
-    const titles=catalog.filter(c=>ids.includes(c.issn))
-    const names=ids.length>0&&ids.length<catalog.length?titles.map(c=>c.name+' ('+c.issn+')').join('、'):''
-    const words=q.params?.search||q.params?.['query.bibliographic']||q.params?.['query.title']
-    return `<small>${esc(sourceName(q.source))} · ${esc(names||(ids.length||'目录所列')+' 刊')}${words?' · '+esc(words):''}</small>`
+    const titles=catalog.filter(c=>issns(c).some(id=>ids.includes(id)))
+    const names=titles.length&&titles.length<catalog.length?titles.map(c=>c.name+' ('+issns(c).filter(id=>ids.includes(id)).join(' / ')+')').join('、'):''
+    const words=q.topics?.join(' · ')||q.params?.search||q.params?.['query.bibliographic']||q.params?.['query.title']
+    return `<small>${esc(sourceName(q.source))} · ${esc(names||(titles.length||'目录所列')+' 刊')}${words?' · '+esc(words):''}</small>`
   }).join('')
   return `<div class="demo request-preview">
     <div class="row between wrap"><strong>将发送的查询</strong><span class="badge">本机预览 · 未联网</span></div>
@@ -172,6 +180,7 @@ export function aiButton(cap,answer) {
   return btn('assistant',label,'orbit','outline ai-entry')
 }
 function assistantShell(cap,r=null) {
+  const isolated=['xtb-relax','xtb-frequencies'].includes(r?.engine)
   const title=official(cap)?'DeepSeek 官方接口':cap?.available?(cap.local?'已配置回环接口':'已配置自定义接口'):'未配置可用接口'
   return `<div class="stack">
     <div class="demo ai-status"><div class="row between wrap"><strong>${title}</strong><span class="badge neutral">按次授权</span></div>
@@ -185,8 +194,8 @@ function assistantShell(cap,r=null) {
       <p>未自定义接口时，可使用 DeepSeek 官方接口，预览后输入本次专用密钥。请勿在项目或检索词中填写密钥。</p>
       <p>要改用其他服务，请在启动前设置 MOLWEAVE_AI_BASE_URL 和 MOLWEAVE_AI_MODEL，再重启工作台。可选 MOLWEAVE_AI_API_KEY 仅供对应自定义服务使用。使用回环接口也请核实服务是否转发数据。</p>
     </details>
-    ${cap?.available?`${r?.engine==='xtb-relax'?'<small>松弛解读只发送已核对的物理量和限制，不附加体系名称、方向或文献。</small>':''}
-    <label class="check" ${r?.engine==='xtb-relax'?'hidden':''}><input ${r?.engine==='xtb-relax'?'disabled':''} id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
+    ${cap?.available?`${isolated?'<small>只发送下列核验摘要和限制，不附加体系名称、方向、文献、频率列表或位移向量。</small>':''}
+    <label class="check" ${isolated?'hidden':''}><input ${isolated?'disabled':''} id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
     <div id="ai-preview" class="stack">${aiRefresh()}</div>`:''}
   </div>`
 }
@@ -390,6 +399,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       $('#doi-preview').innerHTML=doiRefresh()
     }
     if(el.id==='doi-consent') $('[data-act=submitDoi]').disabled=!el.checked
+    if(['journal-text','journal-language'].includes(el.id)) return filterCatalog(state.boot.cnjournals)
     if(el.closest('#query-editor')) {
       if(el.id==='query-period') {
         $('#query-dates').hidden=el.value!=='custom'
@@ -404,6 +414,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       invalidate()
       state.query=readDraft()
       $('.shared-source').hidden=!domesticSources.some(id=>state.query.sources.includes(id))
+      $('.doaj-note').hidden=!state.query.sources.some(s=>s==='doaj'||s==='cn_doaj')
       const terms=state.query.text.split('\n').map(t=>t.trim())
       $$('[data-act=journal]').forEach(b=>b.setAttribute('aria-pressed',String(terms.includes(state.boot.cnjournals[b.dataset.i].name))))
       $('#query-preview').innerHTML=noPreview()
@@ -427,6 +438,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const value=journalTerms($('#terms').value,item)
       if(!domesticSources.some(id=>$(`[name=provider][value="${id}"]`).checked)) $('[name=provider][value=cnjournals]').checked=true
       $('#terms').value=value
+      journalNote(item)
       input($('#terms'))
     },
     repeatQuery:i=>{

@@ -1,3 +1,4 @@
+import { journalLanguages, doajRows, issns } from './catalog.js'
 import { btn, esc, option, icon } from './ui.js'
 import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
 
@@ -27,7 +28,13 @@ export function classifications(ref) {
 export function libraryMatches(ref,f={},today) {
   if(f.language&&f.language!==language(ref)||f.domestic&&f.domestic!==origin(ref)||f.type&&f.type!==type(ref)) return false
   if(f.sources?.length&&!sources(ref).some(id=>f.sources.includes(id))) return false
-  if(f.journal&&!String(ref.journal||'').toLowerCase().includes(f.journal.toLowerCase())) return false
+  if(f.journalLanguage&&(!doajRows(ref).length||!journalLanguages(ref).includes(f.journalLanguage))) return false
+  if(f.journal) {
+    const q=f.journal.toLowerCase().trim(),code=q.replaceAll('-','')
+    const match=[ref,...doajRows(ref)].some(row=>(row.journal||'').toLowerCase().includes(q)||
+      /^[0-9x]+$/.test(code)&&issns(row).some(id=>id&&id.toLowerCase().replaceAll('-','').includes(code)))
+    if(!match) return false
+  }
   if(f.titleHan&&!hanInTitle.test(ref.title||'')) return false
   const keyword=f.keyword?.trim().toLowerCase()
   if(keyword&&![ref.title,ref.doi,...(ref.authors||[])].some(value=>value?.toLowerCase().includes(keyword))) return false
@@ -46,7 +53,7 @@ export function libraryMatches(ref,f={},today) {
 export function filterTitle(f={}) {
   return [f.period==='custom'?`${f.date_from} 至 ${f.date_to}`:periods[f.period||'all'],
     f.keyword?.trim()&&`关键词「${f.keyword.trim()}」`,f.titleHan&&'题名含汉字',
-    languageLabel(f.language),domestic[f.domestic],types[f.type],f.journal&&`刊名「${f.journal}」`,
+    languageLabel(f.language),domestic[f.domestic],types[f.type],f.journal&&`刊名或 ISSN「${f.journal}」`,f.journalLanguage&&`DOAJ 期刊语种 · ${languages[f.journalLanguage]||f.journalLanguage}`,
     ...(f.sources||[]).map(sourceTitle),
     f.scheme?schemes[f.scheme]+' '+f.ranks.map(id=>zoneLabel(f.scheme,id)).join(' / '):'分区不限'
   ].filter(Boolean).join(' · ')
@@ -59,7 +66,10 @@ export function ordinaryRecords(p) {
   return [...p.literature.filter(r=>!hidden.has(r.id)),...copies]
 }
 export function libraryForm(p,f) {
-  const options=[...new Set(ordinaryRecords(p).flatMap(sources))]
+  const records=ordinaryRecords(p)
+  const options=[...new Set(records.flatMap(sources))]
+  const codes=new Set(records.filter(r=>doajRows(r).length).flatMap(journalLanguages))
+  if(f.journalLanguage) codes.add(f.journalLanguage)
   return `<form id="library-filter" class="stack" autocomplete="off">
     <label>本地关键词 <span class="optional">题名、作者或 DOI</span>
       <input name="keyword" type="search" spellcheck="false" autocapitalize="off" autocorrect="off"
@@ -74,7 +84,9 @@ export function libraryForm(p,f) {
       <label>结束日期<input type="date" name="date_to" value="${esc(f.date_to)}"></label>
     </div>
     <div class="line">${select('全文语种','language',languages,f.language)}${select('期刊归属','domestic',domestic,f.domestic)}</div>
-    <label>刊名关键词<input name="journal" type="search" maxlength="250" value="${esc(f.journal)}" placeholder="输入部分中文或英文刊名"></label>
+    <label>刊名或 ISSN<input name="journal" type="search" maxlength="250" value="${esc(f.journal)}" placeholder="输入部分中英文刊名或刊号"></label>
+    ${codes.size?select('DOAJ 期刊语种 · 仅有该来源记录的题录','journalLanguage',
+      Object.fromEntries([...codes].sort().map(k=>[k,languages[k]||k])),f.journalLanguage):''}
     ${options.length?`<div><strong>题录来源 <span class="optional">可多选，留空不限</span></strong>
       <div class="row wrap filter-list">${options.map(id=>`<label class="check"><input type="checkbox" name="sources" value="${esc(id)}"
         ${f.sources?.includes(id)?'checked':''}>${esc(sourceTitle(id))}</label>`).join('')}</div></div>`:''}
@@ -97,7 +109,7 @@ export function readLibraryFilter(data) {
   if(period==='custom'&&(!date_from||!date_to||date_from>date_to)) throw Error('请确认自定义日期已填完，开始日期不晚于结束日期。')
   return {keyword:get('keyword'),titleHan:data.has('titleHan'),
     scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
-    domestic:get('domestic'),journal:get('journal'),sources:data.getAll('sources')}
+    domestic:get('domestic'),journal:get('journal'),journalLanguage:get('journalLanguage'),sources:data.getAll('sources')}
 }
 export const libraryIds=(p,library)=>ordinaryRecords(p).filter(r=>r.bibliography_exportable===true&&r.plan_id===p.selected_plan_id&&library.ids.has(r.id)).map(r=>r.id)
 export function libraryChanged(p,library) {
