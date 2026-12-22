@@ -3,12 +3,14 @@
 import re
 import unicodedata
 from datetime import date
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
-from ._catalog import catalog
+from ._catalog import catalog, match_journal
 
 HOST = "api.openalex.org"
 CROSSREF_HOST = "api.crossref.org"
+DOAJ_HOST = "doaj.org"
+DOAJ_PATH = "/api/search/articles/"
 PATH = "/works"
 _CJK = re.compile(r"[\u3400-\u9fff]")
 _FIELDS = (
@@ -100,7 +102,6 @@ def _scope(terms):
     if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
         raise ValueError("请提供 1 至 12 个公开检索词。")
     journals = catalog()
-    index = {_key(j[k]): j["issn"] for j in journals for k in ("name", "english_name", "issn")}
     wanted, topics = [], []
     for term in terms:
         if (
@@ -112,13 +113,10 @@ def _scope(terms):
             raise ValueError("期刊检索词须为 1 至 96 个可见字符。")
         term = " ".join(term.split())
         journal_only = term.startswith("《") and term.endswith("》")
-        alias = _key(term[1:-1].strip() if journal_only else term)
-        if code := re.fullmatch(r"(?:issn\s*)?([0-9]{4})-?([0-9]{3}[0-9x])", alias):
-            alias = f"{code[1]}-{code[2]}"
-            if alias not in index:
-                raise ValueError("该 ISSN 未列入国内期刊目录，请改用通用来源。")
-        if alias in index:
-            wanted.append(index[alias])
+        if entry := match_journal(term):
+            wanted.append(entry["issn"])
+        elif re.fullmatch(r"(?:[ep]?issn\s*:?.*|[0-9]{4}-?[0-9]{3}[0-9x])", _key(term)):
+            raise ValueError("该 ISSN 未列入国内期刊目录，请改用通用来源。")
         elif journal_only:
             raise ValueError("该刊名未列入国内期刊目录，请核对刊名或改用通用来源。")
         elif _INVALID.search(_key(term)):
@@ -212,3 +210,37 @@ def preview_crossref(terms: list[str], date_from: str, date_to: str, limit: int 
         query["title_phrase"] = topics[0]
         query["query"] += " · 本地复核题名是否包含首个中文主题词（不自动翻译）"
     return query
+
+
+def doaj_path(params):
+    return (
+        DOAJ_PATH
+        + quote(params["expression"], safe="")
+        + "?"
+        + urlencode({"pageSize": params["pageSize"]})
+    )
+
+
+def preview_doaj(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+    """One DOAJ article request scoped by journal ISSNs, with local precision checks."""
+    from molweave.literature.doaj import expression
+
+    issns, topics = _validated(terms, date_from, date_to, limit)
+    codes = [code for j in catalog() if j["issn"] in issns for code in j["issns"]]
+    scope = " OR ".join(f'"{code}"' for code in codes)
+    query = expression(topics, date_from, date_to)
+    params = {"expression": f"bibjson.journal.issns:({scope}) AND {query}", "pageSize": limit}
+    path = doaj_path(params)
+    if len(path) > 7500:
+        raise ValueError("期刊检索式编码过长，请减少检索词。")
+    return {
+        "source": "cn_doaj",
+        "upstream": "doaj",
+        "endpoint": "https://" + DOAJ_HOST + DOAJ_PATH,
+        "query": f"国内期刊 · DOAJ 文章（与通用 DOAJ 共用数据） · GET https://{DOAJ_HOST}{DOAJ_PATH}"
+        f"{params['expression']}?pageSize={limit} · 本地核对 {date_from} 至 {date_to}",
+        "url": "https://" + DOAJ_HOST + path,
+        "issns": issns,
+        "topics": topics,
+        "params": params,
+    }

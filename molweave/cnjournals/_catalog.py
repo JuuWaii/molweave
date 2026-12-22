@@ -1,6 +1,10 @@
 """A short, auditable journal list. Article language and author affiliation do not determine origin."""
 
-# Chinese title, published English title, print ISSN, local subject, publisher or institutional record.
+import re
+import unicodedata
+from functools import lru_cache
+
+# Display title, English title, primary ISSN, local subject, publisher or institutional record.
 _JOURNALS = (
     (
         "物理化学学报",
@@ -171,7 +175,317 @@ _JOURNALS = (
         "化学物理",
         "https://dcp.ustc.edu.cn/2013/1223/c4410a39418/page.htm",
     ),
+    # Keep the first 25 entries in their 0.4 order.
+    (
+        "结构化学（英文）",
+        "Chinese Journal of Structural Chemistry",
+        "0254-5861",
+        "结构化学",
+        "https://www.cjsc.ac.cn/class/74",
+    ),
+    (
+        "无机化学学报",
+        "Chinese Journal of Inorganic Chemistry",
+        "1001-4861",
+        "无机化学",
+        "https://www.nju.edu.cn/kxyj/xsqk/2.htm",
+    ),
+    (
+        "应用化学",
+        "Chinese Journal of Applied Chemistry",
+        "1000-0518",
+        "应用化学",
+        "https://portal.issn.org/resource/ISSN/1000-0518",
+    ),
+    (
+        "分子催化",
+        "Journal of Molecular Catalysis (China)",
+        "1001-3555",
+        "催化",
+        "https://english.licp.cas.cn/sp/jm/",
+    ),
+    (
+        "色谱",
+        "Chinese Journal of Chromatography",
+        "1000-8713",
+        "分析化学",
+        "https://www.chrom-china.com/CN/column/column212.shtml",
+    ),
+    (
+        "计算物理",
+        "Chinese Journal of Computational Physics",
+        "1001-246X",
+        "计算物理",
+        "https://nssc.cas.cn/yjsb/xspy/py/wjgd/202209/P020250901365885026876.pdf#page=19",
+    ),
+    (
+        "化学试剂",
+        "Chemical Reagents",
+        "0258-3283",
+        "基础化学",
+        "https://portal.issn.org/resource/ISSN/0258-3283",
+    ),
+    ("中国物理 B", "Chinese Physics B", "1674-1056", "物理学", "https://cpb.iphy.ac.cn/"),
+    (
+        "高分子材料科学与工程",
+        "Polymer Materials Science and Engineering",
+        "1000-7555",
+        "高分子材料",
+        "https://journal.scu.edu.cn/qkdh1/gckxlqk/gfzclkxygc1/qkjj.htm",
+    ),
+    (
+        "复合材料学报",
+        "Acta Materiae Compositae Sinica",
+        "1000-3851",
+        "复合材料",
+        "https://ev.buaa.edu.cn/Research/Academic_Journals.htm",
+    ),
+    (
+        "硅酸盐学报",
+        "Journal of the Chinese Ceramic Society",
+        "0454-5648",
+        "无机材料",
+        "https://portal.issn.org/resource/ISSN/0454-5648",
+    ),
+    (
+        "材料工程",
+        "Journal of Materials Engineering",
+        "1001-4381",
+        "材料工程",
+        "https://jme.biam.ac.cn/CN/1001-4381/home.shtml",
+    ),
+    (
+        "航空材料学报",
+        "Journal of Aeronautical Materials",
+        "1005-5053",
+        "材料科学",
+        "https://jam.biam.ac.cn/",
+    ),
+    (
+        "材料保护",
+        "Materials Protection",
+        "1001-1560",
+        "表面与防护",
+        "https://portal.issn.org/resource/ISSN/1001-1560",
+    ),
+    ("工业水处理", "Industrial Water Treatment", "1005-829X", "环境化学", "https://www.iwt.cn/"),
+    (
+        "全球能源互联网",
+        "Journal of Global Energy Interconnection",
+        "2096-5125",
+        "能源与储能",
+        "https://www.gei-journal.com/cn/elsePage/aboutUs.html",
+    ),
+    (
+        "中国化学（英文）",
+        "Chinese Journal of Chemistry",
+        "1001-604X",
+        "综合化学",
+        "https://portal.issn.org/resource/ISSN/1001-604X",
+    ),
+    (
+        "CCS Chemistry",
+        "CCS Chemistry",
+        "2096-5745",
+        "综合化学",
+        "https://www.chemsoc.org.cn/a2987.html",
+    ),
+    (
+        "绿色能源与环境（英文）",
+        "Green Energy & Environment",
+        "2468-0257",
+        "能源与环境",
+        "https://www.keaipublishing.com/en/journals/green-energy-and-environment/",
+    ),
+    (
+        "Advanced Industrial and Engineering Polymer Research",
+        "Advanced Industrial and Engineering Polymer Research",
+        "2542-5048",
+        "高分子材料",
+        "https://www.keaipublishing.com/en/journals/advanced-industrial-and-engineering-polymer-research/",
+    ),
+    (
+        "纳米材料科学（英文）",
+        "Nano Materials Science",
+        "2589-9651",
+        "纳米材料",
+        "https://www.keaipublishing.com/en/journals/nano-materials-science/",
+    ),
+    (
+        "Green Synthesis and Catalysis",
+        "Green Synthesis and Catalysis",
+        "2666-5549",
+        "合成与催化",
+        "https://www.keaipublishing.com/en/journals/green-synthesis-and-catalysis/",
+    ),
+    (
+        "储能与节能（英文）",
+        "Energy Storage and Saving",
+        "2772-6835",
+        "储能",
+        "https://www.xjtu.edu.cn/info/1093/2221352.htm",
+    ),
+    (
+        "纳米能源研究（英文）",
+        "Nano Research Energy",
+        "2791-0091",
+        "纳米材料与能源",
+        "https://www.sciopen.com/journal/2791-0091",
+    ),
+    (
+        "功能材料与器件学报",
+        "Journal of Functional Materials and Devices",
+        "1007-4252",
+        "功能材料",
+        "https://sim.cas.cn/xwzx2016/xwkd2016/202504/t20250424_7610806.html",
+    ),
 )
+
+_ALIASES = {
+    "1000-6818": ("Acta Physico Chimica Sinica", "Wuli Huaxue Xuebao"),
+    "0567-7351": ("Huaxue Xuebao",),
+    "0253-2786": ("Youji Huaxue",),
+    "1005-281X": ("Huaxue Jinzhan",),
+    "1000-324X": ("Wuji Cailiao Xuebao",),
+    "1000-3290": ("Wuli Xuebao",),
+    "1004-9541": ("中国化学工程学报",),
+    "2095-4956": ("能源化学", "能源化学（英文）"),
+    "0256-7679": ("高分子科学（英文版）",),
+    "1005-0302": ("材料科学技术（英文）", "Journal of Materials Science and Technology"),
+    "1001-0742": ("环境科学学报（英文）",),
+    "0254-6108": ("Huanjing Huaxue",),
+    "0254-5861": ("结构化学", "Chinese J. Struct. Chem."),
+    "1001-4861": ("Wuji Huaxue Xuebao",),
+    "1000-0518": ("Yingyong huaxue",),
+    "1001-3555": ("Fenzi cuihua", "Journal of Molecular Catalysis"),
+    "1000-8713": ("Sepu",),
+    "1001-246X": ("Jisuan Wuli",),
+    "0258-3283": ("Huaxue shiji",),
+    "1674-1056": ("中国物理B", "Chin. Phys. B"),
+    "1000-7555": ("Gaofenzi cailiao kexue yu gongcheng", "Polymer Materials Science & Engineering"),
+    "1000-3851": ("Fuhe cailiao xuebao",),
+    "0454-5648": ("Guisuanyan xuebao",),
+    "1001-4381": ("Cailiao gongcheng", "Materials Engineering"),
+    "1005-5053": ("Hangkong cailiao xuebao",),
+    "1001-1560": ("Cailiao Baohu",),
+    "1005-829X": ("Gongye shui chuli",),
+    "2096-5125": ("Quanqiu nengyuan hulianwang",),
+    "1001-604X": ("中国化学", "Zhongguo huaxue"),
+    "2468-0257": ("绿色能源与环境", "Green Energy and Environment", "GEE"),
+    "2542-5048": ("AIEPR",),
+    "2589-9651": ("纳米材料科学",),
+    "2666-5549": ("Green Synthesis & Catalysis", "GSC"),
+    "2772-6835": ("储能与节能",),
+    "2791-0091": ("纳米能源研究",),
+    "1007-4252": ("Gongneng cailiao yu qijian xuebao",),
+}
+# Supplementary identifiers are scoped to the same journal and publication country.
+_EXTRA_ISSNS = {"2791-0091": ("2790-8119",)}
+# Publication languages are navigation hints only. Never assign them to an article.
+_LANGUAGES = {
+    **{
+        code: ("zh",)
+        for code in (
+            "1005-281X",
+            "1000-6613",
+            "1000-3304",
+            "1000-324X",
+            "1005-3093",
+            "0412-1961",
+            "1000-3290",
+            "1674-7224",
+            "1006-9240",
+            "0438-1157",
+            "2095-4239",
+            "1003-3726",
+            "0254-6108",
+            "1000-0518",
+            "1001-3555",
+            "0258-3283",
+            "1000-7555",
+            "1000-3851",
+            "0454-5648",
+            "1001-4381",
+            "1005-5053",
+            "1001-1560",
+            "1005-829X",
+            "2096-5125",
+            "1007-4252",
+        )
+    },
+    **{
+        code: ("en",)
+        for code in (
+            "0253-9837",
+            "1001-8417",
+            "1004-9541",
+            "2095-4956",
+            "0256-7679",
+            "1005-0302",
+            "1001-0742",
+            "1674-0068",
+            "0254-5861",
+            "1674-1056",
+            "1001-604X",
+            "2096-5745",
+            "2468-0257",
+            "2542-5048",
+            "2589-9651",
+            "2666-5549",
+            "2772-6835",
+            "2791-0091",
+        )
+    },
+    "1000-6818": ("zh", "en"),
+    "0567-7351": ("zh", "en"),
+    "0253-2786": ("zh", "en"),
+}
+
+
+def journal_key(value):
+    text = unicodedata.normalize("NFKC", value).casefold().replace("&", "and")
+    return re.sub(r"[\s.\-‐‑–—]+", "", text)
+
+
+def title_matches(journal, value):
+    return isinstance(value, str) and journal_key(value) in {
+        journal_key(name)
+        for name in (journal["name"], journal["english_name"], *journal.get("aliases", ()))
+    }
+
+
+@lru_cache(maxsize=1)
+def _index():
+    keys = {}
+    for entry in catalog():
+        for term in (entry["name"], entry["english_name"], *entry["aliases"], *entry["issns"]):
+            key = journal_key(term)
+            if keys.setdefault(key, entry["issn"]) != entry["issn"]:
+                raise ValueError("期刊别名或刊号不唯一。")
+    return keys
+
+
+def match_journal(term: str) -> dict | None:
+    """Resolve an entire journal name, alias or ISSN. Never infer origin from a substring."""
+    if (
+        not isinstance(term, str)
+        or not 1 <= len(term) <= 96
+        or any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} for c in term)
+    ):
+        return None
+    text = unicodedata.normalize("NFKC", term).strip()
+    if text.startswith("《") and text.endswith("》"):
+        text = text[1:-1].strip()
+    code = re.fullmatch(r"(?:(?:e|p)?issn\s*:?\s*)?([0-9]{4})-?([0-9]{3}[0-9x])", text, re.IGNORECASE)
+    if code:
+        key = code[1] + code[2].lower()
+    else:
+        key = journal_key(text)
+        if re.fullmatch(r"[0-9]{7}[0-9x]", key) or ".." in text:
+            return None
+    main = _index().get(key)
+    return next((entry for entry in catalog() if entry["issn"] == main), None) if main else None
+
 
 # A single OpenAlex source contains both print ISSNs. Do not give older papers the current name.
 _PERIODS = {"1006-9240": (1996, 2009), "1674-7224": (2010, None)}
@@ -189,6 +503,9 @@ def catalog() -> list[dict]:
             "name": title,
             "english_name": english,
             "issn": issn,
+            "issns": [issn, *_EXTRA_ISSNS.get(issn, ())],
+            "aliases": list(_ALIASES.get(issn, ())),
+            "languages": list(_LANGUAGES.get(issn, ())),
             "category": area,
             "url": link,
             "evidence_url": "https://portal.issn.org/resource/ISSN/" + issn,

@@ -2,32 +2,39 @@
 
 [MolWeave 机理谱](https://github.com/JuuWaii/molweave) · MolWeave contributors · 见根目录 LICENSE 和 NOTICE。
 
-本模块使用 Python 3.11 标准库。工作台选择“国内 · Crossref”或“国内 · OpenAlex”，每行填写一个公开检索词。可以点选目录，或单独一行输入完整中文刊名、英文刊名或 ISSN。以下示例限定《物理化学学报》。
+本模块使用 Python 3.11 标准库和项目内的 `literature`。在工作台选择国内期刊来源，每行填写一个公开检索词。可点选目录，或单独一行输入中文刊名、英文刊名、已登记别名或 ISSN。例如选国内 DOAJ，将发表时间放宽至涵盖 2018 和 2023 年，再预览以下两行。
 
 ```text
-物理化学学报
+全球能源互联网
 锂离子
 ```
 
-可指定多刊，未指定时查目录全部刊号。仅输入刊名时按出版时间倒序。目录含中文刊和国内出版的英文刊，学科仅供导航。检索不按作者所属机构、题名文字或网站判断期刊国别。
+同一刊也可输入 `ISSN: 2096-5125`。多个刊名取并集，未指定时查询全部目录。用《》标明刊名时，未识别的刊名会提示核对。只给刊名时，Crossref 与 OpenAlex 按出版时间倒序，DOAJ 保留接口顺序。
 
-## 两个可选来源
+## 三个可选来源
 
 | 来源 | 离线预览 | 经本次确认后联网 | 请求目标 |
 | --- | --- | --- | --- |
 | cn_crossref | `preview_crossref` | `search_crossref` | [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/) 的 `https://api.crossref.org/works` |
 | cnjournals | `preview` | `search` | [OpenAlex](https://help.openalex.org/api/filtering/) 的 `https://api.openalex.org/works` |
+| cn_doaj | `preview_doaj` | `search_doaj` | [DOAJ](https://doaj.org/api/docs) 的 `https://doaj.org/api/search/articles/` |
 
-四个函数均接收 `(terms, date_from, date_to, limit=15)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01，每来源 1 至 50 条。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，不使用密钥、不跟随重定向、不自动重试或切换服务。两个入口分别与对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
+六个函数均接收 `(terms, date_from, date_to, limit=15)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01，每来源 1 至 50 条。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，不使用密钥、不跟随重定向、不自动重试或切换服务。每个国内入口和对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
 
-- **Crossref** 用重复的 ISSN 筛选项限定期刊。保留原文，首个主题词查标题，多词时再用全部主题词检索题录。中文首词须完整出现在题名中，英文检索由上游按相关性匹配。复核刊号和中英文刊名，保留原刊名、DOI 与日期精度。缺少语种时记为未知。若过度简略的日期跨过检索边界，则略过。作者信息缺失或疑似机构地址时标记不完整。过滤明显的撤稿或更正通知，无法据此排除全部撤稿。
+- **DOAJ** 仅查文章。用 `bibjson.journal.issns` 限定刊物及已核对的其他刊号。首个主题词查题名，其余词至少一个命中题名或摘要。按年查询后在本地复核日期，只有年月或只有年份时，整月或全年须落在范围内。刊名与刊号须匹配同一目录项，国别冲突、年代不符或缺文章编号时跳过。保留上游原刊名、DOAJ 文章链接、期刊语种和文章语种，缺 DOI 时不补造。数据库更新时间不能代替出版日期。无命中不能推断期刊收录状态。
+- **Crossref** 用重复的主刊 ISSN 筛选项限定期刊。首个主题词查标题，多词时再用全部主题词检索题录。中文首词须完整出现在题名中，英文检索由上游按相关性匹配。复核刊号和刊名，保留原刊名、DOI 与日期精度。缺少语种时记为未知。若日期精度不足以判断是否在检索范围内，则略过。作者信息缺失或疑似机构地址时标记不完整。过滤明显的撤稿或更正通知，无法据此排除全部撤稿。
 - **OpenAlex** 按主刊 ISSN、日期、中英文语种和撤稿标记筛选。多个主题词要求首词并至少匹配其余词中的一个。部分英文术语加列中文对照词。保留无 DOI 记录与 OpenAlex 编号。仅保留已知出版方的 HTTPS 原文入口。若 1 月 1 日可能为占位日期，按年判断。
-- 返回题录列表，附 `.status`、`.warnings`、`.rate_limited`。异常时不生成替代记录。结果可能少于上限。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
+
+返回题录列表，附 `.status`、`.warnings`、`.rate_limited`。异常时不生成替代记录。结果可能少于上限。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
 
 ## 离线目录与维护
 
-`catalog()` 返回中英文刊名、ISSN、学科及核验链接。`portals()` 提供[知网](https://www.cnki.net/)、[万方](https://www.wanfangdata.com.cn/)、[维普](https://qikan.cqvip.com/)和[国家科技期刊平台](https://opaj.napstic.cn/periodicals)的人工入口。两者均不联网。
+`catalog()` 返回 50 个目录项，包括历史刊名，兼容 0.4 前 25 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
 
-新增期刊时，先据出版方和 ISSN 数据核验中英文刊名、刊号及出版地，再在 `_catalog.py` 的 `_JOURNALS` 增加一条记录。两个来源、Web 目录和导入识别共用该表。若上游合并了[历史刊号](https://www.chem.pku.edu.cn/wangjb/docs/20210330152505324949.pdf#page=19)，补充 `_PERIODS` 的出版年份。需要保留 OpenAlex 返回的原刊入口时，在 `_online.py` 的 `_PUBLISHERS` 登记域名及路径前缀。
+`match_journal(term)` 只按整行匹配，返回对应的目录项副本或 `None`。例如 `Gongye shui chuli` 可定位[工业水处理](https://www.iwt.cn/)。[Nano Research Energy](https://www.sciopen.com/journal/2791-0091) 的[印刷版](https://portal.issn.org/resource/ISSN/2791-0091)和[电子版](https://portal.issn.org/resource/ISSN/2790-8119)定位同一刊。期刊归属不能由作者姓名、单位、题名文字或网站域名推断。
 
-从仓库根目录运行 `python -m pytest -q tests/cnjournals`。离线案例包括[中文题录](https://doi.org/10.1360/zb2010-40-4-357)、[国内英文刊](https://doi.org/10.1016/j.jechem.2020.11.012)、[无 DOI 历史题录](https://openalex.org/W876428149)、[化工进展](https://hgjz.cip.com.cn/CN/Y2019/V38/I07/3253)导入、RIS/ENW 导出、同上游去重与限流。
+`portals()` 提供[知网](https://www.cnki.net/)、[万方](https://www.wanfangdata.com.cn/)、[维普](https://qikan.cqvip.com/)和[国家科技期刊平台](https://opaj.napstic.cn/periodicals)的人工入口。目录和入口均不联网。
+
+新增期刊前，先核验刊名、刊号和出版地，再在 `_catalog.py` 的 `_JOURNALS` 增加资料与证据链接。按需补充 `_ALIASES`、`_EXTRA_ISSNS`、`_LANGUAGES`。若上游合并了[历史刊号](https://www.chem.pku.edu.cn/wangjb/docs/20210330152505324949.pdf#page=19)，补充 `_PERIODS` 的出版年份。需要保留 OpenAlex 返回的原刊入口时，在 `_online.py` 的 `_PUBLISHERS` 登记域名及路径前缀。
+
+从仓库根目录运行 `python -m pytest -q tests/cnjournals`。离线案例包括 [DOAJ 中文题录](https://doaj.org/article/9b28d0ab5e6845a6a23107de46e2e817)、[DOAJ 无 DOI 题录](https://doaj.org/article/b605375d596b4496ba0f6cadf2bf3699)、[中文期刊](https://doi.org/10.1360/zb2010-40-4-357)、[国内英文刊](https://doi.org/10.1016/j.jechem.2020.11.012)、[无 DOI 历史题录](https://openalex.org/W876428149)、[化工进展](https://hgjz.cip.com.cn/CN/Y2019/V38/I07/3253)导入、RIS/ENW 导出、同上游去重与限流。测试中使用的节选及合成边界条件不作为内置题录。

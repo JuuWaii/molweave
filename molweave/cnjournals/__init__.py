@@ -1,9 +1,19 @@
 """Local Chinese journal directory and opt-in, ISSN-limited metadata discovery."""
 
-from ._catalog import catalog, portals
-from ._query import preview, preview_crossref
+from ._catalog import catalog, match_journal, portals
+from ._query import preview, preview_crossref, preview_doaj
 
-__all__ = ["catalog", "portals", "preview", "preview_crossref", "search", "search_crossref"]
+__all__ = [
+    "catalog",
+    "match_journal",
+    "portals",
+    "preview",
+    "preview_crossref",
+    "preview_doaj",
+    "search",
+    "search_crossref",
+    "search_doaj",
+]
 
 
 def search(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> list[dict]:
@@ -18,3 +28,10 @@ def search_crossref(terms: list[str], date_from: str, date_to: str, limit: int =
     from ._online import retrieve
 
     return retrieve(preview_crossref(terms, date_from, date_to, limit), date_from, date_to)
+
+
+def search_doaj(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> list[dict]:
+    """One domestic DOAJ article search, only after the caller checks the approved preview."""
+    from ._online import retrieve
+
+    return retrieve(preview_doaj(terms, date_from, date_to, limit), date_from, date_to)

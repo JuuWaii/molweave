@@ -5,7 +5,7 @@ from calendar import monthrange
 from datetime import date
 from urllib.parse import quote
 
-from ._catalog import edition_matches
+from ._catalog import edition_matches, title_matches
 from ._online import _doi, _text
 from ._query import _CJK, _key
 
@@ -43,11 +43,6 @@ def _published(item, start, end):
     return first.isoformat()[: (4, 7, 10)[precision - 1]]
 
 
-def _journal_key(value):
-    # Crossref uses both “Acta Physico Chimica Sinica” and “Acta Physico-Chimica Sinica”.
-    return re.sub(r"[\s.\-‐‑–—]+", "", _key(value).replace("&", "and"))
-
-
 def _journal(item, catalog, allowed, year):
     codes = item.get("ISSN")
     names = item.get("container-title")
@@ -57,15 +52,14 @@ def _journal(item, catalog, allowed, year):
         return None
     if any(not isinstance(v, str) or not re.fullmatch("[0-9]{4}-[0-9]{3}[0-9Xx]", v) for v in codes):
         return None
-    known = catalog.keys() & {v.upper() for v in codes}
+    known = {catalog[code]["issn"] for code in catalog.keys() & {v.upper() for v in codes}}
     if len(known) != 1:
         return None
     issn = known.pop()
     if issn not in allowed or not edition_matches(issn, year):
         return None
     journal = catalog[issn]
-    expected = {_journal_key(journal[k]) for k in ("name", "english_name")}
-    if any(not isinstance(v, str) or _journal_key(_text(v)) not in expected for v in names):
+    if any(not isinstance(v, str) or not title_matches(journal, _text(v)) for v in names):
         return None
     return journal
 
@@ -105,7 +99,8 @@ def parse_item(item, catalog, query, start, end):
     if not isinstance(byline, list):
         return None
     authors = [name for person in byline[:100] if (name := _author(person))]
-    issn = journal["issn"]
+    reported = {v.upper() for v in item["ISSN"]}
+    codes = [code for code in journal["issns"] if code in reported]
     title_key = _key(title)
     return {
         "title": title,
@@ -113,8 +108,8 @@ def parse_item(item, catalog, query, start, end):
         "date": day,
         # Keep the reported journal title for RIS/EndNote, including English publication names.
         "journal": _text(item["container-title"][0]),
-        "issn": issn,
-        "issns": [issn],
+        "issn": codes[0],
+        "issns": codes,
         "authors": authors,
         "doi": doi,
         "volume": _text(item.get("volume")),
@@ -136,5 +131,5 @@ def parse_item(item, catalog, query, start, end):
         "abstract_hits": [],
         "equivalent_hits": [],
         "metadata_incomplete": not authors or len(authors) != len(byline),
-        "relevance": f"Crossref 刊名与 ISSN {issn} 一致。全文语种、撤稿状态、方法和分区待核实。",
+        "relevance": f"Crossref 刊名与 ISSN {codes[0]} 一致。全文语种、撤稿状态、方法和分区待核实。",
     }

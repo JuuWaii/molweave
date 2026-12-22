@@ -5,14 +5,15 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from calendar import monthrange
 from datetime import date
 from html import unescape
 from http.client import HTTPException, HTTPSConnection
 from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
-from ._catalog import catalog, edition_matches
-from ._query import _CJK, CROSSREF_HOST, HOST, PATH, _key, _variants
+from ._catalog import catalog, edition_matches, title_matches
+from ._query import _CJK, CROSSREF_HOST, DOAJ_HOST, HOST, PATH, _key, _variants, doaj_path
 
 _MAX_BYTES = 2_500_000
 _DOI = re.compile(r"10\.[0-9]{4,9}/[a-z0-9._;()/:+-]{1,230}")
@@ -45,6 +46,10 @@ class _RateLimited(Exception):
     pass
 
 
+class _OutsideDateWindow(Exception):
+    """A valid article whose publication date does not fit the local date range."""
+
+
 def _read_json(host, params):
     deadline = monotonic() + 10
     conn = HTTPSConnection(host, timeout=8)
@@ -59,9 +64,9 @@ def _read_json(host, params):
     try:
         conn.request(
             "GET",
-            PATH + "?" + urlencode(params),
+            doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params),
             headers={
-                "User-Agent": "MolWeave/0.3 (+https://github.com/JuuWaii/molweave)",
+                "User-Agent": "MolWeave/0.5 (+https://github.com/JuuWaii/molweave)",
                 "Accept": "application/json",
             },
         )
@@ -92,6 +97,13 @@ def _request(params):
     if not isinstance(data.get("results"), list):
         raise TypeError("未识别的 OpenAlex 题录响应")
     return data["results"][: params["per_page"]]
+
+
+def _request_doaj(params):
+    data = _read_json(DOAJ_HOST, params)
+    if not isinstance(data.get("results"), list):
+        raise TypeError("未识别的 DOAJ 文章响应")
+    return data["results"][: params["pageSize"]]
 
 
 def _request_crossref(params):
@@ -186,13 +198,18 @@ def _record(item, selected, query, start, end):
     year = item["publication_year"]
     if type(year) is not int or not 1000 <= year <= 2999:
         return None
-    matches = {v for v in reported.intersection(selected) if edition_matches(v, year)}
+    matches = {
+        selected[v]["issn"]
+        for v in reported.intersection(selected)
+        if edition_matches(selected[v]["issn"], year)
+    }
     if len(matches) != 1:
         return None
     issn = matches.pop()
     if issn not in query["issns"]:
         return None
     journal = selected[issn]
+    journal_codes = [code for code in journal["issns"] if code in reported]
     day = item.get("publication_date") or str(year)
     if day != str(year):
         if date.fromisoformat(day).isoformat() != day or not day.startswith(str(year) + "-"):
@@ -227,8 +244,8 @@ def _record(item, selected, query, start, end):
         "year": year,
         "date": day,
         "journal": journal["name"],
-        "issn": issn,
-        "issns": [issn],
+        "issn": journal_codes[0],
+        "issns": journal_codes,
         "authors": authors,
         "doi": doi,
         "volume": volume if volume != "0" else "",
@@ -250,36 +267,102 @@ def _record(item, selected, query, start, end):
         "abstract_hits": [],
         "equivalent_hits": equivalents,
         "metadata_incomplete": len(authors) != len(authorships) or len(authors) >= 100,
-        "relevance": f"OpenAlex 主刊 ISSN {issn} 与国内期刊目录一致，题录尚未核对原文、方法及分区。",
+        "relevance": f"OpenAlex 主刊 ISSN {journal_codes[0]} 与国内期刊目录一致，题录尚未核对原文、方法及分区。",
     }
 
 
+def _doaj_record(item, selected, query, start, end):
+    # Use the identical article parser for both DOAJ views. A journal entry is not a paper.
+    from molweave.literature.doaj import parse_article
+
+    row = parse_article(item)
+    if not row or not row["source_id"]:
+        return None
+    # Match the queried journal field itself. A matching loose identifier must not
+    # override a different publication's journal.issns or a malformed country.
+    reported = item["bibjson"]["journal"]
+    codes = reported.get("issns")
+    if not isinstance(codes, list) or not 1 <= len(codes) <= 12:
+        return None
+    country = reported.get("country")
+    if country is not None and (
+        not isinstance(country, str) or country.strip().upper() not in ("CN", "UNKNOWN", "")
+    ):
+        return None
+    reported_codes = {code.upper().replace("-", "") for code in codes if isinstance(code, str)}
+    matches = {selected[code]["issn"] for code in row["issns"] if code in selected}
+    if len(matches) != 1:
+        return None
+    main = matches.pop()
+    journal = selected[main]
+    if (
+        main not in query["issns"]
+        or not any(code.replace("-", "") in reported_codes for code in journal["issns"])
+        or not edition_matches(main, row["year"])
+        or not title_matches(journal, row["journal"])
+    ):
+        return None
+    # DOAJ filters years. Require the complete reported interval to fit the local date window.
+    day = row["date"]
+    first, last = day, day
+    if len(day) == 4:
+        first, last = day + "-01-01", day + "-12-31"
+    elif len(day) == 7:
+        first, last = day + "-01", day + f"-{monthrange(row['year'], int(day[5:]))[1]:02d}"
+    if not start <= first <= last <= end:
+        raise _OutsideDateWindow
+    title = _text(row["title"])
+    row.update(
+        source="cn_doaj",
+        upstream="doaj",
+        country="CN" if row["country"].upper() == "CN" else "unknown",
+        domestic=True,
+        issn=next(code for code in row["issns"] if code in journal["issns"]),
+        title=title,
+        title_hits=[t for t in query["topics"] if _key(t) in _key(title)],
+        equivalent_hits=[],
+        abstract_hits=[],
+        classifications=[journal["category"]],
+        journal_evidence=journal["evidence_url"],
+        journal_name_zh=journal["name"] if _CJK.search(journal["name"]) else "",
+        relevance=f"DOAJ 文章的刊名和刊号匹配国内目录《{journal['name']}》，原文、方法和分区待核实。",
+    )
+    return row
+
+
 def retrieve(query, start, end):
-    is_crossref = query["source"] == "cn_crossref"
-    if is_crossref:
+    if query["source"] == "cn_crossref":
         from ._crossref import parse_item
 
+        provider = "Crossref"
         fetch = _request_crossref
+    elif query["source"] == "cn_doaj":
+        provider = "DOAJ"
+        parse_item, fetch = _doaj_record, _request_doaj
     else:
+        provider = "OpenAlex"
         parse_item, fetch = _record, _request
     try:
         items = fetch(query["params"])
     except TimeoutError:
         return Records(status="timeout", message="国内期刊检索超时，请稍后重新预览。")
     except _RateLimited:
-        provider = "Crossref" if is_crossref else "OpenAlex"
         return Records(
-            status="rate_limited" if is_crossref else "error",
+            status="error" if provider == "OpenAlex" else "rate_limited",
             message=f"国内期刊的 {provider} 公共查询额度受限，请稍后重新预览。",
             rate_limited=True,
         )
     except (OSError, HTTPException, ValueError, TypeError, RecursionError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
-    selected = {j["issn"]: j for j in catalog()}
+    selected = {code: j for j in catalog() for code in j["issns"]}
     rows, seen = [], set()
+    excluded_by_date = 0
     for item in items:
         try:
             row = parse_item(item, selected, query, start, end)
+        except _OutsideDateWindow:
+            excluded_by_date += 1
+            continue
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, IndexError):
             continue
         if not row:
@@ -288,6 +371,8 @@ def retrieve(query, start, end):
         if key not in seen:
             rows.append(row)
             seen.add(key)
+    if not rows and items and excluded_by_date == len(items):
+        return Records(status="empty", message="本页的发表日期在范围外或精度不足，未请求下一页。")
     if not rows and items:
         return Records(status="error", message="本次返回的记录均未通过主刊、日期或题录完整性检查。")
     if not rows:
@@ -310,5 +395,8 @@ def retrieve(query, start, end):
             reverse=True,
         )
     if skipped:
-        return Records(rows, status="partial", message=f"已跳过 {skipped} 条重复或不匹配的记录。")
+        note = f"已跳过 {skipped} 条重复或不匹配的记录。"
+        if excluded_by_date:
+            note += f"其中 {excluded_by_date} 条发表日期在范围外或精度不足。"
+        return Records(rows, status="partial", message=note)
     return Records(rows)
