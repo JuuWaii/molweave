@@ -19,6 +19,7 @@ import tempfile
 import time
 import venv
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
@@ -364,9 +365,40 @@ def activate():
         print("已忽略异常的 xTB 配置。", file=sys.stderr)
 
 
+def windows_profile_directory():
+    """Read only the current process profile, independently of USERPROFILE."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", winmode=0x800, use_last_error=True)
+    process = kernel.GetCurrentProcess
+    process.argtypes = ()
+    process.restype = ctypes.c_void_p
+    close = kernel.CloseHandle
+    close.argtypes = (ctypes.c_void_p,)
+    close.restype = ctypes.c_int32
+    acquire = ctypes.WinDLL("advapi32", winmode=0x800, use_last_error=True).OpenProcessToken
+    acquire.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p))
+    acquire.restype = ctypes.c_int32
+    query = ctypes.WinDLL("userenv", winmode=0x800, use_last_error=True).GetUserProfileDirectoryW
+    query.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32))
+    query.restype = ctypes.c_int32
+    token = ctypes.c_void_p()
+    if not acquire(process(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = ctypes.c_uint32(len(buffer))
+        if not query(token, buffer, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return Path(buffer.value)
+    finally:
+        # GetCurrentProcess returns a pseudo handle. Only close the opened token.
+        if not close(token):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
 def windows_local_app_data():
-    # Query the actual user folder even when the parent sandbox replaced TEMP,
-    # TMP and USERPROFILE. Never create or alter the known folder itself.
+    # Fallback for redirected user folders. Do not request folder creation.
     import ctypes
     from uuid import UUID
 
@@ -387,33 +419,77 @@ def windows_local_app_data():
         free(pointer)
 
 
-def windows_scratch_roots():
-    yield Path(tempfile.gettempdir())
-    yield STORE
+def scratch_diagnostic(source, phase, path=None, error=None):
+    # No paths, user names, exception text, environment values or Windows handles.
+    length = len(str(path)) if path is not None else "-"
+    ascii_only = str(path).isascii() if path is not None else "-"
+    code = getattr(error, "winerror", None)
+    return f"xTB source={source} phase={phase} chars={length} ascii={ascii_only} winerror={code}"
+
+
+def windows_scratch_roots(diagnostics):
+    # TEMP and USERPROFILE may both be overridden by the launcher. Never
+    # fall back to a shared machine-wide temp directory.
+    try:
+        profile = windows_profile_directory()
+    except OSError as error:
+        diagnostics.append(scratch_diagnostic("profile", "query", error=error))
+    else:
+        local = profile / "AppData" / "Local"
+        yield "profile-temp", local / "Temp"
+        yield "profile-local", local
+        yield "profile", profile
+    yield "installation", STORE
     try:
         local = windows_local_app_data()
-    except OSError:
-        return
-    yield local / "Temp"
-    yield local
+    except OSError as error:
+        diagnostics.append(scratch_diagnostic("known-folder", "query", error=error))
+    else:
+        yield "known-temp", local / "Temp"
+        yield "known-local", local
 
 
+@contextmanager
 def scratch_directory(system):
     if system != "windows-x64":
-        return tempfile.TemporaryDirectory(prefix="m", dir=STORE)
+        with tempfile.TemporaryDirectory(prefix="m", dir=STORE) as folder:
+            yield folder
+        return
     # 2.10 passes a narrow filename to libarchive. Check the physical path:
     # micromamba canonicalizes cache locations and can expand 8.3 aliases.
-    for candidate in windows_scratch_roots():
+    diagnostics = []
+    for source, candidate in windows_scratch_roots(diagnostics):
         try:
             root = candidate.resolve(strict=True)
-            if not root.is_dir() or not str(root).isascii() or "," in str(root):
-                continue
-            # The longest locked cache member occupies another 184 characters.
-            if os.name == "nt" and (root.anchor.startswith("\\\\") or len(str(root)) > 60):
-                continue
-            return tempfile.TemporaryDirectory(prefix="m", dir=root)
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError) as error:
+            diagnostics.append(scratch_diagnostic(source, "resolve", candidate, error))
             continue
+        # Reject drive roots, redirected junctions, UNC and comma-separated
+        # cache paths. The longest locked member takes another 184 characters.
+        if (
+            not root.is_dir()
+            or root != candidate
+            or root == root.parent
+            or not str(root).isascii()
+            or "," in str(root)
+            or os.name == "nt"
+            and (root.anchor.startswith("\\\\") or len(str(root)) > 60)
+        ):
+            diagnostics.append(scratch_diagnostic(source, "path", root))
+            continue
+        try:
+            temp = tempfile.TemporaryDirectory(prefix="m", dir=root)
+        except OSError as error:
+            diagnostics.append(scratch_diagnostic(source, "create", root, error))
+            continue
+        try:
+            with temp as folder:
+                yield folder
+        except Exception as error:
+            print(scratch_diagnostic(source, "provision", root, error), file=sys.stderr)
+            raise
+        return
+    print("\n".join(diagnostics), file=sys.stderr)
     raise ValueError(
         "找不到可写的短 ASCII 暂存目录。请将便携包完整解压到本机短英文路径"
         "（如 C:\\MW），再运行 Setup-xTB。原环境保持不变。"
