@@ -5,7 +5,7 @@
 - `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
 - `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。
-- `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600)` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
+- `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600, precision="standard")` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
@@ -58,7 +58,7 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 本地模板接受单个非周期分子、封端有限链或已组装的簇。使用 XYZ、PDB 或已生成三维初猜的单组分 SMILES。总电荷 −6 至 +6，闭壳层单重态，2–256 个原子，允许 H、Li、Be、B、C、N、O、F、Na、Mg、Al、Si、P、S、Cl、K、Ca、Ga、Ge、As、Se、Br、I。SMILES 建模另有规模和元素限制。电荷与电子数检查无法确认真实基态，请核对质子化、反离子、端基和几何。
 
-采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 最多 250 轮，电子占据温度 300 K。单点、批次和局部松弛的精度参数为 0.1，独立频率核验为 0.0001。允许坐标中显式给出的溶剂分子，不启用连续介质。单点和批次保持气相几何固定。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
+采用 [tblite Python 接口](https://tblite.readthedocs.io/en/latest/api/python.html)，使用 GFN2-xTB 内置参数化轨道。坐标从 Å 转为 bohr，SCC 最多 250 轮，电子占据温度 300 K。单点、批次和标准松弛的精度参数为 0.1，精细松弛和独立频率核验为 0.0001。允许坐标中显式给出的溶剂分子，不启用连续介质。单点和批次保持气相几何固定。比较构型时保持组成、电荷、自旋与方法相同。单个簇的总能不能给出结合能、溶剂化自由能或输运性质。
 
 - `-job.json` 与导出的复算输入一致。`.out` 保存引擎版本和迭代表。超时或未收敛时保留已有日志，结果标为失败，不采纳最后一轮能量。
 - `-raw.json` 保存能量、梯度、部分电荷和轨道占据。`-result.json` 记录校验值、能量 `energy_eh`（Eh）、梯度 `gradient_eh_bohr` 与力 `force_vectors_au`（均为 N×3，Eh/bohr，F = −∇E）、`atomic_charges_e`（e）和最大受力原子。收敛表可核对时附 `scf_history_eh`。
@@ -75,12 +75,20 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 ### 实验性局部几何松弛
 
-使用 `chemistry.relax_xtb_plan(project)` 和 `ensemble.prepare_relaxation(...)` 生成子方案和规范单帧 XYZ。起点可选原 GFN2-xTB 结构，或完整成功批次中的一帧，包括 RDKit 代表构象。工作台核对来源、预览和本次授权，计算端复核方法、原子顺序、几何与电子态。仅支持 2–96 个原子的非周期气相闭壳层单重态。接受步数上限可设为 1–120，起点已满足力阈值时可零步结束。评估上限固定为 `2 * max_steps + 1`，包括初始点和实际送交引擎的回溯试探。总时限 1–600 秒。
+使用 `chemistry.relax_xtb_plan(project, precision=precision)` 和 `ensemble.prepare_relaxation(...)` 生成子方案和规范单帧 XYZ。起点可选原 GFN2-xTB 结构，或完整成功批次中的一帧，包括 RDKit 代表构象。精细档还可从同项目、同方案、已核准的标准松弛末点开始，重新求力并重建 L-BFGS 历史。工作台核对来源、预览和本次授权，计算端复核档位、预算、方法、原子顺序、几何与电子态。仅限非周期气相闭壳层单重态。
 
-独立进程在每次评估时重新调用 tblite 0.8.0，计算能量与解析梯度。使用笛卡尔 L-BFGS，保留至多 16 对正曲率更新，单原子每步位移至多 0.20 Å，原子间距不得低于 0.50 Å。Armijo 回溯最多折半 10 次，只接受能量下降且满足充分下降条件的点。1 bohr 按 0.529177210544 Å 换算。力等于负梯度，单位为 Eh/bohr。**电子计算成功且最大原子力向量范数 ≤ 0.0005 Eh/bohr** 才报告收敛。未计算 Hessian 或频率，不能据此确认极小值。末点相对起点的能量变化仅反映模型下的局部松弛。
+| precision | 支持原子数 | 接受步数上限范围 | 工作台默认步数 / 评估次数 | tblite accuracy | 最大原子力阈值 (Eh/bohr) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| standard 标准 | 2–96 | 1–120 | 80 / 161 | 0.1 | 0.0005 |
+| tight 精细 | 2–32 | 1–240 | 200 / 401 | 0.0001 | 0.00001 |
+
+调用计算接口时传入已确认的档位和两个预算，例如精细档传 `precision="tight", max_steps=200, max_evaluations=401`。评估次数上限固定为 `2 * max_steps + 1`，包括初始点和实际送交引擎的回溯试探。总时限 1–600 秒。起点满足对应力阈值时可零步结束。达到步数上限但力仍超标时，保留未收敛诊断。
+
+独立进程在每次评估时重新调用 tblite 0.8.0，计算能量与解析梯度。使用笛卡尔 L-BFGS，保留至多 16 对正曲率更新，单原子每步位移至多 0.20 Å，原子间距不得低于 0.50 Å。Armijo 回溯最多折半 10 次，只接受能量下降且满足充分下降条件的点。1 bohr 按 0.529177210544 Å 换算。力等于负梯度，单位为 Eh/bohr。**电子计算成功且最大原子力向量范数不超过所选档位阈值**才报告收敛。精细档收紧数值判据，仍使用同一半经验模型。力收敛不能确认极小值，须独立核验频率。
 
 - `s1-xtb-relax-job.json` 含起点坐标、起点摘要、电子参数、优化器和预算。`s1-xtb-relax-readme.txt` 提供复算方法。手工复算时在空目录将输入原样复制为 `job.json`，使用单线程独立解释器加 `-I -B -u` 和可信 `_opt_worker.py` 的绝对路径，另行执行输入中的总时限。
 - `s1-xtb-relax.out` 为逐行 JSON 原始记录。`start` 包含程序版本和输入摘要，`evaluate` 计数，`step` 保存初始点和每个接受点的坐标、能量、梯度、电荷和占据，`end` 给出终止原因。进程退出异常、日志缺失或数值校验失败均不能报告收敛。
+- 精细日志的 `start` 另含电子精度、力阈值和预算。每个接受步保存 `move_bohr`，回溯丢弃的试探单列为 `reject`，含坐标和总能，计入电子评估次数。离线复核用接受点梯度重建搜索方向，逐次核对试探与接受条件。标准档保持 0.4 和 0.5 的原始输入格式。旧结果须同时缺少 precision 和 accuracy，且实际输入和轨迹符合标准档，才按旧格式回放。
 - 工作台保存完整的 `records/relaxation.json`，并将其交给 `ensemble.summarize_relaxation`。只有成功才生成 `analysis/relaxed.xyz`。超时、电子失败、超限或无法下降时仅保留可核对的已接受轨迹供诊断，详情见 `termination` 和 `stop_reason`。
 
 ### 双步长谐振频率核验
@@ -113,4 +121,4 @@ Gaussian 读取末张完整的 Å 坐标表（末表损坏时不回退）、SCF�
 
 从项目根目录运行 `python -m pytest tests/compute`。配置上述解释器并明确授权后，可分别设置 `MOLWEAVE_TEST_XTB=1` 和 `MOLWEAVE_TEST_PYSCF=1` 开启真实复算。回放外部样本时将 `MOLWEAVE_TEST_G09_LOGS` 指向 [cclib-data Gaussian09](https://github.com/cclib/cclib-data/tree/master/Gaussian/Gaussian09) 样本目录，文件名见 test_gaussian.py。缺少配置时跳过对应测试。样本不随模块分发。
 
-已在 macOS ARM64、Python 3.11 上完成锂离子与二甘醇二甲醚、四水合锂离子、86 原子封端聚醚的真实 GFN2-xTB 局部松弛，另用单点脚本核对三者末点能量和逐原子力。既往验证还包括梯度差分核查、五组 PySCF 计算、九份 Gaussian 09 日志回放和 Cube 截面读取。详见 [实算记录](../../tests/compute/evidence/README.md)。本模块本轮未执行商业 Gaussian，也未在原生 Windows 或 Linux 机器上实测。
+已在 macOS ARM64、Python 3.11 上完成锂离子与二甘醇二甲醚、四水合锂离子、86 原子封端聚醚的真实 GFN2-xTB 局部松弛，另用单点脚本核对三者末点能量和逐原子力。既往验证还包括梯度差分核查、五组 PySCF 计算、九份 Gaussian 09 日志回放和 Cube 截面读取。请在对应版本源码 ZIP 中查阅实算记录 `tests/compute/evidence/README.md`。本模块本轮未执行商业 Gaussian，也未在原生 Windows 或 Linux 机器上实测。

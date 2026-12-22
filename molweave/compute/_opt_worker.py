@@ -20,6 +20,29 @@ OPTIONS = {
     "min_distance_angstrom": 0.50,
     "max_force_eh_bohr": 0.0005,
 }
+TIGHT_OPTIONS = {**OPTIONS, "max_force_eh_bohr": 0.00001}
+
+
+def settings(precision):
+    """Fixed accuracy, step limit, atom limit and L-BFGS options."""
+    if precision == "standard":
+        return 0.1, 120, 96, OPTIONS
+    if precision == "tight":
+        return 0.0001, 240, 32, TIGHT_OPTIONS
+    raise ValueError("松弛精度仅可选择 standard 或 tight。")
+
+
+def profile(job):
+    """Keep the original, untagged standard log format and input bytes."""
+    if "precision" not in job:
+        return {}
+    return {
+        "precision": job["precision"],
+        "accuracy": job["accuracy"],
+        "force_threshold_eh_bohr": job["optimizer"]["max_force_eh_bohr"],
+        "max_steps": job["max_steps"],
+        "max_evaluations": job["max_evaluations"],
+    }
 
 
 class Stop(RuntimeError):
@@ -46,6 +69,34 @@ def direction(np, gradient, history):
     return -q
 
 
+def allowed(np, x, pairs, opt):
+    if not np.isfinite(x).all() or np.max(np.abs(x)) * BOHR >= 1e5:
+        return False
+    distances = np.linalg.norm(x[pairs[0]] - x[pairs[1]], axis=1)
+    return bool(np.min(distances) * BOHR >= opt["min_distance_angstrom"])
+
+
+def trials(np, x, g, history, pairs, opt):
+    """Only geometrically valid backtracks reach the electronic solver."""
+    d = direction(np, g, history)
+    if not np.isfinite(d).all() or np.sum(d * g) >= 0:
+        history.clear()
+        d = -g
+    d *= min(1.0, opt["max_step_angstrom"] / BOHR / np.max(np.linalg.norm(d, axis=1)))
+    for backtrack in range(opt["max_backtracks"] + 1):
+        s = d * (0.5**backtrack)
+        trial = x + s
+        if allowed(np, trial, pairs, opt):
+            yield s, trial
+
+
+def update_history(np, history, s, y, opt):
+    sy = np.sum(s * y)
+    if sy > 1e-12:
+        history.append((s, y, 1.0 / sy))
+        del history[: -opt["history_size"]]
+
+
 def solve(np, job, evaluate):
     opt = job["optimizer"]
     coords = np.asarray(job["positions_angstrom"], dtype=np.float64)
@@ -54,15 +105,10 @@ def solve(np, job, evaluate):
         raise Stop("geometry")
     pairs = np.triu_indices(n, k=1)
 
-    def allowed(x):
-        if not np.isfinite(x).all() or np.max(np.abs(x)) * BOHR >= 1e5:
-            return False
-        distances = np.linalg.norm(x[pairs[0]] - x[pairs[1]], axis=1)
-        return bool(np.min(distances) * BOHR >= opt["min_distance_angstrom"])
-
     x = coords / BOHR
-    if not allowed(x):
+    if not allowed(np, x, pairs, opt):
         raise Stop("geometry")
+    tight = job.get("precision") == "tight"
     steps = evaluations = 0
     history = []
     try:
@@ -90,17 +136,8 @@ def solve(np, job, evaluate):
                 reason = "step_limit"
                 break
 
-            d = direction(np, g, history)
-            if not np.isfinite(d).all() or np.sum(d * g) >= 0:
-                history.clear()
-                d = -g
-            d *= min(1.0, opt["max_step_angstrom"] / BOHR / np.max(np.linalg.norm(d, axis=1)))
             rejected = "geometry"
-            for backtrack in range(opt["max_backtracks"] + 1):
-                s = d * (0.5**backtrack)
-                trial = x + s
-                if not allowed(trial):
-                    continue
+            for s, trial in trials(np, x, g, history, pairs, opt):
                 if evaluations >= job["max_evaluations"]:
                     raise Stop("evaluation_limit")
                 evaluations += 1
@@ -108,15 +145,22 @@ def solve(np, job, evaluate):
                 trial_e, trial_g, trial_properties = evaluate(trial)
                 if trial_e < energy and trial_e <= energy + opt["armijo"] * np.sum(s * g):
                     break
+                if tight:
+                    emit(
+                        event="reject",
+                        evaluations=evaluations,
+                        positions_angstrom=(trial * BOHR).tolist(),
+                        energy_eh=trial_e,
+                    )
                 rejected = "no_descent"
             else:
                 raise Stop(rejected)
 
-            y = trial_g - g
-            sy = np.sum(s * y)
-            if sy > 1e-12:
-                history.append((s, y, 1.0 / sy))
-                history = history[-opt["history_size"] :]
+            update_history(np, history, s, trial_g - g, opt)
+            if tight:
+                # Store the actual update in bohr to replay the history without
+                # losing significant digits by subtracting large absolute positions.
+                trial_properties["move_bohr"] = s.tolist()
             steps += 1
             x, energy, g, properties = trial, trial_e, trial_g, trial_properties
     except Stop as exc:
@@ -135,6 +179,7 @@ def calculate():
         raise SystemExit("TBLITE_VERSION_MISMATCH")
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
+    accuracy, step_limit, atom_limit, options = settings(job.get("precision", "standard"))
     if (
         job["method"] != "GFN2-xTB"
         or job["task"] != "optimize"
@@ -145,14 +190,21 @@ def calculate():
         or type(job["charge"]) is not int
         or abs(job["charge"]) > 6
         or job["bohr_angstrom"] != BOHR
-        or job["accuracy"] != 0.1
+        or ("precision" in job and job["precision"] != "tight")
+        or job["accuracy"] != accuracy
+        or type(job["max_iter"]) is not int
         or not 1 <= job["max_iter"] <= 250
-        or not 0.00094 < job["electronic_kbt_eh"] < 0.00096
+        or ("precision" in job and job["max_iter"] != 250)
+        or job["electronic_temperature_k"] != 300
+        or job["electronic_kbt_eh"] != 300 * 1.380649e-23 / 4.3597447222060e-18
         or type(job["max_steps"]) is not int
-        or not 1 <= job["max_steps"] <= 120
+        or not 1 <= job["max_steps"] <= step_limit
+        or type(job["max_evaluations"]) is not int
         or job["max_evaluations"] != 2 * job["max_steps"] + 1
-        or not 2 <= len(job["numbers"]) <= 96
-        or job["optimizer"] != OPTIONS
+        or type(job["timeout_s"]) is not int
+        or not 1 <= job["timeout_s"] <= 600
+        or not 2 <= len(job["numbers"]) <= atom_limit
+        or job["optimizer"] != options
     ):
         raise SystemExit("INVALID_XTB_JOB")
     numbers = np.asarray(job["numbers"], dtype=np.int32)
@@ -168,6 +220,7 @@ def calculate():
         event="start",
         input_sha256=hashlib.sha256(payload).hexdigest(),
         versions={"tblite": version, "numpy": np.__version__, "python": sys.version.split()[0]},
+        **profile(job),
     )
 
     def evaluate(x):
