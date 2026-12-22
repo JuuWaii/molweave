@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import __version__, distance, frequencies, literature, records, relaxation
+from . import __version__, distance, frequencies, literature, records, relaxation, solvation
 from .attribution import (
     ATTRIBUTION,
     CREDIT,
@@ -65,6 +65,7 @@ RUN_NAMES = {
     "cp2k": "本机 CP2K",
     "pyscf": "本机 PySCF",
     "xtb": "本机 GFN2-xTB · 气相固定几何",
+    "xtb-alpb": "本机 GFN2-xTB · 气相与 ALPB 配对单点",
     "xtb-batch": "本机 GFN2-xTB · 多构型固定几何比较",
     "xtb-relax": "本机 GFN2-xTB · 气相局部几何松弛",
     "xtb-frequencies": "本机 GFN2-xTB · 气相谐振频率核验",
@@ -273,6 +274,52 @@ def history_item(hit):
                 " · 已合并已有题录" if hit["returned"] else " · 本页无可加入的题录，请核对来源状态"
             )
     return detail, f"{stamp} · {dates} · {counts}", []
+
+
+def solvation_details(doc, result, files):
+    label = f"{result['solvent_zh']}（{result['solvent']}）"
+    doc.line(
+        f"同一固定几何，气相与 ALPB {label}各做一次独立单点。"
+        "gsolv 采用 1 L 理想气体到 1 L 液体溶液的等体积约定，未再做标准态换算。"
+    )
+    doc.line(
+        "两侧共用 600 秒，每侧最多 250 轮自洽，accuracy = 0.1，电子占据温度 300 K。"
+        "ΔE = E(ALPB) − E(gas)，仅两侧均成功时报告差值。",
+        "small",
+    )
+    rows = []
+    for medium, name in [("gas", "气相"), ("alpb", "ALPB " + label)]:
+        side = result[medium]
+        charges = side.get("atomic_charges_e")
+        span = f"{min(charges):.5g} 至 {max(charges):.5g}" if charges else "—"
+        rows.append([name, side["summary"], span])
+    doc.table(["环境", "单点状态", "逐原子部分电荷范围 / e"], rows)
+    doc.line(
+        "逐原子表按输入顺序给出模型电荷和力矢量。力为负梯度，电荷依赖模型。"
+        "固定几何的差值不能直接解释为实验溶剂化自由能、溶解度或反应机制。",
+        "small",
+    )
+    doc.line(f"共同坐标 SHA-256　{result['geometry_sha256']}", "small")
+    prefix = f"results/{result['run_id']}/xtb-alpb/"
+    links = {
+        "input/geometry.xyz": "共同几何 XYZ",
+        "input/snapshot.json": "参数及来源",
+        "comparison/s1-xtb-alpb-comparison.csv": "配对比较 CSV",
+        "comparison/s1-xtb-alpb-atoms.csv": "逐原子力和电荷 CSV",
+        "records/points.json": "两次单点记录",
+        "records/comparison.json": "对照结果与诊断",
+    }
+    for medium, name in [("gas", "气相"), ("alpb", "ALPB")]:
+        stem = f"output/s1-xtb-{medium}"
+        for suffix, what in [
+            ("-job.json", "输入"),
+            (".out", "自洽日志"),
+            ("-raw.json", "原始数值"),
+            ("-stderr.txt", "诊断"),
+        ]:
+            links[stem + suffix] = name + what
+    paths = {f["path"] for f in files}
+    doc.links([(prefix + key, text) for key, text in links.items() if prefix + key in paths])
 
 
 def batch_table(doc, result, files):
@@ -555,7 +602,9 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
                 [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
             )
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
-        if result["source"] == "xtb-batch":
+        if result["source"] == solvation.ENGINE:
+            solvation_details(doc, result, p["files"])
+        elif result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
             relaxation_details(doc, result, p["files"])
@@ -667,7 +716,9 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     for row in p["results"]:
-        if row["source"] == "xtb-batch" or row.get("batch_source") == "distance":
+        if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):
+            solvation.verified(store, p, row)
+        elif row["source"] == "xtb-batch" or row.get("batch_source") == "distance":
             distance.replay(store, p, row)
         elif row["source"] == frequencies.ENGINE and row["status"] == "success":
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
@@ -742,6 +793,7 @@ def make_archive(store, p):
                     "candidate_count": data["candidate_count"],
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_distance_count": sum(
                         r["source"] == "xtb-batch" and r.get("batch_source") == "distance"

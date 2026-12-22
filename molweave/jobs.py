@@ -4,8 +4,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, frequencies, relaxation, workflow
-from .models import BatchRun, FrequencyRun, RelaxRun
+from . import batches, frequencies, relaxation, solvation, workflow
+from .models import AlpbRun, BatchRun, FrequencyRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
 
@@ -50,7 +50,9 @@ class Jobs:
         jid = uid()
         try:
             p = self.store.load(pid)
-            if isinstance(request, BatchRun):
+            if isinstance(request, AlpbRun):
+                request = solvation.authorize(self.store, p, request, previews)
+            elif isinstance(request, BatchRun):
                 request = batches.authorize(self.store, p, request, previews)
             elif isinstance(request, RelaxRun):
                 request = relaxation.authorize(self.store, p, request, previews)
@@ -86,12 +88,15 @@ class Jobs:
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
             runner = {
+                solvation.Pair: solvation.run,
                 batches.Batch: batches.run,
                 relaxation.Relaxation: relaxation.run,
                 frequencies.Frequencies: frequencies.run,
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, solvation.Pair):
+                message = "配对未完整收敛。已保存单点诊断，不提供两侧差值。"
             elif isinstance(request, relaxation.Relaxation):
                 message = "松弛未收敛，已保存可用步骤和终止原因。请查看结果。"
             elif isinstance(request, frequencies.Frequencies):

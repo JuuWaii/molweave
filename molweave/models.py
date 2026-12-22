@@ -188,6 +188,15 @@ class StartJob(Payload):
     consent: bool
 
 
+class AlpbPreview(PlanChoice):
+    solvent: str = Field(min_length=1, max_length=24, pattern="^[a-z]+$")
+
+
+class AlpbRun(AlpbPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+
+
 class DistanceScan(Payload):
     anchor_a: int = Field(ge=1, le=256)
     anchor_b: int = Field(ge=1, le=256)

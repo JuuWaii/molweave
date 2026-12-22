@@ -26,6 +26,7 @@ from . import (
     literature,
     records,
     relaxation,
+    solvation,
     workflow,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
@@ -35,6 +36,8 @@ from .instance import data_home
 from .jobs import Jobs
 from .models import (
     Advice,
+    AlpbPreview,
+    AlpbRun,
     ArticleReview,
     AssistantPreview,
     BatchPreview,
@@ -217,6 +220,7 @@ def create_app(home=None):
             "software_citation": software_citation(),
             "token": token,
             "examples": EXAMPLES,
+            "alpb_solvents": chemistry.alpb_solvents(),
             "xtb_batch_example": chemistry.xtb_batch_example(),
             "trajectory_example": TRAJECTORY,
             "projects": store.summaries(),
@@ -345,6 +349,15 @@ def create_app(home=None):
     @app.post(route + "/trajectory")
     def trajectory(pid: str, request: Trajectory):
         return change(pid, workflow.trajectory, request)
+
+    @app.post(route + "/xtb/alpb/preview")
+    def alpb_preview(pid: str, request: AlpbPreview):
+        p = store.load(pid)
+        return previews.issue(solvation.ENGINE, p, solvation.prepare(store, p, request).view)
+
+    @app.post(route + "/xtb/alpb/run")
+    def alpb_run(pid: str, request: AlpbRun):
+        return jobs.submit(pid, request, previews=previews)
 
     @app.post(route + "/xtb/preview")
     def batch_preview(pid: str, request: BatchPreview):

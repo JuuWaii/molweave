@@ -24,8 +24,10 @@ from .storage import Conflict, Forbidden, Missing, safe_path, timestamp, uid
 
 
 def capabilities():
+    engines = compute.capabilities()
     return {
-        **compute.capabilities(),
+        **engines,
+        "xtb-alpb": engines["xtb"],
         **solid.capabilities(),
         "rdkit": {
             "available": hasattr(ensemble, "run_calculation"),
@@ -204,7 +206,11 @@ def select(store, p, request, *, previews=None):
     )
     with store.transaction(p) as bundle:
         if plan["ready"]:
-            if "xtb" in plan["engines"]:
+            if plan["id"] == "xtb-alpb":
+                bundle.collect(
+                    "inputs/xtb-alpb", "plan", lambda out: compute.write_alpb_inputs(p, plan, out)
+                )
+            elif "xtb" in plan["engines"]:
                 bundle.collect("inputs/xtb", "plan", lambda out: compute.write_xtb_inputs(p, plan, out))
             for engine, writer in (
                 ("gaussian", chemistry.write_gaussian_inputs),
@@ -344,12 +350,19 @@ def assistant_preview(p, request, *, store=None):
     if (
         result.get("plan_id") != plan["id"]
         or result.get("status") != "success"
-        or result.get("source") not in {"xtb", "xtb-batch", "xtb-relax", "xtb-frequencies", "pyscf"}
+        or result.get("source")
+        not in {"xtb-alpb", "xtb", "xtb-batch", "xtb-relax", "xtb-frequencies", "pyscf"}
         or result.get("source") != result.get("engine")
         or result.get("comparison")
         or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
     ):
         raise Conflict("只可解读当前方案内已完成的 xTB 或 PySCF 计算")
+    if result["source"] == "xtb-alpb" or plan["id"] == "xtb-alpb":
+        from .solvation import verified
+
+        if request.include_system or store is None or result.get("complete") is not True:
+            raise Conflict("溶剂对照仅允许解读两项均完成且通过核对的数值摘要")
+        verified(store, p, result)
     if result["source"] == "xtb-batch":
         if store is None:
             raise Conflict("缺少批次来源记录")
@@ -525,7 +538,14 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
             comparison=True,
         )
-    elif results and source not in {"rdkit", "trajectory", "xtb-batch", "xtb-relax", "xtb-frequencies"}:
+    elif results and source not in {
+        "xtb-alpb",
+        "rdkit",
+        "trajectory",
+        "xtb-batch",
+        "xtb-relax",
+        "xtb-frequencies",
+    }:
         bundle.collect(
             f"results/{run_id}/figures",
             "result",
@@ -617,8 +637,15 @@ def validate_comparison(p, plan, result):
     )
 
 
-def import_log(store, p, request):
+def _import_plan(p):
     plan = selected(p)
+    if plan["id"] == "xtb-alpb":
+        raise Conflict("溶剂对照只接受本方案的配对单点，请在其他方案下导入外部文件")
+    return plan
+
+
+def import_log(store, p, request):
+    plan = _import_plan(p)
     sid = find(p["systems"], request.system_id)["id"]
     if len(request.text.encode()) > 10 * 1024**2:
         raise ValueError("日志上限为 10 MiB")
@@ -655,7 +682,7 @@ def import_log(store, p, request):
 
 
 def import_cube(store, p, request):
-    plan = selected(p)
+    plan = _import_plan(p)
     sid = find(p["systems"], request.system_id)["id"]
     raw = request.text.encode()
     if len(raw) > 16 * 1024**2:
@@ -689,7 +716,7 @@ def import_cube(store, p, request):
 
 
 def trajectory(store, p, request):
-    plan = selected(p)
+    plan = _import_plan(p)
     sid = request.system_id
     st = find(p["structures"], sid)
     if st.get("cell") or st.get("periodic") or st["role"] in {"surface", "macromolecule", "bulk"}:
@@ -726,7 +753,9 @@ def authorize(p, request):
         raise Forbidden("每次启动本地计算或渲染都需要单独授权")
     if request.plan_id is not None and request.plan_id != plan["id"]:
         raise Conflict("当前方案已变更，请刷新并重新确认")
-    if not plan["ready"] or (engine not in {"vmd", "pymol"} and engine not in plan["engines"]):
+    if not plan["ready"] or (
+        engine not in {"vmd", "pymol"} and (plan["id"] == "xtb-alpb" or engine not in plan["engines"])
+    ):
         raise Conflict("计划条件尚未满足，或此引擎与所选方案不匹配")
     if not capabilities()[engine]["available"]:
         raise Conflict("当前环境尚未配置所需程序，请检查本地引擎设置")
