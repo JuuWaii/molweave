@@ -65,6 +65,8 @@ def _topics(plan):
     keywords = plan.get("keywords", [])
     if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
         raise ValueError("检索词必须为字符串列表")
+    if plan.get("id") == "xtb-alpb":
+        return ["alpb", "singlepoint"]
     aliases = {v.casefold(): k for k, v in TOPICS.items()}
     aliases.update(
         {
@@ -269,6 +271,8 @@ def _analysis_step(actual, topics, plan):
 
 
 def _match(paper, topics, method, basis, plan):
+    alpb = plan.get("id") == "xtb-alpb"
+
     def score(step):
         supported = set(step["topics"])
         hits = set(topics) & supported
@@ -310,6 +314,17 @@ def _match(paper, topics, method, basis, plan):
                 and exact_method
                 and {"periodic", "defect_states"} <= hits
             )
+        if alpb:
+            # Gas-only force data, GBSA and separate geometry optimisations
+            # cannot evidence this fixed-geometry, gas-to-ALPB comparison.
+            direct = (
+                exact_method
+                and method == "GFN2-xTB"
+                and plan.get("solvent_model", "ALPB") == "ALPB"
+                and step.get("fixed_gas_alpb") is True
+                and {"alpb", "singlepoint"} <= hits
+            )
+            return direct, exact_method, False, len(hits)
         matched_basis = bool(basis and _normalize(step["basis"]) == _normalize(basis))
         return direct or _analysis_step(actual, topics, plan), exact_method, matched_basis, len(hits)
 
@@ -317,13 +332,15 @@ def _match(paper, topics, method, basis, plan):
         s
         for s in paper["support"]
         if (set(topics).intersection(s["topics"]) or (method == "HF" and s["method"] == "HF"))
+        and (s.get("model") == "ALPB") == alpb
         and (not s["method"].startswith("HSE06") or {"defect_states", "vacancy", "zno"} & set(topics))
     ]
     if not eligible_steps:
         return None
     step = max(eligible_steps, key=score)
     direct, exact, same_basis, hits = score(step)
-    level = step["method"] + (" / " + step["basis"] if step["basis"] else "")
+    cited_method = step["method"] + (" / ALPB" if alpb else "")
+    level = cited_method + (" / " + step["basis"] if step["basis"] else "")
     if not direct:
         coverage, label = "candidate", "待核实，仅有方向或个别步骤相关，不作所选方法的合格证据"
     elif _analysis_step(step["method"], topics, plan):
@@ -332,6 +349,8 @@ def _match(paper, topics, method, basis, plan):
         coverage, label = "sampling", "嵌入算法与力场一致，仅支持构象预筛，不能据此确定热力学布居"
     elif step["method"] in {"RMSD", "Rg"}:
         coverage, label = "analysis", "部分覆盖，仅支持对应几何量，原子选择、权重与对齐方式需另核"
+    elif alpb:
+        coverage, label = "method", "部分覆盖，仅支持同一几何下的真空与 ALPB 能量对照"
     elif plan.get("id") == "xtb-gfn2":
         coverage, label = "method", "部分覆盖，仅支持文中明确使用的紧束缚步骤，计算引擎和适用体系另核"
     elif step["method"] == "HSE06":
@@ -352,7 +371,7 @@ def _match(paper, topics, method, basis, plan):
         "method_verified": direct,
         "coverage": coverage,
         "match_score": hits,
-        "cited_method": step["method"],
+        "cited_method": cited_method,
         "cited_basis": step["basis"],
         "matched_topics": [t for t in topics if t in step["topics"]],
         "relevance": f"{label}。文中采用 {level}。{step['description']}",

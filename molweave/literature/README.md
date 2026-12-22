@@ -1,6 +1,25 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.7，兼容 0.1–0.6 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.8，兼容 0.1–0.7 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+
+## 引用 MolWeave
+
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.8.0，实际取当前运行版本，无须先建项目。
+
+> 本工作使用 MolWeave 机理谱 0.8.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+>
+> This work used MolWeave 机理谱 version 0.8.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+
+`citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
+
+| 文件 | 使用方式 |
+| --- | --- |
+| `MolWeave.ris` | 在 EndNote 选择 Reference Manager (RIS)。[COMP](https://www1.citavi.com/sub/manual3/en/importing_ris.htm) 表示计算机程序 |
+| `MolWeave.enw` | 选择 [EndNote Import](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm)，记录类型为 Computer Program。两种标签格式均以[作者名末尾的逗号](https://docs.endnote.com/docs/endnote/2025/windows/v1/content/03editref/author_and_editor_names.htm)保留集体署名 |
+| `MolWeave.bib` | 使用支持 [GitHub 软件引用](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files)的 `@software` 样式，集体作者使用双层花括号。部分旧 BibTeX 样式不识别此类型 |
+| `CITATION.cff` | 采用 [CFF 1.2.0](https://citation-file-format.github.io/1.2.0/schema.json)，作者为一个团队实体。用 `license-url` 指向[自定义许可](https://github.com/JuuWaii/molweave/blob/main/LICENSE) |
+
+不同导入过滤器的版本字段映射可能不同，RIS 与 ENW 在备注中也保留版本。未填写软件 DOI、机构或发布日期，备注中的版权年份不代表发布日期。
 
 ## 检索与导入
 
@@ -75,13 +94,26 @@
 
 ## 数据与局限
 
-2026-12-22 核查截面包含 6 刊、104 篇、136 条方法步骤。逐 DOI 对照 Crossref 与 Europe PMC 原文的题名、作者、日期、卷期和文号。链接在各条结果中。`coverage` 的 `method_basis` 限所列步骤的方法与基组一致，`method` 为部分支持，`analysis` 为独立分析步骤，`sampling` 为构象预筛，`candidate` 待核，`user_review` 为人工来源。内置证据随窗口滚动退出，不自动更新。
+2026-12-22 核查截面包含 7 刊、106 篇、140 条方法步骤。逐 DOI 对照 Crossref 与 Europe PMC 原文的题名、作者、日期、卷期和文号。链接在各条结果中。`coverage` 的 `method_basis` 限所列步骤的方法与基组一致，`method` 为部分支持，`analysis` 为独立分析步骤，`sampling` 为构象预筛，`candidate` 待核，`user_review` 为人工来源。内置证据随窗口滚动退出，不自动更新。
 
 [金簇晶体二聚体](https://www.nature.com/articles/s41467-025-65637-8)支持 PBE0/def2-SVP 固定几何单点与前线轨道，未覆盖水二聚体反平衡校正。[相对酸度](https://www.nature.com/articles/s41467-025-58622-8)仅支持以参比酸做 IPER 的步骤。[ETKDGv3 与 MMFF94s](https://www.mdpi.com/2079-4991/16/20/1316)仅支持预筛，未核到该刊中科院大类分区。[QCML](https://www.nature.com/articles/s41597-025-04720-7)支持 GFN2-xTB 的能量、力和 Mulliken 电荷步骤，未验证特定锂配位构型排序。[电解液二聚体](https://www.nature.com/articles/s41467-025-59955-0)使用 GBSA 优化几何，仅作为气相单点方案的背景候选。
 
 [掺杂氧化铟](https://www.nature.com/articles/s41467-026-72876-w)的图 7d 支持在氧空位模型上以 HSE06 求分元素态密度。[非晶铟镓锌氧化物](https://www.nature.com/articles/s41598-026-40769-z)支持周期模型的缺陷电子态复核。两项均未验证铝掺杂 ZnO 的带电缺陷校正或载流子浓度。[氧化钨](https://www.nature.com/articles/s41467-025-58004-0)调整了精确交换比例，[ZnO 掺杂研究](https://www.nature.com/articles/s41598-026-37977-y)只对纯 ZnO 带隙使用 HSE06，在该方案下均列为背景候选。
 
 [JCR 2026 发布版](https://ir.clarivate.com/news-events/press-releases/news-details/2026/Clarivate-Releases-Journal-Citation-Reports-2026/default.aspx)采用 2025 数据年度的 [JIF 学科分区](https://supportcenter.clarivate.com/s/article/Journal-Citation-Reports-Quartile-rankings-and-other-metrics?language=en_US)。收录与排名分别核查，来源为出版商及公开机构库的期刊信息。中科院大类取 2025 历史版，依据见[昆明医科大学机构库的期刊栏示例](https://ir.kmmu.edu.cn/Document/Detail/BC3869E60BB97A738C030048C0406CC1.html)。[中科院文献情报中心声明](https://nssc.ac.cn/library/dtxx/202604/t20260409_8183275.html)自 2026 年停更。2026 年论文只可对照明确标年的历史版。内置数据为有限公开证据，未附商业数据库，动态网页可能更新。
+
+## GFN2-xTB 与 ALPB 的证据范围
+
+`xtb-alpb` 的默认建议在体系词外加入 GFN2-xTB、ALPB、隐式溶剂与受支持的介质名，可在预览时改写。气相计算、GBSA 和 ALPB 分别匹配。[ALPB 方法原始论文](https://doi.org/10.1021/acs.jctc.1c00471)发表于 2021 年，仅用于方法背景。用户核对原文时请在方法或表示方式中明确 GFN2-xTB 和 ALPB，并说明原文是否对同一几何比较气相与隐式介质。软件不能代为核实人工声明。
+
+| 原文位置 | 可支持的范围 |
+| --- | --- |
+| [Nanomaterials 第 2.1、2.6 节](https://www.mdpi.com/2079-4991/16/20/1316) | 聚合物界面模型在同一优化几何上比较真空与多种 ALPB 介质能量。仅支持这一步。JCR 2025 年度 Q2，中科院大类暂无已核实依据 |
+| [Communications Chemistry 的 3D structure generation procedure](https://www.nature.com/articles/s42004-025-01881-9) | 有 ALPB 单点，未核实同几何气相对照，本库无该刊已核分区。仅作候选 |
+| [Nature Communications 的 Dimer calculations](https://www.nature.com/articles/s41467-026-77857-7) | 比较真空及 ALPB 乙醇中的独立优化结果。仅作候选 |
+| [Molecules 第 3.5 节](https://www.mdpi.com/1420-3049/31/19/3422) | 乙腈中做 GFN2-xTB 与 ALPB 构象采样、预优化。仅作候选 |
+
+以上工作均不能验证聚醚锂示例的具体差值、`gsolv` 约定、力与电荷差或实验溶剂化自由能。分区与原文覆盖范围独立核验。
 
 ## 受信表
 
@@ -103,7 +135,7 @@ Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Do
 
 ## 验证
 
-在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。0.7 以 ACS Omega 实连两个通用入口，核对实际刊号、跨源重复、授权、重启和导出。以中文题名词复核大写 X、空页和 DOAJ 作者缺项。0.7 未实连 OpenAlex。0.6 在临时项目以公开词 `hydrogen bond` 分别实连 Crossref 和 DOAJ 第 1、2 页，验证预览、独立授权、原始位置和历史持久化。OpenAlex 实连返回 HTTP 429，正常分页只用合成响应验证。0.5 使用公开词实连两个 DOAJ 入口，检查真实作者缺项、无 DOI、按年或月发表、期刊语种和多入口去重。此前已验证其余五个检索入口及 DOI 精确补录。限流、撤稿提示、重定向和总超时用合成响应验证。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
+在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。0.8 核对三种软件记录、集体作者、单次下载与报告归档的一致性，并检查 ALPB 与气相证据隔离。0.7 以 ACS Omega 实连两个通用入口，核对实际刊号、跨源重复、授权、重启和导出。以中文题名词复核大写 X、空页和 DOAJ 作者缺项。0.7 未实连 OpenAlex。0.6 在临时项目以公开词 `hydrogen bond` 分别实连 Crossref 和 DOAJ 第 1、2 页，验证预览、独立授权、原始位置和历史持久化。OpenAlex 实连返回 HTTP 429，正常分页只用合成响应验证。0.5 使用公开词实连两个 DOAJ 入口，检查真实作者缺项、无 DOI、按年或月发表、期刊语种和多入口去重。此前已验证其余五个检索入口及 DOI 精确补录。限流、撤稿提示、重定向和总超时用合成响应验证。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
 
 MolWeave 机理谱 · MolWeave contributors · https://github.com/JuuWaii/molweave
 

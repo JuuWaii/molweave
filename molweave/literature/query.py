@@ -433,10 +433,33 @@ def build_preview(
         ]
         mechanisms = _unique([*named, *mechanisms])
     known_method = method if method in METHODS else ""
+    solvent = ""
+    if plan.get("id") == "xtb-alpb":
+        mechanisms = _unique(["ALPB", "implicit solvation", *mechanisms])
+        # A solvent field can contain a private, free-form label. Only the
+        # fixed vocabulary of the paired plan may enter suggested terms.
+        code = plan.get("solvent")
+        if code in (
+            "water",
+            "acetonitrile",
+            "methanol",
+            "ethanol",
+            "acetone",
+            "dmso",
+            "thf",
+            "toluene",
+        ):
+            solvent = code
+        warnings.append(
+            "请核对原文是否在同一几何上比较真空与 ALPB 能量。仅有气相 GFN2-xTB、"
+            "其他溶剂模型或分别优化的结果不足以验证这一步。"
+        )
     if known_method == "ETKDGv3 + MMFF94s":
         known_method = "ETKDGv3"
     if terms is None:
         suggested = _unique([*systems[:3], *mechanisms[: 1 if systems else 2], known_method])
+        if plan.get("id") == "xtb-alpb":
+            suggested = _unique([*systems[:3], "ALPB", known_method, solvent, "implicit solvation"])
         if known_method == "HSE06" or "defect" in topics:
             focus = [
                 *defect_terms,

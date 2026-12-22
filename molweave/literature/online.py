@@ -48,6 +48,7 @@ TOPICS = {
     "rmsd": "RMSD",
     "pca": "principal component analysis",
     "solvation": "solvation free energy",
+    "alpb": "ALPB",
     "polar": "polarizability",
     "redox": "redox potential",
     "macromolecule": "macromolecule",
@@ -256,7 +257,7 @@ def _read_json(host, target, deadline):
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.7", "Accept": "application/json"},
+            headers={"User-Agent": "MolWeave/0.8", "Accept": "application/json"},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())

@@ -1531,6 +1531,15 @@
         "method": "TD-B3LYP",
         "basis": "6-31G(d,p)",
         "description": "同一组染料的 TD-DFT 激发态计算比较 B3LYP、CAM-B3LYP 与 ωB97XD，讨论热平均影响。"
+      },
+      {
+        "topics": [
+          "alpb"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "model": "ALPB",
+        "description": "第 3.5 节在乙腈中以 GFN2-xTB 和 ALPB 对有机染料做构象采样及预优化，后续密度泛函步骤改用 SMD。未核实同一几何的气相与溶剂单点对照。"
       }
     ]
   },
@@ -2308,6 +2317,17 @@
         "method": "ETKDGv3 + MMFF94s",
         "basis": "",
         "description": "文中从指定立体化学的 SMILES 用 RDKit ETKDGv3 生成构象，以 MMFF94s 预优化可参数化的分子。文中还另用 UFF 及量化精修，本方案不含这些后续步骤。"
+      },
+      {
+        "topics": [
+          "alpb",
+          "singlepoint"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "model": "ALPB",
+        "description": "第 2.1、2.6 节在优化后的过渡态几何上，用 GFN2-xTB 复算真空与 12 种 ALPB 介质的电子能，包含乙腈、水、甲苯、四氢呋喃、丙酮和二甲基亚砜。研究对象是聚合物界面模型，未验证聚醚锂、特定 gsolv 约定、原子力和电荷差或实验溶剂化自由能。",
+        "fixed_gas_alpb": true
       }
     ]
   },
@@ -3598,6 +3618,63 @@
         "method": "HSE06",
         "basis": "CASTEP 平面波 450 eV",
         "description": "Band structure and DOS of doped ZnO 小节仅以 HSE06 对照纯 ZnO 带隙，掺杂计算沿用 PBE。只作材料背景，不支持 HSE06 氧空位、铝掺杂或带电缺陷分析。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s41467-026-77857-7",
+    "pmcid": "PMC13690734",
+    "title": "The role of shape and interaction directionality in the crystalline phase behaviour of octahedral metal-organic cages",
+    "authors": [
+      "Wolpert, Emma H.",
+      "Tarzia, Andrew",
+      "Zhu, Yuhang",
+      "Jelfs, Kim E."
+    ],
+    "journal": "Nature Communications",
+    "issn": "2041-1723",
+    "date": "2026-09-22",
+    "volume": "17",
+    "issue": "1",
+    "article_number": "11044",
+    "support": [
+      {
+        "topics": [
+          "alpb"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "model": "ALPB",
+        "description": "Dimer calculations 小节用 GFN2-xTB 比较金属有机笼二聚体在真空与 ALPB 乙醇中的优化结果。两侧分别优化，不能据此核实固定构型的能量差。"
+      }
+    ]
+  },
+  {
+    "doi": "10.1038/s42004-025-01881-9",
+    "pmcid": "PMC12894750",
+    "title": "DyeDactic workflow to predict halochromism of biosynthetic colourants",
+    "authors": [
+      "Karlov, Dmitry S.",
+      "Marques, Rodolfo",
+      "Wheatley, Richard J.",
+      "Hirst, Jonathan D."
+    ],
+    "journal": "Communications Chemistry",
+    "issn": "2399-3669",
+    "date": "2026-01-10",
+    "volume": "9",
+    "issue": "1",
+    "article_number": "79",
+    "support": [
+      {
+        "topics": [
+          "alpb",
+          "singlepoint"
+        ],
+        "method": "GFN2-xTB",
+        "basis": "内置参数化原子轨道",
+        "model": "ALPB",
+        "description": "3D structure generation procedure 小节用 GFN2-xTB 与 ALPB 在指定介质中比较互变异构体的单点能。仅支持带隐式溶剂的一侧，未核实相同几何的真空配对。"
       }
     ]
   }

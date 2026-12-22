@@ -144,6 +144,18 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         raise ValueError("请具体说明文中方法、基组及其与所选方案的关联和差异")
     if plan["id"].startswith("clarify-"):
         raise ValueError("请先明确研究目标并选择分析方案")
+    if plan["id"] == "xtb-alpb":
+        # A manual confirmation of gas-phase GFN2-xTB alone cannot confirm
+        # this plan. The user still has to check the actual comparison in situ.
+        level = unicodedata.normalize("NFKC", f"{method} {basis}").casefold()
+        if not (
+            re.search(r"(?<![a-z0-9])gfn2[-‐‑–− ]?xtb(?![a-z0-9])", level)
+            and re.search(r"(?<![a-z0-9])alpb(?![a-z0-9])", level)
+        ):
+            raise ValueError(
+                "请在原文方法或表示方式中明确填写 GFN2-xTB 和 ALPB，"
+                "并核实同一几何下的气相与介质能量对照。"
+            )
     updated = deepcopy(reference)
     updated.setdefault("match_score", 0)
     updated.setdefault("issn", "")
