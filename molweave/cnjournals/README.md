@@ -19,19 +19,42 @@
 | cnjournals | `preview` | `search` | [OpenAlex](https://help.openalex.org/api/filtering/) 的 `https://api.openalex.org/works` |
 | cn_doaj | `preview_doaj` | `search_doaj` | [DOAJ](https://doaj.org/api/docs) 的 `https://doaj.org/api/search/articles/` |
 
-六个函数均接收 `(terms, date_from, date_to, limit=15)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01，每来源 1 至 50 条。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，不使用密钥、不跟随重定向、不自动重试或切换服务。每个国内入口和对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
+六个函数均接收 `(terms, date_from, date_to, limit=15, *, page=1)`。每次 1 至 12 个词，日期 YYYY-MM-DD，起点可选 1000-01-01。用关键字 `page` 选择第 1 至 10 页，`limit` 设定每个来源每页 1 至 50 条。两项都只接受整数。预览完整列出请求地址、上游和参数。调用方须先核对预览并取得本次授权。每个已选来源只发一次 GET，不使用密钥、不跟随重定向、不自动重试或切换服务。每个国内入口和对应通用入口共用数据和配额，同一题录不能重复作为独立证据。
 
 - **DOAJ** 仅查文章。用 `bibjson.journal.issns` 限定刊物及已核对的其他刊号。首个主题词查题名，其余词至少一个命中题名或摘要。按年查询后在本地复核日期，只有年月或只有年份时，整月或全年须落在范围内。刊名与刊号须匹配同一目录项，国别冲突、年代不符或缺文章编号时跳过。保留上游原刊名、DOAJ 文章链接、期刊语种和文章语种，缺 DOI 时不补造。数据库更新时间不能代替出版日期。无命中不能推断期刊收录状态。
 - **Crossref** 用重复的主刊 ISSN 筛选项限定期刊。首个主题词查标题，多词时再用全部主题词检索题录。中文首词须完整出现在题名中，英文检索由上游按相关性匹配。复核刊号和刊名，保留原刊名、DOI 与日期精度。缺少语种时记为未知。若日期精度不足以判断是否在检索范围内，则略过。作者信息缺失或疑似机构地址时标记不完整。过滤明显的撤稿或更正通知，无法据此排除全部撤稿。
 - **OpenAlex** 按主刊 ISSN、日期、中英文语种和撤稿标记筛选。多个主题词要求首词并至少匹配其余词中的一个。部分英文术语加列中文对照词。保留无 DOI 记录与 OpenAlex 编号。仅保留已知出版方的 HTTPS 原文入口。若 1 月 1 日可能为占位日期，按年判断。
 
-返回题录列表，附 `.status`、`.warnings`、`.rate_limited`。异常时不生成替代记录。结果可能少于上限。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
+## 选页与核对
+
+选页、改词、换刊或调整每页条数后，都需重新预览并单独确认。只请求所选页，不下载前面的页，也不自动补齐本页。第一页沿用各接口的默认起点。例如每页 3 条查第 2 页时，各来源采用以下参数。
+
+| 来源 | 每页条数 | 第 2 页起点 |
+| --- | --- | --- |
+| [Crossref](https://api.crossref.org/swagger-ui/index.html) | `rows=3` | `offset=3`，即 `(page - 1) * limit` |
+| [OpenAlex](https://help.openalex.org/api/paging/) | `per_page=3` | `page=2` |
+| [DOAJ](https://doaj.org/api/docs) | `pageSize=3` | `page=2` |
+
+`url` 和 `params` 给出实际请求。若响应明确回传不同的页码、偏移量或每页条数，程序会拒收。每条结果中的 `page`、`limit`、`position` 分别表示请求页、每页上限和原始页内位置。位置从 1 起算，本地排序、过滤和去重后仍保留原值。索引和相关性排序可能改变，跨页可能重复。本页不足条数或为空都不能证明已经查完。
+
+结果列表附 `.status`、`.warnings`、`.rate_limited`。遇到限流时，`.retry_after_seconds` 只保留上游明确给出的数字秒数，未知时为 `None`。异常时不生成替代记录。未核实的题录仅供筛选，普通书目和严格参考文献的审查、合并及导出由 `literature` 负责。
 
 ## 离线目录与维护
 
-`catalog()` 返回 50 个目录项，包括历史刊名，兼容 0.4 前 25 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
+`catalog()` 返回 53 个目录项，包括历史刊名，保留 0.5 前 50 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
 
 `match_journal(term)` 只按整行匹配，返回对应的目录项副本或 `None`。例如 `Gongye shui chuli` 可定位[工业水处理](https://www.iwt.cn/)。[Nano Research Energy](https://www.sciopen.com/journal/2791-0091) 的[印刷版](https://portal.issn.org/resource/ISSN/2791-0091)和[电子版](https://portal.issn.org/resource/ISSN/2790-8119)定位同一刊。期刊归属不能由作者姓名、单位、题名文字或网站域名推断。
+
+要复查罗马字刊名，可选择国内 DOAJ、放宽日期范围，按下面四行输入，预览每页 4 条的第 2 页。实际命中随上游改变。
+
+```text
+Gaoya dianqi
+Liaoning Gongcheng Jishu Daxue Xuebao. Ziran Kexue Ban
+四川大学学报. 自然科学版
+锂离子
+```
+
+对应的刊名及出版地可在 ISSN 登记中核对，分别为[高压电器](https://portal.issn.org/resource/ISSN/1001-1609)、[辽宁工程技术大学学报（自然科学版）](https://portal.issn.org/resource/ISSN/1008-0562)和[四川大学学报（自然科学版）](https://portal.issn.org/resource/ISSN/0490-6756)。选刊按刊名全称或已核对别名定位，检索时限定刊号，返回题录保留原刊名。
 
 `portals()` 提供[知网](https://www.cnki.net/)、[万方](https://www.wanfangdata.com.cn/)、[维普](https://qikan.cqvip.com/)和[国家科技期刊平台](https://opaj.napstic.cn/periodicals)的人工入口。目录和入口均不联网。
 

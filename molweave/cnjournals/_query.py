@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from datetime import date
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 from ._catalog import catalog, match_journal
 
@@ -133,16 +133,18 @@ def _variants(term):
     return [term, extra] if extra else [term]
 
 
-def _validated(terms, date_from, date_to, limit):
+def _validated(terms, date_from, date_to, limit, page):
     journals, topics = _scope(terms)
+    if type(page) is not int or not 1 <= page <= 10:
+        raise ValueError("国内期刊页码须为 1 至 10 的整数。")
     if type(limit) is not int or not 1 <= limit <= 50:
-        raise ValueError("国内期刊检索上限为 1 至 50 条。")
+        raise ValueError("国内期刊每页条数须为 1 至 50 的整数。")
     if not date(1000, 1, 1) <= _day(date_from) <= _day(date_to):
         raise ValueError("起始日期不能早于 1000 年或晚于结束日期。")
     return [j["issn"] for j in journals], topics
 
 
-def _preview(source, host, upstream, params, issns, topics):
+def _preview(source, host, upstream, params, issns, topics, page, limit):
     encoded = urlencode(params)
     if len(encoded) > 7500:
         raise ValueError("期刊检索式编码过长，请减少检索词。")
@@ -151,7 +153,10 @@ def _preview(source, host, upstream, params, issns, topics):
     return {
         "source": source,
         "upstream": upstream.lower(),
-        "query": f"国内期刊 · {upstream} 主刊 ISSN 专查（与通用 {upstream} 共用数据） · GET {target} · {query}",
+        "page": page,
+        "limit": limit,
+        "query": f"国内期刊 · {upstream} 主刊 ISSN 专查（与通用 {upstream} 共用数据）"
+        f" · 第 {page} 页 · 每页最多 {limit} 条 · GET {target} · {query}",
         "params": params,
         "endpoint": target,
         "url": target + "?" + encoded,
@@ -160,9 +165,9 @@ def _preview(source, host, upstream, params, issns, topics):
     }
 
 
-def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15, *, page: int = 1) -> dict:
     """No I/O. The caller binds the complete preview to a single consent before calling search."""
-    issns, topics = _validated(terms, date_from, date_to, limit)
+    issns, topics = _validated(terms, date_from, date_to, limit, page)
     params = {
         "filter": "primary_location.source.issn:"
         + "|".join(issns)
@@ -171,6 +176,8 @@ def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> 
         "per_page": limit,
         "select": _FIELDS,
     }
+    if page > 1:
+        params["page"] = page
     if topics:
         primary = _variants(topics[0])
         others = list(dict.fromkeys(v for t in topics[1:] for v in _variants(t) if v not in primary))
@@ -180,12 +187,14 @@ def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> 
             params["search"] = f"({params['search']}) AND ({secondary})"
     else:
         params["sort"] = "publication_date:desc"
-    return _preview("cnjournals", HOST, "OpenAlex", params, issns, topics)
+    return _preview("cnjournals", HOST, "OpenAlex", params, issns, topics, page, limit)
 
 
-def preview_crossref(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+def preview_crossref(
+    terms: list[str], date_from: str, date_to: str, limit: int = 15, *, page: int = 1
+) -> dict:
     """No network. Keep the original Chinese/English topics and expose every ISSN in the filter."""
-    issns, topics = _validated(terms, date_from, date_to, limit)
+    issns, topics = _validated(terms, date_from, date_to, limit, page)
     params = {
         "filter": ",".join(
             [
@@ -199,13 +208,15 @@ def preview_crossref(terms: list[str], date_from: str, date_to: str, limit: int 
         "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
         "published,published-online,published-print,ISSN,update-to",
     }
+    if page > 1:
+        params["offset"] = (page - 1) * limit
     if topics:
         params["query.title"] = topics[0]
         if len(topics) > 1:
             params["query.bibliographic"] = " ".join(topics)
     else:
         params.update(sort="published", order="desc")
-    query = _preview("cn_crossref", CROSSREF_HOST, "Crossref", params, issns, topics)
+    query = _preview("cn_crossref", CROSSREF_HOST, "Crossref", params, issns, topics, page, limit)
     if topics and _CJK.search(topics[0]):
         query["title_phrase"] = topics[0]
         query["query"] += " · 本地复核题名是否包含首个中文主题词（不自动翻译）"
@@ -213,32 +224,37 @@ def preview_crossref(terms: list[str], date_from: str, date_to: str, limit: int 
 
 
 def doaj_path(params):
-    return (
-        DOAJ_PATH
-        + quote(params["expression"], safe="")
-        + "?"
-        + urlencode({"pageSize": params["pageSize"]})
-    )
+    options = {"pageSize": params["pageSize"]}
+    if "page" in params:
+        options["page"] = params["page"]
+    return DOAJ_PATH + quote(params["expression"], safe="") + "?" + urlencode(options)
 
 
-def preview_doaj(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+def preview_doaj(
+    terms: list[str], date_from: str, date_to: str, limit: int = 15, *, page: int = 1
+) -> dict:
     """One DOAJ article request scoped by journal ISSNs, with local precision checks."""
     from molweave.literature.doaj import expression
 
-    issns, topics = _validated(terms, date_from, date_to, limit)
+    issns, topics = _validated(terms, date_from, date_to, limit, page)
     codes = [code for j in catalog() if j["issn"] in issns for code in j["issns"]]
     scope = " OR ".join(f'"{code}"' for code in codes)
     query = expression(topics, date_from, date_to)
     params = {"expression": f"bibjson.journal.issns:({scope}) AND {query}", "pageSize": limit}
+    if page > 1:
+        params["page"] = page
     path = doaj_path(params)
     if len(path) > 7500:
         raise ValueError("期刊检索式编码过长，请减少检索词。")
     return {
         "source": "cn_doaj",
         "upstream": "doaj",
+        "page": page,
+        "limit": limit,
         "endpoint": "https://" + DOAJ_HOST + DOAJ_PATH,
-        "query": f"国内期刊 · DOAJ 文章（与通用 DOAJ 共用数据） · GET https://{DOAJ_HOST}{DOAJ_PATH}"
-        f"{params['expression']}?pageSize={limit} · 本地核对 {date_from} 至 {date_to}",
+        "query": "国内期刊 · DOAJ 文章（与通用 DOAJ 共用数据）"
+        f" · 第 {page} 页 · 每页最多 {limit} 条 · GET https://{DOAJ_HOST}{unquote(path)}"
+        f" · 本地核对 {date_from} 至 {date_to}",
         "url": "https://" + DOAJ_HOST + path,
         "issns": issns,
         "topics": topics,

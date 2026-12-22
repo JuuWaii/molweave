@@ -339,16 +339,45 @@ _JOURNALS = (
         "功能材料",
         "https://sim.cas.cn/xwzx2016/xwkd2016/202504/t20250424_7610806.html",
     ),
+    # DOAJ's article feed also uses romanized titles for these journals.
+    (
+        "高压电器",
+        "High Voltage Apparatus",
+        "1001-1609",
+        "电气工程",
+        "https://www.zgydq.com/zh/home/",
+    ),
+    (
+        "辽宁工程技术大学学报（自然科学版）",
+        "Journal of Liaoning Technical University. Natural Science Edition",
+        "1008-0562",
+        "工程与自然科学",
+        "https://www.lntu.edu.cn/info/1027/14071.htm",
+    ),
+    (
+        "四川大学学报（自然科学版）",
+        "Journal of Sichuan University. Natural Science Edition",
+        "0490-6756",
+        "自然科学",
+        "https://science.scu.edu.cn/zh/info/12025/",
+    ),
 )
 
 _ALIASES = {
     "1000-6818": ("Acta Physico Chimica Sinica", "Wuli Huaxue Xuebao"),
     "0567-7351": ("Huaxue Xuebao",),
     "0253-2786": ("Youji Huaxue",),
+    "0251-0790": ("Gaodeng xuexiao huaxue xuebao",),
     "1005-281X": ("Huaxue Jinzhan",),
+    "1000-6613": ("Huagong jinzhan",),
+    "0253-9837": ("Cuihua xuebao",),
     "1000-324X": ("Wuji Cailiao Xuebao",),
+    "1005-3093": ("Cailiao yanjiu xuebao",),
+    "0412-1961": ("Jinshu xuebao",),
     "1000-3290": ("Wuli Xuebao",),
+    "0438-1157": ("Huagong xuebao",),
     "1004-9541": ("中国化学工程学报",),
+    "2095-4239": ("Chuneng kexue yu jishu",),
     "2095-4956": ("能源化学", "能源化学（英文）"),
     "0256-7679": ("高分子科学（英文版）",),
     "1005-0302": ("材料科学技术（英文）", "Journal of Materials Science and Technology"),
@@ -378,6 +407,16 @@ _ALIASES = {
     "2772-6835": ("储能与节能",),
     "2791-0091": ("纳米能源研究",),
     "1007-4252": ("Gongneng cailiao yu qijian xuebao",),
+    "1001-1609": ("Gaoya dianqi",),
+    "1008-0562": (
+        "Liaoning Gongcheng Jishu Daxue Xuebao. Ziran Kexue Ban",
+        "辽宁工程技术大学学报. 自然科学版",
+    ),
+    "0490-6756": (
+        "四川大学学报. 自然科学版",
+        "Sichuan Daxue Xuebao, Ziran Kexue ban",
+        "Acta Scientiarum Naturalium Universitatis Szechuanensis",
+    ),
 }
 # Supplementary identifiers are scoped to the same journal and publication country.
 _EXTRA_ISSNS = {"2791-0091": ("2790-8119",)}
@@ -411,6 +450,8 @@ _LANGUAGES = {
             "1005-829X",
             "2096-5125",
             "1007-4252",
+            "1001-1609",
+            "1008-0562",
         )
     },
     **{
@@ -439,6 +480,7 @@ _LANGUAGES = {
     "1000-6818": ("zh", "en"),
     "0567-7351": ("zh", "en"),
     "0253-2786": ("zh", "en"),
+    "0490-6756": ("zh", "en"),
 }
 
 

@@ -35,19 +35,40 @@ _PUBLISHERS = {
 
 
 class Records(list):
-    def __init__(self, rows=(), *, status="ok", message="", rate_limited=False):
+    def __init__(
+        self, rows=(), *, status="ok", message="", rate_limited=False, retry_after_seconds=None
+    ):
         super().__init__(rows)
         self.status = status
         self.warnings = [message] if message else []
         self.rate_limited = rate_limited
+        self.retry_after_seconds = retry_after_seconds
 
 
 class _RateLimited(Exception):
-    pass
+    def __init__(self, header=None):
+        super().__init__("上游限流")
+        self.seconds = (
+            int(header) if isinstance(header, str) and re.fullmatch("[0-9]{1,6}", header) else None
+        )
 
 
 class _OutsideDateWindow(Exception):
     """A valid article whose publication date does not fit the local date range."""
+
+
+class _PageMismatch(Exception):
+    """The upstream response explicitly identifies a different page."""
+
+
+def _check_page(metadata, expected):
+    # Some older responses have no paging metadata. An explicit contradiction
+    # must not be attached to the requested page as bibliographic evidence.
+    if not isinstance(metadata, dict):
+        raise _PageMismatch
+    for field, value in expected.items():
+        if field in metadata and (type(metadata[field]) is not int or metadata[field] != value):
+            raise _PageMismatch
 
 
 def _read_json(host, params):
@@ -66,14 +87,14 @@ def _read_json(host, params):
             "GET",
             doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params),
             headers={
-                "User-Agent": "MolWeave/0.5 (+https://github.com/JuuWaii/molweave)",
+                "User-Agent": "MolWeave/0.6 (+https://github.com/JuuWaii/molweave)",
                 "Accept": "application/json",
             },
         )
         set_remaining()
         response = conn.getresponse()
         if response.status == 429:
-            raise _RateLimited
+            raise _RateLimited(getattr(response, "headers", {}).get("Retry-After"))
         if response.status != 200 or response.headers.get_content_type() != "application/json":
             raise ValueError("服务未返回题录")
         body = bytearray()
@@ -96,6 +117,7 @@ def _request(params):
     data = _read_json(HOST, params)
     if not isinstance(data.get("results"), list):
         raise TypeError("未识别的 OpenAlex 题录响应")
+    _check_page(data.get("meta", {}), {"page": params.get("page", 1), "per_page": params["per_page"]})
     return data["results"][: params["per_page"]]
 
 
@@ -103,6 +125,7 @@ def _request_doaj(params):
     data = _read_json(DOAJ_HOST, params)
     if not isinstance(data.get("results"), list):
         raise TypeError("未识别的 DOAJ 文章响应")
+    _check_page(data, {"page": params.get("page", 1), "pageSize": params["pageSize"]})
     return data["results"][: params["pageSize"]]
 
 
@@ -115,6 +138,8 @@ def _request_crossref(params):
         or not isinstance(message.get("items"), list)
     ):
         raise ValueError("未识别的 Crossref 题录响应")
+    _check_page(message.get("query", {}), {"start-index": params.get("offset", 0)})
+    _check_page(message, {"items-per-page": params["rows"]})
     return message["items"][: params["rows"]]
 
 
@@ -346,18 +371,21 @@ def retrieve(query, start, end):
         items = fetch(query["params"])
     except TimeoutError:
         return Records(status="timeout", message="国内期刊检索超时，请稍后重新预览。")
-    except _RateLimited:
+    except _PageMismatch:
+        return Records(status="error", message=f"{provider} 返回的分页信息与本次预览不符，未采用该页。")
+    except _RateLimited as exc:
         return Records(
             status="error" if provider == "OpenAlex" else "rate_limited",
             message=f"国内期刊的 {provider} 公共查询额度受限，请稍后重新预览。",
             rate_limited=True,
+            retry_after_seconds=exc.seconds,
         )
     except (OSError, HTTPException, ValueError, TypeError, RecursionError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
     selected = {code: j for j in catalog() for code in j["issns"]}
     rows, seen = [], set()
     excluded_by_date = 0
-    for item in items:
+    for position, item in enumerate(items, 1):
         try:
             row = parse_item(item, selected, query, start, end)
         except _OutsideDateWindow:
@@ -369,6 +397,8 @@ def retrieve(query, start, end):
             continue
         key = row["doi"] or row["source_id"]
         if key not in seen:
+            # A position in the upstream page survives local filtering and reordering.
+            row.update(page=query["page"], limit=query["limit"], position=position)
             rows.append(row)
             seen.add(key)
     if not rows and items and excluded_by_date == len(items):
