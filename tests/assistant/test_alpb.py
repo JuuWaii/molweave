@@ -299,6 +299,26 @@ def test_pair_prompt_keeps_three_method_terms_without_inviting_expansion(monkeyp
     assert calls[0]["messages"] == view["messages"]
 
 
+def test_pair_prompt_preserves_json_types_and_rejects_flattened_arrays():
+    view = assistant.preview(*_case(), run_id=RID)
+    prompt = view["messages"][0]["content"]
+    assert "explanation 是字符串" in prompt
+    assert "warnings 必须是含一条中文复核建议的字符串数组" in prompt
+    assert "terms 和 evidence_ids 也必须保留示例的数组类型" in prompt
+    answer = _reply(view)
+    assert isinstance(answer["explanation"], str)
+    assert isinstance(answer["warnings"], list) and len(answer["warnings"]) == 1
+    assert isinstance(answer["warnings"][0], str) and answer["evidence_ids"] == []
+    for invalid in (
+        {"explanation": [answer["explanation"]]},
+        {"warnings": answer["warnings"][0]},
+        {"terms": answer["terms"][0]},
+        {"evidence_ids": "[]"},
+    ):
+        with pytest.raises(RuntimeError, match="格式不符"):
+            _protocol.parse_response(envelope(answer | invalid), [], (), summary=view["result_summary"])
+
+
 def test_pair_rejects_expanded_terms_instead_of_dropping_free_energy():
     view = assistant.preview(*_case(), run_id=RID)
     answer = _reply(view)

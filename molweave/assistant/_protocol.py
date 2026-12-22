@@ -46,7 +46,9 @@ _RESULT_FORMAT = """下方是本次的合规示例。请结合可用信息调整
 terms 使用英文检索短语，不用字段名、下划线或单位。
 """
 _ALPB_FORMAT = """
-按下方格式回复，只改写 explanation 和 warnings 中的两句定性中文，evidence_ids 保持为空数组。
+按下方格式回复，只改写两句定性中文，保留所有字段的 JSON 类型。
+explanation 是字符串。warnings 必须是含一条中文复核建议的字符串数组，不能写成字符串。
+terms 和 evidence_ids 也必须保留示例的数组类型，evidence_ids 保持为空数组。
 terms 必须按顺序原样保留下方三个英文方法短语，不增删、不改写，不补充物理量或体系名称。
 """
 _TERMS = """
