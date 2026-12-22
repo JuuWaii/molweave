@@ -1,6 +1,41 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.4.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.5.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.5.0 · 松弛后频率核验、方案保护与 DOAJ
+
+以下路径相对 `/api/projects/{pid}`，均为同源 POST 请求。预览在本机完成。预览凭证一次有效，最长十分钟，绑定用途、项目、保存版本、已选方案和实际参数。计算、联网与仅生成草稿的授权分别处理。不得上传路径、命令行、任意振型或替代末态。
+
+### 从已收敛的有限气相分子或团簇核验局部曲率
+
+当前方案必须是 `xtb-gfn2` 或 `rdkit-conformers`。唯一来源是用户指定的本机 `xtb-relax` 成功记录，包含电子与几何双收敛、经核验的初始结构、来源批次（如有）、完整梯度日志与末态 XYZ。可读 0.4.0 存档。限制为单体系 s1、2–32 个支持的原子、非周期、气相、闭壳层基态单重态。每次请求重新校验所属项目、当前方案与实际文件。
+
+| 请求 | 输入与输出 |
+| --- | --- |
+| `/xtb/frequencies/preview` | `{plan_id,source_run_id}` 指向松弛记录。返回 `preview_id,ready,source_run_id,system_id,system_name,xyz,sha256,atom_count,charge,multiplicity,method,basis,purpose,assumptions,warnings,steps_angstrom,max_evaluations,timeout,max_force_eh_bohr,force_threshold_eh_bohr`，包含原松弛末态最大力。 |
+| `/xtb/frequencies/run` | 原请求加 `preview_id,consent:true`，返回 Job。排队后重核。只启动内置独立 worker，通过已配置的 tblite 0.8.0 计算。 |
+| `/xtb/frequencies/mode` | `{plan_id,run_id,mode_index}` 指向成功频率核验及从 1 起的振型编号。返回 `mode_index,frequency_cm1,check_frequency_cm1,delta_cm1,uncertain,xyz,trajectory_xyz,image_base64,caption,analysis,warnings`。PNG 是纯 base64，XYZ 是 21 帧位移示意。 |
+| `/xtb/frequencies/download` | 同上。只返回所选模式的 ZIP，包含 `mode.json,geometry.xyz,mode.xyz,mode.vmd`、图文、方向表、许可与校验表。 |
+| `/xtb/frequencies/displace/preview` | 同一振型请求加整数 `sign` 为 1 或 −1。返回模式、相位、最大位移 0.1 Å、`xyz,sha256,geometry_sha256,charge,multiplicity,warnings,preview_id`。 |
+| `/xtb/frequencies/displace` | 同一方向请求加 `preview_id,confirmed:true`，返回已核对的位移和 `system_name,project`。project 是待编辑的 NewProject，不自动新建、覆盖、松弛或授权。 |
+
+- `chemistry.frequency_xtb_plan(project)` 生成独立子步骤 `xtb-frequencies`。中心最大原子力上限 0.0005 Eh/bohr。以 ±0.005 和 ±0.010 Å 作两组中心差分。一次中心评估加 12N 次位移，共 25–385 次，600 秒。天然元素标准原子量，投影 5 或 6 个刚体自由度。退化、近线性难以区分、力超限或未完整通过时不发布频率表。简并或换序时不能假设相同序号对应同一运动。
+- `compute.run_xtb_frequencies(project,plan,out_dir,*,xyz,max_evaluations,timeout=600)` 返回标准产物及原始结果。成功时 `modes` 按有符号波数升序排列，每项含 `index,frequency_cm1,check_frequency_cm1,delta_cm1,uncertain,displacements`。负值代表虚频。方向为质量反加权的笛卡尔 Nx3 向量，最大原子模长为 1。主值绝对值小于 100 cm⁻¹ 计低频。任一步长低频、两值异号或含零、绝对差超过 max(5 cm⁻¹, 主值绝对值的 1%) 均标记待复核。
+- `ensemble.summarize_frequencies(project,plan,out_dir,*,xyz,result)` 产生摘要、CSV、图和警告。工作台追加 `engine=source=calculation_plan_id="xtb-frequencies"`，保留主方案及之前所有结果。摘要保留波数和差值，省略逐原子方向，增加 `source_run_id,source_max_force_eh_bohr,mode_count,negative_count,low_count,uncertain_count`。失败时各计数为空，`modes=[]`。可用 `render_frequency_mode(...,mode_index=...)` 与 `displace_frequency_mode(project,plan,*,xyz,result,mode_index,sign)` 生成只读产物。
+- 每次归档到 `results/<run_id>/xtb-frequencies/` 下的 `input/geometry.xyz`、`input/snapshot.json`、`output/`、`records/frequencies.json` 和 `analysis/`。成功时包含原始梯度、双步长 Hessian、`modes.csv` 和 `mode-vectors.csv`。主 ZIP 的 manifest 增加 `xtb_frequencies_count`。复查和成功记录导出时由 `compute.verify_xtb_relaxation` 与 `compute.verify_xtb_frequencies` 重放存档，不启动外部引擎。
+- AI 结果预览和发送前分别重核。仅限 `include_system=false`，只传经验证的计数、中心最大原子力和固定方法与局限。不带入逐模波数、原子、向量、标识、路径、猜测或文献。频率、振型和位移均不自动解释为极小值、过渡态、反应路径、速率、自由能或光谱强度。
+
+### 保护已有选择
+
+- `/select/preview {plan_id}` 以目标方案返回 `plan_id,current_plan_id,requires_confirmation,counts,warnings,preview_id`。计数包括 `results,files,selected_literature,selected_bibliography,searches,reviews,curated`，files 不含结构原件。确认重置之前无写入。
+- `/select {plan_id}` 初选或重复选择当前方案无需凭证。切换方案如已有计算、结果文件、文献勾选、检索导入或核对记录，必须加 `preview_id,confirmed:true`。缺少预览返回 409，未确认返回 403。切换重置结果、检索、核对和勾选，保留项目分区表与按方案独立的普通副本。
+- `/fork {plan_id}` 返回 `plan_id,project,warnings`。只读 NewProject 草稿含名称、原始体系输入、研究方向和溶剂。用户核对后通过 `POST /api/projects` 创建独立项目，重新确认目标方案。无笔记、题录、授权、核验、分区或结果迁移。
+
+### DOAJ 来源与国内期刊目录
+
+可选 sources 扩展至 1–7 个，新增 `doaj` 和 `cn_doaj`。默认仍为 Crossref 和 Europe PMC。两入口共用 DOAJ 文章端点、请求预算与去重归属，仅按用户选择与精确预览发送。保留独立 `sources,source_records` 与共用 `upstreams`。不会因为重复、开放获取或目录命中自动核准分区、SCIE、作者、研究质量或原文方法。
+
+国内目录在 `/api/bootstrap` 的 cnjournals 中提供 `aliases,issns,languages` 以供本机过滤。期刊语种与文章语种分别保存。国内 `cnjournals.preview_doaj(terms,date_from,date_to,limit)` 和 `search_doaj` 按真实 ISSN 限定，结果在本机再核实刊名、日期和目录匹配。通用与国内接口均沿用 `/literature/preview` 和 `/literature` 的独立确认。普通题录与严格证据继续分别选择和导出。
 
 ## 0.4.0 · 局部松弛与普通书目
 
@@ -156,7 +191,7 @@
 
 - GET /api/bootstrap → {version,token,examples:[{name,direction,solvent,systems,description}],projects:[{id,name,direction,updated_at,selected_plan_id}],capabilities:{pyscf:{available,detail},gaussian:{available,detail},vmd:{available,detail}}}。首例为本文水二聚体，其他含光谱、溶剂、反应示例。示例选择后可编辑。时间 ISO 8601。
 - POST /api/projects {name,direction,solvent,systems} → Project，输入不含 id。解析并预览、生成候选方案，分析修改后的输入新建项目。GET /api/projects/{id} → Project。项目有 updated_at，files 每项另有 id,url，figures 另有 url。直接使用 url 获取图片及下载。
-- POST /api/projects/{id}/select {plan_id} → Project，确认一个方案并生成文件、离线推荐、清空此前方案关联的选择及结果。前端对已有结果提示确认。ready=false 不得选。选定后再做其余操作。
+- POST /api/projects/{id}/select {plan_id} → Project，确认一个方案并生成文件、离线推荐、清空此前方案关联的选择及结果。0.5 起受保护的数据需先预览并确认重置。ready=false 仅供规划。选定后再做其余操作。
 - POST /api/projects/{id}/literature {online:true,consent:true} → Project，在线扩展，逐次明示授权，仅传受控方法词。POST /api/projects/{id}/references {ids:["…"]} → Project 保存勾选，允许 []，只可选择 verified=true。
 - POST /api/projects/{id}/import {system_id:"s1",text:"Gaussian 输出日志文本"} → Project，前端读取本机 log/out 文本，最多 10 MiB。不接受文件路径。
 - POST /api/projects/{id}/run {engine:"pyscf",consent:true} → Job。engine=pyscf|gaussian|vmd，一次一确认，禁止自动运行，需引擎 available 且为计划 engines 成员（vmd 除外）。GET /api/jobs/{job_id} → Job = {id,project_id,status:"queued"|"running"|"success"|"failed",message:"…"}。结束后重新 GET 项目；任务期间该项目写操作返回 409。
