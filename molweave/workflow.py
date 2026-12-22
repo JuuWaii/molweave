@@ -195,6 +195,31 @@ def import_bibliography(store, p, request):
     return p
 
 
+def doi_preview(p, request):
+    same_plan(p, request)
+    return literature.preview_dois(request.dois)
+
+
+def lookup_dois(store, p, request, previews):
+    if not request.consent:
+        raise Forbidden("DOI 补录需单独授权本次向 Crossref 查询")
+    view = doi_preview(p, request)
+    previews.consume("doi", p, view, request.preview_id)
+    refs = literature.lookup_dois(p, selected(p), dois=view["dois"], online=True)
+    result = records.add_search(p, refs, {**view, "terms": []})
+    event(
+        p,
+        "search",
+        plan_id=request.plan_id,
+        online=True,
+        kind="doi",
+        sources=result["sources"],
+        added=result["added"],
+    )
+    store.save(p)
+    return p
+
+
 def select_bibliography(store, p, request):
     plan = same_plan(p, request)
     p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
@@ -209,14 +234,34 @@ def assistant_preview(p, request):
     plan = same_plan(p, request)
     # Recheck the rolling time window and rankings even when reopening an older project.
     current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
-    return assistant.preview(current, plan, include_system=request.include_system)
+    if request.run_id is None:
+        return assistant.preview(current, plan, include_system=request.include_system)
+    results = [r for r in p["results"] if r.get("run_id") == request.run_id]
+    if len(results) != 1:
+        raise Conflict("请重新选择本项目中可核对的单次计算记录")
+    result = results[0]
+    if (
+        result.get("plan_id") != plan["id"]
+        or result.get("status") != "success"
+        or result.get("source") not in {"xtb", "xtb-batch", "pyscf"}
+        or result.get("source") != result.get("engine")
+        or result.get("comparison")
+        or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
+    ):
+        raise Conflict("只可解读当前方案内已完成的 xTB 或 PySCF 计算")
+    view = assistant.preview(
+        current, plan, include_system=request.include_system, run_id=request.run_id
+    )
+    return {**view, "run_id": request.run_id}
 
 
 def explain(p, request, previews):
     if not request.consent:
-        raise Forbidden("解释方案需要本次单独授权")
+        raise Forbidden("AI 解读需要本次单独授权")
     view = assistant_preview(p, request)
     previews.consume("assistant", p, view, request.preview_id)
+    # Only the local ticket uses the record ID. Hand the model client the redacted view.
+    view.pop("run_id", None)
     key = request.api_key.get_secret_value() if request.api_key else None
     try:
         result = assistant.advise(view, api_key=key, timeout=45)
@@ -340,7 +385,7 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
             comparison=True,
         )
-    elif results and source not in {"rdkit", "trajectory"}:
+    elif results and source not in {"rdkit", "trajectory", "xtb-batch"}:
         bundle.collect(
             f"results/{run_id}/figures",
             "result",

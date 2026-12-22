@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import __version__, assistant, cnjournals, literature, records, workflow
+from . import __version__, assistant, batches, chemistry, cnjournals, literature, records, workflow
 from .attribution import ATTRIBUTION, notices
 from .consent import Previews
 from .examples import EXAMPLES, TRAJECTORY
@@ -25,7 +25,11 @@ from .models import (
     Advice,
     ArticleReview,
     AssistantPreview,
+    BatchPreview,
+    BatchRun,
     BibliographyChoice,
+    DoiLookup,
+    DoiPreview,
     ImportBibliography,
     ImportCube,
     ImportLog,
@@ -179,6 +183,7 @@ def create_app(home=None):
             "attribution": ATTRIBUTION,
             "token": token,
             "examples": EXAMPLES,
+            "xtb_batch_example": chemistry.xtb_batch_example(),
             "trajectory_example": TRAJECTORY,
             "projects": store.summaries(),
             "capabilities": workflow.capabilities(),
@@ -233,6 +238,16 @@ def create_app(home=None):
         with jobs.writing(pid) as p:
             return public_project(workflow.lookup(store, p, request, previews))
 
+    @app.post(route + "/literature/doi/preview")
+    def doi_preview(pid: str, request: DoiPreview):
+        project = store.load(pid)
+        return previews.issue("doi", project, workflow.doi_preview(project, request))
+
+    @app.post(route + "/literature/doi")
+    def lookup_dois(pid: str, request: DoiLookup):
+        with jobs.writing(pid) as p:
+            return public_project(workflow.lookup_dois(store, p, request, previews))
+
     @app.post(route + "/literature/import")
     def import_bibliography(pid: str, request: ImportBibliography):
         return change(pid, workflow.import_bibliography, request)
@@ -266,7 +281,8 @@ def create_app(home=None):
     @app.post(route + "/assistant/preview")
     def assistant_preview(pid: str, request: AssistantPreview):
         project = store.load(pid)
-        return previews.issue("assistant", project, workflow.assistant_preview(project, request))
+        view = workflow.assistant_preview(project, request)
+        return previews.issue("assistant", project, view)
 
     @app.post(route + "/assistant")
     def advice(pid: str, request: Advice):
@@ -283,6 +299,15 @@ def create_app(home=None):
     @app.post(route + "/trajectory")
     def trajectory(pid: str, request: Trajectory):
         return change(pid, workflow.trajectory, request)
+
+    @app.post(route + "/xtb/preview")
+    def batch_preview(pid: str, request: BatchPreview):
+        project = store.load(pid)
+        return previews.issue("xtb-batch", project, batches.prepare(store, project, request).view)
+
+    @app.post(route + "/xtb/run")
+    def start_batch(pid: str, request: BatchRun):
+        return jobs.submit(pid, request, previews=previews)
 
     @app.post(route + "/run")
     def start(pid: str, request: StartJob):

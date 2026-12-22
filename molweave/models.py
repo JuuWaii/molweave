@@ -90,8 +90,8 @@ class SearchOptions(Payload):
     terms: list[Annotated[str, Field(min_length=1, max_length=96)]] | None = Field(
         default=None, min_length=1, max_length=12
     )
-    sources: list[Literal["crossref", "europe_pmc", "openalex", "cnjournals"]] | None = Field(
-        default=None, min_length=1, max_length=4
+    sources: list[Literal["crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref"]] | None = (
+        Field(default=None, min_length=1, max_length=5)
     )
     date_from: str | None = Field(default=None, max_length=10)
     date_to: str | None = Field(default=None, max_length=10)
@@ -110,6 +110,15 @@ class Lookup(SearchOptions):
     consent: bool
     plan_id: str | None = Field(default=None, max_length=128)
     preview_id: str | None = Field(default=None, max_length=128)
+
+
+class DoiPreview(PlanChoice):
+    dois: list[Annotated[str, Field(min_length=1, max_length=320)]] = Field(min_length=1, max_length=8)
+
+
+class DoiLookup(DoiPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
 
 
 class ImportBibliography(PlanChoice):
@@ -131,6 +140,7 @@ class BibliographyChoice(PlanChoice):
 
 class AssistantPreview(PlanChoice):
     include_system: bool = False
+    run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
 
 
 class Advice(AssistantPreview):
@@ -161,6 +171,31 @@ class Trajectory(Payload):
 class StartJob(Payload):
     engine: Literal["gaussian", "pyscf", "vmd", "cp2k", "rdkit", "pymol", "xtb"]
     plan_id: str | None = Field(default=None, max_length=128)
+    consent: bool
+
+
+class BatchPreview(PlanChoice):
+    source: Literal["xyz", "rdkit"]
+    source_run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
+    text: str | None = Field(default=None, min_length=1, max_length=1_000_000)
+    indices: list[Annotated[int, Field(ge=1, le=512)]] | None = Field(
+        default=None, min_length=2, max_length=8
+    )
+
+    @model_validator(mode="after")
+    def input_source(self):
+        if self.source == "xyz":
+            if not self.text or self.source_run_id is not None or self.indices is not None:
+                raise ValueError("上传多帧 XYZ 时请只提供文本")
+        elif not self.source_run_id or self.text is not None:
+            raise ValueError("复算构象时请选择本项目中的 RDKit 记录，不能另传文本")
+        if self.indices is not None and len(set(self.indices)) != len(self.indices):
+            raise ValueError("代表构象的序号不能重复")
+        return self
+
+
+class BatchRun(BatchPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
     consent: bool
 
 

@@ -4,7 +4,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import workflow
+from . import batches, workflow
+from .models import BatchRun
 from .storage import Conflict, Missing, check_id, uid
 
 
@@ -44,12 +45,15 @@ class Jobs:
                 raise Missing("未找到任务，重启服务后请直接检查项目结果")
             return self.items[key].copy()
 
-    def submit(self, pid, request):
+    def submit(self, pid, request, *, previews=None):
         self.claim(pid)
         jid = uid()
         try:
             p = self.store.load(pid)
-            workflow.authorize(p, request)
+            if isinstance(request, BatchRun):
+                request = batches.authorize(self.store, p, request, previews)
+            else:
+                workflow.authorize(p, request)
             with self.lock:
                 if sum(j["status"] in {"queued", "running"} for j in self.items.values()) >= 4:
                     raise Conflict("本地计算队列已满，请稍后再试")
@@ -77,7 +81,8 @@ class Jobs:
             self.items[jid].update(status="running", message="正在本机执行")
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
-            if workflow.run(self.store, p, request):
+            runner = batches.run if isinstance(request, batches.Batch) else workflow.run
+            if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
             else:
                 message = "计算未完整成功，请查看项目中的输出和警告"

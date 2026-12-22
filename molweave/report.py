@@ -54,6 +54,7 @@ RUN_NAMES = {
     "cp2k": "本机 CP2K",
     "pyscf": "本机 PySCF",
     "xtb": "本机 GFN2-xTB · 气相固定几何",
+    "xtb-batch": "本机 GFN2-xTB · 多构型固定几何比较",
     "gaussian": "本机 Gaussian",
     "import": "导入的外部日志",
 }
@@ -227,6 +228,9 @@ def history_item(hit):
     if hit.get("kind") == "import":
         detail = f"本地导入 · {sources} · {hit['format']}"
         dates = "按导入题录"
+    elif hit.get("kind") == "doi":
+        detail = f"{sources} · DOI 精确补录 · " + " / ".join(hit["dois"])
+        dates = "不限年份"
     else:
         detail = sources + " · " + (" / ".join(hit["terms"]) or "固定主题词")
         start = hit.get("date_from")
@@ -237,6 +241,50 @@ def history_item(hit):
     stamp = hit["time"][:19].replace("T", " ") + " UTC"
     counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
     return detail, f"{stamp} · {dates} · {counts}", []
+
+
+def batch_table(doc, result, files):
+    if result["batch_source"] == "rdkit":
+        doc.line(
+            f"从 RDKit 记录 {result['source_run_id']} 读取所选代表构象。"
+            "这里只比较 GFN2-xTB 单点能，不与 MMFF94s 势能相减。所选方案的文献不自动适用于本次复算。"
+        )
+    else:
+        doc.line("来源为本次上传或粘贴的多帧 XYZ，按输入顺序编号。")
+    doc.line(
+        f"每帧 {result['atom_count']} 个原子，总电荷 {result['charge']:+d}，单重态。"
+        "仅作相同组成与电子态的固定几何初筛。未进行结构优化、零点能及热力学校正，不能据此推断自由能或构象布居。"
+    )
+    complete = result["complete"]
+    if not complete:
+        doc.line("部分或全部帧未完成。仅列出可核对的原始数值，不给出最低帧、相对能或排名。", "aside")
+    rows = []
+    for row in result["frames"]:
+        ok = row["status"] == "success"
+        rows.append(
+            [
+                row["frame_index"],
+                row["source_index"],
+                "成功" if ok else row.get("summary") or "未完成",
+                format(row["energy_eh"], ".13g") if ok else "—",
+                display_value(row["relative_kj_mol"]) if complete else "—",
+                display_value(row["max_force_eh_bohr"]) if ok else "—",
+            ]
+        )
+    doc.table(
+        ["批次帧", "来源序号", "状态", "总能 / Eh", "相对能 / kJ·mol⁻¹", "最大原子力 / Eh·Bohr⁻¹"], rows
+    )
+    doc.line("相对能由未舍入的总能计算。峰值为该帧各原子力矢量模长的最大值。", "small")
+    links = {
+        "input/snapshot.json": "计算条件与来源",
+        "input/frames.xyz": "本批计算坐标",
+        "records/frames.json": "逐帧原始记录",
+        "comparison/s1-xtb-batch.csv": "比较表 CSV",
+        "comparison/s1-xtb-batch-lowest.xyz": "最低能输入帧 XYZ",
+    }
+    prefix = f"results/{result['run_id']}/xtb-batch/"
+    paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
+    doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
 def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
@@ -325,6 +373,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
                 [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
             )
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
+        if result["source"] == "xtb-batch":
+            batch_table(doc, result, p["files"])
         doc.items(result.get("warnings", []))
     for fig in p["figures"]:
         if fig["scope"] != "structure":
@@ -476,6 +526,10 @@ def make_archive(store, p):
                     "candidate_count": data["candidate_count"],
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
+                    "xtb_frame_count": sum(
+                        r["frame_count"] for r in p["results"] if r["source"] == "xtb-batch"
+                    ),
                     "comparison_count": sum(bool(r.get("comparison")) for r in p["results"]),
                     "files": sorted([*checks, *files, "manifest.json", "SHA256SUMS"]),
                 }

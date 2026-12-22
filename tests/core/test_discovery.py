@@ -401,3 +401,76 @@ def test_unsafe_candidates_are_exported_as_text_and_never_run(desk):
     desk.send("/bibliography", {**desk.plan, "ids": [record["id"]]}, 409)
     assert "Test" in desk.read("/candidates.csv").decode()
     desk.read("/candidates.html", 404)
+
+
+def test_five_entries_preview_and_separate_doi_tickets(desk, monkeypatch):
+    from molweave.literature import doi
+
+    portal = "/literature/doi"
+    target = "10.5555/test-fixture"
+    other = "10.5555/no-match"
+    args = {**desk.plan, "dois": [target, other]}
+    calls = []
+
+    def request(identifier, deadline):
+        calls.append(identifier)
+        # The second envelope deliberately returns a different DOI.
+        return {
+            "status": "ok",
+            "message-type": "work",
+            "message": {
+                "DOI": target,
+                "title": ["离线测试题录"],
+                "type": "journal-article",
+                "author": [{"family": "测试甲"}],
+                "container-title": ["合成测试刊"],
+                "published-online": {"date-parts": [[2007, 7, 24]]},
+                "volume": "13",
+                "page": "20-23",
+            },
+        }
+
+    monkeypatch.setattr(doi, "_request_doi", request)
+    sources = ["crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref"]
+    search = desk.query(sources=sources, terms=["物理化学学报", "氢键"])
+    assert search["sources"] == sources
+    desk.send(portal + "/preview", {**args, "dois": ["https://example.invalid/" + target]}, 422)
+    desk.send(portal + "/preview", {**args, "dois": [target] * 9}, 422)
+    desk.send(portal + "/preview", {**args, "plan_id": "other"}, 409)
+
+    def approval():
+        raw = {**args, "dois": ["https://doi.org/" + target.upper(), target, other]}
+        view = desk.send(portal + "/preview", raw)
+        assert view["dois"] == args["dois"] and view["sources"] == ["crossref"]
+        assert "private-fixture-name" not in json.dumps(view)
+        assert [q["url"] for q in view["queries"]] == [
+            "https://api.crossref.org/works/" + k for k in args["dois"]
+        ]
+        return {**args, "preview_id": view["preview_id"], "consent": True}
+
+    desk.send(portal, {**approval(), "consent": False}, 403)
+    desk.send(portal, {**approval(), "preview_id": search["preview_id"]}, 409)
+    desk.send(portal, {**approval(), "dois": [target]}, 409)
+    desk.send("/literature", {**search, "preview_id": approval()["preview_id"]}, 409)
+    approved = approval()
+    assert not calls
+    p = desk.send(portal, approved)
+    desk.send(portal, approved, 409)
+    assert calls == [target, other]
+    (record,) = p["search_history"]
+    assert record["kind"] == "doi" and record["terms"] == [] and record["dois"] == args["dois"]
+    assert record["added"] == 1 and record["returned"] == 1
+    assert [x["status"] for x in record["providers"]] == ["ok", "mismatch"]
+    (ref,) = [r for r in p["literature"] if r["doi"] == target]
+    assert not ref["verified"] and not ref["in_window"] and ref["bibliography_exportable"]
+    desk.send("/references", {"ids": [ref["id"]]}, 422)
+    desk.send("/bibliography", {**desk.plan, "ids": [ref["id"]]})
+    files = desk.archive()
+    assert not json.loads(files["metadata/evidence.json"])
+    assert json.loads(files["metadata/searches.json"]) == [record]
+    assert "DOI 精确补录" in files["report.html"].decode() and target in files["report.html"].decode()
+    for ext in ("ris", "enw"):
+        assert any(
+            k.startswith("bibliography/") and k.endswith("." + ext) and target.encode() in body
+            for k, body in files.items()
+        )

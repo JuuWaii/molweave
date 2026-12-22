@@ -15,7 +15,8 @@ PROVIDERS = {
     "crossref": "Crossref",
     "europe_pmc": "Europe PMC",
     "openalex": "OpenAlex",
-    "cnjournals": "国内期刊",
+    "cnjournals": "国内期刊（OpenAlex）",
+    "cn_crossref": "国内期刊（Crossref）",
     "cnki": "中国知网",
     "wanfang": "万方",
     "vip": "维普",
@@ -73,11 +74,11 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
     info = getattr(refs, "search_info", {}) or {}
     record = {
         k: view[k]
-        for k in ("terms", "sources", "queries", "date_from", "date_to", "limit", "format")
+        for k in ("terms", "sources", "queries", "date_from", "date_to", "limit", "format", "dois")
         if k in view
     }
     record.update(
-        kind="import" if imported is not None else "online",
+        kind="import" if imported is not None else "doi" if "dois" in view else "online",
         time=timestamp(),
         added=added,
         total=len(project["literature"]),
