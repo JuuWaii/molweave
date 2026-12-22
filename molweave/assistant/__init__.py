@@ -67,7 +67,13 @@ def _body(view, target):
         if (
             mode not in ("plan", "result")
             or ("result_summary" in view) != result
+            or (result and not isinstance(view["result_summary"], dict))
             or (result and encode(view["result_summary"]) != encode(data["result_summary"]))
+            or (
+                result
+                and view["result_summary"]["engine"] == "xtb-relax"
+                and ("system" in data or data["evidence"] != [])
+            )
             or role != instruction("system" in data, summary=view.get("result_summary"))
             or user["role"] != "user"
             or set(data) - {"system"} != required

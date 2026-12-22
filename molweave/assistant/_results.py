@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
+import re
 
+from .. import chemistry
 from ..compute._common import EH_KJ, ELEMENTS
 
 _LEVELS = {
@@ -16,6 +19,12 @@ _INVALID = "结果字段缺失、数值无效或与当前方案、体系不一�
 _FIXED = "气相固定几何单点，未进行几何优化、频率或热力学校正。不能据此认定平衡结构或自由能。"
 _XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
 _RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
+_RELAX_FORCE = 0.0005
+_RELAX_LIMITS = (
+    "实验性气相局部松弛。SCC 只检查电子自洽，几何判据另检查最大原子力向量的模长。",
+    "本次未算振动频率，尚未验证局部极小值。可在同一理论水平下复核振动模式及虚频。",
+    "起止总能差仅描述这次松弛，不能由此推断自由能、稳定性、全局最低点或反应路径。",
+)
 
 
 class _Ineligible(ValueError):
@@ -234,11 +243,133 @@ def _pyscf(row, structure, out):
     )
 
 
+def _relax_origin(project, plan, row):
+    """Check project manifest linkage. Only the service has access to the actual files."""
+    rid = row["run_id"]
+    _check(re.fullmatch(r"[0-9a-f]{12}", rid))
+    prefix = f"results/{rid}/xtb-relax/"
+    bundles = set()
+    for path in (
+        "input/start.xyz",
+        "input/snapshot.json",
+        "records/relaxation.json",
+        "analysis/relaxed.xyz",
+    ):
+        (item,) = [f for f in project["files"] if f.get("path") == prefix + path]
+        _check(
+            item["scope"] == "result"
+            and item["run_id"] == rid
+            and re.fullmatch(r"[0-9a-f]{32}", item["bundle"])
+            and re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+        )
+        bundles.add(item["bundle"])
+        if path == "input/start.xyz":
+            _check(row["start_sha256"] == item["sha256"])
+        if path == "analysis/relaxed.xyz":
+            _check(row["relaxed_sha256"] == item["sha256"])
+    _check(len(bundles) == 1)
+    _check(re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"]))
+    if row["start_source"] == "structure":
+        _check(
+            plan["id"] == "xtb-gfn2"
+            and row["source_sha256"]
+            == hashlib.sha256(project["systems"][0]["text"].encode("utf-8")).hexdigest()
+            and all(row.get(k) is None for k in ("source_run_id", "frame_index", "source_index"))
+        )
+        return
+    _check(row["start_source"] == "batch")
+    parent = row["source_run_id"]
+    _check(re.fullmatch(r"[0-9a-f]{12}", parent))
+    origin = _one(project, parent)
+    _check(origin["engine"] == "xtb-batch")
+    (frames,) = [
+        f for f in project["files"] if f.get("path") == f"results/{parent}/xtb-batch/input/frames.xyz"
+    ]
+    _check(
+        frames["run_id"] == parent
+        and frames["scope"] == "result"
+        and frames["sha256"] == row["source_sha256"] == origin["input_sha256"]
+    )
+    batch = _summary(project, plan, parent)
+    index = _integer(row["frame_index"], 1, batch["frame_count"]) - 1
+    frame = batch["frames"][index]
+    _check(origin["frames"][index]["frame_sha256"] == row["start_sha256"])
+    _integer(row["source_index"], frame["source_index"], frame["source_index"])
+    for key in ("energy_eh", "max_force_eh_bohr"):
+        # The batch and optimizer independently evaluate the serialized starting frame.
+        _check(abs(_number(row["initial_" + key]) - frame[key]) <= 1e-6)
+
+
+def _relax(project, plan, row, out):
+    child = chemistry.relax_xtb_plan(project)
+    _check(
+        row["calculation_plan_id"] == child["id"] == "xtb-relax"
+        and out["atom_count"] <= 96
+        and row["termination"] == "converged"
+        and row["electronic_converged"] is True
+        and row["geometry_converged"] is True
+        and _number(row["force_threshold_eh_bohr"]) == _RELAX_FORCE
+        and row["optimizer"] == "L-BFGS"
+    )
+    _integer(row["timeout"], 600, 600)
+    budget = _integer(row["max_steps"], 1, 120)
+    limit = 2 * budget + 1
+    _integer(row["max_evaluations"], limit, limit)
+    steps = _integer(row["steps"], 0, budget)
+    evaluations = _integer(row["evaluations"], steps + 1, limit if steps else 1)
+    history = row["history"]
+    _check(isinstance(history, list) and len(history) == steps + 1)
+    for i, point in enumerate(history):
+        _integer(point["step"], i, i)
+        energy = _number(point["energy_eh"])
+        force = _number(point["max_force_eh_bohr"], minimum=0)
+        # Match the internal L-BFGS acceptance and first-stop rules.
+        _check(not i or energy < history[i - 1]["energy_eh"])
+        _check(i == steps or force > _RELAX_FORCE)
+    initial = _number(row["initial_energy_eh"])
+    final = _number(row["final_energy_eh"])
+    start_force = _number(row["initial_max_force_eh_bohr"], minimum=0)
+    end_force = _number(row["max_force_eh_bohr"], minimum=0)
+    _check(
+        initial == history[0]["energy_eh"]
+        and final == history[-1]["energy_eh"]
+        and start_force == history[0]["max_force_eh_bohr"]
+        and end_force == history[-1]["max_force_eh_bohr"]
+        and end_force <= _RELAX_FORCE
+    )
+    change = _matches(row["delta_kj_mol"], (final - initial) * EH_KJ)
+    _relax_origin(project, plan, row)
+    out.update(
+        geometry="relaxed",
+        electronic_converged=True,
+        geometry_converged=True,
+        minimum_verified=False,
+        steps=steps,
+        evaluations=evaluations,
+        initial_energy_eh=initial,
+        final_energy_eh=final,
+        delta_kj_mol=change,
+        initial_max_force_eh_bohr=start_force,
+        max_force_eh_bohr=end_force,
+        force_threshold_eh_bohr=_RELAX_FORCE,
+        units={
+            "charge": "e",
+            "initial_energy_eh": "Eh",
+            "final_energy_eh": "Eh",
+            "delta_kj_mol": "kJ/mol",
+            "initial_max_force_eh_bohr": "Eh/bohr",
+            "max_force_eh_bohr": "Eh/bohr",
+            "force_threshold_eh_bohr": "Eh/bohr",
+        },
+        limitations=list(_RELAX_LIMITS),
+    )
+
+
 def _summary(project, plan, run_id):
     row = _one(project, run_id)
     engine = row["engine"]
-    if engine not in ("xtb", "xtb-batch", "pyscf"):
-        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整多帧批次和 PySCF 固定几何单点。")
+    if engine not in ("xtb", "xtb-batch", "xtb-relax", "pyscf"):
+        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整批次、达标局部松弛和 PySCF 单点。")
     if row.get("status") != "success":
         raise _Ineligible("仅支持完整成功的计算，不能解读失败、未收敛或部分完成的任务。")
     pid = project["selected_plan_id"]
@@ -253,7 +384,9 @@ def _summary(project, plan, run_id):
     )
     xtb = engine != "pyscf"
     if xtb:
-        _check(pid == "xtb-gfn2" or (engine == "xtb-batch" and pid == "rdkit-conformers"))
+        _check(
+            pid == "xtb-gfn2" or (engine in ("xtb-batch", "xtb-relax") and pid == "rdkit-conformers")
+        )
     else:
         _check(pid in ("hf-sto3g", "pbe0-svp"))
     method, basis = _LEVELS["xtb-gfn2" if xtb else pid]
@@ -294,6 +427,8 @@ def _summary(project, plan, run_id):
         _xtb(row, out)
     elif engine == "xtb-batch":
         _batch(project, row, out)
+    elif engine == "xtb-relax":
+        _relax(project, plan, row, out)
     else:
         _pyscf(row, structure, out)
     return out
@@ -311,6 +446,14 @@ def summarize(project, plan, run_id):
 def readout(summary):
     """Write numbers from the validated record locally, never from generated text."""
     name = summary["method"]
+    if summary["engine"] == "xtb-relax":
+        return (
+            f"本机记录 · {name} 局部松弛，接受 {summary['steps']} 步。"
+            f"电子自洽（SCC）通过。末点最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr "
+            f"≤ {summary['force_threshold_eh_bohr']:.6g} Eh/bohr，几何判据达标。"
+            f"起止总能 {summary['initial_energy_eh']:.12g} → {summary['final_energy_eh']:.12g} Eh，"
+            f"末点减起点 {summary['delta_kj_mol']:.6g} kJ/mol。尚未验证极小值。"
+        )
     if summary["engine"] == "xtb-batch":
         low = summary["lowest_frame"]
         frame = summary["frames"][low - 1]
