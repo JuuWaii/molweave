@@ -11,9 +11,11 @@ import numpy as np
 from ._batch import _PLAN, frame_text, validate_positions
 from ._common import selected_structure
 from ._comparison import _number, _vectors
-from ._relaxation import FORCE_LIMIT, _digest, _identity, _integer, _positions
+from ._relaxation import _digest, _identity, _integer, _positions
 
 ENGINE = "xtb-frequencies"
+# The central gradient is checked independently of the parent relaxation's stopping rule.
+FORCE_LIMIT = 0.0005
 STEPS = [0.005, 0.010]
 AMPLITUDE = 0.1
 FAILURES = {

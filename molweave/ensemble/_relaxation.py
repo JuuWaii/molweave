@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
@@ -16,7 +18,40 @@ from ._batch import BASIS, METHOD
 from ._common import fit, selected_structure, value, vmd
 from ._comparison import KJ_MOL_PER_EH, _number, _vectors
 
-FORCE_LIMIT = 0.0005
+
+@dataclass(frozen=True)
+class _Precision:
+    name: str
+    label: str
+    accuracy: float
+    force_limit: float
+    max_atoms: int
+    max_steps: int
+
+    @property
+    def threshold(self):
+        return f"{self.force_limit:.5f}".rstrip("0")
+
+    def format_force(self, value):
+        label = f"{value:.7g}"
+        # Rounding a near miss onto the threshold would contradict the reported status.
+        return str(value) if float(label) == self.force_limit != value else label
+
+
+_STANDARD = _Precision("standard", "标准", 0.1, 0.0005, 96, 120)
+_TIGHT = _Precision("tight", "精细", 0.0001, 0.00001, 32, 240)
+
+
+def _precision(record):
+    if isinstance(record, dict):
+        if "precision" not in record and "accuracy" not in record:
+            return _STANDARD  # 0.4–0.5, still subject to the original threshold and budgets.
+        for level in (_STANDARD, _TIGHT):
+            if record.get("precision") == level.name and record.get("accuracy") == level.accuracy:
+                return level
+    raise ValueError("松弛级别与 tblite 电子精度参数不一致。")
+
+
 TERMINATIONS = {
     "converged": "电子与几何均收敛",
     "step_limit": "已达移动步数上限",
@@ -41,14 +76,16 @@ def _integer(v, low, high):
     return type(v) is int and low <= v <= high
 
 
-def _context(project, plan=None):
+def _context(project, plan=None, *, level=_STANDARD):
     from ..chemistry import relax_xtb_plan
 
-    checked = relax_xtb_plan(project)
+    checked = relax_xtb_plan(project, precision=level.name)
     for candidate in (checked,) if plan is None else (checked, plan):
         if (
             not isinstance(candidate, dict)
             or candidate.get("ready") is not True
+            or _precision(candidate) != level
+            or candidate.get("force_threshold_eh_bohr", level.force_limit) != level.force_limit
             or any(candidate.get(k) != v for k, v in _PLAN.items())
         ):
             raise ValueError("需要通过体系检查的 GFN2-xTB 气相几何松弛子方案。")
@@ -57,7 +94,7 @@ def _context(project, plan=None):
     charge = system.get("charge")
     if (
         parent not in ("xtb-gfn2", "rdkit-conformers")
-        or not 2 <= len(elements) <= 96
+        or not 2 <= len(elements) <= level.max_atoms
         or not _integer(charge, -6, 6)
         or any(
             not _integer(item.get("charge"), charge, charge)
@@ -65,7 +102,9 @@ def _context(project, plan=None):
             for item in (system, st)
         )
     ):
-        raise ValueError("仅支持 2–96 个原子、电荷明确一致的非周期单重态体系。")
+        raise ValueError(
+            f"{level.label}松弛仅支持 2–{level.max_atoms} 个原子、电荷明确一致的非周期单重态体系。"
+        )
     if system["format"] == "xyz":
         _batch.check_header(None, system["text"].strip("\r\n").splitlines()[1], charge)
     return st, elements, charge
@@ -88,7 +127,11 @@ def _digest(text):
     return sha256(text.encode("utf-8")).hexdigest()
 
 
-def _recover(project, batch, text, index, elements, charge):
+def _valid_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _batch_origin(project, batch, index, elements, charge):
     origin = "rdkit" if project["selected_plan_id"] == "rdkit-conformers" else "xyz"
     if (
         not _identity(batch, "xtb-batch", len(elements), charge)
@@ -98,6 +141,7 @@ def _recover(project, batch, text, index, elements, charge):
         or batch.get("batch_source") != origin
         or batch.get("plan_id") != project["selected_plan_id"]
         or batch.get("calculation_plan_id") != "xtb-gfn2"
+        or not _valid_digest(batch.get("input_sha256"))
     ):
         raise ValueError("只能从本方案同一电子态、完整成功的 GFN2-xTB 批次取帧。")
     n = batch.get("frame_count")
@@ -114,25 +158,13 @@ def _recover(project, batch, text, index, elements, charge):
     _batch.validate_indices(indices, _sample.COUNT if origin == "rdkit" else n, len(elements))
     if len(indices) != n or (origin == "xyz" and indices != list(range(1, n + 1))):
         raise ValueError("批次序号与原来源不一致。")
-    if (
-        not isinstance(text, str)
-        or not 1 <= len(text) <= _batch.MAX_TEXT
-        or not text.isascii()
-        or batch.get("input_sha256") != _digest(text)
-    ):
-        raise ValueError("批次输入与该轮记录的校验值不一致。")
-    points, _ = _trajectory._read(text, elements, limit=n)
-    frames = [_batch.frame_text(elements, pos, charge) for pos in points]
-    if len(frames) != n or "".join(frames) != text:
-        raise ValueError("批次坐标、标题或帧数不符合已归档的规范输入。")
-    for i, (row, frame, pos, original) in enumerate(zip(rows, frames, points, indices, strict=True), 1):
-        _batch.validate_positions(pos, i)
+    for i, (row, original) in enumerate(zip(rows, indices, strict=True), 1):
         if (
             not isinstance(row, dict)
             or row.get("status") != "success"
             or not _integer(row.get("frame_index"), i, i)
             or not _integer(row.get("source_index"), original, original)
-            or row.get("frame_sha256") != _digest(frame)
+            or not _valid_digest(row.get("frame_sha256"))
             or not _number(row.get("energy_eh"))
             or not _number(row.get("max_force_eh_bohr"))
             or row["max_force_eh_bohr"] < 0
@@ -158,7 +190,97 @@ def _recover(project, batch, text, index, elements, charge):
         )
     ):
         raise ValueError("批次相对能、最低帧与原始总能不一致，请重新核查来源。")
+    return rows, indices
+
+
+def _recover(project, batch, text, index, elements, charge):
+    rows, indices = _batch_origin(project, batch, index, elements, charge)
+    n = len(rows)
+    if (
+        not isinstance(text, str)
+        or not 1 <= len(text) <= _batch.MAX_TEXT
+        or not text.isascii()
+        or batch.get("input_sha256") != _digest(text)
+    ):
+        raise ValueError("批次输入与该轮记录的校验值不一致。")
+    points, _ = _trajectory._read(text, elements, limit=n)
+    frames = [_batch.frame_text(elements, pos, charge) for pos in points]
+    if len(frames) != n or "".join(frames) != text:
+        raise ValueError("批次坐标、标题或帧数不符合已归档的规范输入。")
+    for i, (row, frame, pos) in enumerate(zip(rows, frames, points, strict=True), 1):
+        _batch.validate_positions(pos, i)
+        if row["frame_sha256"] != _digest(frame):
+            raise ValueError(f"批次第 {i} 帧的坐标校验值异常。")
     return frames[index - 1], indices[index - 1]
+
+
+def _original(st, elements, charge):
+    points = np.array([[a[k] for k in "xyz"] for a in st["atoms"]])
+    _batch.validate_positions(points, 1)
+    return _batch.frame_text(elements, points, charge)
+
+
+def _saved(project, run_id):
+    records = project.get("results")
+    if isinstance(run_id, str) and run_id and isinstance(records, list):
+        matches = [r for r in records if isinstance(r, dict) and r.get("run_id") == run_id]
+        if len(matches) == 1 and not matches[0].get("comparison"):
+            return matches[0]
+    raise ValueError("本项目中找不到唯一的来源计算。")
+
+
+def _resume(project, relaxed, text, st, elements, charge):
+    """Inspect one saved standard parent. The host also verifies its actual files and log."""
+    if not isinstance(relaxed, dict) or _saved(project, relaxed.get("run_id")) != relaxed:
+        raise ValueError("请选择本项目已保存的标准松弛结果。")
+    row, history = _raw_record(relaxed, len(elements), charge, history=True)
+    if (
+        row["precision"] != "standard"
+        or row["status"] != "success"
+        or relaxed.get("source") != "xtb-relax"
+        or relaxed.get("calculation_plan_id") != "xtb-relax"
+        or relaxed.get("plan_id") != project["selected_plan_id"]
+        or not _integer(relaxed.get("timeout"), 600, 600)
+    ):
+        raise ValueError("精细续算仅可使用当前方案中已收敛的标准松弛。")
+    _positions(text, elements, charge, row["steps"])
+    if relaxed.get("relaxed_sha256") != _digest(text):
+        raise ValueError("复用坐标与标准松弛末点的校验值不符。")
+    origin = relaxed.get("start_source")
+    if origin == "structure":
+        if (
+            project["selected_plan_id"] != "xtb-gfn2"
+            or any(relaxed.get(k) is not None for k in ("source_run_id", "frame_index", "source_index"))
+            or relaxed.get("source_sha256") != _digest(project["systems"][0]["text"])
+            or relaxed.get("start_sha256") != _digest(_original(st, elements, charge))
+        ):
+            raise ValueError("标准松弛起点与项目原结构不一致。")
+    elif origin == "batch":
+        batch = _saved(project, relaxed.get("source_run_id"))
+        index = relaxed.get("frame_index")
+        frames, indices = _batch_origin(project, batch, index, elements, charge)
+        frame, src = frames[index - 1], indices[index - 1]
+        if (
+            not _integer(relaxed.get("source_index"), src, src)
+            or relaxed.get("source_sha256") != batch["input_sha256"]
+            or relaxed.get("start_sha256") != frame["frame_sha256"]
+        ):
+            raise ValueError("标准松弛与原批次的序号或坐标摘要不符。")
+    else:
+        raise ValueError("标准松弛必须从原结构或批次起步，不可嵌套续算。")
+    first, last = history[0], history[-1]
+    expected = {
+        "initial_energy_eh": first["energy_eh"],
+        "final_energy_eh": last["energy_eh"],
+        "initial_max_force_eh_bohr": first["max_force_eh_bohr"],
+        "max_force_eh_bohr": last["max_force_eh_bohr"],
+        "delta_kj_mol": (last["energy_eh"] - first["energy_eh"]) * KJ_MOL_PER_EH,
+    }
+    if any(not _number(relaxed.get(k)) or relaxed[k] != v for k, v in expected.items()) or (
+        not row["steps"] and relaxed["start_sha256"] != relaxed["relaxed_sha256"]
+    ):
+        raise ValueError("标准松弛摘要与实际首末点不一致。")
+    return text
 
 
 def prepare_relaxation(
@@ -168,17 +290,18 @@ def prepare_relaxation(
     batch: dict | None = None,
     text: str | None = None,
     frame_index: int | None = None,
+    relaxed: dict | None = None,
 ) -> dict:
-    """No paths or uploads. The host binds a successful batch to its authenticated project file."""
-    st, elements, charge = _context(project)
+    """The host authenticates all archived files and allows a standard parent only for tight runs."""
+    st, elements, charge = _context(project, level=_TIGHT if source == "relaxed" else _STANDARD)
+    if source != "relaxed" and relaxed is not None:
+        raise ValueError("仅精细续算允许指定标准松弛记录。")
     if source == "structure":
         if project["selected_plan_id"] != "xtb-gfn2" or any(
             x is not None for x in (batch, text, frame_index)
         ):
             raise ValueError("原结构起点仅限已选 GFN2-xTB 方案，不能另传坐标、批次或帧号。")
-        points = np.array([[a[k] for k in "xyz"] for a in st["atoms"]])
-        _batch.validate_positions(points, 1)
-        xyz = _batch.frame_text(elements, points, charge)
+        xyz = _original(st, elements, charge)
         original = None
         warnings = ["从当前方案的已准备原结构开始，不使用历史计算的末次坐标。"]
     elif source == "batch":
@@ -187,8 +310,14 @@ def prepare_relaxation(
         warnings = [
             f"起点为所选批次第 {frame_index} 帧，对应原{label} {original}。仅复用几何，重新评估起点能量与力。"
         ]
+    elif source == "relaxed":
+        if batch is not None or frame_index is not None:
+            raise ValueError("从标准松弛末态精修时不能另传批次或帧号。")
+        xyz = _resume(project, relaxed, text, st, elements, charge)
+        original = None
+        warnings = ["从已收敛的标准松弛末态精修，重新评估起点能量与力。本轮能差仅以精细松弛起点为零。"]
     else:
-        raise ValueError("请使用已准备的原结构或完整成功批次中的指定帧。")
+        raise ValueError("请选择原结构、完整成功批次的指定帧或标准松弛末态。")
     return {"xyz": xyz, "atom_count": len(elements), "source_index": original, "warnings": warnings}
 
 
@@ -202,18 +331,20 @@ def _positions(text, elements, charge, step):
     return pos[0]
 
 
-def _raw_record(result, n, charge):
+def _raw_record(result, n, charge, *, history=False):
     if (
         not _identity(result, "xtb-relax", n, charge)
         or result.get("medium", "gas") != "gas"
         or result.get("electronic_temperature_k", 300) != 300
     ):
         raise ValueError("松弛结果的方法、原子数或电子态与原体系不匹配。")
+    level = _precision(result)
     budget = result.get("max_steps")
     if (
         result.get("optimizer") != "L-BFGS"
-        or result.get("force_threshold_eh_bohr") != FORCE_LIMIT
-        or not _integer(budget, 1, 120)
+        or result.get("force_threshold_eh_bohr") != level.force_limit
+        or not 2 <= n <= level.max_atoms
+        or not _integer(budget, 1, level.max_steps)
         or not _integer(result.get("max_evaluations"), 2 * budget + 1, 2 * budget + 1)
         or not _integer(result.get("steps"), 0, budget)
         or not _integer(result.get("evaluations"), 0, result["max_evaluations"])
@@ -221,11 +352,19 @@ def _raw_record(result, n, charge):
         raise ValueError("松弛算法、力阈值、已接受步或评估预算不一致。")
     status = result.get("status")
     term = result.get("termination")
-    frames = result.get("trajectory")
+    reason = result.get("stop_reason", term)
+    frames = result.get("history" if history else "trajectory")
     if (
         status not in ("success", "failed")
         or not isinstance(term, str)
         or term not in TERMINATIONS
+        or not (
+            reason == term
+            or (term == "electronic_failure" and reason in ("scc", "electronic"))
+            or (
+                term == "failed" and reason in ("geometry", "no_descent", "invalid_output", "execution")
+            )
+        )
         or type(result.get("geometry_converged")) is not bool
         or type(result.get("electronic_converged")) is not bool
         or (status == "success") != (term == "converged")
@@ -235,11 +374,36 @@ def _raw_record(result, n, charge):
         or max(0, len(frames) - 1) != result["steps"]
         or result["evaluations"] < len(frames)
         or (status == "success" and (not result["electronic_converged"] or not frames))
+        or (status == "success" and not result["steps"] and result["evaluations"] != 1)
         or (term == "electronic_failure" and result["electronic_converged"])
         or (term == "step_limit" and result["steps"] != budget)
-        or (term == "evaluation_limit" and result["evaluations"] != result["max_evaluations"])
+        # The worker tests the accepted-step limit before requesting another evaluation.
+        or (
+            term == "evaluation_limit"
+            and (result["evaluations"] != result["max_evaluations"] or result["steps"] >= budget)
+        )
     ):
         raise ValueError("松弛终止原因、接受步数或收敛状态不自洽。")
+    for i, point in enumerate(frames):
+        if (
+            not isinstance(point, dict)
+            or not _integer(point.get("step"), i, i)
+            or not _number(point.get("energy_eh"))
+            or not _number(point.get("max_force_eh_bohr"))
+            or point["max_force_eh_bohr"] < 0
+        ):
+            raise ValueError(f"第 {i} 步编号、总能或原子力无效。")
+        if i and (
+            frames[i - 1]["max_force_eh_bohr"] <= level.force_limit
+            or point["energy_eh"] >= frames[i - 1]["energy_eh"]
+        ):
+            raise ValueError("轨迹含收敛后追加的点或未经下降检查的试探点。")
+    if term in ("converged", "step_limit", "evaluation_limit") and (
+        not frames
+        or not result["electronic_converged"]
+        or (frames[-1]["max_force_eh_bohr"] <= level.force_limit) != (term == "converged")
+    ):
+        raise ValueError("末点最大原子力、电子收敛状态与停止判据不一致。")
     warnings = result.get("warnings")
     if (
         not isinstance(warnings, list)
@@ -267,10 +431,8 @@ def _raw_record(result, n, charge):
         "steps",
     )
     row = {k: result[k] for k in keys}
-    reason = result.get("stop_reason")
-    if isinstance(reason, str) and (
-        reason == term or (status == "failed" and reason in FAILURE_DETAILS)
-    ):
+    row.update(precision=level.name, accuracy=level.accuracy)
+    if "stop_reason" in result:
         row["stop_reason"] = reason
     return row, frames
 
@@ -278,33 +440,22 @@ def _raw_record(result, n, charge):
 def _validated_trace(xyz, result, elements, charge):
     start = _positions(xyz, elements, charge, 0)
     row, frames = _raw_record(result, len(elements), charge)
+    limit = row["force_threshold_eh_bohr"]
     if "start_sha256" in result and result["start_sha256"] != _digest(xyz):
         raise ValueError("松弛记录的起点校验值不符。")
     points = []
     aligned = []
     for i, entry in enumerate(frames):
-        if (
-            not isinstance(entry, dict)
-            or not _integer(entry.get("step"), i, i)
-            or not _number(entry.get("energy_eh"))
-            or not _number(entry.get("max_force_eh_bohr"))
-            or entry["max_force_eh_bohr"] < 0
-            or not _vectors(entry.get("force_vectors_au"), len(elements))
-        ):
-            raise ValueError(f"第 {i} 步编号、总能、原子力或矢量维度无效。")
+        if not _vectors(entry.get("force_vectors_au"), len(elements)):
+            raise ValueError(f"第 {i} 步原子力矢量维度或数值无效。")
         if i == 0 and entry.get("xyz") != xyz:
             raise ValueError("实际初始坐标与授权的起点字节不一致。")
-        if i and (
-            points[-1]["max_force_eh_bohr"] <= FORCE_LIMIT
-            or entry["energy_eh"] >= points[-1]["energy_eh"]
-        ):
-            raise ValueError("轨迹含收敛后追加的点或未经下降检查的试探点。")
         pos = _positions(entry.get("xyz"), elements, charge, i) if i else start
         norms = [math.hypot(*v) for v in entry["force_vectors_au"]]
         peak = max(norms)
         if not math.isclose(peak, entry["max_force_eh_bohr"], rel_tol=1e-11, abs_tol=1e-14) or (
-            peak <= FORCE_LIMIT
-        ) != (entry["max_force_eh_bohr"] <= FORCE_LIMIT):
+            peak <= limit
+        ) != (entry["max_force_eh_bohr"] <= limit):
             raise ValueError(f"第 {i} 步最大原子力与逐原子矢量不一致。")
         if i > 0:
             geom, rmsd = fit(pos, start)
@@ -325,8 +476,6 @@ def _validated_trace(xyz, result, elements, charge):
                 "xyz_sha256": _digest(entry["xyz"]),
             }
         )
-    if row["geometry_converged"] and points[-1]["max_force_eh_bohr"] > FORCE_LIMIT:
-        raise ValueError("末点最大原子力超过规定阈值，不能作为已收敛结构。")
     return row, points, aligned
 
 
@@ -391,9 +540,19 @@ def _table(out, row, points):
         "xyz_sha256",
     )
     writer = csv.writer(stream)
-    writer.writerow(["run_status", "termination", "force_threshold_eh_bohr", *keys])
+    extra = ("precision", "accuracy", "max_steps", "max_evaluations", "evaluations")
+    writer.writerow(["run_status", "termination", "force_threshold_eh_bohr", *keys, *extra])
+    threshold = _precision(row).threshold
     for point in points:
-        writer.writerow([row["status"], row["termination"], FORCE_LIMIT, *(point[k] for k in keys)])
+        writer.writerow(
+            [
+                row["status"],
+                row["termination"],
+                threshold,
+                *(point[k] for k in keys),
+                *(row[k] for k in extra),
+            ]
+        )
     _write(
         out,
         "trajectory.csv",
@@ -403,6 +562,7 @@ def _table(out, row, points):
 
 
 def _summary(row, points, elements):
+    level = _precision(row)
     first = points[0] if points else {}
     last = points[-1] if points else {}
     row.update(
@@ -417,7 +577,11 @@ def _summary(row, points, elements):
             value("实际评估次数", row["evaluations"], "次"),
         ],
     )
-    state = FAILURE_DETAILS.get(row.get("stop_reason"), TERMINATIONS[row["termination"]])
+    state = (
+        level.label
+        + "松弛 · "
+        + FAILURE_DETAILS.get(row.get("stop_reason"), TERMINATIONS[row["termination"]])
+    )
     if not points:
         row["summary"] = f"{state}。未取得有效初始点，只有输入坐标，无可报告的能量、力或末次结构。"
         return
@@ -427,7 +591,8 @@ def _summary(row, points, elements):
     row["summary"] = (
         f"{state}，{count}。{label}总能 {last['energy_eh']:.10f} Eh，"
         f"相对起点 {last['delta_kj_mol']:+.5g} kJ/mol。"
-        f"最大原子力 {last['max_force_eh_bohr']:.5g} Eh/bohr（{elements[peak - 1]}{peak}），"
+        f"最大原子力 {level.format_force(last['max_force_eh_bohr'])} Eh/bohr（{elements[peak - 1]}{peak}），"
+        f"本轮阈值 {level.threshold} Eh/bohr，"
         f"对齐 RMSD 为 {last['rmsd_to_start_angstrom']:.5g} Å。"
     )
     row["values"].extend(
@@ -437,7 +602,7 @@ def _summary(row, points, elements):
             value(label + "减起点", last["delta_kj_mol"], "kJ/mol"),
             value("起点最大原子力", first["max_force_eh_bohr"], "Eh/bohr"),
             value(label + "最大原子力", last["max_force_eh_bohr"], "Eh/bohr"),
-            value("最大原子力收敛阈值", FORCE_LIMIT, "Eh/bohr"),
+            value("最大原子力收敛阈值", level.force_limit, "Eh/bohr"),
             value(label + "对起点 RMSD", last["rmsd_to_start_angstrom"], "Å"),
         ]
     )
@@ -448,22 +613,25 @@ def _illustrate(out, row, points, aligned, elements, pair):
 
     finished = row["geometry_converged"]
     label = "收敛点" if finished else "末次可用点（未收敛）"
-    state = TERMINATIONS[row["termination"]]
+    level = _precision(row)
+    state = level.label + "松弛 · " + TERMINATIONS[row["termination"]]
+    log_scale = _relax_plots.log_force(points, level.force_limit)
     first, last = points[0], points[-1]
     a, b = pair
     tags = f"{elements[a]}{a + 1}–{elements[b]}{b + 1}"
     note = (
         "步 0 为实际起点，后续只列已接受的移动，不含回溯试探。横轴不代表物理时间。"
         f"相对总能以起点为零，1 Eh = {KJ_MOL_PER_EH:.8f} kJ/mol。"
-        f"下图为最大逐原子力矢量模长，虚线为 {FORCE_LIMIT} Eh/bohr。"
+        f"下图为最大逐原子力矢量模长，虚线为 {level.threshold} Eh/bohr。"
+        + ("力轴为以 10 为底的对数刻度。" if log_scale else "力轴为线性刻度。")
     )
     out.figure(
         "s1",
         "s1-relaxation",
-        f"松弛总能与最大原子力 · {state}",
+        f"总能与最大原子力 · {state}",
         note,
         row["summary"] + "力阈值只检验局部几何收敛，不能替代频率与驻点类型核查。",
-        _relax_plots.trace(points, finished, FORCE_LIMIT),
+        _relax_plots.trace(points, finished, level, log_scale),
     )
     caption = (
         "按原子序号全原子等权 Kabsch 平移、旋转对齐至步 0，排除镜像。正交投影采用相同标尺，不放大位移。"
@@ -485,7 +653,7 @@ def _illustrate(out, row, points, aligned, elements, pair):
         f"首尾几何对照 · {state}" if len(points) > 1 else f"起点几何 · {state}",
         caption,
         analysis,
-        _relax_plots.geometry(points, aligned, elements, pair, finished),
+        _relax_plots.geometry(points, aligned, elements, pair, finished, level),
     )
     row["values"].extend(
         [
@@ -499,7 +667,8 @@ def summarize_relaxation(project: dict, plan: dict, out_dir: Path, *, xyz: str, 
     """Archive unmodified accepted geometries, keeping rejected trials out of all plots."""
     if not isinstance(plan, dict) or not plan:
         raise ValueError("缺少已核准的松弛方案。")
-    _, elements, charge = _context(project, plan)
+    level = _precision(result)
+    _, elements, charge = _context(project, plan, level=level)
     row, points, aligned = _validated_trace(xyz, result, elements, charge)
     out = Output(out_dir)
     if any(out.folder.iterdir()):
@@ -518,7 +687,9 @@ def summarize_relaxation(project: dict, plan: dict, out_dir: Path, *, xyz: str, 
                 vmd("trajectory.xyz", elements, len(points)),
             )
         if row["geometry_converged"]:
-            _write(out, "relaxed.xyz", "通过最大原子力阈值的局部松弛结构", frames[-1]["xyz"])
+            _write(
+                out, "relaxed.xyz", f"{level.label}松弛 · 通过最大原子力阈值的结构", frames[-1]["xyz"]
+            )
         else:
             _write(out, "last.xyz", "末次可用坐标 · 未收敛", frames[-1]["xyz"])
         pair = _track_distance(points, aligned, elements)
@@ -536,10 +707,12 @@ def summarize_relaxation(project: dict, plan: dict, out_dir: Path, *, xyz: str, 
         "松弛终止与单位说明",
         "\n".join(
             [
-                "GFN2-xTB / L-BFGS",
+                f"GFN2-xTB / L-BFGS / {level.label}松弛（{level.name}）",
+                f"tblite 电子精度参数 accuracy={level.accuracy:g}。几何停止条件为最大原子力 ≤ {level.threshold} Eh/bohr，并须电子收敛。",
                 row["summary"],
                 f"终止码 {row['termination']}，已接受移动 {row['steps']}/{row['max_steps']} 步，评估 {row['evaluations']}/{row['max_evaluations']} 次。",
-                f"坐标与距离 Å，能量 Eh，能差为该步减起点（kJ/mol），力 Eh/bohr，最大原子力阈值 {FORCE_LIMIT}。",
+                "坐标与距离 Å，能量 Eh，能差为该步减本轮起点（kJ/mol），力 Eh/bohr。不同电子精度下的绝对能量请分开核对。",
+                "CSV 的 evaluations 是本轮总评估次数，含起点和回溯试探。轨迹仅保留起点和接受的移动。",
                 "步 0 为起点，原子从 1 编号。XYZ 保留原坐标，RMSD 采用全原子等权刚体对齐，排除镜像。",
                 "表中最大力取每个原子三维力矢量模长的最大值，分量均方根按全部 3N 个力分量计算。",
                 *row["warnings"],

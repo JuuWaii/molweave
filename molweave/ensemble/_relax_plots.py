@@ -12,46 +12,69 @@ from ..visual.geometry import infer_bonds
 from ..visual.views import COLORS, _cameras, _rotation
 
 
-def _header(title, finished):
+def _header(title, finished, level):
     c = Canvas()
     c.header(title, "")
+    c.text(691, 35, f"{level.name.upper()}   /   {level.threshold} Eh/bohr", 15, MUTED, "end")
     color = TEAL if finished else ORANGE
     c.rect(712, 18, 214, 34, color)
     c.text(819, 35, "CONVERGED" if finished else "NOT CONVERGED", 15, "#FFFFFF", "middle")
     return c
 
 
-def _panel(c, rows, top, key, name, color, force_limit=None):
+def log_force(rows, force_limit):
+    values = [r["max_force_eh_bohr"] for r in rows]
+    return len(values) > 1 and min(values) > 0 and max(values) > 20 * min(min(values), force_limit)
+
+
+def _step_labels(last):
+    spacing = next(tick for tick in (1, 2, 5, 10, 15, 20, 25, 30, 40) if last <= tick * 7)
+    return [*range(0, last - spacing // 2, spacing), last]
+
+
+def _panel(c, rows, top, key, name, color, level=None, *, log_scale=False):
+    force_limit = level.force_limit if level else None
     left, right = 119, 912
     bottom = top + 113
     data = [r[key] for r in rows]
-    high = max(max(data), force_limit or 0.0)
-    low = min(min(data), 0.0)
+    if log_scale:
+        name += "    (log10 scale)"
+        high = math.ceil(math.log10(max(max(data), force_limit)))
+        low = math.floor(math.log10(min(min(data), force_limit)))
+        ticks = sorted({round(low + (high - low) * i / 4) for i in range(5)})
+    else:
+        high = max(max(data), force_limit or 0.0)
+        low = min(min(data), 0.0)
+        ticks = sorted({low, (low + high) / 2, high})
     c.text(35, top - 29, name, 17, color)
     label = "Last" if len(rows) > 1 else "Start"
     if force_limit is not None:
         # On a large force scale, the threshold and last marker can overlap.
         relation = "within limit" if data[-1] <= force_limit else "above limit"
-        label = f"{label}   {data[-1]:.6g}   /   {relation}"
+        label = f"{label}   {level.format_force(data[-1])}   /   {relation}"
     else:
         label = f"{label}   {data[-1]:.5g}"
     c.text(right, top - 29, label, 16, INK, "end")
 
-    def y(v):
+    def ordinate(v):
         if high == low:
             return (top + bottom) / 2
         return bottom - (v - low) / (high - low) * (bottom - top)
 
-    for tick in sorted({low, (low + high) / 2, high}):
-        c.line((left, y(tick)), (right, y(tick)), MUTED if tick == 0 else GRID)
-        c.text(left - 13, y(tick), f"{tick:.4g}", 14, MUTED, "end")
+    def y(v):
+        return ordinate(math.log10(v) if log_scale else v)
+
+    for tick in ticks:
+        pos = ordinate(tick)
+        c.line((left, pos), (right, pos), MUTED if not log_scale and tick == 0 else GRID)
+        c.text(left - 13, pos, f"1e{tick}" if log_scale else f"{tick:.4g}", 14, MUTED, "end")
     if force_limit is not None:
         c.line((left, y(force_limit)), (right, y(force_limit)), ORANGE, 1.8, True)
     n = len(rows)
     xs = [left + (right - left) * i / (n - 1) for i in range(n)] if n > 1 else [(left + right) / 2]
     points = [(x, y(v)) for x, v in zip(xs, data, strict=True)]
     for a, b in pairwise(points):
-        c.line(a, b, color, 2.6)
+        c.line(a, b, color, 1.8 if n > 100 else 2.6)
     if n <= 35:
         for x, v in points:
             c.dot(x, v, 3.1, color)
@@ -59,15 +82,24 @@ def _panel(c, rows, top, key, name, color, force_limit=None):
     c.dot(*points[-1], 6, color)
     c.dot(*points[-1], 2.8, "#FFFFFF")
     if force_limit is not None:
-        for i in sorted({round(j * (n - 1) / 7) for j in range(8)}):
+        for i in _step_labels(n - 1):
             c.line((xs[i], bottom), (xs[i], bottom + 5), MUTED)
             c.text(xs[i], bottom + 23, rows[i]["step"], 14, MUTED, "middle")
 
 
-def trace(rows, finished, force_limit):
-    c = _header("GFN2-xTB    /    Local relaxation", finished)
+def trace(rows, finished, level, log_scale):
+    c = _header("GFN2-xTB    /    Local relaxation", finished, level)
     _panel(c, rows, 122, "delta_kj_mol", "Energy relative to the start    /    kJ/mol", BLUE)
-    _panel(c, rows, 298, "max_force_eh_bohr", "Maximum atomic force    /    Eh/bohr", TEAL, force_limit)
+    _panel(
+        c,
+        rows,
+        298,
+        "max_force_eh_bohr",
+        "Maximum atomic force    /    Eh/bohr",
+        TEAL,
+        level,
+        log_scale=log_scale,
+    )
     c.text(
         511,
         471,
@@ -76,9 +108,9 @@ def trace(rows, finished, force_limit):
         INK,
         "middle",
     )
-    c.text(35, 527, "L-BFGS    /    Gas phase", 16, MUTED)
+    c.text(35, 527, f"L-BFGS    /    Gas phase    /    accuracy {level.accuracy:g}", 16, MUTED)
     c.line((553, 527), (601, 527), ORANGE, 2, True)
-    c.text(613, 527, f"Force limit    {force_limit:g} Eh/bohr", 16, ORANGE)
+    c.text(613, 527, f"Force limit    {level.threshold} Eh/bohr", 16, ORANGE)
     return c
 
 
@@ -166,10 +198,12 @@ def _project(endpoints, elements, pair):
     return (views - center) * [scale, -scale, scale], scale, radius
 
 
-def geometry(rows, aligned, elements, pair, finished):
+def geometry(rows, aligned, elements, pair, finished, level):
     """Start and endpoint share a scale and orientation. Atom numbering always follows the input."""
     single = len(rows) == 1
-    c = _header("Input geometry" if single else "Aligned geometries    /    Shared scale", finished)
+    c = _header(
+        "Input geometry" if single else "Aligned geometries    /    Shared scale", finished, level
+    )
     a, b = pair
     tag = f"{elements[a]}{a + 1}  /  {elements[b]}{b + 1}"
     endpoint_ids = [0] if single else [0, -1]

@@ -30,20 +30,29 @@
 
 ## GFN2-xTB 气相局部松弛
 
-`prepare_relaxation(project, *, source, batch=None, text=None, frame_index=None)` 复核当前方案、原子顺序、坐标与电子态，限单个非周期、2–96 原子的有限单重态体系。返回 `xyz`、`atom_count`、`source_index` 和 `warnings`，不执行计算。
+`prepare_relaxation(project, *, source, batch=None, text=None, frame_index=None, relaxed=None)` 复核当前方案、原子顺序、坐标与电子态，限单个非周期的有限单重态体系。返回 `xyz`、`atom_count`、`source_index` 和 `warnings`，不执行计算。上层按所选级别预览、核对预算并取得本次授权。
+
+| 松弛级别 | 原子数 | 接受移动上限（默认） | tblite accuracy | 最大原子力上限（Eh/bohr） |
+| --- | --- | --- | --- | --- |
+| 标准 `standard` | 2–96 | 1–120（80） | 0.1 | 0.0005 |
+| 精细 `tight` | 2–32 | 1–240（200） | 0.0001 | 0.00001 |
+
+电子评估预算为所选移动上限的两倍加一，包含起点和回溯试探。工作台每次限时 600 秒。0.4 和 0.5 记录若同时缺少 `precision`、`accuracy`，只按标准参数复核。不能据步数、力值或标签单独认定级别。
 
 - `source="structure"` 从已选择 `xtb-gfn2` 的原结构取坐标，不接收其他起点参数。
 - `source="batch"` 由上层核验项目、批次和来源文件归属及摘要，传入完整成功的批次结果 `batch`、归档 `input/frames.xyz` 的原样 UTF-8 文本，以及从 1 开始的批次帧号 `frame_index`。本模块再验证整批及每帧摘要、结构、顺序与能量一致性。原代表 3、1、2 按此顺序计算时，选批次第 1 帧会返回 `source_index=3`。只复用几何，起点能量与力重新计算。
+- `source="relaxed"` 仅用于从已收敛的标准末态精修。传入同一项目与主方案的标准结果行 `relaxed`，并将上层验真的 `analysis/relaxed.xyz` 原文作为 `text`。本模块核对来源、电子态、历史、起止摘要与末态坐标。无需再传批次或帧号，返回 `source_index=None`。精细结果、未收敛点和嵌套续算均不可作为该入口的来源。
 
 `summarize_relaxation(project, plan, out_dir, *, xyz, result)` 接收 `chemistry.relax_xtb_plan` 子计划、独立空目录、授权起点和计算模块的单条原始记录。返回 `{files, figures, results, warnings}`，上层另存逐原子力和完整记录。步 0 是实际初始评估，之后只计 L-BFGS 已接受的移动，评估总数另含回溯试探。步号没有物理时间含义。
 
-- `trajectory.csv` 逐点给出总能（Eh）、相对起点能差（kJ/mol）、最大原子力及其序号、3N 个力分量的均方根（Eh/bohr）、对齐 RMSD、示踪距离及变化（Å）和对应 XYZ 的 SHA-256。原子从 1 编号。
-- `initial.xyz`、`trajectory.xyz` 和末点均保留原坐标。电子收敛且几何收敛通过、最大原子力矢量模长 ≤ 0.0005 Eh/bohr 时才生成 `relaxed.xyz`。未收敛时 `last.xyz` 和结果中的末次数值仅供诊断。仅有起点时保留单点，初始评估失败时仅有输入、空表头和状态说明，数值缺项为 null。多点时可在 VMD 手动加载同目录的 `s1-relaxation.tcl`，仅查看原子。
-- `s1-relaxation`、`s1-relaxation-geometry` 的 PNG/SVG 展示能量和力、共用标尺的几何对照。全原子等权 Kabsch 刚体对齐至起点，排除镜像。示踪距离优先在起点 3.5 Å 内涉及 Li、Na、K、Mg、Ca 的非氢对中选首尾变化最大者，再依次考虑其他非氢近邻、任意近邻和最近对。变化小于 10⁻¹⁰ Å 时选该组最近对。固定该对贯穿整段，不能据此判定成键。未经频率核验，不能确认极小值、全局稳定性或自由能。
+- `trajectory.csv` 逐点给出总能（Eh）、相对本轮起点能差（kJ/mol）、最大原子力及其序号、3N 个力分量的均方根（Eh/bohr）、对齐 RMSD、示踪距离及变化（Å）和对应 XYZ 的 SHA-256。原子从 1 编号。表末追加 `precision`、`accuracy`、`max_steps`、`max_evaluations` 和本轮总评估次数 `evaluations`。精修时重新计算步 0 的能量与力，避免混用两轮不同精度的能量基准。
+- `initial.xyz`、`trajectory.xyz` 和末点均保留原坐标。只有电子与几何均收敛、最大逐原子力矢量模长不超过所选阈值时才生成 `relaxed.xyz`。未收敛时 `last.xyz` 和结果中的末次数值仅供诊断。仅有起点时保留单点，初始评估失败时仅有输入、空表头和状态说明，数值缺项为 null。多点时可在 VMD 手动加载同目录的 `s1-relaxation.tcl`，仅查看原子。
+- `s1-relaxation` 的 PNG/SVG 显示所有已接受点，横轴含步 0。橙色虚线为该级别最大原子力阈值。多点且所有力值均为正、最大力超过最小力与阈值中较小者的 20 倍时，力轴采用标明 log10 的对数刻度，其余采用线性刻度。
+- `s1-relaxation-geometry` 的 PNG/SVG 用同一标尺对照首尾几何。全原子等权 Kabsch 刚体对齐至起点，排除镜像。示踪距离优先在起点 3.5 Å 内涉及 Li、Na、K、Mg、Ca 的非氢对中选首尾变化最大者，再依次考虑其他非氢近邻、任意近邻和最近对。变化小于 10⁻¹⁰ Å 时选该组最近对。固定该对贯穿整段，不能据此判定成键。未经频率核验，不能确认极小值、全局稳定性或自由能。
 
 ## GFN2-xTB 频率与振型
 
-从已收敛的气相松弛记录进入。限 2–32 个原子的非周期单重态体系。三个入口的 `plan` 均为 `chemistry.frequency_xtb_plan(project)`，`xyz` 是该轮松弛末点的精确原文，`result` 是计算模块的单条完整原始记录。服务端负责来源归属、文件摘要与计算回放。本模块复核中心几何、力阈值、评估次数、原子质量、线性判定、平移和转动投影、质量加权正交性、振型归一化与波数排序。模式和原子均从 1 编号。
+从已收敛的标准或精细气相松弛记录进入。限 2–32 个原子的非周期单重态体系。频率计算独立核对中心最大原子力，上限始终为 0.0005 Eh/bohr。来源的松弛阈值另行记录。三个入口的 `plan` 均为 `chemistry.frequency_xtb_plan(project)`，`xyz` 是该轮松弛末点的精确原文，`result` 是计算模块的单条完整原始记录。服务端负责来源归属、文件摘要与计算回放。本模块复核中心几何、力阈值、评估次数、原子质量、线性判定、平移和转动投影、质量加权正交性、振型归一化与波数排序。模式和原子均从 1 编号。
 
 - `summarize_frequencies(project, plan, out_dir, *, xyz, result)` 返回 `{files, figures, warnings, results}`。主项目保存 `modes.csv`、`mode-vectors.csv`、`s1-frequencies.png/.svg` 与 `s1-frequencies-status.txt`。方向表包含每个模式的全部原子、质量（u）、中心坐标（Å）和最大原子模长归一到 1 的无量纲笛卡尔向量。摘要去掉向量。失败仅出诊断，模式计数为 null。
 - `render_frequency_mode(project, plan, out_dir, *, xyz, result, mode_index)` 只为所选模式生成 `mode.xyz`、`mode.vmd`、`s1-mode.csv`、`s1-mode.png/.svg` 与 `s1-mode-info.txt`。在独立 VMD 会话中手动 `source mode.vmd`，以中心帧打开，按播放往返查看。21 帧按同一方向等距插值，VMD 帧号 0、10、20 分别对应负端、中心、正端。箭头是正相位的正交投影，另行缩放。完整方向及两端位移以 CSV 的输入坐标轴为准。
@@ -65,6 +74,6 @@
 
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
 
-松弛测试见 `tests/ensemble/test_relaxation.py`。同一实算开关下，已用四水合锂验证达到力阈值及限制为 1 步时的未收敛输出。另在本机通过工作台接口验证聚醚锂 XYZ 批次和乱序丁烷代表批次的指定帧、ZIP 及收敛结构回读。合成记录只用于检查字段、数值边界、状态和绘图。
+松弛测试见 `tests/ensemble/test_relaxation.py`。同一实算开关下，已用四水合锂验证标准收敛及限制为 1 步时的未收敛输出，用线性二氧化碳验证精修续算。另在本机工作台核对聚醚锂 XYZ 批次和乱序丁烷代表批次的指定帧、续算、ZIP 及旧项目回读。四水合锂从原结构直接精修至 240 步时仍未收敛，导出 241 点供诊断。合成记录只用于检查字段、数值边界、状态和绘图。
 
 频率测试见 `tests/ensemble/test_frequencies.py`。同一开关下实算线性二氧化碳与四水合锂。另在本机工作台核对聚醚锂、单模 ZIP、正负草稿、重启后无引擎回读。Tcl 仅用本地模拟命令检查加载参数、元素和帧序，未实测 VMD 渲染。

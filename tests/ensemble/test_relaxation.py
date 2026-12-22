@@ -442,3 +442,274 @@ def test_real_hydrate_relaxation(tmp_path, setup_case, budget):
         assert float(last["distance_change_angstrom"]) < -0.05 and last["pair_i"] == "1"
         end = analysis / "relaxed.xyz"
     assert end.read_bytes() == raw["trajectory"][-1]["xyz"].encode()
+
+
+def tight_record(xyz, term="converged", count=2):
+    """Synthetic force vectors for the two sides of the tighter boundary."""
+    raw = record(xyz, term, count)
+    raw.update(precision="tight", accuracy=0.0001, force_threshold_eh_bohr=0.00001)
+    for i, point in enumerate(raw["trajectory"]):
+        if i:
+            point["xyz"] = xyz.replace("Li 0.0 0.0 0.0", f"Li {i * 1e-5} 0.0 0.0")
+        force = 0.00001 if term == "converged" and i == count - 1 else 0.005 / (1 + i)
+        point["force_vectors_au"][2] = [force, 0.0, 0.0]
+        point["max_force_eh_bohr"] = force
+    return raw
+
+
+def test_240_steps_render_all_points_and_no_success_artifact(tmp_path, setup_case):
+    p, _, xyz = setup_case
+    plan = chemistry.relax_xtb_plan(p, precision="tight")
+    raw = tight_record(xyz, "step_limit", 241)
+    raw.update(max_steps=240, max_evaluations=481, evaluations=251)
+    data = ensemble.summarize_relaxation(p, plan, tmp_path, xyz=xyz, result=raw)
+    (row,) = data["results"]
+    assert "未收敛" in row["summary"] and row["precision"] == "tight"
+    assert 0.00001 < row["max_force_eh_bohr"] < 0.0005
+    assert not (tmp_path / "relaxed.xyz").exists()
+    assert (tmp_path / "last.xyz").read_bytes() == raw["trajectory"][-1]["xyz"].encode()
+    items = table(tmp_path)
+    assert len(items) == len(row["history"]) == 241
+    for i, (t, frame) in enumerate(zip(items, raw["trajectory"], strict=True)):
+        assert t["step"] == str(i) and t["xyz_sha256"] == digest(frame["xyz"])
+        assert t["precision"] == "tight" and t["accuracy"] == "0.0001"
+        assert t["max_steps"] == "240" and t["max_evaluations"] == "481" and t["evaluations"] == "251"
+        assert t["force_threshold_eh_bohr"] == "0.00001" and t["run_status"] == "failed"
+        assert float(t["max_force_eh_bohr"]) == frame["max_force_eh_bohr"]
+        assert float(t["delta_kj_mol"]) == pytest.approx(-i * 2.62549963948)
+    for stem in ("s1-relaxation", "s1-relaxation-geometry"):
+        svg = (tmp_path / (stem + ".svg")).read_text(encoding="utf-8")
+        assert "NOT CONVERGED" in svg and "TIGHT" in svg and "0.00001 Eh/bohr" in svg
+        if stem == "s1-relaxation":
+            assert "log10 scale" in svg and "above limit" in svg and "kJ/mol" in svg
+            assert all(f">{i}</text>" in svg for i in range(0, 241, 40))
+    status = (tmp_path / "s1-relaxation-status.txt").read_text(encoding="utf-8")
+    assert "240/240" in status and "251/481" in status and "accuracy=0.0001" in status
+
+
+@pytest.mark.parametrize("force", [0.0, 0.00001, math.nextafter(0.00001, math.inf)])
+def test_tight_force_boundary_matches_vectors_and_labels(tmp_path, setup_case, force):
+    p, _, xyz = setup_case
+    plan = chemistry.relax_xtb_plan(p, precision="tight")
+    accepted = force <= 0.00001
+    raw = tight_record(xyz, "converged" if accepted else "step_limit")
+    point = raw["trajectory"][-1]
+    point["force_vectors_au"][2][0] = point["max_force_eh_bohr"] = force
+    (row,) = ensemble.summarize_relaxation(p, plan, tmp_path, xyz=xyz, result=raw)["results"]
+    assert row["geometry_converged"] is accepted
+    assert (tmp_path / "relaxed.xyz").is_file() is accepted
+    assert (tmp_path / "last.xyz").is_file() is not accepted
+    svg = (tmp_path / "s1-relaxation.svg").read_text(encoding="utf-8")
+    assert ("log10 scale" in svg) == bool(force)
+    assert ("within limit" in svg) is accepted
+    if not accepted:
+        assert str(force) in svg and str(force) in row["summary"]
+
+
+def test_mixed_levels_budgets_and_false_stops_fail_before_export(tmp_path, setup_case):
+    p, standard, xyz = setup_case
+    plan = chemistry.relax_xtb_plan(p, precision="tight")
+    raw = tight_record(xyz)
+    cases = [(standard, raw), (plan, record(xyz)), (plan, tight_record(xyz, "evaluation_limit", 2))]
+    for field in ("accuracy", "precision"):
+        cases.append((plan, {k: v for k, v in raw.items() if k != field}))
+        cases.append(({k: v for k, v in plan.items() if k != field}, raw))
+    for changes in (
+        {"precision": None},
+        {"precision": "standard"},
+        {"accuracy": 0.1},
+        {"force_threshold_eh_bohr": 0.0005},
+        {"accuracy": math.nan},
+        {"max_steps": 241, "max_evaluations": 483},
+        {"max_steps": 240, "max_evaluations": 480},
+        {"stop_reason": "no_descent"},
+    ):
+        cases.append((plan, {**raw, **changes}))
+    for changes in (
+        {"precision": "standard"},
+        {"accuracy": 0.1},
+        {"precision": "tight", "accuracy": 0.0001},
+    ):
+        cases.append((standard, {**record(xyz), **changes}))
+    near = deepcopy(raw)
+    near["trajectory"][-1]["force_vectors_au"][2][0] = math.nextafter(0.00001, math.inf)
+    early = deepcopy(raw)
+    early["trajectory"][0].update(
+        max_force_eh_bohr=0.00001, force_vectors_au=raw["trajectory"][1]["force_vectors_au"]
+    )
+    cases.extend([(plan, near), (plan, early), (plan, dict(tight_record(xyz, count=1), evaluations=2))])
+    for recipe, data in cases:
+        with pytest.raises(ValueError):
+            ensemble.summarize_relaxation(p, recipe, tmp_path, xyz=xyz, result=data)
+    assert not list(tmp_path.iterdir())
+
+
+def bind_standard(p, row, xyz, end):
+    row.update(
+        run_id="0123456789ab",
+        source="xtb-relax",
+        calculation_plan_id="xtb-relax",
+        plan_id=p["selected_plan_id"],
+        timeout=600,
+        start_source="structure",
+        source_run_id=None,
+        frame_index=None,
+        source_index=None,
+        start_sha256=digest(xyz),
+        source_sha256=digest(p["systems"][0]["text"]),
+        relaxed_sha256=digest(end),
+    )
+    p["results"] = [row]
+    return {"source": "relaxed", "relaxed": row, "text": end}
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_only_one_saved_standard_endpoint_may_be_refined(tmp_path, setup_case, legacy):
+    p, plan, xyz = setup_case
+    raw = record(xyz)
+    if not legacy:
+        raw.update(precision="standard", accuracy=0.1)
+    raw.update(max_steps=120, max_evaluations=241)
+    (row,) = ensemble.summarize_relaxation(p, plan, tmp_path, xyz=xyz, result=raw)["results"]
+    assert row["precision"] == "standard" and row["accuracy"] == 0.1
+    assert table(tmp_path)[0]["force_threshold_eh_bohr"] == "0.0005"
+    if legacy:
+        del row["precision"], row["accuracy"]
+    end = (tmp_path / "relaxed.xyz").read_bytes().decode()
+    req = bind_standard(p, row, xyz, end)
+    prior = deepcopy((p, req))
+    restored = ensemble.prepare_relaxation(p, **req)
+    assert (p, req) == prior and restored["xyz"] == end and restored["source_index"] is None
+    for args in (
+        {"text": xyz},
+        {"batch": {}},
+        {"frame_index": 1},
+        {"source": "structure"},
+        {"relaxed": None},
+    ):
+        with pytest.raises(ValueError):
+            ensemble.prepare_relaxation(p, **dict(req, **args))
+    for changes in (
+        {"status": "failed"},
+        {"history": row["history"][:1]},
+        {"precision": "tight", "accuracy": 0.0001},
+        {"charge": 0},
+        {"plan_id": "other"},
+        {"start_source": "relaxed"},
+        {"source_sha256": digest(end)},
+        {"start_sha256": digest(end)},
+        {"relaxed_sha256": digest(xyz)},
+        {"source_index": 1},
+        {"timeout": 601},
+        {"max_steps": 121, "max_evaluations": 243},
+        {"max_force_eh_bohr": 0.00001},
+        {"initial_energy_eh": 1},
+        {"delta_kj_mol": 1},
+        {"comparison": True},
+    ):
+        bad = dict(row, **changes)
+        with pytest.raises(ValueError):
+            ensemble.prepare_relaxation(dict(p, results=[bad]), **dict(req, relaxed=bad))
+    for bad in ([], [row, row], [dict(row, run_id="other")], [dict(row, summary="other")]):
+        with pytest.raises(ValueError):
+            ensemble.prepare_relaxation(dict(p, results=bad), **req)
+
+
+def test_refine_a_batch_endpoint_checks_parent_and_original_index(tmp_path, setup_case):
+    p, plan, xyz = setup_case
+    args = batch_record(p, ensemble.prepare_xtb_frames(p, text=transform(xyz) + xyz), "xyz")
+    assert ensemble.prepare_relaxation(p, **args)["xyz"] == xyz
+    batch = dict(args["batch"], run_id="b123456789ab")
+    (row,) = ensemble.summarize_relaxation(p, plan, tmp_path, xyz=xyz, result=record(xyz))["results"]
+    req = bind_standard(p, row, xyz, transform(xyz))
+    p["results"].insert(0, batch)
+    row.update(
+        start_source="batch",
+        source_run_id=batch["run_id"],
+        frame_index=2,
+        source_index=2,
+        source_sha256=batch["input_sha256"],
+    )
+    assert ensemble.prepare_relaxation(p, **req)["xyz"] == req["text"]
+    for changes in (
+        {"source_index": 1},
+        {"frame_index": 1},
+        {"source_run_id": row["run_id"]},
+        {"start_sha256": "f" * 64},
+    ):
+        bad = dict(row, **changes)
+        with pytest.raises(ValueError):
+            ensemble.prepare_relaxation(dict(p, results=[batch, bad]), **dict(req, relaxed=bad))
+    batch["frames"][0]["status"] = "failed"
+    with pytest.raises(ValueError):
+        ensemble.prepare_relaxation(p, **req)
+
+
+@pytest.mark.parametrize(("n", "level"), [(2, "tight"), (32, "tight"), (33, "tight"), (96, "standard")])
+def test_precision_size_gate_even_on_empty_traces(tmp_path, n, level):
+    # Shape-only fixture. Never submitted to a calculator.
+    p = project()
+    symbols = (["O"] if n % 2 else []) + ["H"] * (n - n % 2)
+    text = f"{n}\nsize only\n" + "\n".join(f"{e} {1.2 * i} 0 0" for i, e in enumerate(symbols))
+    p["systems"][0].update(text=text, charge=0, name="size test")
+    p.update(
+        name="size test",
+        direction="GFN2-xTB 单点初筛",
+        structures=[visual.prepare_structure(p["systems"][0])],
+    )
+    p["plans"] = chemistry.propose_plans(p)
+    start = ensemble.prepare_relaxation(p, source="structure")["xyz"]
+    raw = (tight_record if level == "tight" else record)(start, "electronic_failure", 0)
+    raw.update(atom_count=n, charge=0)
+    if n == 33:
+        plan = chemistry.relax_xtb_plan(project(), precision=level)
+        with pytest.raises(ValueError, match="2–32"):
+            ensemble.summarize_relaxation(p, plan, tmp_path, xyz=start, result=raw)
+        assert not list(tmp_path.iterdir())
+        return
+    plan = chemistry.relax_xtb_plan(p, precision=level)
+    out = ensemble.summarize_relaxation(p, plan, tmp_path, xyz=start, result=raw)
+    assert not out["figures"] and not table(tmp_path)
+    assert out["results"][0]["precision"] == level
+    assert not (tmp_path / "relaxed.xyz").exists() and not (tmp_path / "last.xyz").exists()
+
+
+@pytest.mark.skipif(os.environ.get("MOLWEAVE_TEST_XTB") != "1", reason="需明确启用本机 tblite 验收")
+def test_real_co2_refinement_preserves_initial_bytes_and_resets_reference(tmp_path):
+    p = project("线性二氧化碳")
+    xyz = ensemble.prepare_relaxation(p, source="structure")["xyz"]
+    for precision, budget in (("standard", 80), ("tight", 200)):
+        calc, analysis = tmp_path / precision, tmp_path / (precision + "-report")
+        calc.mkdir()
+        analysis.mkdir()
+        plan = chemistry.relax_xtb_plan(p, precision=precision)
+        (raw,) = compute.run_xtb_relaxation(
+            p,
+            plan,
+            calc,
+            xyz=xyz,
+            max_steps=budget,
+            max_evaluations=2 * budget + 1,
+            precision=precision,
+        )["results"]
+        compute.verify_xtb_relaxation(
+            p,
+            plan,
+            xyz=xyz,
+            result=raw,
+            job=(calc / "s1-xtb-relax-job.json").read_bytes().decode(),
+            log=(calc / "s1-xtb-relax.out").read_bytes().decode(),
+        )
+        (row,) = ensemble.summarize_relaxation(p, plan, analysis, xyz=xyz, result=raw)["results"]
+        assert row["precision"] == precision and row["status"] == "success"
+        assert (analysis / "initial.xyz").read_bytes() == xyz.encode()
+        assert row["initial_energy_eh"] == raw["trajectory"][0]["energy_eh"]
+        assert float(table(analysis)[0]["delta_kj_mol"]) == 0
+        if precision == "standard":
+            end = (analysis / "relaxed.xyz").read_bytes().decode()
+            req = bind_standard(p, row, xyz, end)
+            xyz = ensemble.prepare_relaxation(p, **req)["xyz"]
+            assert xyz == end
+        else:
+            assert row["max_force_eh_bohr"] <= 0.00001 and row["accuracy"] == 0.0001
+            assert table(analysis)[0]["xyz_sha256"] == p["results"][0]["relaxed_sha256"]
