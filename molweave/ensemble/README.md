@@ -1,6 +1,6 @@
-# 构象筛查、多帧 XYZ 统计、批量单点与局部松弛分析
+# 构象筛查、多帧 XYZ 统计、批量单点、局部松弛与振型分析
 
-复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计、批次与松弛预览可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点和局部松弛实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
+复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计、批次与松弛预览、已存振型的回读和导出可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点、局部松弛和谐振频率实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
 
 ## 接入
 
@@ -41,6 +41,16 @@
 - `initial.xyz`、`trajectory.xyz` 和末点均保留原坐标。电子收敛且几何收敛通过、最大原子力矢量模长 ≤ 0.0005 Eh/bohr 时才生成 `relaxed.xyz`。未收敛时 `last.xyz` 和结果中的末次数值仅供诊断。仅有起点时保留单点，初始评估失败时仅有输入、空表头和状态说明，数值缺项为 null。多点时可在 VMD 手动加载同目录的 `s1-relaxation.tcl`，仅查看原子。
 - `s1-relaxation`、`s1-relaxation-geometry` 的 PNG/SVG 展示能量和力、共用标尺的几何对照。全原子等权 Kabsch 刚体对齐至起点，排除镜像。示踪距离优先在起点 3.5 Å 内涉及 Li、Na、K、Mg、Ca 的非氢对中选首尾变化最大者，再依次考虑其他非氢近邻、任意近邻和最近对。变化小于 10⁻¹⁰ Å 时选该组最近对。固定该对贯穿整段，不能据此判定成键。未经频率核验，不能确认极小值、全局稳定性或自由能。
 
+## GFN2-xTB 频率与振型
+
+从已收敛的气相松弛记录进入。限 2–32 个原子的非周期单重态体系。三个入口的 `plan` 均为 `chemistry.frequency_xtb_plan(project)`，`xyz` 是该轮松弛末点的精确原文，`result` 是计算模块的单条完整原始记录。服务端负责来源归属、文件摘要与计算回放。本模块复核中心几何、力阈值、评估次数、原子质量、线性判定、平移和转动投影、质量加权正交性、振型归一化与波数排序。模式和原子均从 1 编号。
+
+- `summarize_frequencies(project, plan, out_dir, *, xyz, result)` 返回 `{files, figures, warnings, results}`。主项目保存 `modes.csv`、`mode-vectors.csv`、`s1-frequencies.png/.svg` 与 `s1-frequencies-status.txt`。方向表包含每个模式的全部原子、质量（u）、中心坐标（Å）和最大原子模长归一到 1 的无量纲笛卡尔向量。摘要去掉向量。失败仅出诊断，模式计数为 null。
+- `render_frequency_mode(project, plan, out_dir, *, xyz, result, mode_index)` 只为所选模式生成 `mode.xyz`、`mode.vmd`、`s1-mode.csv`、`s1-mode.png/.svg` 与 `s1-mode-info.txt`。在独立 VMD 会话中手动 `source mode.vmd`，以中心帧打开，按播放往返查看。21 帧按同一方向等距插值，VMD 帧号 0、10、20 分别对应负端、中心、正端。箭头是正相位的正交投影，另行缩放。完整方向及两端位移以 CSV 的输入坐标轴为准。
+- `displace_frequency_mode(project, plan, *, xyz, result, mode_index, sign)` 返回规范单帧 XYZ。整数符号 `-1` 或 `+1` 分别得到中心坐标减去或加上 0.10 Å 乘以原振型方向，与所选模式两个端点逐字节相同。位移不改变质心和原子序号，检查间距不低于 0.50 Å。相位可整体翻转，负波数不改变正负方向。示意幅度独立于差分步长，不代表温度、时间或反应方向。下游计算需另行核对草稿并授权。
+
+主步长 0.005 Å，对照步长 0.010 Å。负波数表示虚频。主波数绝对值小于 100 cm⁻¹ 记为低频，计数可与负频重叠。两组各自按有符号波数升序对照，简并与换序时不保证振型一一对应。任一组低频、含零或两组异号，或绝对差大于 `max(5 cm⁻¹, 0.01 × |主波数|)` 时标记复核。步长差不能作为统计置信区间。没有红外与拉曼强度。需结合振型、残余力和其他独立证据判断驻点性质。
+
 ## 导入统计
 
 普通分子、非周期聚合物或材料。输入为 UTF-8 四列 XYZ，坐标单位 Å，帧间原子数、顺序和元素须与准备结构一致。每帧保留一行注释，可空。上限 16 MiB、2–2000 帧、每帧 2–20000 原子、累计 25 万行坐标。请先展开周期边界并核实编号。同元素互换、隐含周期条件和实际时间间隔无法从普通 XYZ 确认。
@@ -56,3 +66,5 @@
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
 
 松弛测试见 `tests/ensemble/test_relaxation.py`。同一实算开关下，已用四水合锂验证达到力阈值及限制为 1 步时的未收敛输出。另在本机通过工作台接口验证聚醚锂 XYZ 批次和乱序丁烷代表批次的指定帧、ZIP 及收敛结构回读。合成记录只用于检查字段、数值边界、状态和绘图。
+
+频率测试见 `tests/ensemble/test_frequencies.py`。同一开关下实算线性二氧化碳与四水合锂。另在本机工作台核对聚醚锂、单模 ZIP、正负草稿、重启后无引擎回读。Tcl 仅用本地模拟命令检查加载参数、元素和帧序，未实测 VMD 渲染。
