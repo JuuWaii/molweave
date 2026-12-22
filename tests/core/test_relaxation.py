@@ -100,6 +100,7 @@ def test_unconverged_last_step_is_diagnostic_only(service):
     key = {"run_id": row["run_id"], "plan_id": d.plan}
     d.post(RELAX + "/structure", key, 409)
     d.post("/assistant/preview", key, 409)
+    d.post("/xtb/frequencies/preview", {"plan_id": d.plan, "source_run_id": row["run_id"]}, 409)
     z = d.archive()
     assert any(n.endswith("/analysis/last.xyz") for n in z)
     assert not any(n.endswith("relaxed.xyz") for n in z)

@@ -336,7 +336,11 @@ ER  -
     desk.read("/bibliography.ris", 404)
     assert "bibliography/records.json" not in desk.archive()
     desk.send("/bibliography", choice)
-    switched = desk.send("/select", {"plan_id": "pbe0-svp"})
+    target = {"plan_id": "pbe0-svp"}
+    desk.send("/select", target, 409)
+    view = desk.send("/select/preview", target)
+    assert view["requires_confirmation"] and view["counts"]["selected_bibliography"] == 1
+    switched = desk.send("/select", {**target, "preview_id": view["preview_id"], "confirmed": True})
     assert not switched["selected_bibliography_ids"] and not switched["search_history"]
     desk.send("/bibliography", choice, 409)
 
@@ -474,3 +478,114 @@ def test_five_entries_preview_and_separate_doi_tickets(desk, monkeypatch):
             k.startswith("bibliography/") and k.endswith("." + ext) and target.encode() in body
             for k, body in files.items()
         )
+
+
+def test_doaj_and_issn_view_require_the_actual_preview_and_remain_one_upstream(desk, monkeypatch):
+    from molweave import cnjournals
+    from molweave.literature import doaj, online
+
+    calls = []
+    fixture = {
+        "id": "a" * 32,
+        "bibjson": {
+            "title": "合成测试题录锂离子",
+            "journal": {
+                "title": "全球能源互联网",
+                "issns": ["2096-5125"],
+                "language": ["ZH"],
+                "country": "CN",
+            },
+            "identifier": [{"type": "doi", "id": "10.0000/doaj.fixture"}],
+            "author": [{"name": "合成测试甲", "email": "private-holder@example.invalid"}],
+            "year": "2026",
+            "month": "4",
+            "eligible": {"jcr": True, "cas": True},
+            "scie": True,
+            "verified": True,
+        },
+    }
+
+    def domestic(terms, start, end, limit):
+        calls.append("cn_doaj")
+        return [{**doaj.parse_article(fixture), "source": "cn_doaj", "domestic": True}]
+
+    monkeypatch.setattr(online, "_request_doaj", lambda params: calls.append("doaj") or [fixture])
+    monkeypatch.setattr(cnjournals, "search_doaj", domestic)
+    assert desk.query()["sources"] == ["crossref", "europe_pmc"]
+    journal = next(j for j in desk.state["cnjournals"] if j["issn"] == "2096-5125")
+    assert "zh" in journal["languages"]
+    view = desk.send(
+        "/literature/preview",
+        {
+            **desk.plan,
+            "terms": ["锂离子", "全球能源互联网"],
+            "sources": ["cn_doaj"],
+        },
+    )
+    assert "2096-5125" in str(view["queries"]) and "doaj.org" in str(view["queries"])
+    assert all(q["upstream"] == "doaj" for q in view["queries"])
+    settings = {"terms": ["锂离子"], "sources": ["doaj", "cn_doaj"]}
+    query = desk.query(**settings)
+    desk.send("/literature", {**query, "consent": False}, 403)
+    desk.send("/literature", {**query, "sources": ["doaj"]}, 409)
+    assert not calls
+    allowed = desk.query(**settings)
+    p = desk.send("/literature", allowed)
+    desk.send("/literature", allowed, 409)
+    assert sorted(calls) == ["cn_doaj", "doaj"]
+    (found,) = [r for r in p["literature"] if r.get("doi") == "10.0000/doaj.fixture"]
+    assert set(found["sources"]) == {"cn_doaj", "doaj"} and found["upstreams"] == ["doaj"]
+    assert (
+        not found["verified"] and found["language"] == "unknown" and not any(found["eligible"].values())
+    )
+    assert "private-holder" not in str(p)
+    desk.send("/references", {"ids": [found["id"]]}, 422)
+    desk.send("/bibliography", {**desk.plan, "ids": [found["id"]]})
+    archive = desk.archive()
+    assert [n for n in archive if n.startswith("references/")] == ["references/README.txt"]
+    assert "DOAJ" in archive["report.md"].decode()
+    assert any(
+        n.startswith("bibliography/") and b"cn_doaj" in blob and b"doaj" in blob
+        for n, blob in archive.items()
+    )
+
+
+def test_plan_changes_bind_current_project_choice_and_saved_revision(desk, service):
+    d = desk
+    a, b = [{"plan_id": p["id"]} for p in d.project["plans"] if p["id"] != d.plan["plan_id"]][:2]
+    assert not d.send("/select/preview", a)["requires_confirmation"]
+    picked = next(r["id"] for r in d.project["literature"] if r["eligible"]["jcr"])
+    d.send("/references", {"ids": [picked]})
+    original = d.read()
+    assert d.send("/select", d.plan)["selected_literature_ids"] == [picked]
+    assert not d.send("/select/preview", d.plan)["requires_confirmation"]
+    d.send("/select", a, 409)
+    d.send("/select", {**a, "confirmed": True}, 409)
+    view = d.send("/select/preview", a)
+    assert view["requires_confirmation"] and view["counts"]["selected_literature"] == 1
+    ticket = {**a, "preview_id": view["preview_id"], "confirmed": True}
+    d.send("/select", {**ticket, "confirmed": False}, 403)
+    d.send("/select", {**ticket, **b}, 409)
+    d.send("/select", ticket, 409)
+    assert d.read() == original
+    draft = d.send("/fork", a)
+    assert draft["plan_id"] == a["plan_id"]
+    assert set(draft["project"]) == {"name", "systems", "solvent", "direction"}
+    first = d.project["systems"][0]
+    assert draft["project"]["systems"][0] == {k: v for k, v in first.items() if k != "id"}
+    assert picked not in str(draft) and d.project["id"] not in str(draft)
+    c, _ = service
+    new = c.post("/api/projects", json=draft["project"]).json()
+    assert new["id"] != d.project["id"] and not new["selected_plan_id"]
+    assert not new["selected_literature_ids"] and not new["results"] and not new["literature"]
+    assert d.read() == original
+    ticket.update(preview_id=d.send("/select/preview", a)["preview_id"])
+    endpoint = "/api/projects/" + new["id"] + "/select"
+    assert c.post(endpoint, json=ticket).status_code == 409
+    ticket.update(preview_id=d.send("/select/preview", a)["preview_id"])
+    d.send("/references", {"ids": [picked], "scheme": "jcr", "ranks": ["Q1", "Q2"]})
+    d.send("/select", ticket, 409)
+    ticket.update(preview_id=d.send("/select/preview", a)["preview_id"])
+    p = d.send("/select", ticket)
+    assert p["selected_plan_id"] == a["plan_id"] and not p["selected_literature_ids"]
+    d.send("/select", ticket, 409)

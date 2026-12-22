@@ -18,7 +18,7 @@ from . import (
     solid,
     visual,
 )
-from .models import References
+from .models import Molecule, NewProject, References
 from .storage import Conflict, Forbidden, Missing, safe_path, timestamp, uid
 
 
@@ -107,7 +107,80 @@ def create(store, data):
     return p
 
 
-def select(store, p, request):
+def selection_preview(p, request):
+    """Account for records at risk before replacing the active plan and its files."""
+    target = find(p["plans"], request.plan_id)["id"]
+    current = p["selected_plan_id"]
+    replacing = bool(current and current != target)
+    counts = {
+        "results": len(p["results"]),
+        "files": sum(f["scope"] != "structure" for f in p["files"]),
+        "selected_literature": len(p["selected_literature_ids"]),
+        "selected_bibliography": len(p.get("selected_bibliography_ids", [])),
+        "searches": len(p.get("search_history", [])),
+        "reviews": max(
+            len(p.get("review_originals", {})),
+            sum(bool(r.get("user_review")) for r in p["literature"]),
+        ),
+        "curated": len(p.get("curated", [])),
+    }
+    # Earlier projects may contain retrieved articles without a separate search history.
+    external = any(
+        set(r.get("sources", [])) - {"builtin"} or r.get("searched_at") for r in p["literature"]
+    )
+    at_risk = any(n for k, n in counts.items() if k not in {"curated", "files"})
+    at_risk |= external or any(f["scope"] == "result" for f in p["files"])
+    warnings = []
+    if replacing:
+        warnings = [
+            "在原项目切换将移除当前方案输入、结果和图表，重置检索、导入、原文核对及两类文献勾选。",
+            "保留体系、分区表与已导出的报告。手工录入、校补和复用副本按方案保存，切回后需重新勾选。",
+        ]
+        if at_risk:
+            warnings.append("建议在新项目尝试。若确定重置，请先导出所需报告。")
+    return {
+        "plan_id": target,
+        "current_plan_id": current,
+        "counts": counts,
+        "warnings": warnings,
+        "requires_confirmation": replacing and at_risk,
+    }
+
+
+def fork_draft(p, request):
+    """Only the original experiment inputs can be copied into the new-project editor."""
+    target = find(p["plans"], request.plan_id)
+    draft = NewProject.model_validate(
+        {
+            "name": p["name"][:116] + " · 新方案",
+            "direction": p["direction"],
+            "solvent": p.get("solvent", ""),
+            "systems": [
+                {key: system[key] for key in Molecule.model_fields if key in system}
+                for system in p["systems"]
+            ],
+        }
+    )
+    return {
+        "plan_id": target["id"],
+        "project": draft.model_dump(),
+        "warnings": [
+            "仅带入原始体系、溶剂和研究方向。请核对输入与目标方案后再新建，原项目保持不变。",
+            "不带入计算结果、题录、私人核查说明、分区表或授权。结构将重新准备，方案可用性可能变化。",
+        ],
+    }
+
+
+def select(store, p, request, *, previews=None):
+    view = selection_preview(p, request)
+    key = getattr(request, "preview_id", None)
+    confirmed = getattr(request, "confirmed", False)
+    if key or confirmed or view["requires_confirmation"]:
+        if not key or previews is None:
+            raise Conflict("当前方案有待保留的数据，请先预览影响并选择新建或重置")
+        if not confirmed:
+            raise Forbidden("请先确认重置当前方案的数据，或在新项目尝试")
+        previews.consume("select", p, view, key)
     plan = find(p["plans"], request.plan_id)
     if p["selected_plan_id"] == plan["id"]:
         return p
@@ -250,7 +323,7 @@ def assistant_preview(p, request, *, store=None):
     if (
         result.get("plan_id") != plan["id"]
         or result.get("status") != "success"
-        or result.get("source") not in {"xtb", "xtb-batch", "xtb-relax", "pyscf"}
+        or result.get("source") not in {"xtb", "xtb-batch", "xtb-relax", "xtb-frequencies", "pyscf"}
         or result.get("source") != result.get("engine")
         or result.get("comparison")
         or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
@@ -262,6 +335,12 @@ def assistant_preview(p, request, *, store=None):
         if request.include_system or store is None:
             raise Conflict("松弛结果仅允许解读核对后的数值摘要")
         verified_xyz(store, p, request)
+    if result["source"] == "xtb-frequencies":
+        from .frequencies import verified
+
+        if request.include_system or store is None:
+            raise Conflict("频率结果仅允许解读核对后的数值摘要")
+        verified(store, p, request)
     view = assistant.preview(
         current, plan, include_system=request.include_system, run_id=request.run_id
     )
@@ -420,7 +499,7 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
             comparison=True,
         )
-    elif results and source not in {"rdkit", "trajectory", "xtb-batch", "xtb-relax"}:
+    elif results and source not in {"rdkit", "trajectory", "xtb-batch", "xtb-relax", "xtb-frequencies"}:
         bundle.collect(
             f"results/{run_id}/figures",
             "result",

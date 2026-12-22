@@ -21,6 +21,7 @@ from . import (
     batches,
     chemistry,
     cnjournals,
+    frequencies,
     library,
     literature,
     records,
@@ -55,6 +56,7 @@ from .models import (
     RelaxStructure,
     ReviewKey,
     SearchPreview,
+    Selection,
     StartJob,
     Trajectory,
 )
@@ -211,6 +213,7 @@ def create_app(home=None):
 
     route = "/api/projects/{pid}"
     library.register(app, route, store, jobs, previews)
+    frequencies.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):
@@ -223,9 +226,19 @@ def create_app(home=None):
         with jobs.writing(pid) as p:
             return public_project(op(store, p, data))
 
+    @app.post(route + "/select/preview")
+    def select_preview(pid: str, request: PlanChoice):
+        p = store.load(pid)
+        return previews.issue("select", p, workflow.selection_preview(p, request))
+
+    @app.post(route + "/fork")
+    def fork(pid: str, request: PlanChoice):
+        return workflow.fork_draft(store.load(pid), request)
+
     @app.post(route + "/select")
-    def select(pid: str, request: PlanChoice):
-        return change(pid, workflow.select, request)
+    def select(pid: str, request: Selection):
+        with jobs.writing(pid) as p:
+            return public_project(workflow.select(store, p, request, previews=previews))
 
     @app.post(route + "/rankings")
     def rankings(pid: str, request: ImportTable):

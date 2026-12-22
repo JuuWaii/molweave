@@ -29,6 +29,13 @@ def start(service, fmt, pid=None):
     return c, base, submit(c, base + "/select", plan_id=pid)
 
 
+def reset_plan(c, base, target):
+    assert c.post(base + "/select", json={"plan_id": target}).status_code == 409
+    preview = submit(c, base + "/select/preview", plan_id=target)
+    assert preview["requires_confirmation"]
+    return submit(c, base + "/select", plan_id=target, preview_id=preview["preview_id"], confirmed=True)
+
+
 def archive(c, base):
     result = submit(c, base + "/export")
     binary = c.get(result["url"])
@@ -67,7 +74,7 @@ def test_select_filters_export_and_reselect(service):
         assert f'href="https://pmc.ncbi.nlm.nih.gov/articles/{r["pmcid"]}/"' in page
         assert page.count('target="_blank" rel="noreferrer noopener"') == 2
         assert "<details>" in page and "<script" not in page
-    selection = submit(c, base + "/select", plan_id="hf-sto3g")
+    selection = reset_plan(c, base, "hf-sto3g")
     assert not selection["selected_literature_ids"]
     assert c.get(deck["url"]).status_code == 404 and c.get(p["figures"][0]["url"]).status_code == 200
     assert not any(f.endswith(".ris") for f in archive(c, base))
@@ -123,7 +130,7 @@ def test_no_automatic_execution_or_path_setting(service):
     p = submit(c, base + "/import", system_id="s1", text="Error termination of Gaussian 09\n")
     assert p["results"][-1]["status"] == "failed"
     assert all(f["scope"] == "structure" for f in p["figures"])
-    assert not submit(c, base + "/select", plan_id="binding-wb97xd")["results"]
+    assert not reset_plan(c, base, "binding-wb97xd")["results"]
 
 
 @pytest.mark.skipif(os.getenv("MOLWEAVE_TEST_PYSCF") != "1", reason="本机 PySCF 需单独授权")

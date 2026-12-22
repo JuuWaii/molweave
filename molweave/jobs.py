@@ -4,8 +4,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, relaxation, workflow
-from .models import BatchRun, RelaxRun
+from . import batches, frequencies, relaxation, workflow
+from .models import BatchRun, FrequencyRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
 
@@ -54,6 +54,8 @@ class Jobs:
                 request = batches.authorize(self.store, p, request, previews)
             elif isinstance(request, RelaxRun):
                 request = relaxation.authorize(self.store, p, request, previews)
+            elif isinstance(request, FrequencyRun):
+                request = frequencies.authorize(self.store, p, request, previews)
             else:
                 workflow.authorize(p, request)
             with self.lock:
@@ -86,11 +88,14 @@ class Jobs:
             runner = {
                 batches.Batch: batches.run,
                 relaxation.Relaxation: relaxation.run,
+                frequencies.Frequencies: frequencies.run,
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
             elif isinstance(request, relaxation.Relaxation):
                 message = "松弛未收敛，已保存可用步骤和终止原因。请查看结果。"
+            elif isinstance(request, frequencies.Frequencies):
+                message = "频率核验未完成，已保存诊断。请查看中心残余力与终止原因。"
             else:
                 message = "计算未完整成功，请查看项目中的输出和警告"
         except (ValueError, RuntimeError, Conflict) as e:

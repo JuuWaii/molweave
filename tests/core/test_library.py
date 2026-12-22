@@ -260,7 +260,11 @@ def test_switching_plan_keeps_only_its_own_unselected_manual_copies(service):
     (record,) = original["curated"]
     d.post("/bibliography", {"ids": [record["id"]]})
     second = next(p["id"] for p in original["plans"] if p["id"] != PLAN)
-    other = d.post("/select", {"plan_id": second})
+    d.post("/select", {"plan_id": second}, status=409)
+    view = d.post("/select/preview", {"plan_id": second})
+    assert view["requires_confirmation"]
+    assert view["counts"]["selected_bibliography"] == view["counts"]["curated"] == 1
+    other = d.post("/select", {"plan_id": second, "preview_id": view["preview_id"], "confirmed": True})
     assert not other["curated"] and not other["selected_bibliography_ids"]
     assert "saved_bibliographies" not in other
     assert FORM["basis"].encode() not in b"".join(d.archive().values())

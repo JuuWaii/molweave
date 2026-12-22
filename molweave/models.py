@@ -86,13 +86,23 @@ class PlanChoice(Payload):
     plan_id: str = Field(min_length=1, max_length=128)
 
 
+class Selection(PlanChoice):
+    preview_id: str | None = Field(default=None, min_length=1, max_length=128)
+    confirmed: bool = False
+
+
 class SearchOptions(Payload):
     terms: list[Annotated[str, Field(min_length=1, max_length=96)]] | None = Field(
         default=None, min_length=1, max_length=12
     )
-    sources: list[Literal["crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref"]] | None = (
-        Field(default=None, min_length=1, max_length=5)
-    )
+    sources: (
+        list[
+            Literal[
+                "crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref", "doaj", "cn_doaj"
+            ]
+        ]
+        | None
+    ) = Field(default=None, min_length=1, max_length=7)
     date_from: str | None = Field(default=None, max_length=10)
     date_to: str | None = Field(default=None, max_length=10)
     limit: int = Field(default=15, ge=1, le=50)
@@ -223,6 +233,34 @@ class RelaxRun(RelaxPreview):
 
 class RelaxStructure(PlanChoice):
     run_id: str = Field(pattern="^[0-9a-f]{12}$")
+
+
+class FrequencyPreview(PlanChoice):
+    source_run_id: str = Field(pattern="^[0-9a-f]{12}$")
+
+
+class FrequencyRun(FrequencyPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+
+
+class FrequencyMode(RelaxStructure):
+    mode_index: int = Field(ge=1, le=91)
+
+
+class ModeDisplacement(FrequencyMode):
+    sign: int = Field(ge=-1, le=1)
+
+    @model_validator(mode="after")
+    def direction(self):
+        if not self.sign:
+            raise ValueError("请指定振型正向或负向")
+        return self
+
+
+class ModeDraft(ModeDisplacement):
+    preview_id: str = Field(min_length=1, max_length=128)
+    confirmed: bool
 
 
 Scheme = Literal["jcr", "cas"]

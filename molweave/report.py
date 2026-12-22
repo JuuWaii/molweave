@@ -11,8 +11,9 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import __version__, literature, records
+from . import __version__, frequencies, literature, records
 from .attribution import ATTRIBUTION, CREDIT, NAME, SOURCE, TERMS, notices
+from .models import RelaxStructure
 from .rendering import COMPARISON
 from .storage import encode, public_project, safe_path, timestamp, uid
 from .workflow import matching_references, selected
@@ -56,6 +57,7 @@ RUN_NAMES = {
     "xtb": "本机 GFN2-xTB · 气相固定几何",
     "xtb-batch": "本机 GFN2-xTB · 多构型固定几何比较",
     "xtb-relax": "本机 GFN2-xTB · 气相局部几何松弛",
+    "xtb-frequencies": "本机 GFN2-xTB · 气相谐振频率核验",
     "gaussian": "本机 Gaussian",
     "import": "导入的外部日志",
 }
@@ -321,7 +323,7 @@ def relaxation_details(doc, result, files):
     )
     doc.line(
         f"所有原子均可移动。几何判据为最大原子力矢量模长不超过 {result['force_threshold_eh_bohr']} Eh/bohr。"
-        "轨迹仅记录起点和接受步，评估次数还包括回溯试探。未计算频率，不能据此断定极小值或自由能。"
+        "轨迹仅记录起点和接受步，评估次数还包括回溯试探。松弛步骤本身未计算频率，不能据此断定极小值或自由能。"
         "所选方案的文献仅支持已标明的步骤，不能直接作为本次优化的证据。"
     )
     if not ok:
@@ -340,6 +342,76 @@ def relaxation_details(doc, result, files):
         links["analysis/relaxed.xyz"] = "局部收敛结构 XYZ"
     else:
         links["analysis/last.xyz"] = "末次可用点 XYZ（未收敛）"
+    doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
+
+
+def frequency_details(doc, result, files):
+    doc.line(
+        f"来自松弛记录 {result['source_run_id']} 的末态。{result['atom_count']} 个原子，"
+        f"总电荷 {result['charge']:+d}，气相单重态。原松弛最大原子力为 "
+        f"{display_value(result['source_max_force_eh_bohr'])} Eh/bohr。"
+    )
+    doc.line(f"中心 XYZ 的 SHA-256 为 {result['geometry_sha256']}。", "small")
+    doc.line(
+        "在中心点收紧电子自洽精度后复核最大原子力，阈值为 0.0005 Eh/bohr。"
+        "以两组位移对解析梯度作中心差分，按天然元素标准原子量对 Hessian 作质量加权。"
+        f"共评估 {result['evaluations']} / {result['max_evaluations']} 次，限时 {result['timeout']} 秒。"
+        "方案文献仅支持已注明的步骤，不自动证明本次频率核验。"
+    )
+    if result["status"] == "success":
+        shape = "线性" if result["linear"] else "非线性"
+        doc.line(
+            f"按{shape}末态投影去除 {result['rigid_modes']} 个整体平移与转动自由度。"
+            "下表波数及绝对差的单位均为 cm⁻¹。负波数表示虚频，需核对负曲率方向及残余力。"
+            "两组数值分别从小到大排序，简并或换序时同一行可能对应不同振型。"
+        )
+        rows = []
+        for mode in result["modes"]:
+            f = mode["frequency_cm1"]
+            flags = []
+            if f < 0:
+                flags.append("负曲率")
+            if abs(f) < 100:
+                flags.append("低频")
+            if mode["uncertain"]:
+                flags.append("待复核")
+            rows.append(
+                [
+                    mode["index"],
+                    display_value(f),
+                    display_value(mode["check_frequency_cm1"]),
+                    display_value(mode["delta_cm1"]),
+                    "、".join(flags) or "—",
+                ]
+            )
+        doc.table(["模式", "主值 · 0.005 Å", "对照 · 0.010 Å", "绝对差", "提示"], rows)
+        doc.line(
+            "任一波数的绝对值小于 100、两值异号或含零、绝对差超过 5 与主值绝对值 1% 中的较大者，"
+            "均标为待复核。该差值只反映步长敏感性。低频按主值计数，可与负曲率重叠。",
+            "small",
+        )
+        doc.line(
+            "在工作台选择振型可下载方向图、多帧 XYZ 和 VMD 脚本，或沿正负方向分别建立独立草稿。"
+            "局部曲率不能独立确认极小值、过渡态或速率。本次没有计算红外强度。",
+            "aside",
+        )
+    else:
+        doc.line(f"终止状态为 {result['termination']}。双步长核验未完成，不提供频率表或振型。", "aside")
+        if result.get("max_force_eh_bohr") is not None:
+            doc.line(f"中心复核最大原子力为 {display_value(result['max_force_eh_bohr'])} Eh/bohr。")
+    prefix = f"results/{result['run_id']}/xtb-frequencies/"
+    paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
+    links = {
+        "input/geometry.xyz": "中心几何 XYZ",
+        "input/snapshot.json": "来源与假设",
+        "analysis/modes.csv": "波数比较 CSV",
+        "analysis/mode-vectors.csv": "笛卡尔方向 CSV",
+        "records/frequencies.json": "完整数值记录",
+        "output/s1-xtb-frequencies-job.json": "复算输入",
+        "output/s1-xtb-frequencies.out": "原始梯度",
+        "output/s1-xtb-frequencies-hessian.json": "两组 Hessian",
+        "analysis/s1-frequencies-status.txt": "核验说明",
+    }
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
@@ -433,6 +505,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
             relaxation_details(doc, result, p["files"])
+        elif result["source"] == "xtb-frequencies":
+            frequency_details(doc, result, p["files"])
         doc.items(result.get("warnings", []))
     for fig in p["figures"]:
         if fig["scope"] != "structure":
@@ -524,6 +598,9 @@ def snapshot(p, refs, time):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
+    for row in p["results"]:
+        if row["source"] == frequencies.ENGINE and row["status"] == "success":
+            frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
     time = timestamp()
     current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
     p = {**p, "literature": literature.apply_rankings(current, p["rankings"])}
@@ -588,6 +665,9 @@ def make_archive(store, p):
                     "result_count": len(p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
+                    "xtb_frequencies_count": sum(
+                        r["source"] == frequencies.ENGINE for r in p["results"]
+                    ),
                     "xtb_frame_count": sum(
                         r["frame_count"] for r in p["results"] if r["source"] == "xtb-batch"
                     ),

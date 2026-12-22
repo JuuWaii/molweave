@@ -17,6 +17,8 @@ PROVIDERS = {
     "openalex": "OpenAlex",
     "cnjournals": "国内期刊（OpenAlex）",
     "cn_crossref": "国内期刊（Crossref）",
+    "doaj": "DOAJ",
+    "cn_doaj": "国内期刊（DOAJ）",
     "cnki": "中国知网",
     "wanfang": "万方",
     "vip": "维普",

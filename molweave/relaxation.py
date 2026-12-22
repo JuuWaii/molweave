@@ -47,6 +47,10 @@ def _read(store, p, rid, path):
         and f.get("run_id") == rid
         and f.get("path") == f"results/{rid}/{path}"
     ]
+    return _text(store, p, items)
+
+
+def _text(store, p, items):
     if len(items) != 1:
         raise Conflict("起点或计算文件缺失，请重新检查原始任务")
     item = items[0]
@@ -300,14 +304,36 @@ def verified_xyz(store, p, request):
         xyz = _read(store, p, rid, "xtb-relax/analysis/relaxed.xyz")
         view = snapshot["preview"]
         args = RelaxPreview.model_validate({k: view[k] for k in RelaxPreview.model_fields})
-        actual = prepare(store, p, args).view
+        task = prepare(store, p, args)
+        actual = task.view
+        structure = p["structures"][0]
+        system = p["systems"][0]
+        inputs = {"s1.xyz": structure["xyz"]}
+        if system["format"] in {"xyz", "pdb", "cif", "poscar"}:
+            inputs["s1-original." + system["format"]] = system["text"]
+            if structure["original"] != system["text"]:
+                raise Conflict("原始体系与已准备的结构不一致")
+        for name, expected in inputs.items():
+            items = [
+                f
+                for f in p["files"]
+                if f.get("scope") == "structure" and f.get("path") == "structures/s1/" + name
+            ]
+            if _text(store, p, items) != expected:
+                raise Conflict("原始结构与归档文件不一致")
         _verify_convergence(raw, row, view)
+        settings = json.loads(job)
         if (
             snapshot["run_id"] != rid
-            or snapshot["plan"]["id"] != "xtb-relax"
+            or any(
+                snapshot["plan"][k] != task.plan[k]
+                for k in ("id", "method", "basis", "system_ids", "engines", "task")
+            )
             or batches._sha(job) != raw["input_sha256"]
             or batches._sha(log) != raw["output_sha256"]
-            or json.loads(job)["start_sha256"] != row["start_sha256"]
+            or settings["start_sha256"] != row["start_sha256"]
+            or settings["timeout_s"] != view["timeout"]
+            or row["timeout"] != view["timeout"]
             or any(
                 view[k] != actual[k]
                 for k in actual
@@ -324,7 +350,8 @@ def verified_xyz(store, p, request):
             or batches._sha(xyz) != row["relaxed_sha256"]
         ):
             raise Conflict("结构与来源快照不一致，请重新核对")
-    except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
+        compute.verify_xtb_relaxation(p, task.plan, xyz=start, result=raw, job=job, log=log)
+    except (KeyError, IndexError, TypeError, ValueError, ArithmeticError) as exc:
         raise Conflict("松弛记录不完整，不能复用") from exc
     return xyz
 
