@@ -1,6 +1,39 @@
 # MolWeave · 工作台接口契约
 
-本地服务的项目结构保持 schema_version=1。版本 0.2.0 的补充约定优先于下方 0.1 的接口历史。数据目录兼容旧项目，缺少新增字段时使用空选集和空历史。由服务器生成的项目、计划、证据、程序路径和执行参数均不得由浏览器覆盖。
+沿用 schema_version=1。以下按版本从新到旧排列，0.3.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.3.0 · 多构型、文献和结果解读
+
+下表路径均相对 `/api/projects/{pid}`。沿用 0.2 的同源与令牌要求。除查询状态外均用 POST。预览只在本机生成，没有计算、联网或改写项目。执行凭证绑定入口、项目、当前方案、最近保存时间和实际预览内容，10 分钟有效且只能消费一次。各类授权不可互换。确认失败或修改输入请重新预览。
+
+| 路径 | 请求与返回 |
+| --- | --- |
+| `/xtb/preview` | `{plan_id:"xtb-gfn2",source:"xyz",text}` 或 `{plan_id:"rdkit-conformers",source:"rdkit",source_run_id,indices?}` → BatchPreview |
+| `/xtb/run` | 原请求原值加 `preview_id,consent:true` → Job。用 `GET /api/jobs/{id}` 查询，终态均应重新加载项目 |
+| `/literature/doi/preview` | `{plan_id,dois}` → 规范去重后的 dois、sources、queries、warnings、preview_id |
+| `/literature/doi` | `{plan_id,dois,preview_id,consent:true}`，dois 取预览返回值 → Project。只查 Crossref 的 DOI 端点 |
+| `/assistant/preview` | 原字段加可选 `run_id`。实算模式另返回 `mode:"result",run_id,result_summary` 与确切的 messages |
+| `/assistant` | 原请求加相同的 `run_id` 并使用该次预览的凭证，单次确认后返回解读。服务端剥离绑定编号，不把编号作为消息发送 |
+
+### 多帧单点协议
+
+`GET /api/bootstrap` 返回 `xtb_batch_example` 字符串。用“二甘醇二甲醚与锂离子”创建项目，选择 `xtb-gfn2`，将字符串原样用于 `text`。丁烷示例选 `rdkit-conformers`，在本机 RDKit 任务结束后使用其结果的 12 位十六进制 `run_id` 作为 `source_run_id`，例如 `indices:[2,1]`。后台只从该轮登记的 `s1-conformers.xyz` 读取坐标并验证文件摘要、归属和代表数。旧记录回读 values 中的“代表构象数”。部分采样只允许复算已保留且可核对的代表。
+
+1. `chemistry.batch_xtb_plan(project) -> dict` 复核单个 s1 非周期体系，生成 GFN2-xTB 气相固定几何子计划，不切换原方案。仅限显式电荷、单重态及已准备的合格结构。
+2. `ensemble.prepare_xtb_frames(project, *, text, source="xyz", indices=None) -> dict` 产生规范的 frames、indices、frame_count、available_count、atom_count 和 warnings。输入普通 XYZ 限 100 万字符、2–8 帧、每帧 2–256 原子，合计最多 1024 个原子位置。坐标使用 Å，元素序列必须和 s1 相同。RDKit 代表序号从 1 开始，按请求顺序选择 2–8 个不同序号，省略时取预算内前几项。相同元素的身份须人工检查。
+3. 预览省略 frames，另含 plan_id、source、source_run_id、system_id、system_name、method、basis、purpose、assumptions、total_atoms、charge、multiplicity、timeout、ready、sha256、source_sha256 和 preview_id。SHA-256 分别绑定规范帧串和原始来源。ready 仅说明已配置程序。无引擎可预览，运行时拒绝。
+4. `compute.run_xtb_batch(project, plan, out_dir, *, frames, timeout=600) -> dict` 对每帧再校验，按序隔离执行，共用计算时限。每帧返回带 frame_index 的单点结果，失败保留原因。任务排队期间持有项目写锁。
+5. `ensemble.compare_xtb(project, plan, out_dir, *, frames, results, indices, source) -> dict` 核对实际单点和原帧，生成表图与一条汇总结果。每帧含 frame_index、source_index、status、energy_eh、relative_kj_mol、max_force_eh_bohr。仅全部成功时给出本批最低帧与相对能。任一帧不可用则 Job 和汇总均标 failed，完整保留可用的单帧数据。
+6. 项目追加 `engine=source="xtb-batch"` 的结果。plan_id 保留原选择，calculation_plan_id 为 xtb-gfn2，另存 batch_source、source_run_id、indices、input_sha256、complete、frame_count、success_count、lowest_frame、spread_kj_mol 和 frames。原始 RDKit 结果及其文献保留且分开解释。单帧仍使用既有 `/run`。
+
+项目与报告中每批使用独立 `results/{run_id}/xtb-batch/`。input/ 内 snapshot.json 含 run_id、started_at、preview（无凭证）、plan，frames.xyz 为实际计算几何，仅上传方式有 original.xyz。output/ 保存逐帧计算产物。records/frames.json 保存逐帧完整记录。comparison/ 含 CSV，全批成功时另有比较图、最低能输入 XYZ、正交视图与测量表。manifest.json 另含 xtb_batch_count 与 xtb_frame_count。
+
+### 检索入口与解读权限
+
+- 在线检索 sources 可从 crossref、europe_pmc、openalex、cnjournals、cn_crossref 中选 1–5 个。默认仍为前两个。国内入口分别限定 OpenAlex 和 Crossref 的 ISSN。整行刊名或 ISSN 作为 terms 的一项。`cnjournals.preview_crossref(terms,date_from,date_to,limit)` 与 `search_crossref` 分别负责本机预览和限定查询。不得自动切换入口，多入口记录同一上游时保留溯源。
+- `literature.preview_dois(dois)` 校验 1–8 个 DOI 或规范链接。`literature.lookup_dois(project, plan, *, dois, online=False, as_of=None)` 只在明确授权后传 online=True。历史类型 kind=doi，保留规范 dois、queries、providers 与空 terms。补录不限年份，候选和普通书目均不能绕过正式核验。
+- `assistant.preview(project, plan, *, include_system=False, run_id=None)` 无编号时解读方案。有编号时要求是当前方案的一条可复核的成功本机 xtb、xtb-batch 或 pyscf 记录。仅从受控字段构建结果摘要，批次必须完整。RDKit 复算不套用原方案文献。确切数字由服务依据本机记录提供，模型只作定性解读。不能改写结果、触发工具、增加证据或保存凭据。
+- 可选 xTB 安装助手由用户在便携目录单独启动，下载、安装和启用步骤见 README。没有 Web 安装、任意解释器或文件路径接口。自有解释器通过本机环境变量配置。
 
 ## 0.2.0 · 本机接口与授权
 
