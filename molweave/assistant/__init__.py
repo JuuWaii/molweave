@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from . import _transport
 from ._protocol import decode, encode, instruction, messages, parse_response
-from ._results import summarize
+from ._results import FREQUENCIES, frequency_payload, summarize
 from ._transport import capabilities, configuration, credential
 
 __all__ = ["advise", "capabilities", "preview"]
@@ -71,7 +71,7 @@ def _body(view, target):
             or (result and encode(view["result_summary"]) != encode(data["result_summary"]))
             or (
                 result
-                and view["result_summary"]["engine"] == "xtb-relax"
+                and view["result_summary"]["engine"] in ("xtb-relax", FREQUENCIES)
                 and ("system" in data or data["evidence"] != [])
             )
             or role != instruction("system" in data, summary=view.get("result_summary"))
@@ -81,6 +81,11 @@ def _body(view, target):
             or set(user) != {"role", "content"}
         ):
             raise ValueError
+        if result and view["result_summary"]["engine"] == FREQUENCIES:
+            summary = view["result_summary"]
+            allowed = frequency_payload(summary["max_force_eh_bohr"], summary)
+            if user["content"] != encode({"result_summary": allowed, "evidence": []}):
+                raise ValueError
         return encode(dict(model=target.model, messages=[role, user], **target.options()))
     except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
         raise ValueError("AI 配置或预览已变化，请重新预览并确认。") from None

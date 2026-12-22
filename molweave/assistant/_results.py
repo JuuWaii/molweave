@@ -7,6 +7,7 @@ import math
 import re
 
 from .. import chemistry
+from ..compute import XTB_MASSES_AMU
 from ..compute._common import EH_KJ, ELEMENTS
 
 _LEVELS = {
@@ -20,6 +21,13 @@ _FIXED = "气相固定几何单点，未进行几何优化、频率或热力学�
 _XTB = "GFN2-xTB 半经验初筛。力为能量梯度的负值，单个总能不足以求结合能。"
 _RD = "RDKit 仅提供候选构象。所列能量与力来自 GFN2-xTB 复算，不能与原力场势能混排。"
 _RELAX_FORCE = 0.0005
+FREQUENCIES = "xtb-frequencies"
+_FREQ_LIMITS = (
+    "气相谐振近似。用解析梯度的中心差分估计 Hessian，质量加权后投影平移、转动。",
+    "主频率小于零计为负曲率，绝对值小于 100 cm⁻¹ 计为低频，二者可重叠。小虚频须复核。",
+    "两种步长仅按排序位置对照，简并或换序时可能对应不同模式。敏感标记不是统计置信区间。",
+    "残余力达标和负曲率计数都不能确证极小值、过渡态或反应路径。未计算热力学量、速率或光谱强度。",
+)
 _RELAX_LIMITS = (
     "实验性气相局部松弛。SCC 只检查电子自洽，几何判据另检查最大原子力向量的模长。",
     "本次未算振动频率，尚未验证局部极小值。可在同一理论水平下复核振动模式及虚频。",
@@ -243,18 +251,14 @@ def _pyscf(row, structure, out):
     )
 
 
-def _relax_origin(project, plan, row):
+def _artifacts(project, row, paths):
     """Check project manifest linkage. Only the service has access to the actual files."""
     rid = row["run_id"]
     _check(re.fullmatch(r"[0-9a-f]{12}", rid))
-    prefix = f"results/{rid}/xtb-relax/"
+    prefix = f"results/{rid}/{row['engine']}/"
     bundles = set()
-    for path in (
-        "input/start.xyz",
-        "input/snapshot.json",
-        "records/relaxation.json",
-        "analysis/relaxed.xyz",
-    ):
+    digests = {}
+    for path in paths:
         (item,) = [f for f in project["files"] if f.get("path") == prefix + path]
         _check(
             item["scope"] == "result"
@@ -263,11 +267,19 @@ def _relax_origin(project, plan, row):
             and re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
         )
         bundles.add(item["bundle"])
-        if path == "input/start.xyz":
-            _check(row["start_sha256"] == item["sha256"])
-        if path == "analysis/relaxed.xyz":
-            _check(row["relaxed_sha256"] == item["sha256"])
+        digests[path] = item["sha256"]
     _check(len(bundles) == 1)
+    return digests
+
+
+def _relax_origin(project, plan, row):
+    digests = _artifacts(
+        project,
+        row,
+        ("input/start.xyz", "input/snapshot.json", "records/relaxation.json", "analysis/relaxed.xyz"),
+    )
+    _check(row["start_sha256"] == digests["input/start.xyz"])
+    _check(row["relaxed_sha256"] == digests["analysis/relaxed.xyz"])
     _check(re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"]))
     if row["start_source"] == "structure":
         _check(
@@ -365,11 +377,133 @@ def _relax(project, plan, row, out):
     )
 
 
+def _frequency_counts(row, n):
+    """Recount both sorted lists locally. Even a diatomic must never send its only frequency."""
+    _check(type(row["linear"]) is bool and (n > 2 or row["linear"]))
+    rigid = 5 if row["linear"] else 6
+    _integer(row["rigid_modes"], rigid, rigid)
+    size = 3 * n - rigid
+    modes = row["modes"]
+    _check(isinstance(modes, list) and len(modes) == size)
+    low = negative = uncertain = small_negative = 0
+    previous = check_previous = -math.inf
+    for i, mode in enumerate(modes, 1):
+        _integer(mode["index"], i, i)
+        main = _number(mode["frequency_cm1"])
+        control = _number(mode["check_frequency_cm1"])
+        _check(main >= previous and control >= check_previous)
+        previous, check_previous = main, control
+        delta = abs(main - control)
+        _check(_number(mode["delta_cm1"], minimum=0) == delta)
+        # Mirrors the engine flags, not a confidence interval or a physical mode assignment.
+        sensitive = (
+            min(abs(main), abs(control)) < 100
+            or main * control <= 0
+            or delta > max(5.0, 0.01 * abs(main))
+        )
+        _check(mode["uncertain"] is sensitive)
+        negative += main < 0
+        low += abs(main) < 100
+        small_negative += -100 < main < 0
+        uncertain += sensitive
+    counts = {
+        "mode_count": size,
+        "negative_count": negative,
+        "low_count": low,
+        "uncertain_count": uncertain,
+    }
+    for key, expected in counts.items():
+        _integer(row[key], expected, expected)
+    return {**counts, "low_negative_count": small_negative}
+
+
+def _frequencies(project, plan, row, n):
+    child = chemistry.frequency_xtb_plan(project)
+    _check(
+        row["calculation_plan_id"] == child["id"] == FREQUENCIES
+        and child["ready"] is True
+        and n <= 32
+        and row["termination"] == "completed"
+        and row["electronic_converged"] is True
+        and row["steps_angstrom"] == [0.005, 0.01]
+        and _number(row["force_threshold_eh_bohr"]) == _RELAX_FORCE
+    )
+    _integer(row["timeout"], 600, 600)
+    budget = 12 * n + 1
+    for key in ("evaluations", "max_evaluations"):
+        _integer(row[key], budget, budget)
+    force = _number(row["max_force_eh_bohr"], minimum=0)
+    _check(force <= _RELAX_FORCE)
+    _number(row["energy_eh"])
+    masses = row["masses_amu"]
+    _check(isinstance(masses, list) and len(masses) == n)
+    for atom, mass in zip(project["structures"][0]["atoms"], masses, strict=True):
+        _check(_number(mass) == XTB_MASSES_AMU[atom["element"]])
+    parent = _one(project, row["source_run_id"])
+    _check(parent["engine"] == "xtb-relax")
+    source = _summary(project, plan, parent["run_id"])
+    _check(_number(row["source_max_force_eh_bohr"]) == source["max_force_eh_bohr"])
+    files = _artifacts(
+        project,
+        row,
+        (
+            "input/geometry.xyz",
+            "input/snapshot.json",
+            "output/s1-xtb-frequencies-job.json",
+            "output/s1-xtb-frequencies.out",
+            "output/s1-xtb-frequencies-hessian.json",
+            "records/frequencies.json",
+            "analysis/modes.csv",
+        ),
+    )
+    _check(
+        parent["relaxed_sha256"] == row["geometry_sha256"] == files["input/geometry.xyz"]
+        and row["input_sha256"] == files["output/s1-xtb-frequencies-job.json"]
+        and row["output_sha256"] == files["output/s1-xtb-frequencies.out"]
+        and row["hessian_sha256"] == files["output/s1-xtb-frequencies-hessian.json"]
+        and row["records_sha256"] == files["records/frequencies.json"]
+    )
+    return frequency_payload(force, _frequency_counts(row, n))
+
+
+def frequency_payload(force, counts):
+    """Only aggregate counts and the residual force may vary in this request."""
+    _check(_number(force, minimum=0) <= _RELAX_FORCE)
+    size = _integer(counts["mode_count"], 1, 91)
+    negative = _integer(counts["negative_count"], 0, size)
+    low = _integer(counts["low_count"], 0, size)
+    common = _integer(counts["low_negative_count"], max(0, low + negative - size), min(negative, low))
+    uncertain = _integer(counts["uncertain_count"], low, size)
+    return {
+        "engine": FREQUENCIES,
+        "method": "GFN2-xTB",
+        "basis": _LEVELS["xtb-gfn2"][1],
+        "status": "success",
+        "electronic_converged": True,
+        "max_force_eh_bohr": force,
+        "force_threshold_eh_bohr": _RELAX_FORCE,
+        "primary_step_angstrom": 0.005,
+        "check_step_angstrom": 0.01,
+        "units": {
+            "max_force_eh_bohr": "Eh/bohr",
+            "force_threshold_eh_bohr": "Eh/bohr",
+            "primary_step_angstrom": "Å",
+            "check_step_angstrom": "Å",
+        },
+        "limitations": list(_FREQ_LIMITS),
+        "mode_count": size,
+        "negative_count": negative,
+        "low_count": low,
+        "low_negative_count": common,
+        "uncertain_count": uncertain,
+    }
+
+
 def _summary(project, plan, run_id):
     row = _one(project, run_id)
     engine = row["engine"]
-    if engine not in ("xtb", "xtb-batch", "xtb-relax", "pyscf"):
-        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整批次、达标局部松弛和 PySCF 单点。")
+    if engine not in ("xtb", "xtb-batch", "xtb-relax", FREQUENCIES, "pyscf"):
+        raise _Ineligible("仅支持本机 GFN2-xTB 单点、完整批次、达标局部松弛、谐振频率和 PySCF 单点。")
     if row.get("status") != "success":
         raise _Ineligible("仅支持完整成功的计算，不能解读失败、未收敛或部分完成的任务。")
     pid = project["selected_plan_id"]
@@ -385,7 +519,8 @@ def _summary(project, plan, run_id):
     xtb = engine != "pyscf"
     if xtb:
         _check(
-            pid == "xtb-gfn2" or (engine in ("xtb-batch", "xtb-relax") and pid == "rdkit-conformers")
+            pid == "xtb-gfn2"
+            or (engine in ("xtb-batch", "xtb-relax", FREQUENCIES) and pid == "rdkit-conformers")
         )
     else:
         _check(pid in ("hf-sto3g", "pbe0-svp"))
@@ -410,6 +545,8 @@ def _summary(project, plan, run_id):
             _integer(row[key], expected, expected)
     if xtb or "atom_count" in row:
         _integer(row["atom_count"], n, n)
+    if engine == FREQUENCIES:
+        return _frequencies(project, plan, row, n)
     out = {
         "engine": engine,
         "status": "success",
@@ -446,6 +583,14 @@ def summarize(project, plan, run_id):
 def readout(summary):
     """Write numbers from the validated record locally, never from generated text."""
     name = summary["method"]
+    if summary["engine"] == FREQUENCIES:
+        return (
+            f"本机记录 · {name} 数值谐振分析，中心最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr。"
+            f"共 {summary['mode_count']} 个振动模式，主步长负曲率 {summary['negative_count']} 个，"
+            f"低频 {summary['low_count']} 个，两者重叠 {summary['low_negative_count']} 个。"
+            f"低频或数值敏感标记 {summary['uncertain_count']} 个。"
+            "这些计数只能辅助复核局部曲率，不能判定极小值或过渡态。"
+        )
     if summary["engine"] == "xtb-relax":
         return (
             f"本机记录 · {name} 局部松弛，接受 {summary['steps']} 步。"
