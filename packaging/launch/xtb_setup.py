@@ -348,6 +348,62 @@ def activate():
         print("已忽略异常的 xTB 配置。", file=sys.stderr)
 
 
+def windows_local_app_data():
+    # Query the actual user folder even when the parent sandbox replaced TEMP,
+    # TMP and USERPROFILE. Never create or alter the known folder itself.
+    import ctypes
+    from uuid import UUID
+
+    guid = UUID("F1B32785-6FBA-4FCF-9D55-7B8E7F157091")  # FOLDERID_LocalAppData
+    key = (ctypes.c_ubyte * 16).from_buffer_copy(guid.bytes_le)
+    pointer = ctypes.c_void_p()
+    get = ctypes.WinDLL("shell32", winmode=0x800).SHGetKnownFolderPath
+    get.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
+    get.restype = ctypes.c_int32
+    free = ctypes.WinDLL("ole32", winmode=0x800).CoTaskMemFree
+    free.argtypes = (ctypes.c_void_p,)
+    free.restype = None
+    try:
+        if get(ctypes.byref(key), 0, None, ctypes.byref(pointer)) or not pointer.value:
+            raise OSError("无法获取本机用户临时目录。")
+        return Path(ctypes.wstring_at(pointer))
+    finally:
+        free(pointer)
+
+
+def windows_scratch_roots():
+    yield Path(tempfile.gettempdir())
+    yield STORE
+    try:
+        local = windows_local_app_data()
+    except OSError:
+        return
+    yield local / "Temp"
+    yield local
+
+
+def scratch_directory(system):
+    if system != "windows-x64":
+        return tempfile.TemporaryDirectory(prefix="m", dir=STORE)
+    # 2.10 passes a narrow filename to libarchive. Check the physical path:
+    # micromamba canonicalizes cache locations and can expand 8.3 aliases.
+    for candidate in windows_scratch_roots():
+        try:
+            root = candidate.resolve(strict=True)
+            if not root.is_dir() or not str(root).isascii() or "," in str(root):
+                continue
+            # The longest locked cache member occupies another 184 characters.
+            if os.name == "nt" and (root.anchor.startswith("\\\\") or len(str(root)) > 60):
+                continue
+            return tempfile.TemporaryDirectory(prefix="m", dir=root)
+        except (OSError, RuntimeError):
+            continue
+    raise ValueError(
+        "找不到可写的短 ASCII 暂存目录。请将便携包完整解压到本机短英文路径"
+        "（如 C:\\MW），再运行 Setup-xTB。原环境保持不变。"
+    )
+
+
 def install():
     system = target()
     data = LOCK.read_bytes()
@@ -362,10 +418,7 @@ def install():
     # unique path, then publish only the small state file after a successful probe.
     prefix = Path(tempfile.mkdtemp(prefix="env-", dir=STORE))
     try:
-        # The final prefix stays under STORE. Keep Windows package archives
-        # and scratch files in a shorter, private, disposable directory.
-        scratch = None if system == "windows-x64" else STORE
-        with tempfile.TemporaryDirectory(prefix="m", dir=scratch) as tmp:
+        with scratch_directory(system) as tmp:
             provision(prefix, Path(tmp).resolve(), system, locked)
         if digest(LOCK) != manifest[LOCK.name]:
             raise ValueError("安装期间清单发生更改。")
