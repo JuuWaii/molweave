@@ -114,6 +114,7 @@ class Lookup(SearchOptions):
 
 class DoiPreview(PlanChoice):
     dois: list[Annotated[str, Field(min_length=1, max_length=320)]] = Field(min_length=1, max_length=8)
+    source: Literal["crossref", "openalex"] = "crossref"
 
 
 class DoiLookup(DoiPreview):
@@ -199,6 +200,31 @@ class BatchRun(BatchPreview):
     consent: bool
 
 
+class RelaxPreview(PlanChoice):
+    source: Literal["structure", "batch"]
+    source_run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
+    frame_index: int | None = Field(default=None, ge=1, le=8)
+    max_steps: int = Field(default=80, ge=1, le=120)
+
+    @model_validator(mode="after")
+    def origin(self):
+        if self.source == "structure":
+            if self.source_run_id is not None or self.frame_index is not None:
+                raise ValueError("起始结构不能同时指定批次或帧号")
+        elif self.source_run_id is None or self.frame_index is None:
+            raise ValueError("请指定本项目已完成的批次和帧号")
+        return self
+
+
+class RelaxRun(RelaxPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+
+
+class RelaxStructure(PlanChoice):
+    run_id: str = Field(pattern="^[0-9a-f]{12}$")
+
+
 Scheme = Literal["jcr", "cas"]
 RANKS = {"jcr": ["Q1", "Q2"], "cas": ["1", "2"]}
 
@@ -211,6 +237,63 @@ class ImportTable(Payload):
 
 class ReviewKey(PlanChoice):
     reference_id: str = Field(min_length=1, max_length=128)
+
+
+class CompareSources(ReviewKey):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+
+
+class CitationFields(Payload):
+    """Only bibliographic metadata. The server derives origin and verification flags."""
+
+    title: str = Field(min_length=1, max_length=2000)
+    authors: list[Annotated[str, Field(min_length=1, max_length=260)]] = Field(
+        min_length=1, max_length=200
+    )
+    journal: str = Field(min_length=1, max_length=600)
+    date: str = Field(min_length=4, max_length=10)
+    doi: str = Field(default="", max_length=320)
+    volume: str = Field(default="", max_length=96)
+    issue: str = Field(default="", max_length=96)
+    pages: str = Field(default="", max_length=128)
+    article_number: str = Field(default="", max_length=128)
+    issn: str = Field(default="", max_length=16)
+    document_type: str = Field(default="journal-article", max_length=32)
+    language: str = Field(default="unknown", max_length=32)
+    keywords: list[Annotated[str, Field(max_length=240)]] = Field(default_factory=list, max_length=100)
+    classifications: list[Annotated[str, Field(max_length=240)]] = Field(
+        default_factory=list, max_length=100
+    )
+
+
+class CurationPreview(PlanChoice):
+    fields: CitationFields
+    basis: str = Field(min_length=1, max_length=1000)
+    reference_id: str | None = Field(default=None, min_length=1, max_length=128)
+    comparison_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class CurationSave(CurationPreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    confirmed: bool
+
+
+class CurationRemove(ReviewKey):
+    confirmed: bool
+
+
+class ReuseList(PlanChoice):
+    source_project_id: str = Field(pattern="^[0-9a-f]{32}$")
+
+
+class ReusePreview(ReuseList):
+    ids: list[Annotated[str, Field(pattern="^bib-[0-9a-f]{20}$")]] = Field(min_length=1, max_length=50)
+
+
+class ReuseSave(ReusePreview):
+    preview_id: str = Field(min_length=1, max_length=128)
+    confirmed: bool
 
 
 class ArticleReview(ReviewKey):

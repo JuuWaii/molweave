@@ -4,8 +4,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, workflow
-from .models import BatchRun
+from . import batches, relaxation, workflow
+from .models import BatchRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
 
@@ -52,6 +52,8 @@ class Jobs:
             p = self.store.load(pid)
             if isinstance(request, BatchRun):
                 request = batches.authorize(self.store, p, request, previews)
+            elif isinstance(request, RelaxRun):
+                request = relaxation.authorize(self.store, p, request, previews)
             else:
                 workflow.authorize(p, request)
             with self.lock:
@@ -81,9 +83,14 @@ class Jobs:
             self.items[jid].update(status="running", message="正在本机执行")
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
-            runner = batches.run if isinstance(request, batches.Batch) else workflow.run
+            runner = {
+                batches.Batch: batches.run,
+                relaxation.Relaxation: relaxation.run,
+            }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, relaxation.Relaxation):
+                message = "松弛未收敛，已保存可用步骤和终止原因。请查看结果。"
             else:
                 message = "计算未完整成功，请查看项目中的输出和警告"
         except (ValueError, RuntimeError, Conflict) as e:

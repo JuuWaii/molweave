@@ -15,7 +15,18 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import __version__, assistant, batches, chemistry, cnjournals, literature, records, workflow
+from . import (
+    __version__,
+    assistant,
+    batches,
+    chemistry,
+    cnjournals,
+    library,
+    literature,
+    records,
+    relaxation,
+    workflow,
+)
 from .attribution import ATTRIBUTION, notices
 from .consent import Previews
 from .examples import EXAMPLES, TRAJECTORY
@@ -39,6 +50,9 @@ from .models import (
     Payload,
     PlanChoice,
     References,
+    RelaxPreview,
+    RelaxRun,
+    RelaxStructure,
     ReviewKey,
     SearchPreview,
     StartJob,
@@ -196,6 +210,7 @@ def create_app(home=None):
         return public_project(workflow.create(store, request))
 
     route = "/api/projects/{pid}"
+    library.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):
@@ -281,12 +296,12 @@ def create_app(home=None):
     @app.post(route + "/assistant/preview")
     def assistant_preview(pid: str, request: AssistantPreview):
         project = store.load(pid)
-        view = workflow.assistant_preview(project, request)
+        view = workflow.assistant_preview(project, request, store=store)
         return previews.issue("assistant", project, view)
 
     @app.post(route + "/assistant")
     def advice(pid: str, request: Advice):
-        return workflow.explain(store.load(pid), request, previews)
+        return workflow.explain(store.load(pid), request, previews, store=store)
 
     @app.post(route + "/import")
     def import_log(pid: str, request: ImportLog):
@@ -308,6 +323,19 @@ def create_app(home=None):
     @app.post(route + "/xtb/run")
     def start_batch(pid: str, request: BatchRun):
         return jobs.submit(pid, request, previews=previews)
+
+    @app.post(route + "/xtb/relax/preview")
+    def relax_preview(pid: str, request: RelaxPreview):
+        p = store.load(pid)
+        return previews.issue("xtb-relax", p, relaxation.prepare(store, p, request).view)
+
+    @app.post(route + "/xtb/relax/run")
+    def relax_run(pid: str, request: RelaxRun):
+        return jobs.submit(pid, request, previews=previews)
+
+    @app.post(route + "/xtb/relax/structure")
+    def relax_structure(pid: str, request: RelaxStructure):
+        return relaxation.draft(store, store.load(pid), request)
 
     @app.post(route + "/run")
     def start(pid: str, request: StartJob):

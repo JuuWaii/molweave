@@ -1,0 +1,287 @@
+"""Local ordinary bibliography copies and short-lived, project-bound DOI comparisons."""
+
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from collections import OrderedDict
+
+from . import curation, literature, records, workflow
+from .models import (
+    CompareSources,
+    CurationPreview,
+    CurationRemove,
+    CurationSave,
+    ReuseList,
+    ReusePreview,
+    ReuseSave,
+    ReviewKey,
+)
+from .storage import Conflict, Forbidden, encode, public_project, timestamp
+
+SOURCES = ("crossref", "openalex")
+LIMIT = 500
+
+
+class Comparisons:
+    """Keep only the projected public citation fields, never a raw provider response."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.rows = OrderedDict()
+
+    @staticmethod
+    def binding(p, ref):
+        return p["id"], p["selected_plan_id"], p["updated_at"], ref["id"]
+
+    def put(self, p, ref, comparison):
+        if len(encode(comparison)) > 256 * 1024:
+            raise ValueError("比对结果过大，请对照题录离线校补")
+        key = secrets.token_urlsafe(24)
+        with self.lock:
+            while len(self.rows) >= 48:
+                self.rows.popitem(last=False)
+            self.rows[key] = (time.monotonic() + 600, self.binding(p, ref), comparison)
+        return {**comparison, "comparison_id": key}
+
+    def get(self, p, ref, key):
+        with self.lock:
+            row = self.rows.get(key)
+            if not row or row[0] <= time.monotonic() or not ref or row[1] != self.binding(p, ref):
+                raise Conflict("双源比对已失效或不属于本条题录，请重新比对")
+            return row[2]
+
+    def discard(self, key):
+        with self.lock:
+            self.rows.pop(key, None)
+
+
+def _candidate(p, request):
+    workflow.same_plan(p, request)
+    ref = workflow.find(p["literature"], request.reference_id)
+    if ref.get("plan_id") != request.plan_id or any(
+        r["curation"].get("reference_id") == ref["id"] for r in p.get("curated", [])
+    ):
+        raise Conflict("请选择当前方案未校补的候选，需重做时请先撤回普通副本")
+    return ref
+
+
+def comparison_preview(p, request):
+    ref = _candidate(p, request)
+    # Validate the original before offering a network confirmation.
+    doi = curation.compare(ref, options={})["original"]["doi"]
+    views = [literature.preview_dois([doi], source=src) for src in SOURCES]
+    return {
+        "reference_id": ref["id"],
+        "doi": doi,
+        "sources": list(SOURCES),
+        "queries": [q for v in views for q in v["queries"]],
+        "warnings": ["仅发送本条 DOI 至两个来源。作者姓名与排列顺序须对照原文，结果不会自动写入。"],
+    }
+
+
+def compare(p, request, previews, cache):
+    if not request.consent:
+        raise Forbidden("请先预览并单独授权本条 DOI 的双源检索")
+    view = comparison_preview(p, request)
+    previews.consume("compare", p, view, request.preview_id)
+    ref = _candidate(p, request)
+    options, warnings, states = {}, [], {}
+    for src in SOURCES:
+        rows = literature.lookup_dois(
+            p, workflow.selected(p), dois=[view["doi"]], source=src, online=True
+        )
+        warnings.extend(getattr(rows, "warnings", []))
+        if len(rows) > 1:
+            raise Conflict("来源返回多条不确定记录，未保存比对")
+        options[src] = rows[0] if rows else None
+        states[src] = (
+            ("partial" if rows[0].get("metadata_incomplete") else "ok") if rows else "unavailable"
+        )
+    result = curation.compare(ref, options=options)
+    result.update(compared_at=timestamp(), source_status=states)
+    for option in result["options"]:
+        if states[option["source"]] == "partial" and not option["warning"]:
+            option["warning"] = "题录不完整，即使已有作者也须对照原文逐人核对。"
+            warnings.append(option["warning"])
+    result["warnings"] = list(dict.fromkeys([*result["warnings"], *warnings]))
+    return cache.put(p, ref, result)
+
+
+class Identities:
+    """A non-DOI fingerprint can match either side only when one DOI is absent."""
+
+    def __init__(self, refs):
+        self.dois = set()
+        self.fingerprints = set()
+        self.without_doi = set()
+        for ref in refs:
+            self.add(ref)
+
+    def add(self, ref):
+        doi = str(ref.get("doi") or "").strip().casefold()
+        key = literature.reference_key({**ref, "doi": ""})
+        duplicate = doi in self.dois or key in (self.without_doi if doi else self.fingerprints)
+        if doi:
+            self.dois.add(doi)
+        else:
+            self.without_doi.add(key)
+        self.fingerprints.add(key)
+        return not duplicate
+
+
+def _check_size(p, rows):
+    if len(p.get("curated", [])) + len(rows) > LIMIT:
+        raise Conflict(f"当前方案最多保存 {LIMIT} 条独立普通书目，请分项目整理")
+    if len(encode([*p.get("curated", []), *rows])) > 12 * 1024**2:
+        raise Conflict("普通书目与核对记录合计超过 12 MiB，请分项目整理")
+
+
+def _check_duplicates(p, rows, exclude=None):
+    keys = Identities(r for r in [*p["literature"], *p.get("curated", [])] if r["id"] != exclude)
+    if not all(keys.add(r) for r in rows):
+        raise Conflict("项目中已有相同 DOI 或相同题录，请核对现有条目，不能覆盖或重复添加")
+    _check_size(p, rows)
+
+
+def edit_preview(p, request, cache):
+    workflow.same_plan(p, request)
+    ref = _candidate(p, request) if request.reference_id else None
+    checked = cache.get(p, ref, request.comparison_id) if request.comparison_id else None
+    row = curation.make_record(
+        request.fields.model_dump(exclude_unset=True),
+        plan_id=request.plan_id,
+        reference=ref,
+        comparison=checked,
+        basis=request.basis,
+    )
+    if checked:
+        row["curation"].update(
+            compared_at=checked["compared_at"], source_status=checked["source_status"]
+        )
+    _check_duplicates(p, [row], exclude=request.reference_id)
+    warnings = ["仅生成普通书目。请核对题名、作者姓名与顺序、出处和年份，保存后需另行勾选导出。"]
+    if request.reference_id in p.get("selected_bibliography_ids", []):
+        warnings.append("原候选将保留，普通选集将取消原条目的勾选。")
+    return {"record": row, "warnings": warnings}
+
+
+def _save(store, p, rows):
+    now = timestamp()
+    selected = p.get("selected_bibliography_ids", [])
+    for row in rows:
+        row["curation"]["recorded_at"] = now
+        replaced = row["curation"].get("reference_id")
+        if replaced in selected:
+            selected.remove(replaced)
+        p.setdefault("curated", []).append(row)
+    workflow.event(p, "curation", kind=rows[0]["curation"]["kind"], count=len(rows))
+    store.save(p)
+    return public_project(p)
+
+
+def _reuse_list(store, p, request):
+    workflow.same_plan(p, request)
+    if request.source_project_id == p["id"]:
+        raise Conflict("请选择另一个本机项目")
+    source = store.load(request.source_project_id)
+    # A 0.1 project predates the fields for author provenance and ordinary exports.
+    # Populate the legacy view without using, saving or transferring its ranking tables.
+    if any("bibliography_exportable" not in r for r in source["literature"]):
+        source["literature"] = literature.apply_rankings(source["literature"], {})
+    seen = Identities([*p["literature"], *p.get("curated", [])])
+    rows, skipped, duplicates = [], 0, 0
+    for ref in records.ordinary_rows(source):
+        try:
+            row = curation.reuse_record(ref, plan_id=request.plan_id)
+        except ValueError:
+            skipped += 1
+            continue
+        if not seen.add(row):
+            duplicates += 1
+            continue
+        rows.append(row)
+    warnings = ["只复用选中的公开或有权使用的普通题录。不会复制项目资料、个人核查说明或分区证据。"]
+    if duplicates or skipped:
+        warnings.append(f"已排除 {duplicates} 条重复题录和 {skipped} 条无法安全复制的题录。")
+    return {"records": rows, "warnings": warnings}
+
+
+def _reuse_preview(store, p, request):
+    if len(set(request.ids)) != len(request.ids):
+        raise ValueError("请移除重复选择")
+    candidates = _reuse_list(store, p, request)
+    available = {r["id"]: r for r in candidates["records"]}
+    if not all(i in available for i in request.ids):
+        raise Conflict("复用条目缺失、已重复或不可导出，请重新选择")
+    rows = [available[i] for i in request.ids]
+    _check_duplicates(p, rows)
+    return {**candidates, "records": rows}
+
+
+def register(app, base, store, jobs, previews):
+    """Ordinary-library operations never call the strict reference or review writers."""
+    route = base + "/curation"
+    cache = Comparisons()
+
+    @app.post(route + "/compare/preview")
+    def compare_preview(pid: str, request: ReviewKey):
+        p = store.load(pid)
+        return previews.issue("compare", p, comparison_preview(p, request))
+
+    @app.post(route + "/compare")
+    def compare_sources(pid: str, request: CompareSources):
+        with jobs.writing(pid) as p:
+            return compare(p, request, previews, cache)
+
+    @app.post(route + "/preview")
+    def preview(pid: str, request: CurationPreview):
+        p = store.load(pid)
+        return previews.issue("curate", p, edit_preview(p, request, cache))
+
+    @app.post(route + "/save")
+    def save(pid: str, request: CurationSave):
+        if not request.confirmed:
+            raise Forbidden("请确认已核对题录和署名顺序")
+        with jobs.writing(pid) as p:
+            view = edit_preview(p, request, cache)
+            previews.consume("curate", p, view, request.preview_id)
+            result = _save(store, p, [view["record"]])
+            cache.discard(request.comparison_id)
+            return result
+
+    @app.post(route + "/remove")
+    def remove(pid: str, request: CurationRemove):
+        if not request.confirmed:
+            raise Forbidden("请确认撤回普通书目副本")
+        with jobs.writing(pid) as p:
+            workflow.same_plan(p, request)
+            row = workflow.find(p.get("curated", []), request.reference_id)
+            p["curated"].remove(row)
+            chosen = p.get("selected_bibliography_ids", [])
+            if row["id"] in chosen:
+                chosen.remove(row["id"])
+            workflow.event(p, "curation", kind="remove", count=1)
+            store.save(p)
+            return public_project(p)
+
+    @app.post(route + "/reuse/list")
+    def available(pid: str, request: ReuseList):
+        return _reuse_list(store, store.load(pid), request)
+
+    @app.post(route + "/reuse/preview")
+    def selected(pid: str, request: ReusePreview):
+        p = store.load(pid)
+        return previews.issue(
+            "reuse-" + request.source_project_id, p, _reuse_preview(store, p, request)
+        )
+
+    @app.post(route + "/reuse")
+    def reuse(pid: str, request: ReuseSave):
+        if not request.confirmed:
+            raise Forbidden("请确认这些题录已公开或已获得使用许可")
+        with jobs.writing(pid) as p:
+            view = _reuse_preview(store, p, request)
+            previews.consume("reuse-" + request.source_project_id, p, view, request.preview_id)
+            return _save(store, p, view["records"])

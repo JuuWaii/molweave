@@ -55,6 +55,7 @@ RUN_NAMES = {
     "pyscf": "本机 PySCF",
     "xtb": "本机 GFN2-xTB · 气相固定几何",
     "xtb-batch": "本机 GFN2-xTB · 多构型固定几何比较",
+    "xtb-relax": "本机 GFN2-xTB · 气相局部几何松弛",
     "gaussian": "本机 Gaussian",
     "import": "导入的外部日志",
 }
@@ -218,6 +219,14 @@ def reading_item(ref):
     authors = "、".join(ref["authors"][:3]) + (" 等" if len(ref["authors"]) > 3 else "")
     source = " / ".join(records.PROVIDERS.get(s, s) for s in ref.get("sources", []))
     parts = [authors, ref["journal"], str(ref.get("date") or ref.get("year") or ""), source]
+    copy = ref.get("curation", {})
+    if copy.get("kind") == "reused":
+        parts.append("本机复用，仅保留普通题录和来源，未沿用核验结论")
+    elif copy.get("kind") in ("manual", "corrected"):
+        parts.append("人工校补" if copy["kind"] == "corrected" else "手工录入")
+        if copy.get("options"):
+            parts.append("曾比对 Crossref 与 OpenAlex，完整来源差异见书目详情")
+        parts.append("核对依据为" + copy["basis"])
     if not ref.get("doi"):
         parts.append("未提供 DOI")
     return ref["title"], " · ".join(filter(None, parts)), list(article_links(ref))
@@ -284,6 +293,53 @@ def batch_table(doc, result, files):
     }
     prefix = f"results/{result['run_id']}/xtb-batch/"
     paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
+    doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
+
+
+def relaxation_details(doc, result, files):
+    start = "项目已准备的原始结构"
+    if result["start_source"] == "batch":
+        start = (
+            f"批次 {result['source_run_id']} 的第 {result['frame_index']} 帧"
+            f"（原来源序号 {result['source_index']}）"
+        )
+    doc.line(f"起点为{start}。共 {result['atom_count']} 个原子，总电荷 {result['charge']:+d}，单重态。")
+    doc.line(f"起点 XYZ 的 SHA-256 为 {result['start_sha256']}。", "small")
+    ok = result["status"] == "success"
+    doc.table(
+        ["优化器", "电子自洽", "局部几何", "接受步数 / 上限", "评估次数 / 上限", "总时限"],
+        [
+            [
+                result["optimizer"],
+                "通过" if result["electronic_converged"] else "未确认",
+                "达到力阈值" if ok else "未收敛",
+                f"{result['steps']} / {result['max_steps']}",
+                f"{result['evaluations']} / {result['max_evaluations']}",
+                f"{result['timeout']} s",
+            ]
+        ],
+    )
+    doc.line(
+        f"所有原子均可移动。几何判据为最大原子力矢量模长不超过 {result['force_threshold_eh_bohr']} Eh/bohr。"
+        "轨迹仅记录起点和接受步，评估次数还包括回溯试探。未计算频率，不能据此断定极小值或自由能。"
+        "所选方案的文献仅支持已标明的步骤，不能直接作为本次优化的证据。"
+    )
+    if not ok:
+        doc.line("本次未得到可复用的收敛结构。末次可用点仅供排查，不能作为优化终态。", "aside")
+    prefix = f"results/{result['run_id']}/xtb-relax/"
+    paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
+    links = {
+        "input/snapshot.json": "起点与计算条件",
+        "input/start.xyz": "起点 XYZ",
+        "analysis/trajectory.csv": "逐步数据 CSV",
+        "analysis/trajectory.xyz": "已接受轨迹 XYZ",
+        "records/relaxation.json": "逐原子力与完整记录",
+        "output/s1-xtb-relax.out": "原始输出",
+    }
+    if ok:
+        links["analysis/relaxed.xyz"] = "局部收敛结构 XYZ"
+    else:
+        links["analysis/last.xyz"] = "末次可用点 XYZ（未收敛）"
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
@@ -375,6 +431,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
         if result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
+        elif result["source"] == "xtb-relax":
+            relaxation_details(doc, result, p["files"])
         doc.items(result.get("warnings", []))
     for fig in p["figures"]:
         if fig["scope"] != "structure":
@@ -449,6 +507,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
 
 def snapshot(p, refs, time):
     data = public_project(p)
+    # Only the explicitly selected ordinary rows are written under bibliography/.
+    data.pop("curated", None)
     data.update(
         literature=refs,
         candidate_count=len(records.unverified(p)),
@@ -527,6 +587,7 @@ def make_archive(store, p):
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
+                    "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
                     "xtb_frame_count": sum(
                         r["frame_count"] for r in p["results"] if r["source"] == "xtb-batch"
                     ),

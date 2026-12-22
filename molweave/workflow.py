@@ -68,6 +68,7 @@ def create(store, data):
         selected_literature_ids=[],
         selected_bibliography_ids=[],
         literature=[],
+        curated=[],
         review_originals={},
         search_history=[],
         rankings={"jcr": [], "cas": []},
@@ -110,11 +111,16 @@ def select(store, p, request):
     plan = find(p["plans"], request.plan_id)
     if p["selected_plan_id"] == plan["id"]:
         return p
+    # Manually curated copies can be costly to recreate. Keep each set local to
+    # its original plan and clear the export selection whenever plans change.
+    if p.get("curated"):
+        p.setdefault("saved_bibliographies", {})[p["selected_plan_id"]] = p["curated"]
     for key in ("files", "figures"):
         p[key] = [f for f in p[key] if f["scope"] == "structure"]
     p.update(
         selected_plan_id=plan["id"],
         literature=[],
+        curated=p.get("saved_bibliographies", {}).pop(plan["id"], []),
         review_originals={},
         search_history=[],
         results=[],
@@ -198,15 +204,15 @@ def import_bibliography(store, p, request):
 
 def doi_preview(p, request):
     same_plan(p, request)
-    return literature.preview_dois(request.dois)
+    return literature.preview_dois(request.dois, source=request.source)
 
 
 def lookup_dois(store, p, request, previews):
     if not request.consent:
-        raise Forbidden("DOI 补录需单独授权本次向 Crossref 查询")
+        raise Forbidden("DOI 补录需要单独授权本次向所选来源查询")
     view = doi_preview(p, request)
     previews.consume("doi", p, view, request.preview_id)
-    refs = literature.lookup_dois(p, selected(p), dois=view["dois"], online=True)
+    refs = literature.lookup_dois(p, selected(p), dois=view["dois"], source=request.source, online=True)
     result = records.add_search(p, refs, {**view, "terms": []})
     event(
         p,
@@ -231,7 +237,7 @@ def select_bibliography(store, p, request):
     return p
 
 
-def assistant_preview(p, request):
+def assistant_preview(p, request, *, store=None):
     plan = same_plan(p, request)
     # Recheck the rolling time window and rankings even when reopening an older project.
     current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
@@ -244,12 +250,18 @@ def assistant_preview(p, request):
     if (
         result.get("plan_id") != plan["id"]
         or result.get("status") != "success"
-        or result.get("source") not in {"xtb", "xtb-batch", "pyscf"}
+        or result.get("source") not in {"xtb", "xtb-batch", "xtb-relax", "pyscf"}
         or result.get("source") != result.get("engine")
         or result.get("comparison")
         or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
     ):
         raise Conflict("只可解读当前方案内已完成的 xTB 或 PySCF 计算")
+    if result["source"] == "xtb-relax":
+        from .relaxation import verified_xyz
+
+        if request.include_system or store is None:
+            raise Conflict("松弛结果仅允许解读核对后的数值摘要")
+        verified_xyz(store, p, request)
     view = assistant.preview(
         current, plan, include_system=request.include_system, run_id=request.run_id
     )
@@ -276,10 +288,10 @@ def check_result_terms(terms):
         raise RuntimeError("AI 检索建议含无法核实的数值或结论，已拦截。请核对本机记录。")
 
 
-def explain(p, request, previews):
+def explain(p, request, previews, *, store=None):
     if not request.consent:
         raise Forbidden("AI 解读需要本次单独授权")
-    view = assistant_preview(p, request)
+    view = assistant_preview(p, request, store=store)
     previews.consume("assistant", p, view, request.preview_id)
     # Only the local ticket uses the record ID. Hand the model client the redacted view.
     view.pop("run_id", None)
@@ -408,7 +420,7 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
             comparison=True,
         )
-    elif results and source not in {"rdkit", "trajectory", "xtb-batch"}:
+    elif results and source not in {"rdkit", "trajectory", "xtb-batch", "xtb-relax"}:
         bundle.collect(
             f"results/{run_id}/figures",
             "result",

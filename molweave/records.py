@@ -21,6 +21,8 @@ PROVIDERS = {
     "wanfang": "万方",
     "vip": "维普",
     "import": "本地导入",
+    "manual": "人工录入或校补",
+    "reuse": "本机复用",
 }
 
 
@@ -57,11 +59,8 @@ def merge(project, refs):
     }
     project["selected_literature_ids"] = [i for i in project["selected_literature_ids"] if i in keep]
     chosen = project.get("selected_bibliography_ids", [])
-    project["selected_bibliography_ids"] = [
-        i
-        for i in chosen
-        if i in by_id and by_id[i].get("bibliography_exportable") and i not in invalidated
-    ]
+    ordinary = {r["id"] for r in ordinary_rows(project)}
+    project["selected_bibliography_ids"] = [i for i in chosen if i in ordinary and i not in invalidated]
     if len(project["selected_bibliography_ids"]) < len(chosen):
         project["warnings"].append("普通书目中有题录被合并、变更或无法导出，请重新核对选集。")
     return max(len(current) - before, 0)
@@ -158,15 +157,25 @@ def candidate_file(project, ext):
         return safe_path(Path(folder), expected).read_bytes()
 
 
+def ordinary_rows(project):
+    copies = project.get("curated", [])
+    replaced = {r["curation"].get("reference_id") for r in copies}
+    return [
+        r
+        for r in [*project["literature"], *copies]
+        if r.get("bibliography_exportable")
+        and r.get("plan_id") == project["selected_plan_id"]
+        and r["id"] not in replaced
+    ]
+
+
 def selected_bibliography(project):
     ids = project.get("selected_bibliography_ids", [])
-    available = {
-        r["id"]: r
-        for r in project["literature"]
-        if r.get("bibliography_exportable") and r.get("plan_id") == project["selected_plan_id"]
-    }
+    available = {r["id"]: r for r in ordinary_rows(project)}
     if len(set(ids)) != len(ids) or any(i not in available for i in ids):
         raise Conflict("普通书目选择无效，请检查当前方案、重复项及题录的完整性")
+    if len({literature.reference_key(available[i]) for i in ids}) != len(ids):
+        raise Conflict("普通书目含重复的 DOI 或题录，请为同一文献只保留一个版本")
     return [available[i] for i in ids]
 
 

@@ -78,7 +78,11 @@ def digest(path):
 
 def public_project(p):
     return {
-        **{k: v for k, v in p.items() if k not in {"rankings", "review_originals"}},
+        **{
+            k: v
+            for k, v in p.items()
+            if k not in {"rankings", "review_originals", "saved_bibliographies"}
+        },
         "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
