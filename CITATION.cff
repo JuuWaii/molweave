@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "请在下载、使用、修改和分发时保留 MolWeave 的来源与署名。非商业免费，商用须事先另获书面许可。Please cite this software in public work and retain its source and attribution when downloading, using, modifying or redistributing it. Commercial use requires prior written permission."
+type: software
+title: "MolWeave 机理谱"
+authors:
+  - name: "MolWeave contributors"
+version: "0.8.0"
+repository-code: "https://github.com/JuuWaii/molweave"
+url: "https://github.com/JuuWaii/molweave"
+license-url: "https://github.com/JuuWaii/molweave/blob/main/LICENSE"

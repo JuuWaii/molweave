@@ -15,7 +15,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="molweave",
         description="机理谱 MolWeave 本地工作台",
-        epilog=f"{CREDIT} · {SOURCE} · {TERMS}",
+        epilog=f"{CREDIT} · {SOURCE} · {TERMS} 引用本软件请查看 CITATION.cff 或工作台的引用入口。",
     )
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--port", type=int, default=8765, help="回环端口，0 为自动选择")
@@ -56,7 +56,10 @@ def serve(parser, args, root):
         )
         url = f"http://127.0.0.1:{port}/"
         print(f"MolWeave {__version__}  {url}  (Ctrl+C to stop)", flush=True)
-        print(f"{CREDIT}  {SOURCE}  (noncommercial, see LICENSE and NOTICE)", flush=True)
+        print(
+            f"{CREDIT}  {SOURCE}  (noncommercial, see LICENSE and NOTICE)  Cite: CITATION.cff",
+            flush=True,
+        )
         if args.open:
             webbrowser.open(url)
         try:

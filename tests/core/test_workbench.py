@@ -77,7 +77,7 @@ def test_select_filters_export_and_reselect(service):
     selection = reset_plan(c, base, "hf-sto3g")
     assert not selection["selected_literature_ids"]
     assert c.get(deck["url"]).status_code == 404 and c.get(p["figures"][0]["url"]).status_code == 200
-    assert not any(f.endswith(".ris") for f in archive(c, base))
+    assert [f for f in archive(c, base) if f.endswith(".ris")] == ["software/MolWeave.ris"]
 
 
 def test_accepted_and_rejected_tables(service):

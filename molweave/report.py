@@ -12,7 +12,17 @@ from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import __version__, distance, frequencies, literature, records, relaxation
-from .attribution import ATTRIBUTION, CREDIT, NAME, SOURCE, TERMS, notices
+from .attribution import (
+    ATTRIBUTION,
+    CREDIT,
+    DOWNLOADS,
+    NAME,
+    SOURCE,
+    TERMS,
+    notices,
+    software_citation,
+    software_files,
+)
 from .models import RelaxStructure
 from .rendering import COMPARISON
 from .storage import encode, public_project, safe_path, timestamp, uid
@@ -619,7 +629,21 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
     doc.line(
         f"{TERMS} 公开报告、研究或演示请注明软件来源。研究者输入和输出不因使用归属本项目。", "small"
     )
-    doc.links([("NOTICE", "软件来源与署名示例"), ("LICENSE", "非商业使用与来源署名许可")])
+    credit = software_citation()
+    doc.line(credit["zh"])
+    doc.line(credit["en"])
+    doc.line("软件引文单独存放，不计入方法文献、分区证据或普通书目。", "small")
+    doc.links(
+        [
+            ("software/ATTRIBUTION.txt", "中英文署名"),
+            *(
+                (f"software/{name}", "软件引文 · " + ("BibTeX" if ext == "bib" else ext.upper()))
+                for ext, name in DOWNLOADS.items()
+            ),
+            ("NOTICE", "软件来源与署名示例"),
+            ("LICENSE", "非商业使用与来源署名许可"),
+        ]
+    )
     return doc.finish()
 
 
@@ -657,7 +681,13 @@ def make_archive(store, p):
     data = snapshot(p, refs, time)
     destination = store.exports(p["id"])
     key = uid()
-    files = {**notices(), "metadata/project.json": encode(data), "metadata/evidence.json": encode(refs)}
+    software = {f"software/{name}": content for name, content in software_files().items()}
+    files = {
+        **notices(),
+        **software,
+        "metadata/project.json": encode(data),
+        "metadata/evidence.json": encode(refs),
+    }
     if pending := records.unverified(p):
         files["candidates/candidates.csv"] = records.candidate_csv(pending)
         files["candidates/candidates.json"] = encode(pending)
@@ -701,6 +731,7 @@ def make_archive(store, p):
                 {
                     "software": "MolWeave",
                     "attribution": ATTRIBUTION,
+                    "software_citation_files": sorted(software),
                     "version": __version__,
                     "created_at": time,
                     "project_id": p["id"],

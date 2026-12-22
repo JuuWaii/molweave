@@ -28,7 +28,7 @@ from . import (
     relaxation,
     workflow,
 )
-from .attribution import ATTRIBUTION, notices
+from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
 from .examples import EXAMPLES, TRAJECTORY
 from .instance import data_home
@@ -190,6 +190,23 @@ def create_app(home=None):
     def notice_text():
         return Response(notices()["NOTICE"], media_type="text/plain")
 
+    @app.get("/api/software/{ext}")
+    def citation_download(ext: str):
+        if ext not in DOWNLOADS:
+            raise Missing("不支持的软件引文格式")
+        name = DOWNLOADS[ext]
+        media = {
+            "ris": "application/x-research-info-systems",
+            "enw": "application/x-endnote-refer",
+            "bib": "application/x-bibtex",
+            "cff": "application/yaml",
+        }
+        return Response(
+            software_files()[name],
+            media_type=media[ext],
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
     @app.get("/api/bootstrap")
@@ -197,6 +214,7 @@ def create_app(home=None):
         return {
             "version": __version__,
             "attribution": ATTRIBUTION,
+            "software_citation": software_citation(),
             "token": token,
             "examples": EXAMPLES,
             "xtb_batch_example": chemistry.xtb_batch_example(),

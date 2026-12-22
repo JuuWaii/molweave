@@ -46,6 +46,9 @@ def test_planning_archive(tmp_path, monkeypatch):
         check_archive(z)
         assert "<script>" not in z.read("report.html").decode()
         assert "仅供规划" in z.read("report.md").decode()
-        assert not any(i.endswith((".enw", ".ris")) for i in z.namelist())
+        assert {i for i in z.namelist() if i.endswith((".enw", ".ris"))} == {
+            "software/MolWeave.ris",
+            "software/MolWeave.enw",
+        }
         assert "unselected paper" not in z.read("metadata/project.json").decode()
         assert "unrelated record" not in z.read("metadata/project.json").decode()
