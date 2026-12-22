@@ -322,8 +322,10 @@ def _validate_terms(terms, project, sources):
             or any(unicodedata.category(c) in {"Cc", "Cs", "Cf", "Zl", "Zp"} for c in term)
             or (not known_title and re.search(r'[:@"<>\\`{}|;&?#=]|\.\.|//', normalized))
             or re.search(
-                r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,})",
-                term,
+                r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,}"
+                r"|\b(?:mailto|e-?mail|orcid|user[ _-]?(?:id|name)|session[ _-]?id|api[ _-]?token)\b"
+                r"|\b[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]\b|%40)",
+                normalized,
             )
             or re.search(
                 r"(?i)(?:^|\s)/(?:\w+/)+|\.(?:xyz|pdb|cif|sdf|mol2?|log|gjf|key|pem|txt|pdf)$",
@@ -354,8 +356,15 @@ def _date_option(value, default):
         raise ValueError("检索日期无效") from exc
 
 
+def validate_page(page, sources):
+    if type(page) is not int or not 1 <= page <= 10:
+        raise ValueError("页码须为 1 至 10 的整数。")
+    if page > 1 and "europe_pmc" in sources:
+        raise ValueError("Europe PMC 仅可查第一页。请取消 Europe PMC 后重新预览，或返回第一页。")
+
+
 def build_preview(
-    project, plan, topics, method, *, terms, sources, date_from, date_to, limit, start, today
+    project, plan, topics, method, *, terms, sources, date_from, date_to, limit, start, today, page=1
 ):
     sources = list(SOURCES[:2]) if sources is None else sources
     if (
@@ -367,6 +376,7 @@ def build_preview(
         raise ValueError(f"请选择 1 至 {len(SOURCES)} 个有效检索入口，不可重复")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
+    validate_page(page, sources)
     first, last = _date_option(date_from, start), _date_option(date_to, today)
     if not date(1000, 1, 1) <= first <= last <= today:
         raise ValueError("请确认起止日期顺序，结束日期不得晚于今天")
@@ -419,6 +429,10 @@ def build_preview(
     terms = _validate_terms(terms, project, sources)
     if first < start:
         warnings.append("可将各年份的完整题录选入普通书目并导出 RIS 或 ENW。仅严格参考文献限定近两年。")
+    if page > 1:
+        warnings.append(
+            f"本次仅请求各来源第 {page} 页，每页最多 {limit} 条。上游排序会变化，可能跨页重复或遗漏。"
+        )
     queries = []
     for source in sources:
         if source in ("cnjournals", "cn_crossref", "cn_doaj"):
@@ -430,15 +444,21 @@ def build_preview(
                 preview = cnjournals.preview_crossref
             else:
                 preview = cnjournals.preview
-            query = preview(list(terms), first.isoformat(), last.isoformat(), limit)
+            query = preview(
+                list(terms),
+                first.isoformat(),
+                last.isoformat(),
+                limit,
+                **({"page": page} if page > 1 else {}),
+            )
             upstream = UPSTREAMS[source]
-            queries.append({**query, "upstream": upstream})
+            queries.append({**query, "upstream": upstream, "page": page, "limit": limit})
             name = {"crossref": "Crossref", "openalex": "OpenAlex", "doaj": "DOAJ"}[upstream]
             warnings.append(
                 f"国内期刊（{name}）与通用 {name} 共享数据和限额。重复命中只计一条，失败不自动切换来源。"
             )
             continue
-        params = parameters(source, terms, first, last, limit)
+        params = parameters(source, terms, first, last, limit, page=page)
         suffix = query_suffix(source, params)
         if len(suffix) > 7500:
             raise ValueError("检索式编码后过长，请减少关键词")
@@ -449,12 +469,14 @@ def build_preview(
         if source == "doaj":
             warnings.append(
                 "DOAJ 首词查题名，其余词至少一个匹配题名或摘要。服务端按年筛选，"
-                "仅查第一页，返回后按日期精度检查范围。期刊语种不代表文章语种。"
+                "仅查所选页，返回后按日期精度检查范围。期刊语种不代表文章语种。"
             )
         queries.append(
             {
                 "source": source,
                 "upstream": UPSTREAMS[source],
+                "page": page,
+                "limit": limit,
                 "query": f"GET {target} · {query}",
                 "params": params,
                 "endpoint": target,
@@ -470,6 +492,7 @@ def build_preview(
         "date_from": first.isoformat(),
         "date_to": last.isoformat(),
         "limit": limit,
+        "page": page,
         "systems": systems,
         "mechanisms": mechanisms,
         "method": known_method,

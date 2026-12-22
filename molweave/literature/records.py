@@ -418,6 +418,8 @@ def _merge_pair(old, new):
         return (
             row["source"],
             row.get("mode", "keyword"),
+            row.get("page"),
+            row.get("limit"),
             row.get("metadata_url"),
             row.get("source_id"),
             row.get("import_format"),

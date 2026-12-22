@@ -180,16 +180,18 @@ def endpoint(source):
     return f"https://{host}{path}"
 
 
-def parameters(source, terms, start, end, limit, *, legacy=False):
+def parameters(source, terms, start, end, limit, *, legacy=False, page=1):
+    paged = {"page": page} if page > 1 else {}
     if source == "doaj":
         from .doaj import expression
 
-        return {"expression": expression(terms, start, end), "pageSize": limit}
+        return {"expression": expression(terms, start, end), "pageSize": limit, **paged}
     if source == "crossref":
         return {
             **({} if legacy else {"query.title": terms[0]}),
             "query.bibliographic": " ".join(terms),
             "rows": limit,
+            **({"offset": (page - 1) * limit} if page > 1 else {}),
             "filter": f"type:journal-article,from-pub-date:{start},until-pub-date:{end}",
             "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
             "published-online,published-print,published,ISSN,update-to",
@@ -203,8 +205,11 @@ def parameters(source, terms, start, end, limit, *, legacy=False):
             "search": expr,
             "filter": f"from_publication_date:{start},to_publication_date:{end},is_retracted:false",
             "per_page": limit,
+            **paged,
             "select": "id,doi,title,language,publication_year,publication_date,type,primary_location,authorships,biblio,is_retracted",
         }
+    if source != "europe_pmc" or page != 1:
+        raise ValueError("该来源不支持指定页。")
     return {
         "query": f'({expr}) AND FIRST_PDATE:[{start} TO {end}] AND PUB_TYPE:"journal article"',
         "pageSize": limit,
@@ -215,7 +220,8 @@ def parameters(source, terms, start, end, limit, *, legacy=False):
 
 def query_suffix(source, params):
     if source == "doaj":
-        return quote(params["expression"], safe="") + "?" + urlencode({"pageSize": params["pageSize"]})
+        args = {k: params[k] for k in ("pageSize", "page") if k in params}
+        return quote(params["expression"], safe="") + "?" + urlencode(args)
     return "?" + urlencode(params)
 
 
@@ -240,14 +246,14 @@ def _read_json(host, target, deadline):
         conn.request(
             "GET",
             target,
-            headers={"User-Agent": "MolWeave/0.5", "Accept": "application/json"},
+            headers={"User-Agent": "MolWeave/0.6", "Accept": "application/json"},
         )
         if conn.sock:
             conn.sock.settimeout(remaining())
         response = conn.getresponse()
         if response.status != 200:
             if response.status == 429:
-                raise _RateLimited
+                raise _RateLimited(getattr(response, "headers", {}).get("Retry-After"))
             if response.status == 404:
                 raise _NotFound
             raise ValueError("服务未返回题录")
@@ -266,18 +272,37 @@ def _read_json(host, target, deadline):
 
 
 class _RateLimited(ValueError):
-    pass
+    def __init__(self, delay=None):
+        super().__init__("上游限流")
+        self.seconds = (
+            int(delay) if isinstance(delay, str) and re.fullmatch("[0-9]{1,6}", delay) else None
+        )
 
 
 class _NotFound(ValueError):
     pass
 
 
+class _PageMismatch(ValueError):
+    pass
+
+
+def _check_page_echo(data, key, expected):
+    """Never label a response as the requested page if the service says otherwise."""
+    if not isinstance(data, dict) or (
+        key in data and (type(data[key]) is not int or data[key] != expected)
+    ):
+        raise _PageMismatch
+
+
 def _request(params):
     data = _json_request("crossref", params)
-    items = data["message"]["items"]
+    message = data["message"]
+    items = message["items"]
     if data["status"] != "ok" or not isinstance(items, list):
         raise ValueError("未获得有效题录")
+    _check_page_echo(message.get("query", {}), "start-index", params.get("offset", 0))
+    _check_page_echo(message, "items-per-page", params["rows"])
     return items[: params["rows"]]
 
 
@@ -290,7 +315,10 @@ def _request_europe_pmc(params):
 
 
 def _request_doaj(params):
-    items = _json_request("doaj", params)["results"]
+    response = _json_request("doaj", params)
+    _check_page_echo(response, "page", params.get("page", 1))
+    _check_page_echo(response, "pageSize", params["pageSize"])
+    items = response["results"]
     if not isinstance(items, list):
         raise TypeError("DOAJ 题录响应格式无效")
     return items[: params["pageSize"]]
@@ -518,7 +546,11 @@ def _europe_pmc(item):
 
 
 def _request_openalex(params):
-    rows = _json_request("openalex", params)["results"]
+    response = _json_request("openalex", params)
+    meta = response.get("meta", {})
+    _check_page_echo(meta, "page", params.get("page", 1))
+    _check_page_echo(meta, "per_page", params["per_page"])
+    rows = response["results"]
     if not isinstance(rows, list):
         raise TypeError("题录响应格式无效")
     return rows[: params["per_page"]]
@@ -615,6 +647,7 @@ def _fetch(query, terms, start, end, requested_limit=15):
     source = query["source"]
     label = _LABELS[source]
     params = query["params"]
+    page = query.get("page", 1)
 
     def result(status, rows, detail):
         imprecise = sum(len(r["date"]) < 10 for r in rows)
@@ -628,12 +661,22 @@ def _fetch(query, terms, start, end, requested_limit=15):
         return rows, {
             "source": source,
             "upstream": UPSTREAMS[source],
+            "page": page,
+            "limit": requested_limit,
             "status": status,
             "count": len(rows),
             "imprecise_dates": imprecise,
             "incomplete_records": incomplete,
-            "message": label + " " + detail,
+            "message": f"{label} 第 {page} 页 · {detail}",
         }
+
+    def limited(rows, seconds):
+        delay = seconds if type(seconds) is int and 0 < seconds < 1_000_000 else None
+        wait = f"至少等待 {(delay + 59) // 60} 分钟再" if delay else "稍后"
+        rows, info = result("rate_limited", rows, f"上游限流，请{wait}重新预览，未切换来源。")
+        if delay:
+            info["retry_after_seconds"] = delay
+        return rows, info
 
     try:
         if source == "crossref":
@@ -655,14 +698,15 @@ def _fetch(query, terms, start, end, requested_limit=15):
             from molweave import cnjournals
 
             limit = requested_limit
+            paging = {"page": page} if page > 1 else {}
             if source == "cn_crossref":
                 with crossref_slot(monotonic() + 10):
-                    data = cnjournals.search_crossref(list(terms), start, end, limit)
+                    data = cnjournals.search_crossref(list(terms), start, end, limit, **paging)
             elif source == "cn_doaj":
                 with doaj_slot(monotonic() + 10):
-                    data = cnjournals.search_doaj(list(terms), start, end, limit)
+                    data = cnjournals.search_doaj(list(terms), start, end, limit, **paging)
             else:
-                data = cnjournals.search(list(terms), start, end, limit)
+                data = cnjournals.search(list(terms), start, end, limit, **paging)
 
             def parse(item):
                 return _cn_record(item, source)
@@ -674,8 +718,10 @@ def _fetch(query, terms, start, end, requested_limit=15):
             raise ValueError("不支持的文献来源")
     except TimeoutError:
         return result("timeout", [], "超时，其他来源不受影响。")
-    except _RateLimited:
-        return result("rate_limited", [], "上游限流，请稍后重新预览，未切换来源。")
+    except _RateLimited as exc:
+        return limited([], exc.seconds)
+    except _PageMismatch:
+        return result("error", [], "返回的页码、偏移量或每页数量与请求不一致，已拒收。")
     except (
         HTTPException,
         ImportError,
@@ -693,7 +739,7 @@ def _fetch(query, terms, start, end, requested_limit=15):
     if not isinstance(data, list):
         return result("error", [], "题录格式异常，未切换来源。")
     rows = []
-    for raw in data[:limit]:
+    for position, raw in enumerate(data[:limit], 1):
         try:
             record = parse(raw)
             if not record:
@@ -708,6 +754,12 @@ def _fetch(query, terms, start, end, requested_limit=15):
             elif source == "doaj":
                 abstract = _clean(raw["bibjson"].get("abstract"))[:24_000].casefold()
             record["source"] = source
+            # Domestic providers perform their own local filtering and may
+            # already know the original upstream position before filtering.
+            if source in ("cnjournals", "cn_crossref", "cn_doaj"):
+                position = raw.get("position", position)
+            if type(position) is int and 1 <= position <= limit:
+                record["position"] = position
             record["title_hits"] = [t for t in terms if t.casefold() in title]
             record["abstract_hits"] = [
                 t for t in terms if t.casefold() in abstract and t.casefold() not in title
@@ -719,7 +771,9 @@ def _fetch(query, terms, start, end, requested_limit=15):
     if status == "timeout":
         return result("timeout", rows, "请求超时，未切换来源。")
     if status == "rate_limited" or getattr(data, "rate_limited", False):
-        return result("rate_limited", rows, "上游限流，请稍后重新预览，未切换来源。")
+        return limited(rows, getattr(data, "retry_after_seconds", None))
+    if status == "empty" and not rows and getattr(data, "warnings", []):
+        return result("empty", [], "本页无符合日期范围和精度要求的题录，未请求下一页。")
     if status in ("partial", "error") or getattr(data, "warnings", []):
         return result(
             "partial" if rows else "error",
@@ -727,7 +781,7 @@ def _fetch(query, terms, start, end, requested_limit=15):
             f"部分记录不可用，已保留 {len(rows)} 条。" if rows else "目录请求失败或未返回可用题录。",
         )
     if not data:
-        return result("empty", [], "未找到题录，可修改关键词或日期后重新预览。")
+        return result("empty", [], "此页未返回题录，可更换页码、关键词或日期后重新预览。")
     if len(rows) < len(data[:limit]):
         return result(
             "partial" if rows else "empty",
@@ -748,14 +802,17 @@ def retrieve(preview):
         for q in group:
             source = q["source"]
             if limited:
+                page = q.get("page", preview.get("page", 1))
                 yield (
                     [],
                     {
                         "source": source,
                         "upstream": UPSTREAMS[source],
+                        "page": page,
+                        "limit": preview["limit"],
                         "status": "skipped",
                         "count": 0,
-                        "message": _LABELS[source] + " 与前项共享上游，因限流未发送。",
+                        "message": f"{_LABELS[source]} 第 {page} 页与前项共享上游，因限流未发送。",
                     },
                 )
                 continue

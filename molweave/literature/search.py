@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve
-from .query import build_preview
+from .query import build_preview, validate_page
 from .rankings import JOURNALS, classify
 from .records import (
     IMPORT_SOURCES,
@@ -451,6 +451,16 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
                 ref["evidence"] += " · " + ref["author_note"]
             if "doaj" in ref["upstreams"]:
                 ref["evidence"] += " · DOAJ 仅提供文章题录，期刊语种不代表文章语种。"
+            pages = dict.fromkeys(
+                f"{LABELS[r['source']]} 第 {r['page']} 页（每页 {r['limit']} 条）"
+                for r in ref["source_records"]
+                if r.get("mode") == "keyword"
+                and r.get("source") in UPSTREAMS
+                and r.get("page")
+                and r.get("limit")
+            )
+            if pages:
+                ref["evidence"] += " · 题录检索页 " + "、".join(pages)
             ref["candidate_exportable"] = candidate_exportable(ref)
             ref["bibliography_exportable"] = bibliography_exportable(ref)
         except (KeyError, TypeError, AttributeError, IndexError) as exc:
@@ -479,6 +489,7 @@ def preview_search(
     date_from: str | None = None,
     date_to: str | None = None,
     limit: int = 15,
+    page: int = 1,
     as_of: date | None = None,
 ) -> dict:
     """Build the actual provider parameters locally, before requesting permission."""
@@ -500,6 +511,7 @@ def preview_search(
         date_from=date_from,
         date_to=date_to,
         limit=limit,
+        page=page,
         start=window_start(today),
         today=today,
     )
@@ -615,10 +627,10 @@ def _interactive(refs, plan, preview, warnings):
         providers.append(status)
         if status["status"] != "ok":
             warnings.append(status["message"])
-        for pos, paper in enumerate(rows, 1):
-            rows_online.append(
-                _reference({**paper, "position": pos, "searched_at": searched_at}, None, plan)
-            )
+        for paper in rows:
+            ref = _reference({**paper, "searched_at": searched_at}, None, plan)
+            ref["source_records"][0].update(page=preview["page"], limit=preview["limit"])
+            rows_online.append(ref)
     combined = merge_references([*refs.values(), *rows_online])
     refs.clear()
     count = 0
@@ -647,11 +659,15 @@ def search_literature(
     date_from: str | None = None,
     date_to: str | None = None,
     limit: int = 15,
+    page: int = 1,
 ) -> list[dict]:
     if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
         raise ValueError("请提供项目、方案和明确的联网选项")
     if any(not isinstance(plan.get(k, ""), str) for k in ("method", "basis", "id")):
         raise ValueError("方案方法、基组和标识应为文本")
+    validate_page(page, sources if isinstance(sources, list) else [])
+    if page > 1 and (not online or terms is None or sources is None):
+        raise ValueError("指定页码须先预览公开检索词与来源，并单独授权本次联网。")
     topics = _topics(plan)
     method = _method(plan, topics)
     today = as_of or date.today()
@@ -684,6 +700,7 @@ def search_literature(
                 date_from=date_from,
                 date_to=date_to,
                 limit=limit,
+                page=page,
                 as_of=today,
             )
             info = _interactive(refs, plan, preview, warnings)
