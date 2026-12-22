@@ -23,6 +23,10 @@ from zipfile import ZipFile
 PLAN = "rdkit-conformers"
 
 
+def release_series(version):
+    return tuple(map(int, version.split(".")[:2]))
+
+
 def native_target():
     machine = platform.machine().lower()
     arch = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
@@ -183,7 +187,7 @@ class Client:
         self.origin = f"http://127.0.0.1:{port}"
         self.state = self.request("/api/bootstrap")
 
-    def request(self, path, payload=None, expected=200, origin=None):
+    def request(self, path, payload=None, expected=200, origin=None, *, filename=None):
         assert path.startswith("/") and not path.startswith("//")
         http = HTTPConnection("127.0.0.1", self.port, timeout=60)
         try:
@@ -200,6 +204,8 @@ class Client:
             body = response.read()
             if response.status != expected:
                 raise RuntimeError(f"{path}: expected {expected}, got {response.status} {body[:200]!r}")
+            if filename:
+                assert response.getheader("Content-Disposition") == f'attachment; filename="{filename}"'
             if response.getheader("Content-Type", "").startswith("application/json"):
                 return json.loads(body)
             return body
@@ -225,7 +231,15 @@ def service(root, name, xtb_python=None, *, audit=False, deny_second=False):
             if match:
                 port = int(match[1])
                 # The server already owns its listening socket when it prints this URL.
-                yield Client(port)
+                client = Client(port)
+                client.credits = None
+                if release_series(client.state["version"]) >= (0, 8):
+                    import software_citation
+
+                    client.credits = software_citation.download(client, root / "MolWeave")
+                yield client
+                if deny_second and client.credits is not None:
+                    assert log.read_bytes().count(b"QA_DENIED_ALPB") == 1
                 break
             time.sleep(0.1)
         else:
@@ -342,6 +356,10 @@ def archive_for(client, project):
         )
         snapshot = json.loads(archive.read("metadata/project.json"))
         assert snapshot["results"] == project["results"]
+        if client.credits is not None:
+            import software_citation
+
+            software_citation.check_archive(client.credits, archive, project)
         yield archive
 
 
@@ -349,7 +367,8 @@ def check_export(client, project, batch=None, relax=None):
     path = "/api/projects/" + project["id"]
     with archive_for(client, project) as archive:
         assert len(project["results"]) == (4 if relax else 2 if batch else 1)
-        assert not any(n.endswith((".ris", ".enw")) for n in archive.namelist())
+        allowed = {"software/MolWeave.ris", "software/MolWeave.enw"} if client.credits else set()
+        assert {n for n in archive.namelist() if n.endswith((".ris", ".enw"))} == allowed
         checks = archive.read("SHA256SUMS").splitlines()
         if client.state["version"] != "0.1.0":
             pending = [ref for ref in project["literature"] if not ref["verified"]]
@@ -465,21 +484,25 @@ def exercise(root, version, xtb_python):
     frequency = None
     refine = None
     distance = None
-    if not version.startswith(("0.1.", "0.2.")):
+    alpb = None
+    series = release_series(version)
+    if series >= (0, 3):
         import xtb_batch as batch
 
-        if not version.startswith("0.3."):
-            import curation
-            import xtb_relax as relax
-    if not version.startswith(("0.1.", "0.2.", "0.3.", "0.4.")):
+    if series >= (0, 4):
+        import curation
+        import xtb_relax as relax
+    if series >= (0, 5):
         import project_guards
         import xtb_frequencies as frequency
 
-        if not version.startswith("0.5."):
-            import xtb_refine as refine
+    if series >= (0, 6):
+        import xtb_refine as refine
 
-            if not version.startswith("0.6."):
-                import xtb_distance as distance
+    if series >= (0, 7):
+        import xtb_distance as distance
+    if series >= (0, 8):
+        import xtb_alpb as alpb
     with service(root, "restart", xtb_python, audit=batch is not None) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
@@ -512,6 +535,9 @@ def exercise(root, version, xtb_python):
         if distance:
             project_guards.check_issn(second, reading)
             sampled = distance.exercise(second, wait_job)
+        if alpb:
+            assert first.credits == second.credits
+            pairs = alpb.exercise(second, wait_job)
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
@@ -527,6 +553,10 @@ def exercise(root, version, xtb_python):
                 refine.restored(third, refined, archive_for, lambda **data: recompute(root, **data))
             if distance:
                 distance.restored(third, sampled, archive_for)
+            if alpb:
+                assert third.credits == first.credits
+                alpb.restored(third, pairs, archive_for)
+                print("Standalone software citations and separate paper exports verified")
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:
@@ -538,6 +568,8 @@ def exercise(root, version, xtb_python):
                 failed = batch.check_failure(partial, glyme, wait_job)
                 if relax:
                     relax.reject_partial(partial, failed)
+                if alpb:
+                    alpb.check_failure(partial, wait_job, archive_for)
 
 
 def main():

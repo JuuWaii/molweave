@@ -36,6 +36,13 @@ def deny_second_frame(event, args):
         ):
             print("QA_DENIED_FRAME_TWO", flush=True)
             raise PermissionError("QA denied this worker launch")
+        if (
+            cwd
+            and "_alpb_worker.py" in str(command)
+            and json.loads((Path(cwd) / "job.json").read_bytes()).get("medium") == "alpb"
+        ):
+            print("QA_DENIED_ALPB", flush=True)
+            raise PermissionError("QA denied the solvent worker launch")
 
 
 if __name__ == "__main__":
