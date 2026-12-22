@@ -3,6 +3,7 @@
 from ._batch import prepare_xtb_frames
 from ._comparison import compare_xtb
 from ._conformers import run_calculation
+from ._distance import prepare_distance_frames
 from ._frequencies import displace_frequency_mode, render_frequency_mode, summarize_frequencies
 from ._relaxation import prepare_relaxation, summarize_relaxation
 from ._sample import rdkit_ready
@@ -12,6 +13,7 @@ __all__ = [
     "analyze_trajectory",
     "compare_xtb",
     "displace_frequency_mode",
+    "prepare_distance_frames",
     "prepare_relaxation",
     "prepare_xtb_frames",
     "rdkit_ready",

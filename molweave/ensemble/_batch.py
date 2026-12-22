@@ -49,16 +49,22 @@ def context(project, source, plan=None):
     # Lazy import keeps the chemistry planner free to call ensemble.rdkit_ready.
     from ..chemistry import batch_xtb_plan
 
-    if not isinstance(project, dict) or source not in ("xyz", "rdkit"):
-        raise ValueError("批次只支持当前方案的多帧 XYZ 或项目内 RDKit 代表构象。")
-    expected = "xtb-gfn2" if source == "xyz" else "rdkit-conformers"
+    if not isinstance(project, dict) or source not in ("xyz", "rdkit", "distance"):
+        raise ValueError("批次只支持多帧 XYZ、项目内 RDKit 代表构象或片段间距离序列。")
+    expected = "rdkit-conformers" if source == "rdkit" else "xtb-gfn2"
     if project.get("selected_plan_id") != expected:
         raise ValueError("批次来源与已选方案不匹配，请重新选择并预览。")
-    checked = batch_xtb_plan(project)
+    if source == "distance":
+        from ..chemistry import distance_xtb_plan
+
+        checked = distance_xtb_plan(project)
+    else:
+        checked = batch_xtb_plan(project)
     for candidate in (checked,) if plan is None else (checked, plan):
         if (
             not isinstance(candidate, dict)
             or candidate.get("ready") is not True
+            or (candidate.get("batch_source") == "distance") != (source == "distance")
             or any(candidate.get(k) != v for k, v in _PLAN.items())
         ):
             raise ValueError("批次必须使用已核准的气相 GFN2-xTB 固定几何单点方案。")
@@ -108,8 +114,8 @@ def check_header(index, header, charge):
 
 
 def validate_positions(pos, index):
-    if np.any(np.abs(pos) >= 1e5):
-        raise ValueError(f"第 {index} 帧坐标绝对值必须小于 100000 Å。")
+    if not np.isfinite(pos).all() or np.any(np.abs(pos) >= 1e5):
+        raise ValueError(f"第 {index} 帧坐标须为有限数，绝对值必须小于 100000 Å。")
     coords = pos.tolist()
     if any(math.dist(a, b) < 0.5 for i, a in enumerate(coords) for b in coords[:i]):
         raise ValueError(f"第 {index} 帧存在小于 0.50 Å 的原子间距，请检查单位和重叠原子。")
@@ -141,6 +147,8 @@ def prepare_xtb_frames(
     project: dict, *, text: str, source: str = "xyz", indices: list[int] | None = None
 ) -> dict:
     """Lead resolves the authenticated RDKit run and verifies its stored artifact hash."""
+    if source == "distance":
+        raise ValueError("距离序列须从项目原始两片段几何生成，不接收多帧文本。")
     if (
         not isinstance(text, str)
         or not 1 <= len(text) <= MAX_TEXT

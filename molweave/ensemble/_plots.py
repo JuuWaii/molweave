@@ -150,3 +150,59 @@ def batch(rows, source):
     c.text(36, 526, footer, 16, MUTED)
     c.text(RIGHT, 526, "No relaxation or thermal corrections", 16, MUTED, "end")
     return c
+
+
+def distance(rows, scan):
+    """Place discrete single points by measured anchor distance on a shared numeric axis."""
+    c = Canvas()
+    c.header("GFN2-xTB   /   Rigid distance scan", "GAS PHASE    ·    FIXED GEOMETRIES")
+    distances = [r["distance_angstrom"] for r in rows]
+    span = distances[-1] - distances[0]
+    left, right = 145, 897
+    xs = [left + (right - left) * (d - distances[0]) / span for d in distances]
+    for key, name, top, color, note in (
+        ("relative_kj_mol", "Relative energy   /   kJ/mol", 139, TEAL, "Lowest sampled energy = 0"),
+        (
+            "max_force_eh_bohr",
+            "Maximum atomic force   /   Eh/bohr",
+            311,
+            ORANGE,
+            "Peak vector norm   /   atom labels below",
+        ),
+    ):
+        values = [r[key] for r in rows]
+        maximum = max(values)
+        marked = 0 if key == "relative_kj_mol" else maximum
+        bottom = top + 88
+        c.text(35, top - 46, name, 17, color)
+        c.text(925, top - 46, note, 15, MUTED, "end")
+        for tick in range(3 if maximum else 1):
+            y = bottom - 44 * tick
+            c.line((left - 15, y), (right + 15, y), GRID if tick else MUTED)
+            c.text(left - 32, y, f"{maximum * tick / 2:.4g}", 14, MUTED, "end")
+        points = [
+            (x, bottom - (v / maximum * 88 if maximum else 0)) for x, v in zip(xs, values, strict=True)
+        ]
+        for a, b in itertools.pairwise(points):
+            c.line(a, b, BLUE, 1.6, True)
+        for i, (x, y) in enumerate(points):
+            v = values[i]
+            ink = color if v == marked else BLUE
+            c.dot(x, y, 5.5, ink)
+            if v == marked:
+                c.dot(x, y, 2.4, "#FFFFFF")
+            # Keep a steep guide segment from crossing the label on its lower neighbor.
+            label = f"{v:.4g}"
+            width = 9 * len(label) + 5
+            c.rect(x - width / 2, y - 26, width, 18, "#FFFFFF")
+            c.text(x, y - 17, label, 14, ink, "middle")
+    c.text(35, 421, "Atom", 14, MUTED)
+    c.text(35, 461, "d   /   Å", 16)
+    for x, r in zip(xs, rows, strict=True):
+        c.text(x, 421, r["force_site"], 14, MUTED, "middle")
+        c.text(x, 461, f"{r['distance_angstrom']:.4f}", 15, align="middle")
+    c.text(
+        35, 526, f"Measured distance   /   atoms {scan['anchor_a']} and {scan['anchor_b']}", 16, MUTED
+    )
+    c.text(925, 526, "Discrete samples   /   no fitted minimum", 16, MUTED, "end")
+    return c

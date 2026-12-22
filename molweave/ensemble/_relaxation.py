@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from ..visual.output import Output
-from . import _batch, _sample, _trajectory
+from . import _batch, _distance, _sample, _trajectory
 from ._batch import BASIS, METHOD
 from ._common import fit, selected_structure, value, vmd
 from ._comparison import KJ_MOL_PER_EH, _number, _vectors
@@ -132,18 +132,19 @@ def _valid_digest(value):
 
 
 def _batch_origin(project, batch, index, elements, charge):
-    origin = "rdkit" if project["selected_plan_id"] == "rdkit-conformers" else "xyz"
+    origins = ("rdkit",) if project["selected_plan_id"] == "rdkit-conformers" else ("xyz", "distance")
     if (
         not _identity(batch, "xtb-batch", len(elements), charge)
         or batch.get("source") != "xtb-batch"
         or batch.get("status") != "success"
         or batch.get("complete") is not True
-        or batch.get("batch_source") != origin
+        or batch.get("batch_source") not in origins
         or batch.get("plan_id") != project["selected_plan_id"]
         or batch.get("calculation_plan_id") != "xtb-gfn2"
         or not _valid_digest(batch.get("input_sha256"))
     ):
         raise ValueError("只能从本方案同一电子态、完整成功的 GFN2-xTB 批次取帧。")
+    origin = batch["batch_source"]
     n = batch.get("frame_count")
     rows = batch.get("frames")
     indices = batch.get("indices")
@@ -156,7 +157,7 @@ def _batch_origin(project, batch, index, elements, charge):
     ):
         raise ValueError("请核对成功批次的实际帧数和从 1 开始的帧号。")
     _batch.validate_indices(indices, _sample.COUNT if origin == "rdkit" else n, len(elements))
-    if len(indices) != n or (origin == "xyz" and indices != list(range(1, n + 1))):
+    if len(indices) != n or (origin != "rdkit" and indices != list(range(1, n + 1))):
         raise ValueError("批次序号与原来源不一致。")
     for i, (row, original) in enumerate(zip(rows, indices, strict=True), 1):
         if (
@@ -190,6 +191,7 @@ def _batch_origin(project, batch, index, elements, charge):
         )
     ):
         raise ValueError("批次相对能、最低帧与原始总能不一致，请重新核查来源。")
+    _distance.check_archive(project, batch, rows)
     return rows, indices
 
 
@@ -306,10 +308,16 @@ def prepare_relaxation(
         warnings = ["从当前方案的已准备原结构开始，不使用历史计算的末次坐标。"]
     elif source == "batch":
         xyz, original = _recover(project, batch, text, frame_index, elements, charge)
-        label = "RDKit 代表" if batch["batch_source"] == "rdkit" else "XYZ 帧"
-        warnings = [
-            f"起点为所选批次第 {frame_index} 帧，对应原{label} {original}。仅复用几何，重新评估起点能量与力。"
-        ]
+        if batch["batch_source"] == "distance":
+            d = batch["distances_angstrom"][frame_index - 1]
+            warnings = [
+                f"起点为距离序列第 {frame_index} 帧，实测锚距 {d:.5f} Å。松弛将解除刚性距离条件，所有原子均可移动，重新评估起点能量与力。"
+            ]
+        else:
+            label = "RDKit 代表" if batch["batch_source"] == "rdkit" else "XYZ 帧"
+            warnings = [
+                f"起点为所选批次第 {frame_index} 帧，对应原{label} {original}。仅复用几何，重新评估起点能量与力。"
+            ]
     elif source == "relaxed":
         if batch is not None or frame_index is not None:
             raise ValueError("从标准松弛末态精修时不能另传批次或帧号。")

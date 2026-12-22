@@ -11,7 +11,7 @@ from pathlib import Path
 from ..visual import prepare_structure
 from ..visual.output import Output
 from ..visual.views import draw_structure
-from . import _batch, _plots, _sample, _trajectory
+from . import _batch, _distance, _plots, _sample, _trajectory
 from ._batch import BASIS, METHOD
 from ._common import value
 
@@ -21,14 +21,21 @@ CLOSE_KJ_MOL = 1.0  # A prompt for follow-up, not a method error bound.
 STEM = "s1-xtb-batch"
 
 
-def _inputs(project, plan, frames, indices, source):
+def _inputs(project, plan, frames, indices, source, scan):
     if not isinstance(plan, dict) or not isinstance(frames, list):
         raise ValueError("请提供本轮核准的子方案和独立 XYZ 列表。")  # noqa: TRY004 - workbench input contract
     system, elements = _batch.context(project, source, plan)
     n = len(frames)
     _batch.validate_indices(indices, _sample.COUNT if source == "rdkit" else n, len(elements))
-    if len(indices) != n or (source == "xyz" and indices != list(range(1, n + 1))):
+    if len(indices) != n or (source != "rdkit" and indices != list(range(1, n + 1))):
         raise ValueError("批次输入与来源序号不一致。")
+    if source == "distance":
+        prepared = _distance.generate(project, system, elements, scan)
+        if frames != prepared["frames"]:
+            raise ValueError("本批坐标、帧数或顺序与原始两片段距离序列不一致。")
+        return system, elements, prepared
+    if scan is not None:
+        raise ValueError("普通 XYZ 或 RDKit 批次不能附带片段间距离参数。")
     for i, frame in enumerate(frames, 1):
         if not isinstance(frame, str) or not 1 <= len(frame) <= 131072:
             raise ValueError(f"第 {i} 帧需要完整的独立 XYZ 文本。")
@@ -36,7 +43,7 @@ def _inputs(project, plan, frames, indices, source):
         _batch.validate_positions(pos[0], i)
         if frame != _batch.frame_text(elements, pos[0], system["charge"]):
             raise ValueError(f"第 {i} 帧未经本批次规范化，请重新预览。")
-    return system, elements
+    return system, elements, None
 
 
 def _number(v):
@@ -212,7 +219,7 @@ def _comparison(rows, warnings):
     return minimum, ordered[-1]["relative_kj_mol"], gap
 
 
-def _table(out, rows, source, charge):
+def _table(out, rows, source, charge, scan):
     keys = [
         "frame_index",
         "source_index",
@@ -234,21 +241,42 @@ def _table(out, rows, source, charge):
         "raw_sha256",
         "summary",
     ]
+    columns, anchors = [], []
+    if scan is not None:
+        columns = ["anchor_a", "anchor_b"]
+        anchors = [scan["anchor_a"], scan["anchor_b"]]
+        keys.insert(2, "distance_angstrom")
     out.table(
         "s1",
         STEM,
         "逐帧 GFN2-xTB 单点与原子力诊断",
-        ["source", "method", "charge", "multiplicity", *keys],
-        ([source, METHOD, charge, 1, *(r.get(k) for k in keys)] for r in rows),
+        ["source", "method", "charge", "multiplicity", *columns, *keys],
+        ([source, METHOD, charge, 1, *anchors, *(r.get(k) for k in keys)] for r in rows),
     )
 
 
-def _figures(out, system, frames, rows, source, minimum, summary):
-    i = minimum["frame_index"]
+def _origin(source, row):
+    if source == "distance":
+        return f"实测锚距 {row['distance_angstrom']:.5f} Å"
     origin = "原 RDKit 代表" if source == "rdkit" else "原 XYZ 帧"
-    label = f"本批第 {i} 帧，{origin} {minimum['source_index']}"
+    return f"{origin} {row['source_index']}"
+
+
+def _figures(out, system, frames, rows, source, minimum, summary, scan):
+    i = minimum["frame_index"]
+    label = f"本批第 {i} 帧，{_origin(source, minimum)}"
+    title = "固定几何相对能与最大原子力"
+    reading = "请核实近邻接触、构型与分片，再用同级计算优化并复核相对能。"
+    axis = "按批次输入顺序，横轴不代表时间或反应路径。"
+    if scan is not None:
+        title = "片段间距离序列 · 相对能与最大原子力"
+        axis = (
+            f"横轴为原子 {scan['anchor_a']} 与 {scan['anchor_b']} 的实测距离（Å）。"
+            "片段 1 固定，片段 2 沿原锚轴平移，片内几何不变。虚线只连接相邻采样点。"
+        )
+        reading = "最大原子力是全体系逐原子矢量模长的最大值，不能当作沿锚轴的片段合力。"
     caption = (
-        "按批次输入顺序，横轴不代表时间或反应路径。相对能以本批最低 GFN2-xTB 总能为零，"
+        axis + "相对能以本批最低 GFN2-xTB 总能为零，"
         f"1 Eh = {KJ_MOL_PER_EH:.8f} kJ/mol。下图为各帧原子力矢量模长的最大值，单位 Eh/bohr。"
         "原子序号从 1 开始，并列时标注首个原子。橙色标出整批最大值。"
     )
@@ -259,10 +287,10 @@ def _figures(out, system, frames, rows, source, minimum, summary):
     out.figure(
         "s1",
         STEM,
-        "固定几何相对能与最大原子力",
+        title,
         caption,
-        summary + "请核实近邻接触、构型与分片，再用同级计算优化并复核相对能。",
-        _plots.batch(rows, source),
+        summary + reading,
+        _plots.distance(rows, scan) if scan is not None else _plots.batch(rows, source),
     )
     frame = frames[i - 1]
     stem = STEM + "-lowest"
@@ -289,14 +317,21 @@ def compare_xtb(
     results: list[dict],
     indices: list[int],
     source: str,
+    scan: dict | None = None,
 ) -> dict:
     """Create one summary and its artifacts. Retain input order even when the energies reorder."""
-    system, elements = _inputs(project, plan, frames, indices, source)
+    system, elements, prepared = _inputs(project, plan, frames, indices, source, scan)
     out = Output(out_dir)
     if any(out.folder.iterdir()):
         raise ValueError("请为本批比较提供独立空目录，避免混入其他批次的图表或最低帧。")
     charge = system["charge"]
     rows, complete = _audit(frames, results, indices, elements, charge, out.warnings)
+    extra = {}
+    if prepared is not None:
+        extra = _distance.metadata(system, scan, prepared)
+        out.warnings.extend(prepared["warnings"])
+        for row, distance in zip(rows, extra["distances_angstrom"], strict=True):
+            row["distance_angstrom"] = distance
     count = len(rows)
     successes = sum(r["status"] == "success" for r in rows)
     values = [value("批次帧数", count, "帧"), value("成功且可核对", successes, "帧")]
@@ -305,9 +340,8 @@ def compare_xtb(
         minimum, spread, gap = _comparison(rows, out.warnings)
         lowest = minimum["frame_index"]
         peak = max(rows, key=lambda r: r["max_force_eh_bohr"])
-        origin = "原 RDKit 代表" if source == "rdkit" else "原 XYZ 帧"
         summary = (
-            f"{count} 帧 GFN2-xTB 固定几何单点均收敛。第 {lowest} 帧（{origin} {minimum['source_index']}）"
+            f"{count} 帧 GFN2-xTB 固定几何单点均收敛。第 {lowest} 帧（{_origin(source, minimum)}）"
             f"为本批最低，跨度 {spread:.5g} kJ/mol，最小帧间能差 {gap:.4g} kJ/mol。"
             f"整批最大原子力为 {peak['max_force_eh_bohr']:.5g} Eh/bohr"
             f"（第 {peak['frame_index']} 帧 {peak['force_site']}）。"
@@ -321,14 +355,19 @@ def compare_xtb(
                 value("整批最大原子力", peak["max_force_eh_bohr"], "Eh/bohr"),
             ]
         )
-        _figures(out, system, frames, rows, source, minimum, summary)
+        if prepared is not None:
+            summary += "最低值仅限所采各点，不能据此确定平衡距离、势垒或结合能。"
+            if lowest in (1, count) and all(r is minimum or r["relative_kj_mol"] > 0 for r in rows):
+                summary += "最低采样点在区间端点，区间外趋势未知。"
+            values.append(value("最低采样帧实测锚距", minimum["distance_angstrom"], "Å"))
+        _figures(out, system, frames, rows, source, minimum, summary, scan)
     else:
         summary = f"本批 {count} 帧，{successes} 帧有可核对的成功记录。批次不完整，仅保留逐帧原始数值与状态，不给出排名或相对能。"
         out.warnings.append(summary)
         out.warnings.extend(
             f"第 {r['frame_index']} 帧，{r['summary']}" for r in rows if r["status"] == "failed"
         )
-    _table(out, rows, source, charge)
+    _table(out, rows, source, charge, scan)
     out.warnings.append(
         "仅比较本批同组成、同电子态和同设置的气相输入几何。未做优化、频率、热力学或溶剂修正。受力小也不能证明极小值，单点能差不能推断自由能、布居或速率。"
     )
@@ -354,5 +393,6 @@ def compare_xtb(
         "lowest_frame": lowest,
         "spread_kj_mol": spread,
         "frames": rows,
+        **extra,
     }
     return {**out.result(), "results": [result]}
