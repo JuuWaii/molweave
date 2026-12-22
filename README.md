@@ -20,7 +20,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.8.0 体验路线**　选“聚醚锂与乙腈溶剂对照”，选择“GFN2-xTB · 气相与 ALPB 配对单点”，点“预览配对单点”。离线即可核对 24 个原子的同一构型、乙腈介质和两次计算预算。启用独立 xTB 并确认后，再看模型能量差、原子力和电荷。
+**0.8.1 文献检索**　选用 OpenAlex 时默认匿名。已有自己的密钥，可在预览中点“本次使用自己的密钥”。每次换页或恢复历史条件都要重新确认。[查看访问方式与限流提示](#openalex-访问方式)
+
+**体验溶剂对照**　选“聚醚锂与乙腈溶剂对照”，选择“GFN2-xTB · 气相与 ALPB 配对单点”，点“预览配对单点”。离线即可核对 24 个原子的同一构型、乙腈介质和两次计算预算。启用独立 xTB 并确认后，再看模型能量差、原子力和电荷。
 
 **离线引用软件**　点左上角的机理谱标识，选择“引用本软件”，可复制中英文署名或下载 CFF、RIS、ENW 和 BibTeX。无需创建项目。
 
@@ -45,11 +47,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。0.8.0 的两种署名示例如下。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.8.1。
 
-> 本工作使用 MolWeave 机理谱 0.8.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.8.1（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.8.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.8.1 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -221,6 +223,13 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - 目录与上游的覆盖均有限，检索不提供知网、万方或维普全库访问。部分来源失败时保留其他来源的命中。重复题录按 DOI 或保守的书目信息合并。
 - **本地导入**适用于用户有权使用的知网、万方、维普等导出文件。选择文件或粘贴题录，支持 RIS、EndNote Tagged、NoteExpress、RefWorks、BibTeX。每批最多 500 条、200 万字符。检查中文编码与预览。来源、语种和期刊归属是独立字段，中文或国内数据库命中本身不能证明是国内期刊。导入过程不会访问题录内的链接。
 
+### OpenAlex 访问方式
+
+1. 在“在线扩展”选择通用或国内 OpenAlex，或使用 OpenAlex 补录 DOI、对照同一 DOI 的两个来源。默认匿名，同一网络出口的用户可能共享匿名额度。只用离线库或其他来源时无需填写密钥。
+2. 有自己的 [OpenAlex API 密钥](https://help.openalex.org/api/authentication/) 时，可点“本次使用自己的密钥”。切换只更新本机预览。核对查询和目标后，在专用输入框中填写密钥本身，不加 `Bearer` 或空白。不要把密钥粘贴到检索词、DOI、地址或 AI 对话中。
+3. 勾选并确认后，本机服务只向 `api.openalex.org` 的 HTTPS 请求头添加该密钥。同一批次的多个入口或 DOI 可能分别消耗额度。Crossref 等其他来源和 AI 不会收到密钥。工作台不保存密钥，也不会从环境变量或 AI 设置中取用。提交、关闭或更改条件后需重新填写。
+4. 收到 401 或 403 时请核对访问权限和密钥。遇到 429 限流时，若上游提供有效等待时间，界面会显示最早可重试的本机时间。到时需重新预览并授权。也可以自行选择 Crossref、DOAJ 或其国内入口。DOI 补录可另选 Crossref。工作台不会自动重试、改用匿名方式、代办账号或绕过访问限制。
+
 ### 校补与本机复用
 
 - **手工录入**　在一般文库中填写题名、按署名顺序逐人的作者、刊名或载体和日期，至少给出年份。可保留关键词和分类，无 DOI 也可保存。注明核对依据，预览后确认。依据会随选中条目写入报告和来源 JSON，请勿填入私人资料。
@@ -248,7 +257,7 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - **中科院大类** 独立筛 1/2 区。[中科院文献情报中心声明](https://nssc.ac.cn/library/dtxx/202604/t20260409_8183275.html) 指明自 2026 年起停更。只接受不晚于 2025 年的历史表，保留版本标识，不以其他榜单替代。
 - 在“本地分区表”按体系导入有权使用的受信 UTF-8 CSV。每次只替换本项目的对应表，重算并清空此前选择。表头为 `journal,issn,year,category,rank,source`，刊名或 ISSN 至少一个，填写数据年、具体学科或大类、区号、可追溯出处。JCR 使用 Q1 到 Q4，中科院使用 1 到 4。可完整追加 `index,index_source,jif` 三列，单独给出索引及出处，JIF 可留空。表格不能补齐缺失的论文方法证据。公开核验和用户受信表的来源分别标明。
 - **核对新文章**。打开待核实条目的原文核对表单，人工核对完整题录、稳定 DOI、原文、章节或页码、实际方法与基组以及和方案的差异。填写出处并确认后，报告与 EndNote 标明“用户核对原文”，可撤回，不能替代独立的 SCIE 及分区证据，也不能覆盖已核实的内置论文。选定和导出时会重新检查滚动时间窗。DOI 和已核 PMC 原文入口会在主动点击时联网打开新页。用户录入的来源网址只作为文本保存。
-- 已选合格文献导出 UTF-8 的 `references.ris` 与 `references.enw`。在 EndNote 的文件导入窗口分别选 Reference Manager (RIS) 或 [EndNote Import](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm) 筛选器，字符集选 UTF-8。同一组题录任选一种格式，避免重复导入。若无合格选择，报告说明缺口并省略正式题录文件。
+- 已选合格文献导出 UTF-8 的 `references.ris` 与 `references.enw`。在 EndNote 的文件导入窗口，`.ris` 选 **Reference Manager (RIS)**，`.enw` 选 [EndNote Import](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm)，字符集选 UTF-8。文章号保存在 RIS 的 `C7` 和 ENW 的 `%]`，与页码分开。建议直接导入原文件，避免先用 bibutils 7.2 转换。同一组题录任选一种格式，避免重复导入。若无合格选择，报告说明缺口并省略正式题录文件。
 
 ## 可选 AI 解读
 

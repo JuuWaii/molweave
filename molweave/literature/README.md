@@ -1,14 +1,14 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.8，兼容 0.1–0.7 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.8.1，兼容 0.1–0.8.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.8.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.8.1，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.8.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.8.1（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.8.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.8.1 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -29,6 +29,14 @@
 - 七个入口共用四个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
 - 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
 - `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
+
+## OpenAlex 本次访问方式
+
+默认匿名访问。同一网络出口可能共用额度。若有自己的 [OpenAlex 密钥](https://help.openalex.org/api/authentication/)，可在预览前选择本次使用，检查来源和请求地址后再在确认区填写。切勿把密钥粘进检索词或 DOI。重新检索、翻页和切换项目都需重新预览与确认。
+
+- 普通检索、国内 OpenAlex、OpenAlex DOI 补录和双源核对中的 OpenAlex 请求支持该选择。同一批可以包含多个请求，每个请求都可能占用额度。Crossref、DOAJ、Europe PMC 及其国内入口不会收到此请求头。
+- Python 调用方在授权后才向 `search_literature` 或 `lookup_dois` 传入可选关键字 `openalex_api_key`。预览函数不接收凭据。`validate_openalex_key` 仅检查未加前缀的原始格式，不能验证权限。密钥只进入 `https://api.openalex.org` 的 `Authorization: Bearer` 请求头。程序不读取环境密钥、不写入 URL、项目或历史，不跟随重定向，发现上游回显时拒收该响应。
+- HTTP 401、403 标为 `auth_error`，429 标为 `rate_limited`。本批同一上游剩余项标为 `skipped`，不自动改为匿名。其他已选上游独立完成。认证结果不改变原文、方法、SCIE、JCR 或中科院分区的核验要求。
 
 ## 按单个 ISSN 限定期刊
 
@@ -53,7 +61,7 @@
 
 `queries` 记录实际参数和地址，`providers` 记录各入口的页码、上限、状态与可用数量。题录的 `source_records` 保留来源、页码、上限及过滤前的页内序号 `position`（从 1 起）。同一 DOI 跨页重复时保留不同页的记录，原有作者与核验要求不变。历史中的 `returned` 是本次去重返回数，`added` 是并入当前方案后新增的题录数。重复出现不提高证据等级。
 
-上游排序会变化，改动每页数量也会改变起点。页面为空或未满时可能有条目被过滤，不能判断已穷尽。若响应明示的页码、偏移或每页上限与请求不同，该页拒收。遇限流时只读取可信格式的数字秒数 `Retry-After`，以 `retry_after_seconds` 提示等待时间，遵循 [Crossref 的访问建议](https://www.crossref.org/documentation/retrieve-metadata/rest-api/tips-for-using-the-crossref-rest-api/)，不自动重试。
+上游排序会变化，改动每页数量也会改变起点。页面为空或未满时可能有条目被过滤，不能判断已穷尽。若响应明示的页码、偏移或每页上限与请求不同，该页拒收。遇限流时由有效的 `Retry-After` 秒数或 GMT 日期给出等待秒数 `retry_after_seconds` 和建议重试时间 `retry_at`（UTC），不自动重试。缺少可用时间时只提示稍后重新预览。参见 [Crossref 的访问建议](https://www.crossref.org/documentation/retrieve-metadata/rest-api/tips-for-using-the-crossref-rest-api/)。
 
 ## DOAJ 文章检索
 
@@ -134,6 +142,8 @@ Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Do
 各自优先用该刊用户表最新年份的全部分类，未命中回退公开证据。只导入有权使用且核准的表。软件检查格式、ISSN 校验位、已知刊名冲突及部分错误来源，不能鉴别授权或断言用户来源真实。SJR、CiteScore、JCI、小类或新锐分区均不能替代。
 
 ## 验证
+
+0.8.1 使用离线 HTTPS 传输替身和虚构的测试值，核对七个检索入口、双源 DOI、跨项目隔离、401/403/429、重定向与回显拦截。未用真实密钥验证在线授权或剩余额度。
 
 在项目环境运行 `python -m pytest tests/literature`。覆盖滚动窗口、隐私预览、跨源去重、旧项目、部分失败、独立分区、原文核对、国内期刊冲突及三组导出。0.8 核对三种软件记录、集体作者、单次下载与报告归档的一致性，并检查 ALPB 与气相证据隔离。0.7 以 ACS Omega 实连两个通用入口，核对实际刊号、跨源重复、授权、重启和导出。以中文题名词复核大写 X、空页和 DOAJ 作者缺项。0.7 未实连 OpenAlex。0.6 在临时项目以公开词 `hydrogen bond` 分别实连 Crossref 和 DOAJ 第 1、2 页，验证预览、独立授权、原始位置和历史持久化。OpenAlex 实连返回 HTTP 429，正常分页只用合成响应验证。0.5 使用公开词实连两个 DOAJ 入口，检查真实作者缺项、无 DOI、按年或月发表、期刊语种和多入口去重。此前已验证其余五个检索入口及 DOI 精确补录。限流、撤稿提示、重定向和总超时用合成响应验证。RIS 用 rispy 0.10.0 独立回读，RIS 和 ENW 均用本地导入器往返检查。未启动商业 EndNote，未在 Linux 或 Windows 原生客户端实测导入。
 

@@ -1,6 +1,21 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.8.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.8.1 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.8.1 · OpenAlex 单次授权
+
+所有路径相对 `/api/projects/{pid}`，均用原同源 JSON POST 协议。保留 0.1–0.8.0 的项目、历史和匿名调用，不迁移旧项目。未选 OpenAlex 的操作不需要密钥。
+
+| 本机预览 | 单次确认 | 允许使用 OpenAlex 密钥的来源 |
+| --- | --- | --- |
+| `/literature/preview` | `/literature` | `openalex`、`cnjournals`。两个入口共用上游，混选的其他请求仍独立 |
+| `/literature/doi/preview` | `/literature/doi` | 仅 `source="openalex"` 的本批 DOI |
+| `/curation/compare/preview` | `/curation/compare` | 固定双源中的 OpenAlex 一侧，Crossref 不带密钥 |
+
+- 预览和确认的原有参数外，可提交严格布尔值 `use_openalex_key`，省略为 false。预览禁止提交 `openalex_api_key`，连 null 也不接收。预览顶层返回 `use_openalex_key`、按本次选择顺序列出的 `openalex_sources` 和访问提示。预览不联网，查询参数、URL 和 DOI 列表不含授权头。一次性预览绑定操作、项目、修订、方案、检索内容与访问方式。
+- 确认须携带同一选择、`preview_id`、`consent:true`，普通检索同时要求 `online:true`。只在已预览自有密钥时填写 `openalex_api_key`。原值须为 8–256 个 ASCII 字符，完整匹配 `[A-Za-z0-9._~+/-]+={0,2}`。匿名模式兼容省略、null 或空串。参数不符返回 422，未授权返回 403，已消费或不匹配的预览返回 409。旧客户端只传 online 和 consent 的窄接口仍仅查询 Crossref。
+- `literature.search_literature`、`literature.lookup_dois` 和 `cnjournals.search` 新增仅关键字参数 `openalex_api_key: str | None = None`。`literature.validate_openalex_key(value: str) -> None` 抛出固定格式的 ValueError。只在请求固定 HTTPS 主机 `api.openalex.org` 时按 [OpenAlex 认证说明](https://help.openalex.org/api/authentication/) 加入 `Authorization: Bearer` 头，不跟随重定向。其他入口、AI 和后续请求不得沿用。凭据不从环境读取，不在错误、历史、比对缓存、报告或导出中回显。工作台只保存公开的检索参数、题录和状态，不保存授权选择。
+- 各来源状态保留在 `search_history[].providers[]`。OpenAlex 401/403 标为 `auth_error`，429 标为 `rate_limited`，可解析的 Retry-After 转为 `retry_after_seconds` 和带 UTC 时区的 `retry_at`。无可靠等待时间时仅提示稍后重试。双源对照沿用临时结果的 `warnings` 和 `source_status`。同上游被拒或限流后不再尝试该批余下请求，不切换凭据或代查其他入口。其他已授权来源可独立返回，文献核验与分区规则不变。
 
 ## 0.8.0 · 软件引用和 ALPB 介质对照
 

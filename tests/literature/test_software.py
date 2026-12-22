@@ -1,12 +1,18 @@
 """Software credit is independent of article export, users and project snapshots."""
 
 from inspect import signature
+from pathlib import Path
 
 import pytest
 
 from molweave import __version__, bibliography
 from molweave.attribution import AUTHOR, CREDIT, LICENSE_URL, NAME, SOURCE
 from molweave.literature import export_bibliography, export_candidates, export_endnote, software
+
+
+def test_module_examples_follow_the_software_being_distributed():
+    readme = Path(software.__file__).with_name("README.md").read_text(encoding="utf-8")
+    assert all(f"> {line}" in readme for line in software.credit_lines().values())
 
 
 def test_credits_are_fixed_public_text_and_require_no_input(monkeypatch, tmp_path):
