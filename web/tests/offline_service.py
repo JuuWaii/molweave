@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from molweave import cnjournals
 from molweave.__main__ import main
-from molweave.literature import doi, online
+from molweave.literature import _openalex, doi, online
 
 
 class LocalModel(BaseHTTPRequestHandler):
@@ -59,7 +59,26 @@ def sample_doi(identifier, deadline):
     }
 
 
-def sample_openalex(identifier, deadline):
+def simulate_access(key):
+    if key == "TEST-OPENALEX-DENY-0401":
+        raise _openalex.AccessDenied(401)
+    if key == "TEST-OPENALEX-LIMIT-0429":
+        raise _openalex.RateLimited("43896")
+    assert key in (None, "TEST-OPENALEX-ONLY-0001")
+
+
+def sample_search(params, *, openalex_api_key=None):
+    simulate_access(openalex_api_key)
+    if params.get("search") == '"anonymous-test-only"':
+        assert openalex_api_key is None
+        raise _openalex.RateLimited("43896")
+    if params.get("search") == '"key-test-only"':
+        assert openalex_api_key == "TEST-OPENALEX-ONLY-0001"
+    return []
+
+
+def sample_openalex(identifier, deadline, *, openalex_api_key=None):
+    simulate_access(openalex_api_key)
     if identifier not in {"10.5555/mw-test", "10.5555/openalex-test"}:
         raise TimeoutError
     return {
@@ -109,6 +128,12 @@ def serve():
             },
         }
 
+        def sample_domestic(terms, start, end, limit, *, page=1, openalex_api_key=None):
+            simulate_access(openalex_api_key)
+            if "key-test-only" in terms:
+                assert openalex_api_key == "TEST-OPENALEX-ONLY-0001"
+            return [sample]
+
         def paged_doaj(params):
             if params.get("page", 1) > 2:
                 return []
@@ -119,8 +144,8 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
-            patch.object(online, "_request_openalex", return_value=[]),
-            patch.object(cnjournals, "search", return_value=[sample]),
+            patch.object(online, "_request_openalex", side_effect=sample_search),
+            patch.object(cnjournals, "search", side_effect=sample_domestic),
             patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),
             patch.object(doi, "_request_openalex_doi", side_effect=sample_openalex),

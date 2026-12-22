@@ -847,3 +847,67 @@ test('only a matched complete pair has a signed difference, atom comparison, gra
   assert.throws(()=>check(summary,{system:'fixture'}))
   assert.throws(()=>check(summary,{evidence:['item']}))
 })
+
+import { alexMode, alexOption, alexPanel, alexIssue, compareIssue, localRetry, validAlexKey, sendOnce } from '../assets/openalex.js'
+
+test('OpenAlex opt-in is bound to an exact source set, old previews only support anonymous access',()=>{
+  const sources=['crossref','openalex','cnjournals','doaj']
+  const v={use_openalex_key:false,openalex_sources:['openalex','cnjournals']}
+  const granted={...v,use_openalex_key:true}
+  assert.equal(alexMode({},sources),null)
+  assert.throws(()=>alexMode({},sources,true))
+  assert.equal(alexMode(v,sources),'anonymous')
+  assert.equal(alexMode(granted,sources,true),'key')
+  for(const bad of [v,{},{...granted,openalex_api_key:null},{...granted,use_openalex_key:'true'},...[
+    undefined,null,[],['cnjournals','openalex'],['openalex'],['openalex','crossref']
+  ].map(openalex_sources=>({...granted,openalex_sources}))]) assert.throws(()=>alexMode(bad,sources,true))
+  assert.throws(()=>alexMode(granted,sources))
+  const none={use_openalex_key:false,openalex_sources:[]}
+  assert.equal(alexMode(none,['cn_crossref','cn_doaj']),null)
+  assert.throws(()=>alexMode({...none,use_openalex_key:true},[],true))
+  assert.deepEqual(alexOption(false),{})
+  assert.deepEqual(alexOption(true),{use_openalex_key:true})
+  assert.doesNotMatch(alexPanel(null),/alex-mode|password/)
+  assert.doesNotMatch(alexPanel('anonymous'),/password/)
+  assert.match(alexPanel('key'),/type="password" autocomplete="off"/)
+  assert.doesNotMatch(alexPanel('key',['确认时填写自己的 OpenAlex 密钥 <svg>']),/<svg>/)
+})
+test('OpenAlex dummy token is untrimmed, never reused and discarded on reflected responses',async()=>{
+  const fake='TEST-OPENALEX-ONLY-0001'
+  const body=()=>({use_openalex_key:true,openalex_api_key:fake})
+  for(const value of [fake,'TEST.F-Q~+/_==','T'.repeat(256)]) assert.equal(validAlexKey(value),true)
+  for(const value of [undefined,'',null,1,'1234567','T'.repeat(257),fake+' ',fake+'\n','Bearer '+fake,'TEST.a+b/c~_==-',fake+'===','中文-test-only'])
+    assert.equal(validAlexKey(value),false)
+  for(const fn of [async()=>({reply:fake.toLowerCase()}),async()=>{throw Error(fake)}]) {
+    const data=body()
+    await assert.rejects(sendOnce(data,fn),e=>!e.message.toLowerCase().includes(fake.toLowerCase()))
+    assert.ok(!Object.hasOwn(data,'openalex_api_key'))
+  }
+  const data=body()
+  assert.deepEqual(await sendOnce(data,async r=>({ok:r.openalex_api_key===fake})),{ok:true})
+  assert.ok(!Object.hasOwn(data,'openalex_api_key'))
+})
+test('rate limit hints follow the local offset at the exact UTC instant and do not invent missing dates',()=>{
+  const retry_at='2026-12-22T22:13:00+00:00'
+  const local=localRetry(retry_at)
+  for(const date of [retry_at,'2026-07-01T04:21:09.000Z']) {
+    const instant=new Date(date),offset=-instant.getTimezoneOffset()
+    const iso=new Date(instant.getTime()+offset*60000).toISOString().slice(0,19).replace('T',' ')
+    const zone=new Date(Math.abs(offset)*60000).toISOString().slice(11,16)
+    assert.equal(localRetry(date),iso+'（本机 UTC'+(offset<0?'-':'+')+zone+'）')
+  }
+  assert.equal(localRetry('2026-12-22T22:13:00Z'),local)
+  for(const bad of ['2026-12-22T22:13:00','2026-02-29T22:13:00Z',null,'tomorrow','2026-12-22T22:13:00+08:00'])
+    assert.equal(localRetry(bad),'')
+  const row={status:'rate_limited',source:'cnjournals',retry_at}
+  const p={search_history:[{kind:'online',providers:[row]}]}
+  assert.ok(historyPanel(p).includes(local))
+  assert.match(alexIssue(p.search_history[0]),/国内 · Crossref/)
+  assert.match(alexIssue({providers:[{...row,retry_at:null}]}),/未提供可靠/)
+  assert.match(alexIssue({kind:'doi',providers:[{...row,source:'openalex',status:'auth_error'}]}),/核对访问方式/)
+  assert.equal(alexIssue({providers:[{...row,source:'crossref'}]}),'')
+  assert.equal(compareIssue(['OpenAlex · 10.1234/401-test · 项目无记录']),'')
+  assert.equal(compareIssue(['Crossref · 10.5555/openalex-test · 上游限流。']),'')
+  assert.match(compareIssue(['OpenAlex · 10.5555/test-only · OpenAlex 拒绝访问（403）。']),/拒绝访问（403）/)
+  assert.ok(compareIssue(['OpenAlex · 上游限流。请等待约 732 分钟，最早于 2026-12-22 22:13:00 UTC 重新预览并确认。']).includes(local))
+})

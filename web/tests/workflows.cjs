@@ -327,6 +327,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_OPENALEX==='1') {
+      await require('./openalex.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,work,type,base})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_ALPB==='1') {
       await require('./alpb.cjs')({page,el,click,go,shot,resize,post,latest,plan,job,calculate,writes,
         act,boot,type,python,work,env,wait})

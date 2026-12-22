@@ -1,3 +1,4 @@
+import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
 import { chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
 import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
 import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
@@ -105,7 +106,7 @@ export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSi
   } catch {return false}
 }
 const dateSummary=data=>data.date_from==='1000-01-01'?`不限起始年份，至 ${esc(data.date_to)}`:`${esc(data.date_from)} 至 ${esc(data.date_to)}`
-export function queryPreview(data,catalog=[]) {
+export function queryPreview(data,catalog=[],mode=null) {
   const domestic=data.queries.filter(q=>domesticSources.includes(q.source))
   const scopes=domestic.map(q=>{
     const ids=q.issns||[]
@@ -127,8 +128,8 @@ export function queryPreview(data,catalog=[]) {
         ${q.params?`<pre>${esc(JSON.stringify(q.params,null,2))}</pre>`:''}</div>`).join('')}
     </details>
     ${data.rationale?`<details><summary>检索词生成依据</summary><p>${esc(Array.isArray(data.rationale)?data.rationale.join(' '):data.rationale)}</p></details>`:''}
-  </div>${warnings(data.warnings)}
-  <label class="check"><input type="checkbox" id="search-consent">我同意将上方查询发送至 ${providerList(data.sources)}，仅检索第 ${esc(data.page??1)} 页一次，并在本项目保存检索记录与候选题录。</label>
+  </div>${alexPanel(mode,data.warnings)}
+  <label class="check"><input type="checkbox" id="search-consent" ${mode==='key'?'disabled':''}>我同意将上方查询发送至 ${providerList(data.sources)}，仅检索第 ${esc(data.page??1)} 页一次，并在本项目保存检索记录与候选题录。</label>
   <div class="row end">${btn('close','取消','','outline')}${btn('searchOnce','联网检索一次','globe','primary','disabled')}</div>`
 }
 const doiRefresh=()=>`<div class="row between wrap"><small>每次修改后需重新预览。</small>${btn('previewDoi','本机预览','eye','primary')}</div>`
@@ -155,7 +156,7 @@ function historyStatus(r) {
   const notes=(Array.isArray(r.warnings)?r.warnings:[]).filter(w=>!messages.has(w))
   if(!rows.length&&!notes.length) return ''
   const details=rows.map(x=>`<small>${esc(x.message||sourceName(x.source)+' · '+(x.status||'状态待核'))}
-    ${x.doi?esc(x.doi):''}</small>`).join('')
+    ${x.doi&&!x.message?.includes(x.doi)?esc(x.doi):''}</small>`).join('')
   return `<details class="query-messages"><summary>来源详情与限制</summary>${details}${warnings(notes)}</details>`
 }
 function historyTime(r) {
@@ -166,11 +167,11 @@ export function historyPanel(p) {
   const records=p.search_history||[]
   if(!records.length) return ''
   const last=records.at(-1),saved=r=>savedSearch(r,p.selected_plan_id,providers)
-  const latest=saved(last)
+  const latest=saved(last),issue=alexIssue(last)
   return `${latest?`<div class="row between wrap last-query">
     <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
-    ${historyActions(records.length-1,latest,true)}</div>`:''}
-    <details class="search-history">
+    ${issue&&!last.returned?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}</div>`:''}
+    ${issue}<details class="search-history">
     <summary>检索与导入记录（${records.length}）${latest?' · 恢复条件与来源提示':' · 最近一次新增 '+esc(last.added??'—')+' 篇'}</summary>
     ${records.map((r,i)=>{
       const settings=saved(r)
@@ -182,9 +183,9 @@ export function historyPanel(p) {
         <small>${esc(historyTime(r))} · ${r.kind==='online'?pageStats(r):`新增 ${esc(r.added??'—')} 篇`}</small>
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
-        ${historyStatus(r)}</article>`
+        ${i===records.length-1?'':alexIssue(r)}${historyStatus(r)}</article>`
     }).reverse().join('')}
-  </details>${latest?'':warnings(last.warnings)}`
+  </details>${latest||issue?'':warnings(last.warnings)}`
 }
 
 // A provider name alone never authorizes use of the official credential field.
@@ -267,6 +268,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   const plan=()=>({plan_id:state.project.selected_plan_id})
   function invalidate() {
     ticket=null
+    clearAlex()
     const key=$('#single-key')
     if(key) key.value=''
   }
@@ -305,14 +307,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     state.query=next
     editQuery()
   }
-  async function previewQuery(reset=false) {
+  async function previewQuery(reset=false,use=false) {
+    invalidate()
     const previous=readDraft()
     const options=reset&&!state.query?{}:searchOptions(reset?{...previous,text:'auto'}:previous)
     if(reset) delete options.terms
-    invalidate()
     $('#query-preview').innerHTML=noPreview()
     return busy('正在本机生成检索预览…',async()=>{
-      const data=await api(endpoint('/literature/preview'),{...plan(),...options})
+      const data=await api(endpoint('/literature/preview'),{...plan(),...options,...alexOption(use)})
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
         !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
         data.journal_issn!==options.journal_issn||options.limit&&data.limit!==options.limit||
@@ -322,12 +324,13 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
         data.queries.some(q=>q.journal_issn!==options.journal_issn||!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit,options.journal_issn))||
         !data.sources?.every(s=>Object.hasOwn(providers,s)&&data.queries.some(q=>q.source===s)))
         throw Error('本机返回的查询预览不完整，请重新预览。')
+      const mode=alexMode(data,data.sources,use)
       if(reset&&state.query) state.undoQuery=state.query
       state.query=queryDraft(data)
       if(options.date_from) state.query.period=previous.period
       editQuery()
-      $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals)
-      ticket={kind:'search',id:data.preview_id,values:JSON.stringify(readDraft()),
+      $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals,mode)
+      ticket={kind:'search',mode,id:data.preview_id,values:JSON.stringify(readDraft()),
         options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
     })
   }
@@ -338,15 +341,22 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   async function searchOnce() {
     if(ticket?.kind!=='search'||!$('#search-consent')?.checked) return
     const draft=readDraft()
-    if(ticket.values!==JSON.stringify(draft)) throw Error('条件已改变，请重新预览。')
-    const body={...plan(),...ticket.options,online:true,consent:true,preview_id:ticket.id}
-    invalidate()
-    $('#query-preview').innerHTML=noPreview()
+    const body=consumePreview('query',noPreview,ticket.values===JSON.stringify(draft),
+      {...plan(),...ticket.options,online:true})
     return collect('/literature',body)
+  }
+  function consumePreview(kind,reset,unchanged,body) {
+    try {
+      if(!unchanged) throw Error('条件已改变，请重新预览。')
+      return {...body,consent:true,preview_id:ticket.id,...consumeAlex(ticket.mode)}
+    } finally {
+      invalidate()
+      $('#'+kind+'-preview').innerHTML=reset()
+    }
   }
   function collect(path,body) {
     return busy('正在检索并合并候选文献…',async()=>{
-      const p=await api(endpoint(path),body)
+      const p=await sendOnce(body,request=>api(endpoint(path),request))
       keepSelection(p,true)
       const record=p.search_history?.at(-1)
       const s=state.search
@@ -358,7 +368,8 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render()
       const msg=record?.kind==='online'?`${pageStats(record)}。`:record?`新增 ${record.added??0} 篇，当前共 ${p.literature.length} 篇。`:'已更新本机题录。'
       const issues=record?.providers?.filter(r=>!['ok','empty','partial'].includes(r.status))||[]
-      const prompt=issues.length?`有 ${issues.length} 个来源未成功，请查看检索记录。`:record?.warnings?.length?'请查看检索记录中的来源提示。':''
+      const unit=record?.kind==='doi'?'项 DOI':'个来源'
+      const prompt=issues.length?`有 ${issues.length} ${unit}未成功，请查看检索记录。`:record?.warnings?.length?'请查看检索记录中的来源提示。':''
       toast(msg+prompt,issues.length>0&&issues.length===record.providers.length)
     })
   }
@@ -373,29 +384,29 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       <small>补录只生成候选，保留已有证据。完整题录可选入一般文库，严格引用需另行核验。</small>
       <div class="stack" id="doi-preview">${doiRefresh()}</div></div>`,'discovery')
   }
-  function previewDoi() {
+  function previewDoi(use=false) {
+    invalidate()
     const text=$('#doi-input').value,source=$('#doi-source').value
     const dois=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
     if(!dois.length||dois.length>8) throw Error('请每行填写一个 DOI，共 1–8 项。')
-    invalidate()
     $('#doi-preview').innerHTML=doiRefresh()
     return busy('正在本机校验 DOI…',async()=>{
-      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source})
+      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source,...alexOption(use)})
       if(!validDoiPreview(data,source)) throw Error('DOI 请求目标或内容不完整，请重新核对。')
-      ticket={kind:'doi',source,id:data.preview_id,text,dois:data.dois}
+      const mode=alexMode(data,[source],use)
+      ticket={kind:'doi',mode,source,id:data.preview_id,text,dois:data.dois}
       $('#doi-preview').innerHTML=`<div class="demo request-preview">
         <div class="row between wrap"><strong>${esc(sourceName(source))} · ${data.dois.length} 项</strong><span class="badge">本机预览 · 未联网</span></div>
         ${data.queries.map(q=>`<div><b>${esc(q.doi)}</b><code>${esc(q.query)}</code></div>`).join('')}
-      </div>${warnings(data.warnings)}
-      <label class="check"><input id="doi-consent" type="checkbox">我同意本次将上列 DOI 发送至 ${esc(new URL(doiEndpoints[source]).hostname)}，并保存查询记录和所得题录。</label>
+      </div>${alexPanel(mode,data.warnings)}
+      <label class="check"><input id="doi-consent" type="checkbox" ${mode==='key'?'disabled':''}>我同意本次将上列 DOI 发送至 ${esc(new URL(doiEndpoints[source]).hostname)}，并保存查询记录和所得题录。</label>
       <div class="row end">${btn('close','取消','','outline')}${btn('submitDoi','联网补录一次','globe','primary','disabled')}</div>`
     })
   }
   function submitDoi() {
-    if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked||ticket.text!==$('#doi-input').value||ticket.source!==$('#doi-source').value) return
-    const body={...plan(),source:ticket.source,dois:ticket.dois,consent:true,preview_id:ticket.id}
-    invalidate()
-    $('#doi-preview').innerHTML=doiRefresh()
+    if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked) return
+    const body=consumePreview('doi',doiRefresh,ticket.text===$('#doi-input').value&&ticket.source===$('#doi-source').value,
+      {...plan(),source:ticket.source,dois:ticket.dois})
     return collect('/literature/doi',body)
   }
   const activeResult=()=>activeRun?state.project?.results.find(r=>r.run_id===activeRun):null
@@ -460,7 +471,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       state.doiSource=$('#doi-source').value
       $('#doi-preview').innerHTML=doiRefresh()
     }
-    if(el.id==='doi-consent') $('[data-act=submitDoi]').disabled=!el.checked
+    if(ticket?.kind==='doi') alexConsent(el,ticket.mode,'doi-consent','submitDoi')
     if(['journal-text','journal-language'].includes(el.id)) return filterCatalog(state.boot.cnjournals)
     if(el.closest('#query-editor')) {
       if(el.id==='query-period') {
@@ -482,7 +493,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       $('#query-preview').innerHTML=noPreview()
       syncPage(state.query)
     }
-    if(el.id==='search-consent') $('[data-act=searchOnce]').disabled=!el.checked
+    if(ticket?.kind==='search') alexConsent(el,ticket.mode,'search-consent','searchOnce')
     if(el.id==='include-system') {
       invalidate()
       $('#ai-preview').innerHTML=aiRefresh()
@@ -495,7 +506,15 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(el.name==='suggestion') $('[data-act=useTerms]').disabled=!$('[name=suggestion]:checked')
   }
   const actions={
-    lookup:openQuery,previewQuery:()=>previewQuery(),defaultQuery:()=>previewQuery(true),searchOnce,
+    lookup:openQuery,previewQuery:async()=>{
+      await previewQuery()
+      const panel=$('#query-preview .request-preview')
+      if(panel) {
+        panel.tabIndex=-1
+        panel.focus({preventScroll:true})
+        panel.scrollIntoView({block:'start'})
+      }
+    },defaultQuery:()=>previewQuery(true),searchOnce,
     issnOpen:()=>{
       const fields=$('#issn-fields')
       fields.hidden=!fields.hidden
@@ -529,7 +548,8 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       input(box)
       $('#query-page').focus()
     },
-    doiOpen:()=>openDoi(),previewDoi,submitDoi,
+    doiOpen:()=>openDoi(),previewDoi:()=>previewDoi(),submitDoi,
+    alexMode:()=>switchAlex(ticket?.mode,ticket?.kind==='doi'?previewDoi:use=>previewQuery(false,use)),
     undoQuery:()=>{
       state.query=state.undoQuery
       state.undoQuery=null

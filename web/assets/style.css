@@ -530,6 +530,13 @@ dialog.discovery {width:min(720px,95vw)}
 .discovery .stack {gap:11px}
 .discovery .query-options[hidden],.discovery .line[hidden] {display:none}
 .shared-source {border-left:3px solid #008374;padding:6px 10px;color:var(--active);background:var(--aqua)}
+.alex-access,.alex-issue {padding:10px 13px;border-radius:8px;background:var(--bg)}
+.alex-access>.row {gap:3px 12px}
+.alex-access>label {margin-top:8px;font-size:13px}
+.alex-access>input,.alex-access>small:not(:empty) {margin-top:6px}
+#alex-validation,.alex-issue strong {color:var(--warning)}
+.alex-issue {display:grid;gap:5px;margin:10px 0;border-inline-start:3px solid var(--warning)}
+.alex-issue span {font-variant-numeric:tabular-nums}
 .destinations {display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
 .destinations div {display:flex;align-items:baseline;justify-content:space-between;font-size:13px}
 .destinations div code {margin:0}

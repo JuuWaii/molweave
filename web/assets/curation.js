@@ -1,3 +1,4 @@
+import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, compareIssue } from './openalex.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
 import { sourceName, matchesDoiQuery } from './discovery.js'
 import { languages, types, ordinaryRecords } from './library.js'
@@ -82,7 +83,7 @@ function comparisonTable(c) {
   return `<div class="stack">
     <p>只会改动你主动填入的字段。来源可能漏列作者，请按原文核对全部姓名与署名顺序。</p>
     ${c.source_status?`<small>${providers.map(k=>sourceName(k)+sourceStatus(c,k)).join('　')}</small>`:''}
-    ${warnings([...(c.warnings||[]),...c.options.map(o=>o.warning)])}
+    ${compareIssue(c.warnings)}${warnings([...(c.warnings||[]),...c.options.map(o=>o.warning)])}
     <div id="compare-list">${rows.filter(k=>c.differences.includes(k)).map(row).join('')}
       <details><summary>一致字段</summary>${rows.filter(k=>!c.differences.includes(k)).map(row).join('')}</details>
     </div>
@@ -134,8 +135,8 @@ const raw=()=>Object.fromEntries(new FormData($('#book-editor')))
 const toPreview=()=>$('#book-preview').scrollIntoView({block:'nearest'})
 const compareStart=()=>`<small>将向 Crossref 和 OpenAlex 各查询一次相同 DOI。只发送 DOI，编辑内容和依据留在本机。</small>
   ${btn('comparePreview','核对发送目标','eye','outline')}`
-function confirmPanel(id,action,label,check) {
-  return `<label class="check"><input type="checkbox" id="${id}">${check}</label>
+function confirmPanel(id,action,label,check,disabled=false) {
+  return `<label class="check"><input type="checkbox" id="${id}" ${disabled?'disabled':''}>${check}</label>
     <div class="row end">${btn('close','取消','','outline')}${btn(action,label,'check','primary','disabled')}</div>`
 }
 function reusePage(projects) {
@@ -153,7 +154,7 @@ function reuseRows(rows) {
       <span>${brief(r)}</span></label>`).join('')}</div>
     <div class="row between"><small id="reuse-count" role="status">已选 0 / 50</small>${btn('reusePreview','预览所选','eye','primary','disabled')}</div>`
 }
-const confirmations={'book-confirmed':'bookSave','compare-consent':'compareRun','reuse-confirmed':'reuseSave','remove-confirmed':'removeSave'}
+const confirmations={'book-confirmed':'bookSave','reuse-confirmed':'reuseSave','remove-confirmed':'removeSave'}
 export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
   let ref,comparison,ticket,undo,projects,rows,source
   function destroy() {
@@ -178,14 +179,22 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     dialog(r?'校补题录':'手工录入书目',editor(r,d,online),'discovery curation-modal')
     ref=r
     comparison=d.comparison||null
-    if(online) $('#compare-panel').innerHTML=comparison?comparisonTable(comparison):compareStart()
+    if(online) {
+      $('#compare-panel').innerHTML=comparison?comparisonTable(comparison):compareStart()
+      $('#dual-source').ontoggle=e=>{
+        if(!e.currentTarget.open&&e.currentTarget.isConnected&&ticket?.kind==='compare') remember()
+      }
+    }
     if(comparison) $('#dual-source').open=true
     if(!r) $('#book-editor [name=title]').focus({preventScroll:true})
   }
   function remember() {
     const {basis,...values}=raw()
     state.bookDrafts.set(editKey(ref),{basis,values,comparison})
-    if(ticket?.kind==='compare') $('#compare-panel').innerHTML=compareStart()
+    if(ticket?.kind==='compare') {
+      clearAlex()
+      $('#compare-panel').innerHTML=compareStart()
+    }
     ticket=null
     $('#book-preview').replaceChildren()
   }
@@ -196,25 +205,28 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       <div class="row end">${btn('bookKeep','继续编辑','','outline')}${btn('bookDrop','确认放弃','trash','text danger')}</div></div>`
     toPreview()
   }
-  function comparePreview() {
+  function comparePreview(use=false) {
     if(!editable(ref)||!ref.doi) return
     remember()
     return busy('本机正在准备同 DOI 对照…',async()=>{
-      const view=await call('compare/preview',{reference_id:ref.id})
+      const view=await call('compare/preview',{reference_id:ref.id,...alexOption(use)})
       if(!validComparisonPreview(view,ref.doi.toLowerCase())) throw Error('DOI 或双源地址不符合预期，请核对。')
-      ticket={kind:'compare',id:view.preview_id}
+      const mode=alexMode(view,providers,use)
+      ticket={kind:'compare',mode,id:view.preview_id}
       $('#compare-panel').innerHTML=`<div class="request-preview">${view.queries.map(q=>`<code>${esc(q.query)}</code>`).join('')}</div>
-        ${warnings(view.warnings)}
-        ${confirmPanel('compare-consent','compareRun','联网对照一次','同意本次将该 DOI 分别发往 api.crossref.org 和 api.openalex.org 获取书目信息。')}`
+        ${alexPanel(mode,view.warnings,'compareAlexMode')}
+        ${confirmPanel('compare-consent','compareRun','联网对照一次','同意本次将该 DOI 分别发往 api.crossref.org 和 api.openalex.org 获取书目信息。',mode==='key')}`
     })
   }
   function compareRun() {
     if(ticket?.kind!=='compare'||!$('#compare-consent')?.checked) return
-    const body={reference_id:ref.id,preview_id:ticket.id,consent:true}
+    const {id,mode}=ticket
     ticket=null
-    $('#compare-panel').innerHTML=compareStart()
+    let body
+    try {body={reference_id:ref.id,preview_id:id,consent:true,...consumeAlex(mode)}}
+    finally {$('#compare-panel').innerHTML=compareStart()}
     return busy('正在独立查询两处来源…',async()=>{
-      const c=await call('compare',body)
+      const c=await sendOnce(body,request=>call('compare',request))
       if(!c.comparison_id||!Array.isArray(c.options)||c.options.length!==2||!Array.isArray(c.differences)||
         c.original?.doi!==ref.doi.toLowerCase()||!providers.every(s=>c.options.some(o=>o.source===s))||
         c.options.some(o=>o.record&&o.record.doi!==c.original.doi)) throw Error('同 DOI 来源无法对应，未带入表单。')
@@ -341,6 +353,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       undo=null
       $('#book-undo').replaceChildren()
     }
+    if(ticket?.kind==='compare') alexConsent(el,ticket.mode,'compare-consent','compareRun')
     if(Object.hasOwn(confirmations,el.id)) $(`[data-act="${confirmations[el.id]}"]`).disabled=!el.checked
     if(el.id==='reuse-project') {
       rows=source=null
@@ -362,7 +375,8 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       })
     }
   }
-  const actions={bookManual:()=>edit(),bookCorrect:edit,comparePreview,compareRun,bookTake:take,bookSave:save,
+  const actions={bookManual:()=>edit(),bookCorrect:edit,comparePreview:()=>comparePreview(),compareRun,
+    compareAlexMode:()=>switchAlex(ticket?.mode,comparePreview),bookTake:take,bookSave:save,
     bookRemove:remove,removeSave,bookReuse:reuse,reuseList,reusePreview,reuseSave,bookDiscard:discard,
     bookKeep:()=>$('#book-preview').replaceChildren(),
     bookDrop:()=>{state.bookDrafts.delete(editKey(ref));closeModal();toast('已放弃本条草稿。')},

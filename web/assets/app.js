@@ -105,6 +105,7 @@ function closeModal() {
   modal.close()
   modal.replaceChildren()
 }
+window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
 modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
 function dialog(title,html,type='') {
   closeModal()
