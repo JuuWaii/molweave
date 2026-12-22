@@ -1,5 +1,6 @@
+import { validRelaxation, relaxationLabel } from './precision.js'
 import { frequencyEngine, frequencyEntry, frequencyReport, completeFrequencies } from './vibrations.js'
-import { relaxEntry, relaxReport, convergedRelax } from './relax.js'
+import { relaxEntry, relaxReport } from './relax.js'
 import { resultAction } from './result-ai.js'
 import { batchEntry, rerunEntry, comparisonHTML, completeBatch, xtbSetup } from './batch.js'
 import { aiButton } from './discovery.js'
@@ -215,10 +216,10 @@ export function resultView({project:p,figure,resultAdvice}) {
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
       <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
-      ${r.engine===frequencyEngine?completeFrequencies(p,r)?chip('核验完成'):chip('核验未通过','amber'):r.engine==='xtb-relax'?convergedRelax(r)?chip('已收敛'):chip('未收敛','amber'):chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
+      ${r.engine===frequencyEngine?completeFrequencies(p,r)?chip('核验完成'):chip('核验未通过','amber'):r.engine==='xtb-relax'?validRelaxation(p,r)?chip('已收敛'):chip('未收敛','amber'):chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
-    ${(r.engine==='xtb-relax'&&convergedRelax(r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${(r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
     ${comparisonHTML(r,formatValue)}
     ${batchFigures(p,r,figure)}
     ${r.engine==='xtb-batch'?relaxEntry(p,r,p.results.length-i-1):''}
@@ -227,7 +228,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${frequencyReport(p,r,p.results.length-i-1,download,figure)}
     ${r.engine===frequencyEngine?(r.values?.length&&completeFrequencies(p,r)?`<details class="batch-more"><summary>核验汇总与原始数值</summary><p>${esc(r.summary)}</p>${quantities(r.values)}</details>`:''):
       r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
-      ${convergedRelax(r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
+      ${validRelaxation(p,r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
       `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
     ${rerunEntry(p,r,p.results.length-i-1)}
     ${atomicResults(r,p,p.results.length-i-1)}
@@ -240,7 +241,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
     ${batch?`<small>GFN2-xTB 多帧单点 · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${vibration?`<small>GFN2-xTB 谐振核验 · ${esc(new Date(vibration.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
-    ${relaxation?`<small>GFN2-xTB 局部松弛 · ${relaxation.start_source==='batch'?'批次帧 '+esc(relaxation.frame_index):'初始结构'} · ${esc(new Date(relaxation.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
+    ${relaxation?`<small>GFN2-xTB · ${esc(relaxationLabel(p,relaxation))}</small>`:''}
     <button type="button" class="figure" data-act="lightbox" title="放大查看"><img src="${esc(localURL(fig.url))}" alt="${esc(fig.title)}"></button>
     <div class="thumbs">${p.figures.map((x,i)=>`<button type="button" data-act="figure" data-i="${i}" aria-pressed="${i===figure}" title="${esc(x.title)}">
       <img loading="lazy" src="${esc(localURL(x.url))}" alt="${esc(x.title)}"></button>`).join('')}</div>

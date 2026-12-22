@@ -1,5 +1,5 @@
 import { draftXYZ } from './scene.js'
-import { convergedRelax } from './relax.js'
+import { validRelaxation, relaxationLabel } from './precision.js'
 import { esc, btn, option } from './ui.js'
 
 export const frequencyEngine='xtb-frequencies'
@@ -8,7 +8,7 @@ const validHash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
 const sameSteps=steps=>Array.isArray(steps)&&steps.length===2&&steps[0]===.005&&steps[1]===.01
 const byRun=(p,id)=>id&&p.results.filter(r=>r.run_id===id).length===1?p.results.find(r=>r.run_id===id):null
 export function frequencySource(p,r) {
-  return Boolean(r&&byRun(p,r.run_id)===r&&convergedRelax(r)&&r.calculation_plan_id==='xtb-relax'&&
+  return Boolean(r&&byRun(p,r.run_id)===r&&validRelaxation(p,r)&&r.calculation_plan_id==='xtb-relax'&&
     !r.comparison&&!r.association&&r.plan_id===p.selected_plan_id&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&validHash(r.relaxed_sha256)&&
     r.system_id==='s1'&&p.systems.length===1&&p.structures.length===1&&p.structures[0].atoms?.length===r.atom_count&&
     !p.structures[0].periodic&&!p.structures[0].cell?.length&&r.atom_count>=2&&r.atom_count<=32&&
@@ -21,8 +21,13 @@ function geometry(p,xyz) {
     throw Error('坐标与项目中的原子数或顺序不符。')
   return g
 }
+function sameRelaxationSettings(r,view) {
+  if(view.source_precision===undefined&&view.source_force_threshold_eh_bohr===undefined)
+    return r.precision===undefined
+  return view.source_precision===(r.precision??'standard')&&view.source_force_threshold_eh_bohr===r.force_threshold_eh_bohr
+}
 export function checkFrequencyPreview(p,r,v) {
-  if(!frequencySource(p,r)||!v?.preview_id||v.plan_id!==r.plan_id||v.source_run_id!==r.run_id||
+  if(!frequencySource(p,r)||!v?.preview_id||!sameRelaxationSettings(r,v)||v.plan_id!==r.plan_id||v.source_run_id!==r.run_id||
      v.charge!==r.charge||v.multiplicity!==1||v.atom_count!==r.atom_count||v.system_id!=='s1'||
      v.method!=='GFN2-xTB'||v.sha256!==r.relaxed_sha256||!sameSteps(v.steps_angstrom)||
      v.max_evaluations!==12*v.atom_count+1||v.timeout!==600||v.max_force_eh_bohr!==r.max_force_eh_bohr||
@@ -47,7 +52,7 @@ export function completeFrequencies(p,r) {
     r.status!=='success'||r.termination!=='completed'||r.electronic_converged!==true||r.comparison||r.association||
     byRun(p,r.run_id)!==r||r.system_id!=='s1'||r.method!=='GFN2-xTB'||r.plan_id!==p.selected_plan_id) return false
   const origin=byRun(p,r.source_run_id)
-  if(!frequencySource(p,origin)||r.geometry_sha256!==origin.relaxed_sha256||
+  if(!frequencySource(p,origin)||!sameRelaxationSettings(origin,r)||r.geometry_sha256!==origin.relaxed_sha256||
     r.charge!==origin.charge||r.multiplicity!==1||r.atom_count!==origin.atom_count||r.timeout!==600||
     r.evaluations!==r.max_evaluations||r.max_evaluations!==12*r.atom_count+1||!sameSteps(r.steps_angstrom)||
     !finite(r.energy_eh)||r.source_max_force_eh_bohr!==origin.max_force_eh_bohr||r.force_threshold_eh_bohr!==.0005||
@@ -105,7 +110,7 @@ export function frequencyReport(p,r,i,download,active) {
   const figure=p.figures.findIndex(f=>f.run_id===r.run_id)
   const cell=v=>`<td title="${v} cm⁻¹">${waveNumber(v)}</td>`
   return `<section class="frequency-report stack">
-    <small>松弛来源　${esc(new Date(origin.recorded_at).toLocaleString('zh-CN'))} · ${origin.start_source==='batch'?'批次帧 '+esc(origin.frame_index):'项目初始结构'}</small>
+    <small>松弛来源　${esc(relaxationLabel(p,origin))}</small>
     <div class="chips"><span class="badge neutral">${r.linear?'线性':'非线性'} · ${r.mode_count} 个振型</span>
       <span class="badge ${r.negative_count?'amber':'neutral'}">负频 ${r.negative_count}</span>
       <span class="badge neutral">低频 ${r.low_count}</span><span class="badge ${r.uncertain_count?'amber':'neutral'}">待复核 ${r.uncertain_count}</span></div>

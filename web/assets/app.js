@@ -396,10 +396,11 @@ async function job(engine,batch=null) {
     const route={'xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
     let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
+    const title=engine==='xtb-relax'&&batch?.precision==='tight'?'GFN2-xTB 精细松弛':engineName(engine)
     const start=Date.now()
     while(['running','queued'].includes(data.status)) {
       state.job=data
-      toast(`${engineName(engine)} · ${data.message||'处理中'}（${Math.round((Date.now()-start)/1000)} 秒）`,false,true)
+      toast(`${title} · ${data.message||'处理中'}（${Math.round((Date.now()-start)/1000)} 秒）`,false,true)
       await new Promise(resolve=>setTimeout(resolve,1000))
       data=await api(`/api/jobs/${encodeURIComponent(data.id)}`)
     }
@@ -582,10 +583,11 @@ async function act(button) {
       <h3>方案、文件与计算</h3>
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
+      <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
       <h3>可选 AI 解读</h3>
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
       <h3>证据与导出</h3>
-      <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期与数量，逐次预览确认后检索。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
+      <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
       <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。</p>
     </div>`);return
     case 'about':dialog('来源与授权',`<div class="stack">

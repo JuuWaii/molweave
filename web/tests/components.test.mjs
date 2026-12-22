@@ -578,3 +578,107 @@ test('switch dialog offers an independent project before the explicit reset and 
   for(const changes of [{plan_id:'wrong'},{preview_id:null},{current_plan_id:'wrong'},{counts:{...v.counts,results:-1}}])
     assert.throws(()=>switchPrompt(p,target,{...v,...changes},false))
 })
+
+import { configuration, refinementSource, validRelaxation } from '../assets/precision.js'
+import { savedSearch, pageHint } from '../assets/search-pages.js'
+import { providers, historyPanel } from '../assets/discovery.js'
+
+const parentRelax={...relaxed,start_source:'structure'}
+const refinement={...relaxed,run_id:'tight-test',precision:'tight',accuracy:.0001,max_steps:200,max_evaluations:401,
+  start_source:'relaxed',source_run_id:parentRelax.run_id,source_sha256:parentRelax.relaxed_sha256,
+  start_sha256:parentRelax.relaxed_sha256,relaxed_sha256:'e'.repeat(64),max_force_eh_bohr:.00001,
+  force_threshold_eh_bohr:.00001,history:[relaxed.history[0],{...relaxed.history[1],max_force_eh_bohr:.00001}]}
+const linkedProject={...freqProject,results:[parentRelax,refinement]}
+test('standard defaults remain stable and tight budgets and origins are explicit',()=>{
+  assert.equal(configuration(parentRelax).id,'standard')
+  assert.equal(configuration(refinement).id,'tight')
+  assert.ok(refinementSource(linkedProject,parentRelax))
+  assert.ok(!refinementSource(linkedProject,refinement))
+  assert.ok(validRelaxation(linkedProject,refinement))
+  for(const max_steps of [1,200,240]){
+    const direct=relaxRequest(linkedProject,null,max_steps,undefined,'tight')
+    assert.deepEqual(direct,{plan_id:relaxed.plan_id,source:'structure',precision:'tight',max_steps})
+    const from=relaxRequest(linkedProject,parentRelax,max_steps,undefined,'tight')
+    assert.deepEqual(from,{...direct,source:'relaxed',source_run_id:parentRelax.run_id})
+    const view={...refinement,...from,sha256:parentRelax.relaxed_sha256,preview_id:'test',xyz:text,max_evaluations:2*max_steps+1}
+    assert.ok(checkRelaxPreview(linkedProject,parentRelax,from,view))
+    for(const diff of [{accuracy:.1},{precision:'standard'},{force_threshold_eh_bohr:.0005},{source_run_id:'wrong'},
+      {source_sha256:'a'.repeat(64)},{frame_index:1},{source_index:1},{max_evaluations:999}])
+      assert.throws(()=>checkRelaxPreview(linkedProject,parentRelax,from,{...view,...diff}))
+  }
+  for(const n of [0,.1,241]) assert.throws(()=>relaxRequest(linkedProject,null,n,undefined,'tight'))
+  for(const row of [refinement,{...parentRelax,termination:'step_limit'}])
+    assert.throws(()=>relaxRequest(linkedProject,row,100,undefined,'tight'))
+  assert.throws(()=>relaxRequest(linkedProject,parentRelax,80))
+  const large={...linkedProject,structures:[{atoms:Array(33)}]}
+  assert.equal(relaxRequest(large,null,80).source,'structure')
+  assert.throws(()=>relaxRequest(large,null,80,undefined,'tight'))
+})
+test('a refined endpoint requires its verified parent, matching settings and complete force history',()=>{
+  assert.ok(canInterpret(linkedProject,refinement))
+  assert.ok(frequencySource(linkedProject,refinement))
+  for(const diff of [{precision:undefined},{accuracy:undefined},{precision:'standard'},{force_threshold_eh_bohr:.0005},
+    {start_source:'structure'},{source_run_id:refinement.run_id},{source_run_id:'missing'},{atom_count:33},
+    {max_force_eh_bohr:.00002,history:[refinement.history[0],{...refinement.history[1],max_force_eh_bohr:.00002}]}]){
+    const r={...refinement,...diff},p={...linkedProject,results:[parentRelax,r]}
+    assert.ok(!validRelaxation(p,r)&&!canInterpret(p,r)&&!frequencySource(p,r))
+  }
+  for(const diff of [{files:[]},{results:[refinement]},{results:[parentRelax,parentRelax,refinement]},
+    {results:[{...parentRelax,precision:'tight'},refinement]}])
+    assert.ok(!validRelaxation({...linkedProject,...diff},refinement))
+})
+test('the frequency center check is independent of the tighter source force threshold',()=>{
+  const frequency={...freqRow,source_run_id:refinement.run_id,source_precision:'tight',source_force_threshold_eh_bohr:.00001,
+    geometry_sha256:refinement.relaxed_sha256,source_max_force_eh_bohr:refinement.max_force_eh_bohr}
+  const attach=r=>({...linkedProject,results:[...linkedProject.results,r]})
+  const v={...frequency,preview_id:'p',sha256:frequency.geometry_sha256,max_force_eh_bohr:refinement.max_force_eh_bohr,xyz:text}
+  assert.ok(completeFrequencies(attach(frequency),frequency))
+  assert.ok(checkFrequencyPreview(linkedProject,refinement,v))
+  for(const changes of [{source_precision:'standard'},{source_force_threshold_eh_bohr:.0005},{force_threshold_eh_bohr:.00001},
+    {source_precision:undefined,source_force_threshold_eh_bohr:undefined}]) {
+    const r={...frequency,...changes}
+    assert.ok(!completeFrequencies(attach(r),r))
+    assert.throws(()=>checkFrequencyPreview(linkedProject,refinement,{...v,...changes}))
+  }
+})
+const lookup={kind:'online',terms:['water dimer'],sources:['crossref','openalex'],date_from:'2022-01-01',date_to:'2024-02-29',limit:17}
+test('only complete, plan-scoped search conditions can be restored, without saved destinations or grants',()=>{
+  const row={...lookup,queries:[{url:'https://invalid.example/'}],preview_id:'old',consent:true}
+  const result=savedSearch(row,p.selected_plan_id,providers)
+  const {kind,...settings}=lookup
+  assert.deepEqual(result,{...settings,page:1})
+  assert.deepEqual(searchOptions(queryDraft(result)),settings)
+  assert.match(historyPanel({...p,search_history:[row]}),/恢复条件/)
+  assert.doesNotMatch(historyPanel({...p,search_history:[row]}),/invalid\.example/)
+  for(const changes of [{kind:'import'},{kind:'doi'},{plan_id:'other'},{terms:['']},{terms:'bad'},{date_to:'2023-02-29'},
+    {page:null},{page:0},{page:11},{page:1.5},{limit:0},{sources:['foreign']},{sources:['europe_pmc'],page:2}]){
+    const bad={...row,...changes}
+    assert.equal(savedSearch(bad,p.selected_plan_id,providers),null)
+    assert.doesNotMatch(historyPanel({...p,search_history:[bad]}),/data-act="(repeatQuery|nextQuery|previousQuery)"/)
+  }
+})
+test('mixed Europe PMC stays selected until an explicit change, each page is only a draft',()=>{
+  const d=queryDraft({...lookup,page:3})
+  assert.equal(searchOptions(d).page,3)
+  assert.match(pageHint(d,[{...lookup,page:3}]),/已有检索记录/)
+  const conflict={...d,sources:[...d.sources,'europe_pmc']}
+  assert.throws(()=>searchOptions(conflict),/Europe PMC/)
+  assert.match(pageHint(conflict),/移除 Europe PMC/)
+  assert.doesNotMatch(pageHint({...d,sources:['europe_pmc']}),/removePMC/)
+  assert.deepEqual(searchOptions({...conflict,page:1}).sources,conflict.sources)
+  for(const page of [11,0,1.5,'2']) assert.throws(()=>searchOptions({...d,page}))
+})
+test('paged previews bind actual provider URL, limit and page or offset',()=>{
+  for(const [sources,endpoint,params,path] of [
+    [['crossref','cn_crossref'],'https://api.crossref.org/works',{rows:7,offset:14},'?rows=7&offset=14'],
+    [['openalex','cnjournals'],'https://api.openalex.org/works',{per_page:7,page:3},'?per_page=7&page=3'],
+    [['doaj','cn_doaj'],'https://doaj.org/api/search/articles/',{pageSize:7,page:3,expression:'test'},'test?pageSize=7&page=3']]){
+    for(const source of sources) {
+      const q={page:3,limit:7,source,params,url:endpoint+path,endpoint}
+      assert.ok(matchesProvider(q,3,7))
+      assert.ok(!matchesProvider(q,1,7)&&!matchesProvider(q,3,8))
+      for(const extra of [{page:2},{params:{...params,page:2}},{url:q.url+'&page=3'},{url:q.url.split('&')[0]}])
+        assert.ok(!matchesProvider({...q,...extra},3,7))
+    }
+  }
+})

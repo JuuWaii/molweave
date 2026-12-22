@@ -1,3 +1,4 @@
+import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
 import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
 import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
@@ -19,17 +20,19 @@ export function dateRange(period,today=localDate()) {
   return {date_from,date_to:today}
 }
 export const periodPicker=(period,attr)=>`<label>时间范围<select ${attr}>${Object.entries(periods).map(([id,name])=>option(id,name,period)).join('')}</select></label>`
-const providerList=ids=>(ids||[]).map(sourceName).map(esc).join('、')
+const providerList=ids=>(Array.isArray(ids)?ids:[]).map(sourceName).map(esc).join('、')
 export function queryDraft(data={}) {
   const period=Object.keys(periods).find(key=>{
     const r=dateRange(key)
     return r.date_from===data.date_from&&r.date_to===data.date_to
   })||'custom'
-  return {period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
+  return {page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
     date_from:data.date_from||dateRange('2y').date_from,date_to:data.date_to||localDate(),limit:String(data.limit??15)}
 }
 export function searchOptions(draft) {
-  const {text,sources,date_from,date_to}=draft
+  const {text,sources,date_from,date_to,page=1}=draft
+  if(!validPage(page)) throw Error('检索页码须为 1–10 的整数。')
+  if(pmcBlocked(draft)) throw Error('Europe PMC 只支持第 1 页，请先调整页码或来源。')
   if(draft.period==='custom'&&(!date_from||!date_to)) throw Error('自定义时间需填写起止日期。')
   const terms=text.split(/\r?\n/).map(t=>t.trim()).filter(Boolean)
   if(!terms.length||terms.length>12||terms.some(t=>[...t].length>96))
@@ -38,7 +41,7 @@ export function searchOptions(draft) {
   if(date_from&&date_to&&date_from>date_to) throw Error('起始日期不能晚于结束日期。')
   const limit=Number(draft.limit)
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
-  return {terms,sources,...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
+  return {terms,sources,...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
 const domesticSources=['cnjournals','cn_crossref','cn_doaj']
 const sharedHint='国内专查按目录 ISSN 限定，分别与通用 OpenAlex、Crossref 或 DOAJ 共用上游。共用数据不构成独立证据，失败时不自动切源。'
@@ -60,17 +63,18 @@ function queryEditor(d,undo,catalog=[]) {
     ${catalogPanel(catalog,d.text)}
     <div class="query-options">
       ${periodPicker(d.period,'id="query-period"')}
-      <label>每个来源上限<input id="limit" type="number" min="1" max="50" value="${esc(d.limit)}"></label>
+      <label>每源每页上限<input id="limit" type="number" min="1" max="50" value="${esc(d.limit)}"></label>
     </div>
     <div class="query-options" id="query-dates" ${d.period==='custom'?'':'hidden'}>
       <label>开始日期<input id="date-from" type="date" value="${esc(d.date_from)}"></label>
       <label>结束日期<input id="date-to" type="date" value="${esc(d.date_to)}"></label>
     </div>
+    ${pageControls(d)}
     <small>请删除敏感词。检索期不限制一般文库导出，严格筛选仍按近两年核验。</small>
   </div>`
 }
 function readDraft() {
-  return {period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
+  return {page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
     date_from:$('#date-from').value,date_to:$('#date-to').value,limit:$('#limit').value}
 }
 const noPreview=()=>`<div class="row between wrap"><small>编辑后需重新预览，此步仅在本机处理。</small>${btn('previewQuery','预览查询','eye','primary')}</div>`
@@ -82,22 +86,19 @@ const publicEndpoints={
   cn_crossref:'https://api.crossref.org/works',
   doaj:'https://doaj.org/api/search/articles/',cn_doaj:'https://doaj.org/api/search/articles/'
 }
-export function matchesProvider(q) {
+export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSize??q.params?.rows??q.params?.per_page) {
   const target=publicEndpoints[q.source]
-  if(!target||q.endpoint&&target!==q.endpoint) return false
-  if(q.source==='doaj'||q.source==='cn_doaj') {
-    try {
-      const url=new URL(q.url),expression=q.params?.expression
-      return Boolean(expression&&q.endpoint===target&&url.href===q.url&&!url.hash&&!url.username&&!url.password&&
-        url.origin==='https://doaj.org'&&url.pathname.startsWith('/api/search/articles/')&&
-        decodeURIComponent(url.pathname.slice('/api/search/articles/'.length))===expression&&
-        url.search==='?pageSize='+q.params.pageSize&&Number.isInteger(q.params.pageSize)&&q.params.pageSize>=1&&q.params.pageSize<=50)
-    } catch {return false}
-  }
-  if(!q.url) return true
+  if(!Object.hasOwn(publicEndpoints,q.source)||q.endpoint!==target) return false
   try {
-    const u=new URL(q.url)
-    return !u.hash&&!u.username&&!u.password&&u.origin+u.pathname===target
+    const url=new URL(q.url)
+    if(!pageMatches(q,page,limit,url)||url.href!==q.url||url.hash||url.username||url.password) return false
+    if(q.source==='doaj'||q.source==='cn_doaj') {
+      const expression=q.params.expression
+      return Boolean(expression&&url.origin==='https://doaj.org'&&url.pathname.startsWith('/api/search/articles/')&&
+        decodeURIComponent(url.pathname.slice('/api/search/articles/'.length))===expression&&
+        url.search==='?pageSize='+limit+(page>1?'&page='+page:''))
+    }
+    return url.origin+url.pathname===target
   } catch {return false}
 }
 const dateSummary=data=>data.date_from==='1000-01-01'?`不限起始年份，至 ${esc(data.date_to)}`:`${esc(data.date_from)} 至 ${esc(data.date_to)}`
@@ -113,7 +114,7 @@ export function queryPreview(data,catalog=[]) {
   return `<div class="demo request-preview">
     <div class="row between wrap"><strong>将发送的查询</strong><span class="badge">本机预览 · 未联网</span></div>
     <p>${esc(data.terms.join(' · '))}</p>
-    <small>${dateSummary(data)} · 每来源最多 ${esc(data.limit)} 条</small>
+    <small>${dateSummary(data)} · 第 ${esc(data.page??1)} 页 · 每来源最多 ${esc(data.limit)} 条</small>
     <div class="destinations">${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b> <code>${esc(new URL(q.endpoint||publicEndpoints[q.source]).hostname)}</code></div>`).join('')}</div>
     ${scopes}
     <details class="full-query"><summary>展开全部请求与参数</summary>
@@ -123,7 +124,7 @@ export function queryPreview(data,catalog=[]) {
     </details>
     ${data.rationale?`<details><summary>检索词生成依据</summary><p>${esc(Array.isArray(data.rationale)?data.rationale.join(' '):data.rationale)}</p></details>`:''}
   </div>${warnings(data.warnings)}
-  <label class="check"><input type="checkbox" id="search-consent">我同意将上方查询发送至 ${providerList(data.sources)} 检索一次，并在本项目保存检索记录与候选题录。</label>
+  <label class="check"><input type="checkbox" id="search-consent">我同意将上方查询发送至 ${providerList(data.sources)}，仅检索第 ${esc(data.page??1)} 页一次，并在本项目保存检索记录与候选题录。</label>
   <div class="row end">${btn('close','取消','','outline')}${btn('searchOnce','联网检索一次','globe','primary','disabled')}</div>`
 }
 const doiRefresh=()=>`<div class="row between wrap"><small>每次修改后需重新预览。</small>${btn('previewDoi','本机预览','eye','primary')}</div>`
@@ -144,20 +145,42 @@ export function validDoiPreview(data,source='crossref') {
     !Array.isArray(data.queries)||data.queries.length!==data.dois.length) return false
   return data.queries.every((q,i)=>matchesDoiQuery(q,source,data.dois[i]))
 }
+function historyStatus(r) {
+  const rows=Array.isArray(r.providers)?r.providers:[]
+  const messages=new Set(rows.map(x=>x.message))
+  const notes=(Array.isArray(r.warnings)?r.warnings:[]).filter(w=>!messages.has(w))
+  if(!rows.length&&!notes.length) return ''
+  const details=rows.map(x=>`<small>${esc(x.message||sourceName(x.source)+' · '+(x.status||'状态待核'))}
+    ${x.doi?esc(x.doi):''}</small>`).join('')
+  return `<details class="query-messages"><summary>来源详情与限制</summary>${details}${warnings(notes)}</details>`
+}
+function historyTime(r) {
+  const raw=r.time||r.searched_at
+  return raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString('zh-CN'):raw
+}
 export function historyPanel(p) {
   const records=p.search_history||[]
   if(!records.length) return ''
-  const last=records.at(-1)
-  return `<details class="search-history">
-    <summary>检索记录（${records.length}） · 最近一次新增 ${esc(last.added??'—')} 篇</summary>
-    ${records.map((r,i)=>`<article>
-      <div class="row between wrap"><strong>${providerList(r.sources)}</strong>${r.kind==='import'?`<span class="badge neutral">导入 · ${esc(r.format)}</span>`:btn('repeatQuery','带入编辑','edit','text',`data-i="${i}"`)}</div>
-      <small>${esc(r.time||r.searched_at)} · 新增 ${esc(r.added??'—')} 篇</small>
-      ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((r.dois||[]).join(' · '))}</p>`:`<p>${esc((r.terms||[]).join(' · '))}</p>
-      <small>${dateSummary(r)} · 每来源上限 ${esc(r.limit??'—')}</small>`}
-      ${(r.providers||[]).map(x=>`<small>${esc(sourceName(x.source))} ${esc(x.doi||'')} · ${esc(x.count??'—')} 条 · ${esc(x.message||x.status)}</small>`).join('')}
-      ${warnings(r.warnings)}</article>`).reverse().join('')}
-  </details>${warnings(last.warnings)}`
+  const last=records.at(-1),saved=r=>savedSearch(r,p.selected_plan_id,providers)
+  const latest=saved(last)
+  return `${latest?`<div class="row between wrap last-query">
+    <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
+    ${historyActions(records.length-1,latest,true)}</div>`:''}
+    <details class="search-history">
+    <summary>检索与导入记录（${records.length}）${latest?' · 恢复条件与来源提示':' · 最近一次新增 '+esc(last.added??'—')+' 篇'}</summary>
+    ${records.map((r,i)=>{
+      const settings=saved(r)
+      return `<article>
+        <div class="row between wrap"><strong>${providerList(r.sources)}</strong>
+        ${r.kind==='import'?`<span class="badge neutral">导入 · ${esc(r.format)}</span>`:
+          r.kind==='doi'&&Array.isArray(r.dois)&&r.dois.length?btn('repeatQuery','带入 DOI 补录','edit','text',`data-i="${i}"`):
+          historyActions(i,settings)}</div>
+        <small>${esc(historyTime(r))} · ${r.kind==='online'?pageStats(r):`新增 ${esc(r.added??'—')} 篇`}</small>
+        ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
+        ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
+        ${historyStatus(r)}</article>`
+    }).reverse().join('')}
+  </details>${latest?'':warnings(last.warnings)}`
 }
 
 // A provider name alone never authorizes use of the official credential field.
@@ -241,9 +264,34 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     const key=$('#single-key')
     if(key) key.value=''
   }
+  function syncPage(d) {
+    $('#query-page-note').innerHTML=pageHint(d,state.project.search_history)
+    $('[data-act=queryPrev]').disabled=d.page<=1
+    $('[data-act=queryNext]').disabled=d.page>=10
+    const blocked=pmcBlocked(d)
+    $('[data-act=defaultQuery]').disabled=blocked
+    const preview=$('[data-act=previewQuery]')
+    if(preview) preview.disabled=blocked
+  }
+  function changePage(n) {
+    if(!validPage(n)) return
+    const el=$('#query-page')
+    el.value=n
+    input(el)
+    el.focus()
+  }
+  function restore(i,delta=0) {
+    const row=state.project.search_history[i]
+    if(!delta&&row.kind==='doi') return openDoi(row.dois.join('\n'),row.sources?.[0]||'crossref')
+    const saved=savedSearch(row,state.project.selected_plan_id,providers)
+    if(!saved||!validPage(saved.page+delta)) throw Error('历史检索条件不完整，无法恢复。')
+    replaceQuery(queryDraft({...saved,page:saved.page+delta}))
+    if(delta) $('#query-page').focus()
+  }
   function editQuery() {
     dialog('扩展候选文献',`<div class="stack">${queryEditor(state.query||queryDraft(),state.undoQuery,state.boot.cnjournals)}
       <div id="query-preview" class="stack">${noPreview()}</div></div>`,'discovery')
+    syncPage(readDraft())
   }
   function replaceQuery(next) {
     state.undoQuery=state.query||queryDraft()
@@ -259,7 +307,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     return busy('正在本机生成检索预览…',async()=>{
       const data=await api(endpoint('/literature/preview'),{...plan(),...options})
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
-        !data.sources?.length||data.queries.some(q=>!data.sources.includes(q.source)||!matchesProvider(q))||
+        !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
+        options.limit&&data.limit!==options.limit||options.sources&&(data.sources.length!==options.sources.length||
+          !options.sources.every(k=>data.sources.includes(k)))||data.queries.length!==data.sources.length||
+        data.queries.some(q=>!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit))||
         !data.sources?.every(s=>Object.hasOwn(providers,s)&&data.queries.some(q=>q.source===s)))
         throw Error('本机返回的查询预览不完整，请重新预览。')
       if(reset&&state.query) state.undoQuery=state.query
@@ -268,12 +319,12 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       editQuery()
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals)
       ticket={kind:'search',id:data.preview_id,values:JSON.stringify(readDraft()),
-        options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit}}
+        options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.page>1?{page:data.page}:{})}}
     })
   }
   function openQuery() {
     editQuery()
-    return previewQuery(!state.query)
+    if(!state.query||!pmcBlocked(state.query)) return previewQuery(!state.query)
   }
   async function searchOnce() {
     if(ticket?.kind!=='search'||!$('#search-consent')?.checked) return
@@ -296,8 +347,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       s.source=''
       state.step=4
       render()
-      const msg=record?`新增 ${record.added??0} 篇，当前共 ${p.literature.length} 篇。`:'已更新本机题录。'
-      toast(msg+(record?.warnings?.length?'请查看检索记录中的来源提示。':''),Boolean(record?.warnings?.length))
+      const msg=record?.kind==='online'?`${pageStats(record)}。`:record?`新增 ${record.added??0} 篇，当前共 ${p.literature.length} 篇。`:'已更新本机题录。'
+      const issues=record?.providers?.filter(r=>!['ok','empty','partial'].includes(r.status))||[]
+      const prompt=issues.length?`有 ${issues.length} 个来源未成功，请查看检索记录。`:record?.warnings?.length?'请查看检索记录中的来源提示。':''
+      toast(msg+prompt,issues.length>0&&issues.length===record.providers.length)
     })
   }
   function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref') {
@@ -418,6 +471,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const terms=state.query.text.split('\n').map(t=>t.trim())
       $$('[data-act=journal]').forEach(b=>b.setAttribute('aria-pressed',String(terms.includes(state.boot.cnjournals[b.dataset.i].name))))
       $('#query-preview').innerHTML=noPreview()
+      syncPage(state.query)
     }
     if(el.id==='search-consent') $('[data-act=searchOnce]').disabled=!el.checked
     if(el.id==='include-system') {
@@ -441,10 +495,13 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       journalNote(item)
       input($('#terms'))
     },
-    repeatQuery:i=>{
-      const row=state.project.search_history[i]
-      if(row.kind==='doi') return openDoi(row.dois.join('\n'),row.sources?.[0]||'crossref')
-      replaceQuery(queryDraft(row))
+    repeatQuery:i=>restore(i),nextQuery:i=>restore(i,1),previousQuery:i=>restore(i,-1),
+    queryPrev:()=>changePage(readDraft().page-1),queryNext:()=>changePage(readDraft().page+1),queryFirst:()=>changePage(1),
+    removePMC:()=>{
+      const box=$('[name=provider][value=europe_pmc]')
+      box.checked=false
+      input(box)
+      $('#query-page').focus()
     },
     doiOpen:()=>openDoi(),previewDoi,submitDoi,
     undoQuery:()=>{

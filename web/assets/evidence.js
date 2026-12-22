@@ -141,7 +141,8 @@ function reference(ref,s,i,bookIndex) {
     <div><b>SCIE</b><div>${ref.scie===true?'已收录　':''}<span class="provenance">${scie}</span></div></div></div>
     <details class="sources"><summary>展开题录、方法与分区依据</summary>
       <p>${esc(ref.journal)} · ${esc(ref.date||ref.year)}　卷 ${esc(ref.volume||'待核')}　页码或文号 ${esc(ref.pages||ref.article_number||'待核')}</p>
-      ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}　${esc(x.date)}　${esc(x.metadata_url)}</p>`).join('')}
+      ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}${Number.isInteger(x.page)?
+        ` · 检索第 ${x.page} 页${Number.isInteger(x.position)&&x.position>0?' · 第 '+x.position+' 条':''}${Number.isInteger(x.limit)?' · 每页上限 '+x.limit:''}`:''}　${esc(x.date)}　${esc(x.metadata_url)}</p>`).join('')}
       ${ref.search_terms?.length?`<p>检索词　${esc(ref.search_terms.join(' · '))}</p>`:''}
       <p>${esc(ref.article_evidence||ref.evidence||'尚缺完整证据。')}</p>
       ${ref.date_status?`<p>${esc(ref.date_status)}</p>`:''}

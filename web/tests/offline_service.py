@@ -108,8 +108,14 @@ def serve():
                 "month": "4",
             },
         }
+
+        def paged_doaj(params):
+            if params.get("page", 1) > 2:
+                return []
+            return [doaj]  # The second page deliberately repeats one test record.
+
         with (
-            patch.object(online, "_request_doaj", return_value=[doaj]),
+            patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),

@@ -1,27 +1,28 @@
+import { relaxationLabel } from './precision.js'
 import { $, btn, esc, icon, warnings } from './ui.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { xtbSetup } from './batch.js'
 import { frequencySource, frequencyEngine, completeFrequencies, checkFrequencyPreview, checkTrajectory,
   checkDisplacement, modeTitle, waveNumber } from './vibrations.js'
 
-const when=r=>esc(new Date(r.recorded_at).toLocaleString('zh-CN'))
 const scenePanel=content=>`<div class="batch-view">${sceneHTML()}${content}</div>`
 const dialogClass='wide batch-modal structure-modal frequency-modal'
 
-function previewHtml(v,r) {
+function previewHtml(p,v,r) {
   return `<div class="batch-work">${scenePanel('<small>所选松弛末点 · 坐标单位 Å，连线按距离示意</small>')}
     <div class="stack">
-      <div><h3>${esc(v.system_name)} · ${v.atom_count} 个原子</h3><small>松弛记录　${when(r)} · ${r.start_source==='batch'?'批次帧 '+esc(r.frame_index):'初始结构'}</small></div>
+      <div><h3>${esc(v.system_name)} · ${v.atom_count} 个原子</h3><small>松弛记录　${esc(relaxationLabel(p,r))}</small></div>
       <p>力收敛描述这个点的残余力。频率核验用两组微位移检查局部曲率，对低频和步长敏感的振型需另行复核。</p>
       <section class="demo batch-confirm">
         <div class="row between wrap"><strong>GFN2-xTB · 气相谐振</strong><span class="badge ${v.ready===true?'':'amber'}">${v.ready===true?'本机已配置':'仅预览'}</span></div>
         <dl>
           <div><dt>电荷 / 多重度</dt><dd>${v.charge} e / 1</dd></div>
           <div><dt>末点最大原子力</dt><dd>${Number(v.max_force_eh_bohr.toPrecision(6))} Eₕ/bohr</dd></div>
+          ${r.precision==='tight'?'<div><dt>精修收敛阈值</dt><dd>0.00001 Eₕ/bohr</dd></div>':''}
           <div><dt>中心差分步长</dt><dd>±0.005、±0.010 Å</dd></div>
           <div><dt>本次上限</dt><dd>${v.max_evaluations} 次评估 · ${v.timeout} 秒</dd></div>
         </dl>
-        <small>中心点 1 次，每个原子 3 个方向、正负两侧、两种步长，共 12 × ${v.atom_count} + 1 次。中心最大力超过 0.0005 Eₕ/bohr 或电子不收敛会停止。</small>
+        <small>中心点 1 次，每个原子 3 个方向、正负两侧、两种步长，共 12 × ${v.atom_count} + 1 次。频率核验独立复查中心力。超过 0.0005 Eₕ/bohr 或电子不收敛会停止。</small>
         <details><summary>输入 XYZ、方法与边界</summary>
           <p>${esc(v.purpose)} · ${esc(v.basis)}</p>${(v.assumptions||[]).map(x=>`<small>${esc(x)}</small>`).join('')}
           <code>SHA-256　${esc(v.sha256)}</code><pre>${esc(v.xyz)}</pre>
@@ -92,7 +93,7 @@ export function frequencies({state,api,endpoint,busy,dialog,closeModal,job,repla
     return busy('正在核验来源和评估预算…',async()=>{
       const v=await call('preview',body)
       const g=checkFrequencyPreview(p,r,v)
-      dialog('谐振频率核验',previewHtml(v,r),dialogClass)
+      dialog('谐振频率核验',previewHtml(p,v,r),dialogClass)
       scene=new Scene($('.batch-view .scene'))
       scene.set(g,'<h2>松弛末点</h2>',legend(g.atoms),'')
       if(v.ready===true) ticket={kind:'run',body:{...body,preview_id:v.preview_id}}
@@ -181,7 +182,7 @@ export function frequencies({state,api,endpoint,busy,dialog,closeModal,job,repla
       if(data.sign!==sign||data.run_id!==r.run_id||data.mode_index!==m.index||data.geometry_sha256!==r.geometry_sha256||
         data.sha256!==sha||data.xyz!==xyz||data.project?.systems?.length!==1||s?.format!=='xyz'||
         s.text?.trim()!==xyz.trim()||s.charge!==r.charge||s.multiplicity!==1) throw Error('返回的草稿与所选位移不符。')
-      fresh(data.project,true,{label:`振型 ${m.index} · ${side(sign)}位移 · 未优化`})
+      fresh(data.project,true,{label:`振型 ${m.index} · ${side(sign)}位移 · 未优化。新建后可在 GFN2-xTB 松弛中选择精修`})
       toast('已填写独立草稿。请复核几何、电子态与研究方向。')
     }))
   }

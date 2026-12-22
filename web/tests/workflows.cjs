@@ -327,6 +327,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_REFINEMENT==='1') {
+      await require('./refinement.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,runBatch,calculate,writes,
+        act,boot,type,python,work,env,base})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_FREQUENCIES==='1') {
       await require('./frequencies.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,calculate,writes,
         act,boot,type,python,work,env,base})

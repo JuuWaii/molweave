@@ -1,5 +1,5 @@
 import { completeFrequencies, frequencyEngine, modeCounts } from './vibrations.js'
-import { convergedRelax } from './relax.js'
+import { validRelaxation } from './precision.js'
 import { btn, engineName, esc } from './ui.js'
 import { completeBatch } from './batch.js'
 
@@ -9,7 +9,7 @@ export function canInterpret(p,r) {
      r.plan_id!==p.selected_plan_id||!r.run_id||r.system_id!=='s1'||p.systems.length!==1||
      p.results.filter(x=>x.run_id===r.run_id).length!==1) return false
   if(r.engine===frequencyEngine) return completeFrequencies(p,r)
-  if(r.engine==='xtb-relax') return convergedRelax(r)&&r.calculation_plan_id==='xtb-relax'&&
+  if(r.engine==='xtb-relax') return validRelaxation(p,r)&&r.calculation_plan_id==='xtb-relax'&&
     ['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)
   if(r.engine==='xtb-batch') return completeBatch(r)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
     r.calculation_plan_id==='xtb-gfn2'&&Number.isFinite(r.spread_kj_mol)
@@ -18,6 +18,7 @@ export function canInterpret(p,r) {
   return r.engine==='pyscf'&&['hf-sto3g','pbe0-svp'].includes(r.plan_id)
 }
 const labels={
+  precision:'松弛档位',accuracy:'电子精度参数',source_precision:'来源松弛档位',source_force_threshold_eh_bohr:'来源松弛力阈值',
   engine:'计算引擎',method:'方法',basis:'基组或表示',medium:'环境',geometry:'几何',status:'状态',
   atom_count:'原子数',charge:'总电荷',multiplicity:'自旋多重度',converged:'收敛',reference:'参考态',
   energy_eh:'总能',electronic_temperature_k:'电子温度',max_force_atom:'最大力原子序号',
@@ -62,6 +63,11 @@ export function verifyResultPreview(p,r,view) {
       max_force_eh_bohr:r.max_force_eh_bohr,force_threshold_eh_bohr:.0005,
       primary_step_angstrom:.005,check_step_angstrom:.01,...modeCounts(r.modes)}
     const units={max_force_eh_bohr:'Eh/bohr',force_threshold_eh_bohr:'Eh/bohr',primary_step_angstrom:'Å',check_step_angstrom:'Å'}
+    if(r.source_precision==='tight') {
+      expected.source_precision='tight'
+      expected.source_force_threshold_eh_bohr=r.source_force_threshold_eh_bohr
+      units.source_force_threshold_eh_bohr='Eh/bohr'
+    }
     const exact=(obj,spec)=>obj&&Object.keys(obj).length===Object.keys(spec).length&&
       Object.keys(spec).every(k=>obj[k]===spec[k])
     const {limitations,units:actual,...values}=s
@@ -81,9 +87,16 @@ export function verifyResultPreview(p,r,view) {
      !Array.isArray(limitations)||!limitations.every(t=>typeof t==='string'))
     throw Error('结果摘要缺少可核验字段，已停止本次请求。')
   if(relax) {
+    if(r.precision==='tight'?s.precision!=='tight'||s.accuracy!==r.accuracy:'precision' in s||'accuracy' in s)
+      throw Error('松弛摘要的数值设置与本机档位不符。')
+    if('source_precision' in s||'source_force_threshold_eh_bohr' in s) throw Error('松弛摘要含非预期字段。')
     const exact=['steps','evaluations','initial_energy_eh','final_energy_eh','delta_kj_mol','initial_max_force_eh_bohr',
       'max_force_eh_bohr','force_threshold_eh_bohr','electronic_converged','geometry_converged']
-    if('system' in payload||payload.evidence?.length!==0||view.evidence_ids?.length!==0||s.minimum_verified!==false||frames!==undefined||
+    const allowed=['engine','method','basis','status','atom_count','charge','multiplicity','medium','geometry',
+      'minimum_verified',...exact,...(r.precision==='tight'?['precision','accuracy']:[])]
+    if(Object.keys(values).length!==allowed.length||allowed.some(k=>!Object.hasOwn(values,k))||Object.keys(units).length!==7||
+       'system' in payload||!Array.isArray(payload.evidence)||payload.evidence.length||
+       !Array.isArray(view.evidence_ids)||view.evidence_ids.length||s.minimum_verified!==false||frames!==undefined||
        exact.some(k=>s[k]!==r[k])||units.initial_energy_eh!=='Eh'||units.final_energy_eh!=='Eh'||
        units.delta_kj_mol!=='kJ/mol'||units.max_force_eh_bohr!=='Eh/bohr'||
        units.initial_max_force_eh_bohr!=='Eh/bohr'||units.force_threshold_eh_bohr!=='Eh/bohr') throw Error('松弛摘要与本机记录不符。')

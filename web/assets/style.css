@@ -837,3 +837,43 @@ dialog.discovery {width:min(720px,95vw)}
   .frequency-report thead th:last-child {display:none}
   .frequency-report .comparison-table td:last-child {grid-column:1/-1;padding:0 2px 5px;color:var(--dim)}
 }
+
+/* Explicit precision choice shares the existing local relaxation dialog. */
+.relax-options {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.relax-options label {min-width:0}
+.relax-options input,.relax-options select {height:43px}
+.refine-parent {border-left:3px solid var(--teal);padding-left:12px}
+.refine-parent small {margin-top:5px}
+#relax-cost {margin-top:0}
+@media(max-width:530px) {
+  .relax-options {grid-template-columns:1fr;gap:8px}
+  .relax-options label {display:flex;align-items:center;gap:6px}
+  .relax-options input,.relax-options select {margin:0 0 0 auto;width:48%;padding-inline:7px}
+  .relax-options .optional {font-size:12px}
+}
+
+/* Remote page selection is deliberately separate from local bibliography pagination. */
+.online-pager {border-top:1px solid var(--line);padding-top:12px}
+.online-pager .row,.search-actions {gap:6px}
+#query-page {padding-inline:9px;width:108px;margin:0}
+#query-page-note small {margin-top:0}
+#query-page-note .repeat-note {color:var(--active);margin-top:5px}
+.pmc-warning {padding:10px 12px;border-left:3px solid var(--warning);background:var(--bg);border-radius:5px}
+.pmc-warning strong {color:var(--warning)}
+.pmc-warning p {margin:5px 0 8px;font-size:13px}
+.last-query {padding:8px 12px;background:var(--bg);border-radius:8px}
+.last-query small {margin-top:0}
+.last-query+.search-history {margin-top:7px}
+.last-query:has(+.search-history[open]) .search-actions {display:none}
+.search-actions button {font-size:13px}
+@media(max-width:380px) {
+  .online-pager .square {width:33px}
+  #query-page {width:90px;padding-inline:6px}
+  .online-pager {gap:6px}
+}
+.query-messages {margin-top:6px}
+.query-messages .warning {margin-top:8px}
+@media(max-width:800px) {
+  .relax-modal .batch-view:has(.scene.empty) {display:none}
+  .relax-modal .batch-view .scene:not(.expanded) {height:clamp(240px,35dvh,340px)}
+}
