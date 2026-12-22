@@ -186,7 +186,9 @@ def test_archived_pair_offline_recheck_and_result_privacy(service, monkeypatch, 
     assert files[prefix + "input/geometry.xyz"] == view["xyz"].encode()
     assert body["preview_id"].encode() not in b"".join(files.values())
     assert json.loads(files[prefix + "records/comparison.json"]) == row
-    assert "整体取向" in files["report.html"].decode()
+    report = files["report.html"].decode()
+    assert "整体取向" in report and "-198.8 kJ/mol" in report
+    assert str(row["delta_kj_mol"]) not in report and "逐原子部分电荷范围" in report
     assert "gsolv" in files["report.md"].decode()
     assert json.loads(files["manifest.json"])["xtb_alpb_count"] == 1
     ids = {"plan_id": d.plan, "run_id": row["run_id"]}

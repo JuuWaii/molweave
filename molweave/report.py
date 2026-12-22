@@ -42,6 +42,8 @@ aside{padding:12px 16px;border-left:3px solid #36a194;background:#eff8f6;margin:
 small{display:block;font-size:.87rem;color:var(--soft);margin:5px 0}
 .entries{padding-left:1.8em}.entries li{break-inside:avoid;padding:.6em .2em;border-bottom:1px solid var(--line)}
 .entries li::marker{font-variant-numeric:tabular-nums;font-weight:bold}
+.downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr));
+gap:.25rem 1rem;padding:0;list-style:none;font-size:.92rem}
 a{color:#006d68;text-underline-offset:3px}.scroll{overflow-x:auto}
 summary{cursor:pointer;color:#056961}details{margin:12px 0;background:#f3f8f7;padding:8px 14px}
 details small{font-size:.82rem}a.external{font-size:.9rem;margin-right:1.4em}
@@ -180,7 +182,7 @@ class Document:
         if not pairs:
             return
         self.h.append(
-            "<ul>"
+            ('<ul class="downloads">' if len(pairs) >= 4 else "<ul>")
             + "".join(f'<li><a href="{quote(path)}">{html(label)}</a></li>' for path, label in pairs)
             + "</ul>"
         )
@@ -278,8 +280,17 @@ def history_item(hit):
 
 def solvation_details(doc, result, files):
     label = f"{result['solvent_zh']}（{result['solvent']}）"
+    if result["complete"]:
+        doc.line(
+            f"ALPB {label}减气相的模型总能差为 {result['delta_kj_mol']:+.4g} kJ/mol"
+            f"（{result['delta_eh']:+.4g} Eh）。仅适用于当前固定构型。",
+            "aside",
+        )
+    else:
+        doc.line(result["summary"], "aside")
+    doc.line(solvation.ORIENTATION)
     doc.line(
-        f"同一固定几何，气相与 ALPB {label}各做一次独立单点。"
+        f"方案使用同一固定几何，先算气相，再独立求解 ALPB {label}。"
         "gsolv 采用 1 L 理想气体到 1 L 液体溶液的等体积约定，未再做标准态换算。"
     )
     doc.line(
@@ -292,11 +303,22 @@ def solvation_details(doc, result, files):
         side = result[medium]
         charges = side.get("atomic_charges_e")
         span = f"{min(charges):.5g} 至 {max(charges):.5g}" if charges else "—"
-        rows.append([name, side["summary"], span])
-    doc.table(["环境", "单点状态", "逐原子部分电荷范围 / e"], rows)
+        success = side["status"] == "success"
+        rows.append(
+            [
+                name,
+                side["summary"],
+                f"{side['energy_eh']:.8g}" if success else "—",
+                f"{side['max_force_eh_bohr']:.5g}" if success else "—",
+                span,
+            ]
+        )
+    doc.table(
+        ["环境", "单点状态", "总能 / Eh", "最大原子力 / (Eh/bohr)", "逐原子部分电荷范围 / e"], rows
+    )
     doc.line(
-        "逐原子表按输入顺序给出模型电荷和力矢量。力为负梯度，电荷依赖模型。"
-        "固定几何的差值不能直接解释为实验溶剂化自由能、溶解度或反应机制。",
+        "表中数值经舍入。差值按原始总能计算。逐原子 CSV 按输入顺序给出模型电荷和力矢量。"
+        "力为负梯度，部分电荷取决于模型。",
         "small",
     )
     doc.line(f"共同坐标 SHA-256　{result['geometry_sha256']}", "small")
@@ -595,6 +617,10 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             f" · {result['recorded_at']} · {result['run_id']}",
             "small",
         )
+        if result["source"] == solvation.ENGINE:
+            solvation_details(doc, result, p["files"])
+            doc.items([w for w in result["warnings"] if w != solvation.ORIENTATION])
+            continue
         doc.line(result["summary"])
         if result["values"]:
             doc.table(
@@ -602,9 +628,7 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
                 [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
             )
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
-        if result["source"] == solvation.ENGINE:
-            solvation_details(doc, result, p["files"])
-        elif result["source"] == "xtb-batch":
+        if result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
             relaxation_details(doc, result, p["files"])
