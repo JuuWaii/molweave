@@ -1,0 +1,19 @@
+# 普通书目校补与复用
+
+[MolWeave 机理谱](https://github.com/JuuWaii/molweave) · MolWeave contributors · 许可见根目录 LICENSE 和 NOTICE。
+
+本模块使用 Python 3.11 标准库和随项目提供的 `molweave.literature`。全部操作在内存中完成，无网络、文件或存储访问。服务层负责本机项目权限、联网授权、预览绑定、查重、保存和撤回。
+
+## 接口
+
+- `compare(reference, *, options)` 接收同一 DOI 的 Crossref 和 OpenAlex 独立题录，`options` 的键为 `crossref` 和 `openalex`。某来源缺失可传 `None`。结果包含原题录、两份独立字段、差异字段名和提示。遇到 DOI 或来源不一致会拒绝。作者姓名和排列顺序按来源保留，请对照原文判断。
+- `make_record(fields, *, plan_id, reference=None, comparison=None, basis)` 手填或校补普通书目。新建至少提供 `title`、`authors`、`journal` 和 `date`。可补 `doi`、`volume`、`issue`、`pages`、`article_number`、`issn`、`document_type`、`language`、`keywords` 和 `classifications`。只允许校补普通未核实候选，已有 DOI 不可更换或清空。无 DOI 可离线校补。保存的 `curation` 含校补前字段、可用的比对结果及人工依据。
+- `reuse_record(reference, *, plan_id)` 为目标方案生成独立记录，仅复制完整且可安全导出的公开题录字段与已知来源名。原项目 ID、搜索历史、网址、原文核验、分区、原用户备注及比对详情均不复制。旧记录只有年份时保留年精度。
+
+作者、关键词和分类分别用字符串数组。日期可写 YYYY、YYYY-MM 或 YYYY-MM-DD。依据为单行文本，可填写出版物、页码和 DOI 编号。请勿填入网址、路径、联系方式或凭据。程序拒绝控制字符、常见标签注入和敏感格式，无法判断自由文本是否包含保密内容。
+
+返回的 `bib-` 标识使用现有 `reference_key` 生成。有 DOI 时按规范 DOI，无 DOI 时使用题名、首作者、刊名与年份。记录独立存入 `project.curated`，原题录不变。所有核验、收录及分区标记重置，须另行勾选才进入普通 RIS、ENW 或 ZIP。人工依据留在校补记录中，分享含书目记录的 ZIP 前请检查内容。
+
+## 测试
+
+在项目根目录运行 `python -m pytest -q tests/curation`。覆盖离线双源差异、作者顺序、日期精度、无 DOI 标识、历史记录清洗、内置公开题录复用、注入拦截和普通 RIS/ENW 导出。测试不调用真实在线服务。
