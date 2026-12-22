@@ -17,6 +17,35 @@ import bundle
 import xtb_setup as setup
 
 
+@pytest.mark.parametrize(
+    ("host", "abi", "bits", "build", "valid"),
+    [
+        ("", "win-amd64", 64, "windows-x64", True),
+        ("AMD64", "win-amd64", 64, "windows-x64", True),
+        ("x86_64", "win-amd64", 64, "windows-x64", True),
+        ("ARM64", "win-amd64", 64, "windows-x64", False),
+        ("", "win-arm64", 64, "windows-x64", False),
+        ("AMD64", "win32", 32, "windows-x64", False),
+        ("AMD64", "win-amd64", 32, "windows-x64", False),
+        ("AMD64", "win-arm64", 64, "windows-x64", False),
+        ("", "win-amd64", 64, "linux-x86_64", False),
+    ],
+)
+def test_windows_interpreter_and_build_must_match(tmp_path, monkeypatch, host, abi, bits, build, valid):
+    for key in ("PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(setup, "ROOT", tmp_path)
+    monkeypatch.setattr(setup, "sys", SimpleNamespace(platform="win32", maxsize=2 ** (bits - 1) - 1))
+    monkeypatch.setattr(setup.platform, "machine", lambda: host)
+    monkeypatch.setattr(setup.sysconfig, "get_platform", lambda: abi)
+    (tmp_path / "BUILD.json").write_text(json.dumps({"target": build}))
+    if valid:
+        assert setup.target() == "windows-x64"
+    else:
+        with pytest.raises(ValueError):
+            setup.target()
+
+
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
     root = tmp_path / "机理谱 测试"

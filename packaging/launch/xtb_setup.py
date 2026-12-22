@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import time
@@ -70,7 +71,14 @@ def target():
         ("win32", "amd64"): "windows-x64",
         ("win32", "x86_64"): "windows-x64",
     }
-    value = platforms.get((sys.platform, platform.machine().lower()))
+    machine = platform.machine().lower()
+    if sys.platform == "win32":
+        # CPython 3.11 reads PROCESSOR_* for machine(). A clean launcher can
+        # omit both variables. Independently require the interpreter's actual ABI.
+        if sys.maxsize <= 2**32 or sysconfig.get_platform() != "win-amd64":
+            raise ValueError("Windows 便携包需要 x64 Python。")
+        machine = machine or "amd64"
+    value = platforms.get((sys.platform, machine))
     if not value or json.loads((ROOT / "BUILD.json").read_bytes())["target"] != value:
         raise ValueError("请使用与本机架构相符的便携包。")
     if value == "macos-arm64" and int(platform.mac_ver()[0].split(".")[0]) < 15:
