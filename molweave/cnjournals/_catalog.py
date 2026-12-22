@@ -397,6 +397,49 @@ _JOURNALS = (
         "能源材料",
         "https://www.keaipublishing.com/en/journals/materials-reports-energy/",
     ),
+    (
+        "盐湖研究",
+        "Journal of Salt Lake Research",
+        "1008-858X",
+        "盐湖与溶液化学",
+        "https://www.sciengine.com/JSLR/authorCenter?scroll=section_3",
+    ),
+    (
+        "分析化学",
+        "Chinese Journal of Analytical Chemistry",
+        "0253-3820",
+        "分析化学与溶液",
+        "https://ciac.cas.cn/xwdt/zhxw/202412/t20241209_7453162.html",
+    ),
+    # The leading "Chinese" distinguishes two separate pharmaceutical journals.
+    (
+        "药物分析杂志",
+        "Chinese Journal of Pharmaceutical Analysis",
+        "0254-1793",
+        "药物分析",
+        "https://ywfx.nifdc.org.cn/CN/column/column1.shtml",
+    ),
+    (
+        "药物分析学报（英文）",
+        "Journal of Pharmaceutical Analysis",
+        "2095-1779",
+        "药物分析",
+        "https://ppa.xjtu.edu.cn/JPAzz.htm",
+    ),
+    (
+        "中国稀土学报",
+        "Journal of the Chinese Society of Rare Earths",
+        "1000-4343",
+        "稀土材料与配位化学",
+        "https://xtxb.cbpt.cnki.net/portal",
+    ),
+    (
+        "稀土学报（英文版）",
+        "Journal of Rare Earths",
+        "1002-0721",
+        "稀土材料与配位化学",
+        "https://xtxb.cbpt.cnki.net/portal/journal/portal/client/news/xtxb_277eff6a-932e-47e9-89e8-c6c7f4847abc",
+    ),
 )
 
 _ALIASES = {
@@ -457,6 +500,11 @@ _ALIASES = {
     "2667-2405": ("SUPMAT",),
     "2772-834X": ("先进粉体材料",),
     "2666-9358": ("材料导报：能源", "Materials Reports. Energy", "MATRE"),
+    "0253-3820": ("Fenxi huaxue", "Analytical Chemistry, Chinese"),
+    "0254-1793": ("Yaowu fenxi zazhi",),
+    "2095-1779": ("药物分析学报",),
+    "1000-4343": ("Zhongguo xitu xuebao", "Journal of the Chinese Rare Earth"),
+    "1002-0721": ("稀土学报（英文）",),
 }
 # Supplementary identifiers are scoped to the same journal and publication country.
 _EXTRA_ISSNS = {
@@ -497,6 +545,10 @@ _LANGUAGES = {
             "1001-1609",
             "1008-0562",
             "1000-436X",
+            "1008-858X",
+            "0253-3820",
+            "0254-1793",
+            "1000-4343",
         )
     },
     **{
@@ -524,6 +576,8 @@ _LANGUAGES = {
             "2667-2405",
             "2772-834X",
             "2666-9358",
+            "2095-1779",
+            "1002-0721",
         )
     },
     "1000-6818": ("zh", "en"),
@@ -584,6 +638,16 @@ def match_journal(term: str) -> dict | None:
 
 # A single OpenAlex source contains both print ISSNs. Do not give older papers the current name.
 _PERIODS = {"1006-9240": (1996, 2009), "1674-7224": (2010, None)}
+_NOTES = {
+    "1006-9240": "1996 至 2009 年，2010 年起改为《中国科学：化学》。",
+    "1674-7224": "2010 年起使用此刊号，旧刊请选《中国科学B辑：化学》。",
+    "1008-858X": "在期刊官网核对主办方中国科学院青海盐湖研究所及刊号末位 X。",
+    "0253-3820": "在国家科技期刊平台核对刊号。英文刊名须保留 Chinese，以免混入 Analytical Chemistry。",
+    "0254-1793": "中国药学会主办。英文刊名以 Chinese 开头，另刊《药物分析学报（英文）》为 2095-1779。",
+    "2095-1779": "西安交通大学主办。查《药物分析杂志》请另选 0254-1793。",
+    "1000-4343": "在知网的期刊主页核对中文版刊号。英文刊 Journal of Rare Earths 为 1002-0721。",
+    "1002-0721": "在编辑部的期刊简介中核对英文版刊号。查中文版《中国稀土学报》请另选 1000-4343。",
+}
 
 
 def edition_matches(issn, year):
@@ -604,11 +668,7 @@ def catalog() -> list[dict]:
             "category": area,
             "url": link,
             "evidence_url": "https://portal.issn.org/resource/ISSN/" + issn,
-            "detail": f"{area} · "
-            + {
-                "1006-9240": "1996 至 2009 年，2010 年起改为《中国科学：化学》。",
-                "1674-7224": "2010 年起使用此刊号，旧刊请选《中国科学B辑：化学》。",
-            }.get(issn, "按主刊 ISSN 核对，历史刊名与刊号请查原刊。"),
+            "detail": f"{area} · " + _NOTES.get(issn, "按主刊 ISSN 核对，历史刊名与刊号请查原刊。"),
         }
         for title, english, issn, area, link in _JOURNALS
     ]
@@ -621,12 +681,33 @@ def portals() -> list[dict]:
             "id": code,
             "name": name,
             "url": url,
-            "detail": "由用户自行在站内检索，登录和全文使用依平台及机构授权。MolWeave 不向该站发送检索词。",
+            "detail": hint
+            + "请自行在站内检索，登录和全文使用依平台及机构授权。MolWeave 不向该站发送检索词。",
         }
-        for code, name, url in (
-            ("cnki", "中国知网", "https://www.cnki.net/"),
-            ("wanfang", "万方数据知识服务平台", "https://www.wanfangdata.com.cn/"),
-            ("vip", "维普中文期刊服务平台", "https://qikan.cqvip.com/"),
-            ("opaj", "国家科技期刊平台", "https://opaj.napstic.cn/periodicals"),
+        for code, name, url, hint in (
+            (
+                "cnki",
+                "中国知网",
+                "https://www.cnki.net/",
+                "先查期刊全称，核对中文版和英文版各自的 ISSN。",
+            ),
+            (
+                "wanfang",
+                "万方数据知识服务平台",
+                "https://www.wanfangdata.com.cn/",
+                "核对发表年份及当年刊名，留意更名或改刊。",
+            ),
+            (
+                "vip",
+                "维普中文期刊服务平台",
+                "https://qikan.cqvip.com/",
+                "相似刊名可结合主办单位和 ISSN 区分。",
+            ),
+            (
+                "opaj",
+                "国家科技期刊平台",
+                "https://opaj.napstic.cn/periodicals",
+                "选用国际刊号 ISSN，国内统一连续出版物号 CN 请单独核对。",
+            ),
         )
     ]

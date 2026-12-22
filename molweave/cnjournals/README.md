@@ -49,11 +49,28 @@
 
 ## 离线目录与维护
 
-`catalog()` 返回 58 个目录项，包括历史刊名，保留 0.6 原有 53 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
+`catalog()` 返回 64 个目录项，包括历史刊名，保留 0.7 原有 58 项的顺序。`issn` 是主刊号，`issns` 首项为主刊号。每条含 `name`、`english_name`、`aliases`、学科、出版方或机构资料链接和 ISSN 核验链接。`languages` 是已知期刊语种提示，空列表表示尚未确定，不能据此推断单篇文章的语种。学科仅供导航，目录不承诺来源覆盖、SCIE 收录、分区或文章质量。
 
 `match_journal(term)` 只按整行匹配，返回对应的目录项副本或 `None`。例如 `Gongye shui chuli` 可定位[工业水处理](https://www.iwt.cn/)。[Nano Research Energy](https://www.sciopen.com/journal/2791-0091) 的[印刷版](https://portal.issn.org/resource/ISSN/2791-0091)和[电子版](https://portal.issn.org/resource/ISSN/2790-8119)定位同一刊。期刊归属不能由作者姓名、单位、题名文字或网站域名推断。
 
 其他可按中文名查询的英文期刊包括[超分子材料](https://cmse.buct.edu.cn/2022/1101/c4920a173516/page.htm)（[Supramolecular Materials](https://www.keaipublishing.com/en/journals/supramolecular-materials/)）、[先进粉体材料（英文）](https://news2.csu.edu.cn/info/1002/163684.htm)（[Advanced Powder Materials](https://www.keaipublishing.com/en/journals/advanced-powder-materials/)）和[材料导报：能源（英文）](https://pilab.dhu.edu.cn/qjl/2023/0406/c17370a322415/page.htm)（[Materials Reports: Energy](https://www.keaipublishing.com/en/journals/materials-reports-energy/)）。上游如果使用英文或罗马字刊名，DOAJ 与 Crossref 题录保留原名。
+
+### 溶液、药物分析与稀土材料选刊
+
+以下名称和刊号用于本地选刊。表中链接指向期刊或主办机构资料。核对时先看完整刊号，再看中英文全称和主办单位。
+
+| 中文刊名 | 英文刊名 | ISSN | 核对提示 |
+| --- | --- | --- | --- |
+| [盐湖研究](https://www.sciengine.com/JSLR/authorCenter?scroll=section_3) | Journal of Salt Lake Research | 1008-858X | [青海盐湖研究所](https://isl.cas.cn/xwdt/xwzx/202401/t20240131_6980701.html)主办，刊号末位是 X。 |
+| [分析化学](https://ciac.cas.cn/xwdt/zhxw/202412/t20241209_7453162.html) | Chinese Journal of Analytical Chemistry | [0253-3820](https://portal.issn.org/resource/ISSN/0253-3820) | 可用 Fenxi huaxue。单独输入 Analytical Chemistry 不能选中该刊。 |
+| [药物分析杂志](https://ywfx.nifdc.org.cn/CN/column/column1.shtml) | Chinese Journal of Pharmaceutical Analysis | [0254-1793](https://portal.issn.org/resource/ISSN/0254-1793) | 中国药学会主办，可用 Yaowu fenxi zazhi。 |
+| [药物分析学报（英文）](https://ppa.xjtu.edu.cn/JPAzz.htm) | Journal of Pharmaceutical Analysis | [2095-1779](https://portal.issn.org/resource/ISSN/2095-1779) | 西安交通大学主办，英文全称以 Journal 开头。 |
+| [中国稀土学报](https://xtxb.cbpt.cnki.net/portal) | [Journal of the Chinese Society of Rare Earths](https://xtxbe.cbpt.cnki.net/portal) | [1000-4343](https://portal.issn.org/resource/ISSN/1000-4343) | 可用 Zhongguo xitu xuebao。 |
+| [稀土学报（英文版）](https://xtxb.cbpt.cnki.net/portal/journal/portal/client/news/xtxb_277eff6a-932e-47e9-89e8-c6c7f4847abc) | Journal of Rare Earths | [1002-0721](https://portal.issn.org/resource/ISSN/1002-0721) | 与中文版分别登记，两个刊号需分开核对。 |
+
+例如在国内来源中分三行输入 `1000-4343`、`1002-0721` 和 `配位`，可预览两刊联合检索。若导入题录的刊名与刊号指向不同刊物，国内归属待核对。也可按下方人工入口查阅期刊资料，跨平台收录情况和全文权限请以各平台为准。
+
+### 罗马字刊名示例
 
 要复查罗马字刊名，可选择国内 DOAJ、放宽日期范围，按下面四行输入，预览每页 4 条的第 2 页。实际命中随上游改变。
 
