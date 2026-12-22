@@ -1,6 +1,34 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.6.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.7.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.7.0 · 刚性片段间距离序列和单刊精确检索
+
+以下 POST 接口相对 `/api/projects/{pid}`。使用原有同源校验和会话令牌。预览仅在本机生成，执行时服务重新构造请求，凭证绑定项目、版本、方案与预览内容，600 秒内限用一次。后续计算、联网检索或解读需要各自预览并确认。旧项目、普通 XYZ 批次、RDKit 复算与国内目录入口保持原协议。
+
+### 从显式分片生成 GFN2-xTB 批次
+
+对 `/xtb/preview` 发送如下示例。不能混传 `text`、`indices`、`source_run_id`、路径或新的片段定义。
+
+```json
+{
+  "plan_id": "xtb-gfn2",
+  "source": "distance",
+  "scan": {"anchor_a": 1, "anchor_b": 4, "start_angstrom": 2.6, "stop_angstrom": 3.8, "count": 7}
+}
+```
+
+- 单份已准备的 s1 普通 XYZ，气相、非周期、非共价、闭壳层总单重态。原 `systems[0].fragments` 中两组非空、互斥、覆盖 1..N。锚原子用全局序号，A 属于第 1 组、B 属于第 2 组。固定第 1 组，第 2 组从原结构沿 A→B 单位向量平移目标距离与原锚距之差。每帧独立生成并检查几何。1 ≤ 起点 < 终点 ≤ 20 Å，等间距且含端点，步长至少 0.01 Å。3–8 帧、2–256 原子、总计不超过 1024 个原子位置，批次时限 600 秒。
+- 预览在旧字段上增加 `scan,fragments,initial_distance_angstrom,distances_angstrom,preview_frames`。末两项分别为实测锚距数组与规范 XYZ 文本数组，顺序对应 `indices=[1..count]`。`source_sha256` 取原 XYZ，`sha256` 取全部规范帧串接后的 UTF-8 字节。向 `/xtb/run` 发送原请求并添加 `preview_id,consent:true`。排队后再次检查起点与生成帧。
+- 归档 `results/{rid}/xtb-batch/` 包括 `input/{original.xyz,snapshot.json,frames.xyz}`、逐帧 `output/`、`records/{frames.json,distance.json}` 原始单点与比较记录及 `comparison/` 图表与 CSV。结果沿用 `engine=source="xtb-batch"`，增加 `batch_source="distance"`、`scan,initial_distance_angstrom,distances_angstrom,source_sha256` 和 `frames[i].distance_angstrom`。清单 `xtb_distance_count` 是 `xtb_batch_count` 中的距离批次数，包含失败记录。失败仅列可核实的单帧结果，无完整排名或曲线。
+- 完整批次可按 `/xtb/relax/preview` 的 `source="batch"` 指定 `source_run_id,frame_index`，解除刚性与锚距限制。导出或复用前离线复核原结构、分片、参数、规范帧和计算记录。AI 预览仅可接收已核查的完整成功摘要，禁传体系信息、锚点、距离列表、逐帧信息和文献。采样点不构成反应路径，不能据此断定平衡距离、势垒、结合能或自由能。
+
+### 可选单刊 ISSN
+
+`/literature/preview` 与 `/literature` 的可选字段 `journal_issn` 为一个刊号，接受 ASCII 8 位或带短横的 4-4 格式，末位可用 X 或 x。校验位必须正确，拒绝全零和空字符串。仅可显式选择 `crossref`、`doaj` 或二者并用。预览如 `{"plan_id":"xtb-gfn2","sources":["crossref","doaj"],"terms":["hydrogen bond"],"journal_issn":"24701343","page":2,"limit":5}`。服务规范化为 `2470-1343`，不改写关键词。不兼容来源须用户重选，不能自动删除、切源或降级为全文检索。
+
+- 规范号进入预览、各项 `queries` 及一次凭证。Crossref 在原 `filter` 增加 `issn:2470-1343`，DOAJ 在原查询前增加 `bibjson.journal.issns:"2470-1343" AND `。日期、上限和页码沿用 0.6。发送预览中核对过的词和条件，附 `preview_id,online:true,consent:true`。不自动续页。
+- 只接受原始题录真实列出该号的结果，不从查询条件回填文章 ISSN。保留各版本刊号及来源。缺失、冲突、无效或未命中时计入 `providers[].rejected_issn`。限定查询在 `search_history`、来源记录、普通书目和报告中保留检索出处，恢复条件不恢复授权。无此字段的历史记录按未限定处理。文章来源、国内归属、SCIE、JCR 和中科院分区分别核对。
 
 ## 0.6.0 · 精细松弛和指定页检索
 
