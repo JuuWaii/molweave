@@ -61,6 +61,7 @@ def isolated(tmp_path, monkeypatch):
         monkeypatch.setattr(setup, key, path)
     monkeypatch.delenv(setup.ENV, raising=False)
     monkeypatch.setattr(setup, "target", lambda: "macos-arm64")
+    monkeypatch.setattr(setup, "windows_profile_directory", lambda: root)
     lock.write_bytes((ROOT / "tests/ci/xtb-macos-arm64.txt").read_bytes())
     (root / "MANIFEST.json").write_text(json.dumps({lock.name: setup.digest(lock)}))
 
@@ -388,3 +389,98 @@ def test_windows_known_folder_wide_api_releases_buffer(monkeypatch):
     with pytest.raises(OSError):
         setup.windows_local_app_data()
     assert freed == [ctypes.addressof(result)] * 2
+
+
+@pytest.mark.parametrize("failure", ["open", "profile", "close", "none"])
+def test_windows_process_profile_query_closes_only_its_token(monkeypatch, failure):
+    import ctypes
+
+    closed = []
+
+    def current():
+        return -1
+
+    def acquire(process, access, output):
+        assert process == -1 and access == 0x0008
+        if failure == "open":
+            return 0
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p))[0] = 0x123456789
+        return 1
+
+    def query(token, buffer, size):
+        assert token.value == 0x123456789
+        assert ctypes.cast(size, ctypes.POINTER(ctypes.c_uint32))[0] == len(buffer)
+        if failure == "profile":
+            return 0
+        buffer.value = "C:\\\\Users\\\\example"
+        return 1
+
+    def close(token):
+        closed.append(token.value)
+        return failure != "close"
+
+    def library(name, winmode, use_last_error):
+        assert winmode == 0x800 and use_last_error
+        return {
+            "kernel32": SimpleNamespace(GetCurrentProcess=current, CloseHandle=close),
+            "advapi32": SimpleNamespace(OpenProcessToken=acquire),
+            "userenv": SimpleNamespace(GetUserProfileDirectoryW=query),
+        }[name]
+
+    monkeypatch.setattr(ctypes, "WinDLL", library, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+    monkeypatch.setattr(ctypes, "WinError", lambda code: OSError(code, "fixture"), raising=False)
+    if failure == "none":
+        assert setup.windows_profile_directory() == Path("C:\\\\Users\\\\example")
+    else:
+        with pytest.raises(OSError):
+            setup.windows_profile_directory()
+    assert closed == ([] if failure == "open" else [0x123456789])
+
+
+@pytest.mark.parametrize("leaf", ["AppData/Local/Temp", "AppData/Local", "."])
+def test_windows_profile_survives_redirected_home_and_temp(isolated, monkeypatch, leaf):
+    profile = isolated.parent / "profile"
+    directory = profile / leaf
+    directory.mkdir(parents=True)
+    for key in ("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"):
+        monkeypatch.setenv(key, str(isolated))
+    monkeypatch.setattr(setup, "windows_profile_directory", lambda: profile)
+    monkeypatch.setattr(setup, "windows_local_app_data", lambda: pytest.fail("unexpected fallback"))
+    monkeypatch.setattr(setup.tempfile, "gettempdir", lambda: pytest.fail("unsafe global fallback"))
+    with setup.scratch_directory("windows-x64") as folder:
+        assert Path(folder).parent == directory and str(folder).isascii()
+    assert not list(directory.iterdir())
+
+
+def test_windows_failed_selection_prints_only_anonymous_diagnostics(isolated, monkeypatch, capsys):
+    def fail():
+        error = OSError("private detail " + str(isolated))
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(setup, "windows_profile_directory", fail)
+    monkeypatch.setattr(setup, "windows_local_app_data", fail)
+    setup.STORE.mkdir()
+    with pytest.raises(ValueError, match="ASCII"), setup.scratch_directory("windows-x64"):
+        pytest.fail("expected rejection")
+    log = capsys.readouterr().err
+    assert "source=profile phase=query" in log and "winerror=5" in log
+    assert "source=installation phase=path" in log and "ascii=False" in log
+    assert "private detail" not in log and str(isolated) not in log and "机理谱" not in log
+
+
+def test_windows_ignores_redirected_root_and_never_enters_shared_temp(isolated, monkeypatch):
+    profile = isolated.parent / "profile"
+    local = profile / "AppData/Local"
+    local.mkdir(parents=True)
+    shared = isolated.parent / "shared"
+    shared.mkdir()
+    try:
+        (local / "Temp").symlink_to(shared, target_is_directory=True)
+    except OSError:
+        pytest.skip("OS does not permit creating symlinks")
+    monkeypatch.setattr(setup, "windows_profile_directory", lambda: profile)
+    with setup.scratch_directory("windows-x64") as folder:
+        assert Path(folder).parent == local
+    assert not list(shared.iterdir())
