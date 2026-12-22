@@ -58,6 +58,8 @@ def prepare(store, p, request):
         sha256=batches._sha(xyz),
         start_sha256=row["start_sha256"],
         source_sha256=row["source_sha256"],
+        source_precision=row.get("precision", "standard"),
+        source_force_threshold_eh_bohr=row["force_threshold_eh_bohr"],
         method=plan["method"],
         basis=plan["basis"],
         purpose=plan["purpose"],
@@ -132,6 +134,8 @@ def run(store, p, task):
         result.update(
             calculation_plan_id=ENGINE,
             source_run_id=view["source_run_id"],
+            source_precision=view["source_precision"],
+            source_force_threshold_eh_bohr=view["source_force_threshold_eh_bohr"],
             source_max_force_eh_bohr=view["max_force_eh_bohr"],
             force_threshold_eh_bohr=view["force_threshold_eh_bohr"],
             records_sha256=sha256(encode(raw)).hexdigest(),
@@ -213,6 +217,22 @@ def verified(store, p, request):
         task = prepare(store, p, args)
         snap = json.loads(read("input/snapshot.json"))
         view = snap["preview"]
+        # 0.5 supported only standard relaxation. Never infer the setting from the measured force.
+        if snap.get("version") == "0.5.0" and all(
+            key not in entry
+            for entry in (view, row)
+            for key in ("source_precision", "source_force_threshold_eh_bohr")
+        ):
+            view = {
+                **view,
+                "source_precision": "standard",
+                "source_force_threshold_eh_bohr": relaxation.FORCE_THRESHOLD,
+            }
+        elif (
+            row["source_precision"] != view["source_precision"]
+            or row["source_force_threshold_eh_bohr"] != view["source_force_threshold_eh_bohr"]
+        ):
+            raise Conflict("对应松弛的精度或力阈值与频率记录不一致")
         raw_text = read("records/frequencies.json")
         raw = json.loads(raw_text)
         job = read("output/s1-xtb-frequencies-job.json")
@@ -243,7 +263,7 @@ def verified(store, p, request):
         compute.verify_xtb_frequencies(
             p, task.plan, xyz=view["xyz"], result=raw, job=job, log=log, hessian=hessian
         )
-    except (KeyError, IndexError, TypeError, ValueError, ArithmeticError) as exc:
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
         raise Conflict("频率记录或对应的松弛来源不完整，不能复用") from exc
     return task, raw
 
@@ -282,6 +302,8 @@ def render(store, p, request, *, download=False):
         "version": __version__,
         "run_id": request.run_id,
         "source_run_id": task.request.source_run_id,
+        "source_precision": task.view["source_precision"],
+        "source_force_threshold_eh_bohr": task.view["source_force_threshold_eh_bohr"],
         "max_displacement_angstrom": 0.1,
         **{
             k: raw[k]

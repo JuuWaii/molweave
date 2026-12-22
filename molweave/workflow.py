@@ -237,17 +237,25 @@ def lookup(store, p, request, previews):
     if request.model_fields_set == {"online", "consent"}:
         # 0.1 clients only. This path is restricted to the original fixed-vocabulary provider.
         refs = literature.search_literature(p, plan, online=True)
-        view = {"sources": ["crossref"], "terms": [], "queries": []}
+        view = {"sources": ["crossref"], "terms": [], "queries": [], "page": 1}
     else:
         if not request.preview_id or not request.terms or not request.sources:
             raise Forbidden("请先核对检索词和来源，再单独确认本次联网")
         view = search_preview(p, request)
         previews.consume("literature", p, view, request.preview_id)
-        params = {key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit")}
+        params = {
+            key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
+        }
         refs = literature.search_literature(p, plan, online=True, **params)
     result = records.add_search(p, refs, view)
     event(
-        p, "search", plan_id=plan["id"], online=True, sources=result["sources"], added=result["added"]
+        p,
+        "search",
+        plan_id=plan["id"],
+        online=True,
+        sources=result["sources"],
+        page=view["page"],
+        added=result["added"],
     )
     store.save(p)
     return p

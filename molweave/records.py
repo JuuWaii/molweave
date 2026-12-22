@@ -75,7 +75,17 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
     info = getattr(refs, "search_info", {}) or {}
     record = {
         k: view[k]
-        for k in ("terms", "sources", "queries", "date_from", "date_to", "limit", "format", "dois")
+        for k in (
+            "terms",
+            "sources",
+            "queries",
+            "date_from",
+            "date_to",
+            "limit",
+            "page",
+            "format",
+            "dois",
+        )
         if k in view
     }
     record.update(
@@ -87,6 +97,18 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
         providers=info.get("providers", []),
         returned=imported if imported is not None else info.get("returned", len(refs)),
     )
+    if record["kind"] == "online":
+        record["plan_id"] = project["selected_plan_id"]
+    if record["kind"] == "online" and not added and record["providers"]:
+        page = record.get("page", 1)
+        if record["returned"]:
+            note = (
+                f"第 {page} 页返回的题录均与现有记录合并。核对来源与字段差异，重复出现不提高证据等级。"
+            )
+        else:
+            note = f"第 {page} 页没有可加入的题录。请检查来源状态、日期与筛选条件，不能由此断定后续页为空。"
+        warnings.append(note)
+        project["warnings"].append(note)
     project.setdefault("search_history", []).append(record)
     return record
 

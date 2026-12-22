@@ -1,4 +1,4 @@
-"""Bounded gas-phase relaxation of an existing structure or a verified batch frame."""
+"""Bounded gas-phase relaxation, with one optional refinement of a verified standard endpoint."""
 
 from __future__ import annotations
 
@@ -7,12 +7,26 @@ import math
 from dataclasses import dataclass
 from hashlib import sha256
 
-from . import batches, chemistry, compute, ensemble, workflow
-from .models import BatchPreview, NewProject, RelaxPreview
+from . import __version__, batches, chemistry, compute, ensemble, workflow
+from .models import BatchPreview, NewProject, RelaxPreview, RelaxStructure
 from .storage import Conflict, Forbidden, Missing, timestamp, uid
 
 TIMEOUT = 600
 FORCE_THRESHOLD = 0.0005
+
+
+@dataclass(frozen=True)
+class Settings:
+    accuracy: float
+    force_threshold: float
+    atoms: int
+    steps: int
+
+
+PROFILES = {
+    "standard": Settings(0.1, FORCE_THRESHOLD, 96, 120),
+    "tight": Settings(0.0001, 0.00001, 32, 240),
+}
 
 
 @dataclass(frozen=True)
@@ -114,21 +128,40 @@ def prepare(store, p, request):
     parent = workflow.same_plan(p, request)
     if request.source == "structure" and parent["id"] != "xtb-gfn2":
         raise Conflict("从项目初始几何松弛需先选择 GFN2-xTB 方案")
-    plan = chemistry.relax_xtb_plan(p)
+    profile = PROFILES[request.precision]
+    plan = chemistry.relax_xtb_plan(p, precision=request.precision)
+    if (
+        plan.get("precision", "standard") != request.precision
+        or plan.get("accuracy", PROFILES["standard"].accuracy) != profile.accuracy
+    ):
+        raise Conflict("松弛方案的精度设置与请求不一致")
     system = p["systems"][0]
-    row = text = None
+    batch = text = relaxed = None
     if request.source == "batch":
         try:
-            row, text = _batch_input(store, p, request.source_run_id)
+            batch, text = _batch_input(store, p, request.source_run_id)
         except (KeyError, TypeError, IndexError, json.JSONDecodeError) as exc:
             raise Conflict("批次来源记录不完整，请重新核对") from exc
+    elif request.source == "relaxed":
+        origin = RelaxStructure(plan_id=request.plan_id, run_id=request.source_run_id)
+        text = verified_xyz(store, p, origin, standard_only=True)
+        relaxed = _record(p, origin.run_id, "xtb-relax")
     start = ensemble.prepare_relaxation(
-        p, source=request.source, batch=row, text=text, frame_index=request.frame_index
+        p,
+        source=request.source,
+        batch=batch,
+        text=text,
+        frame_index=request.frame_index,
+        relaxed=relaxed,
     )
     xyz = start["xyz"]
     digest = batches._sha(xyz)
-    if row and digest != row["frames"][request.frame_index - 1]["frame_sha256"]:
+    if not 2 <= start["atom_count"] <= profile.atoms:
+        raise Conflict(f"当前松弛档位仅接受 2–{profile.atoms} 个原子")
+    if batch and digest != batch["frames"][request.frame_index - 1]["frame_sha256"]:
         raise Conflict("起始结构与批次帧摘要不一致")
+    if relaxed and (xyz != text or digest != relaxed["relaxed_sha256"]):
+        raise Conflict("精修起点与所选标准松弛末态不一致")
     args = RelaxPreview.model_validate(request.model_dump(include=set(RelaxPreview.model_fields)))
     view = dict(
         **args.model_dump(),
@@ -148,7 +181,8 @@ def prepare(store, p, request):
         warnings=start["warnings"],
         max_evaluations=2 * request.max_steps + 1,
         timeout=TIMEOUT,
-        force_threshold_eh_bohr=FORCE_THRESHOLD,
+        accuracy=profile.accuracy,
+        force_threshold_eh_bohr=profile.force_threshold,
         ready=compute.capabilities()["xtb"]["available"],
     )
     return Relaxation(args, view, plan)
@@ -171,7 +205,13 @@ def run(store, p, task):
         raise Conflict("排队期间项目或起点发生变化，请重新预览")
     rid = uid()[:12]
     prefix = f"results/{rid}/xtb-relax"
-    snapshot = {"run_id": rid, "started_at": timestamp(), "preview": view, "plan": task.plan}
+    snapshot = {
+        "run_id": rid,
+        "started_at": timestamp(),
+        "version": __version__,
+        "preview": view,
+        "plan": task.plan,
+    }
     files = [
         ("start.xyz", "松弛初始几何 · Å", view["xyz"]),
         ("snapshot.json", "松弛起点来源、预算与物理假设", snapshot),
@@ -189,6 +229,7 @@ def run(store, p, task):
                 task.plan,
                 out,
                 xyz=view["xyz"],
+                precision=view["precision"],
                 max_steps=view["max_steps"],
                 max_evaluations=view["max_evaluations"],
                 timeout=view["timeout"],
@@ -206,6 +247,7 @@ def run(store, p, task):
             lambda out: ensemble.summarize_relaxation(p, task.plan, out, xyz=view["xyz"], result=raw),
         )
         (result,) = report["results"]
+        _check_settings(raw, result, view)
         result.update(
             calculation_plan_id=task.plan["id"],
             start_source=view["source"],
@@ -229,19 +271,39 @@ def run(store, p, task):
     return result["status"] == "success"
 
 
+def _check_settings(raw, row, view, *, legacy=False):
+    """Bind the precision label to the numeric settings, including unsuccessful jobs."""
+    precision = view["precision"]
+    profile = PROFILES[precision]
+    if (
+        any(
+            type(item[k]) is not int
+            for item in (view, raw, row)
+            for k in ("atom_count", "max_steps", "max_evaluations")
+        )
+        or not 2 <= view["atom_count"] <= profile.atoms
+        or not 1 <= view["max_steps"] <= profile.steps
+        or view["max_evaluations"] != 2 * view["max_steps"] + 1
+        or view["accuracy"] != profile.accuracy
+        or view["force_threshold_eh_bohr"] != profile.force_threshold
+        or any(
+            record[k] != view[k]
+            for record in (raw, row)
+            for k in ("atom_count", "max_steps", "max_evaluations", "force_threshold_eh_bohr")
+        )
+        or (
+            not legacy
+            and any(record[k] != view[k] for record in (raw, row) for k in ("precision", "accuracy"))
+        )
+    ):
+        raise Conflict("松弛档位、电子精度、力阈值或预算与输入不符")
+
+
 def _verify_convergence(raw, row, view):
     """Check the accepted trajectory, never a rejected line-search trial."""
     points = raw["trajectory"]
-    shared = (
-        "atom_count",
-        "charge",
-        "multiplicity",
-        "method",
-        "basis",
-        "max_steps",
-        "max_evaluations",
-        "force_threshold_eh_bohr",
-    )
+    shared = ("charge", "multiplicity", "method", "basis")
+    threshold = view["force_threshold_eh_bohr"]
     if (
         not points
         or points[0]["xyz"] != view["xyz"]
@@ -253,11 +315,12 @@ def _verify_convergence(raw, row, view):
         or any(
             r["status"] != "success"
             or r["termination"] != "converged"
+            or r.get("stop_reason", "converged") != "converged"
             or r["electronic_converged"] is not True
             or r["geometry_converged"] is not True
             for r in (row, raw)
         )
-        or not 0 <= row["max_force_eh_bohr"] <= FORCE_THRESHOLD
+        or not 0 <= row["max_force_eh_bohr"] <= threshold
         or row["initial_energy_eh"] != points[0]["energy_eh"]
         or row["final_energy_eh"] != points[-1]["energy_eh"]
         or row["max_force_eh_bohr"] != points[-1]["max_force_eh_bohr"]
@@ -276,7 +339,7 @@ def _verify_convergence(raw, row, view):
             step["step"] != i
             or not math.isfinite(step["energy_eh"])
             or (i > 0 and step["energy_eh"] >= points[i - 1]["energy_eh"])
-            or (i < row["steps"] and step["max_force_eh_bohr"] <= FORCE_THRESHOLD)
+            or (i < row["steps"] and step["max_force_eh_bohr"] <= threshold)
             or any(step[k] != entry[k] for k in ("step", "energy_eh", "max_force_eh_bohr"))
             or len(forces) != view["atom_count"]
             or any(len(f) != 3 or not all(map(math.isfinite, f)) for f in forces)
@@ -290,11 +353,16 @@ def _verify_convergence(raw, row, view):
             raise Conflict("松弛能量、力或轨迹有缺失或不一致")
 
 
-def verified_xyz(store, p, request):
+def verified_xyz(store, p, request, *, standard_only=False):
     """Re-read actual artifacts for downstream geometry and each local AI preview."""
     workflow.same_plan(p, request)
     rid = request.run_id
     row = _record(p, rid, "xtb-relax")
+    if standard_only and (
+        row.get("precision", "standard") != "standard"
+        or row.get("start_source") not in ("structure", "batch")
+    ):
+        raise Conflict("从已有末态精修只接受一次成功的标准松弛，请重新选择来源")
     try:
         snapshot = json.loads(_read(store, p, rid, "xtb-relax/input/snapshot.json"))
         start = _read(store, p, rid, "xtb-relax/input/start.xyz")
@@ -303,7 +371,19 @@ def verified_xyz(store, p, request):
         log = _read(store, p, rid, "xtb-relax/output/s1-xtb-relax.out")
         xyz = _read(store, p, rid, "xtb-relax/analysis/relaxed.xyz")
         view = snapshot["preview"]
+        # A pre-0.6 snapshot has no version and no precision fields anywhere.
+        legacy = "version" not in snapshot and all(
+            "precision" not in item and "accuracy" not in item for item in (view, raw, row)
+        )
+        if not legacy and not snapshot.get("version"):
+            raise Conflict("松弛快照缺少与精度设置对应的版本")
+        if legacy:
+            view = {**view, "precision": "standard", "accuracy": PROFILES["standard"].accuracy}
         args = RelaxPreview.model_validate({k: view[k] for k in RelaxPreview.model_fields})
+        # Inspect the saved source *before* following it, even if project.json was edited.
+        if standard_only and (args.source == "relaxed" or args.precision != "standard"):
+            raise Conflict("精修不允许嵌套来源，请核对标准松弛起点")
+        _check_settings(raw, row, view, legacy=legacy)
         task = prepare(store, p, args)
         actual = task.view
         structure = p["structures"][0]
@@ -325,6 +405,11 @@ def verified_xyz(store, p, request):
         settings = json.loads(job)
         if (
             snapshot["run_id"] != rid
+            or snapshot["plan"].get("precision", "standard") != view["precision"]
+            or snapshot["plan"].get("accuracy", PROFILES["standard"].accuracy) != view["accuracy"]
+            or settings.get("precision", "standard") != view["precision"]
+            or settings["accuracy"] != view["accuracy"]
+            or settings["optimizer"]["max_force_eh_bohr"] != view["force_threshold_eh_bohr"]
             or any(
                 snapshot["plan"][k] != task.plan[k]
                 for k in ("id", "method", "basis", "system_ids", "engines", "task")
@@ -351,7 +436,7 @@ def verified_xyz(store, p, request):
         ):
             raise Conflict("结构与来源快照不一致，请重新核对")
         compute.verify_xtb_relaxation(p, task.plan, xyz=start, result=raw, job=job, log=log)
-    except (KeyError, IndexError, TypeError, ValueError, ArithmeticError) as exc:
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
         raise Conflict("松弛记录不完整，不能复用") from exc
     return xyz
 

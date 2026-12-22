@@ -200,7 +200,8 @@ def test_origin_change_and_failed_second_job_do_not_replace_the_relaxation(
 
 
 @requires_xtb
-def test_rdkit_batch_relaxation_and_frequency_must_keep_the_same_chain(service, tmp_path):
+@pytest.mark.parametrize("pathway", ["standard", "tight", "continuation"])
+def test_rdkit_batch_relaxation_and_frequency_must_keep_the_same_chain(service, tmp_path, pathway):
     d = Desk(service, "丁烷")
     source = d.job("/run", {"engine": "rdkit", "plan_id": d.plan, "consent": True})
     sampling = source["results"][0]
@@ -208,15 +209,29 @@ def test_rdkit_batch_relaxation_and_frequency_must_keep_the_same_chain(service, 
     batch = d.job("/xtb/run", request)["results"][-1]
     for invalid in (batch, sampling):
         d.post(FREQ + "/preview", {"plan_id": d.plan, "source_run_id": invalid["run_id"]}, 409)
-    start, _ = d.approve(RELAX, source="batch", frame_index=1, source_run_id=batch["run_id"])
-    relax = d.job(RELAX + "/run", start)["results"][-1]
+    start, _ = d.approve(
+        RELAX,
+        source="batch",
+        frame_index=1,
+        source_run_id=batch["run_id"],
+        precision="tight" if pathway == "tight" else "standard",
+    )
+    first = d.job(RELAX + "/run", start)["results"][-1]
+    assert first["start_sha256"] == batch["frames"][0]["frame_sha256"]
+    assert first["source_index"] == 2
+    relax = first
+    if pathway == "continuation":
+        refine, preview = d.approve(
+            RELAX, source="relaxed", source_run_id=first["run_id"], precision="tight"
+        )
+        assert preview["sha256"] == first["relaxed_sha256"]
+        relax = d.job(RELAX + "/run", refine)["results"][-1]
     request, _ = d.approve(FREQ, source_run_id=relax["run_id"])
     p = d.job(FREQ + "/run", request)
     row = p["results"][-1]
     assert row["plan_id"] == "rdkit-conformers" and row["mode_count"] == 36
     assert row["source_run_id"] == relax["run_id"] and row["geometry_sha256"] == relax["relaxed_sha256"]
-    assert relax["start_sha256"] == batch["frames"][0]["frame_sha256"]
-    assert relax["source_index"] == 2
+    assert row["source_precision"] == ("standard" if pathway == "standard" else "tight")
     key = {"run_id": row["run_id"], "plan_id": d.plan}
     assert not d.post("/assistant/preview", key)["evidence_ids"]
     args = {**key, "mode_index": 1}

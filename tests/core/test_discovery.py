@@ -43,7 +43,8 @@ class Desk:
     def query(self, **settings):
         view = self.send("/literature/preview", {**self.plan, **settings})
         params = {
-            k: view[k] for k in ("terms", "sources", "date_from", "date_to", "limit", "preview_id")
+            k: view[k]
+            for k in ("terms", "sources", "date_from", "date_to", "limit", "page", "preview_id")
         }
         return {**params, **self.plan, "consent": True, "online": True}
 

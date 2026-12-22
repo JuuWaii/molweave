@@ -26,7 +26,8 @@ class Previews:
         if kind == "literature":
             # A suggestion note can differ after the same keywords have been entered manually.
             data = {
-                k: data.get(k) for k in ("terms", "sources", "queries", "date_from", "date_to", "limit")
+                k: data.get(k)
+                for k in ("terms", "sources", "queries", "date_from", "date_to", "limit", "page")
             }
         binding = (kind, project["id"], project["selected_plan_id"], project["updated_at"], data)
         message = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)

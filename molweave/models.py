@@ -106,6 +106,7 @@ class SearchOptions(Payload):
     date_from: str | None = Field(default=None, max_length=10)
     date_to: str | None = Field(default=None, max_length=10)
     limit: int = Field(default=15, ge=1, le=50)
+    page: int = Field(default=1, ge=1, le=10)
 
     def options(self):
         return self.model_dump(include=set(SearchOptions.model_fields))
@@ -211,16 +212,24 @@ class BatchRun(BatchPreview):
 
 
 class RelaxPreview(PlanChoice):
-    source: Literal["structure", "batch"]
+    source: Literal["structure", "batch", "relaxed"]
     source_run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
     frame_index: int | None = Field(default=None, ge=1, le=8)
-    max_steps: int = Field(default=80, ge=1, le=120)
+    precision: Literal["standard", "tight"] = "standard"
+    max_steps: int = Field(
+        default_factory=lambda data: 200 if data.get("precision") == "tight" else 80, ge=1, le=240
+    )
 
     @model_validator(mode="after")
     def origin(self):
+        if self.precision == "standard" and self.max_steps > 120:
+            raise ValueError("标准松弛步数上限为 120")
         if self.source == "structure":
             if self.source_run_id is not None or self.frame_index is not None:
                 raise ValueError("起始结构不能同时指定批次或帧号")
+        elif self.source == "relaxed":
+            if self.precision != "tight" or self.source_run_id is None or self.frame_index is not None:
+                raise ValueError("续算须选择一条成功的标准松弛记录并使用精细档，不可另传帧号")
         elif self.source_run_id is None or self.frame_index is None:
             raise ValueError("请指定本项目已完成的批次和帧号")
         return self

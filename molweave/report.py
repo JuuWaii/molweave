@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import __version__, frequencies, literature, records
+from . import __version__, frequencies, literature, records, relaxation
 from .attribution import ATTRIBUTION, CREDIT, NAME, SOURCE, TERMS, notices
 from .models import RelaxStructure
 from .rendering import COMPARISON
@@ -244,6 +244,9 @@ def history_item(hit):
         dates = "不限年份"
     else:
         detail = sources + " · " + (" / ".join(hit["terms"]) or "固定主题词")
+        detail += f" · 第 {hit.get('page', 1)} 页"
+        if hit.get("limit"):
+            detail += f" · 每来源至多 {hit['limit']} 条"
         start = hit.get("date_from")
         if start == "1000-01-01":
             dates = f"全部年份至 {hit['date_to']}"
@@ -251,6 +254,12 @@ def history_item(hit):
             dates = f"{start} 至 {hit['date_to']}" if start else "近两年"
     stamp = hit["time"][:19].replace("T", " ") + " UTC"
     counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
+    if hit.get("kind") == "online" and hit.get("providers") and "returned" in hit:
+        counts = f"返回 {hit['returned']} 条 · {counts}"
+        if not hit["added"]:
+            counts += (
+                " · 已合并已有题录" if hit["returned"] else " · 本页无可加入的题录，请核对来源状态"
+            )
     return detail, f"{stamp} · {dates} · {counts}", []
 
 
@@ -305,8 +314,15 @@ def relaxation_details(doc, result, files):
             f"批次 {result['source_run_id']} 的第 {result['frame_index']} 帧"
             f"（原来源序号 {result['source_index']}）"
         )
+    elif result["start_source"] == "relaxed":
+        start = f"标准松弛记录 {result['source_run_id']} 的已收敛末态"
     doc.line(f"起点为{start}。共 {result['atom_count']} 个原子，总电荷 {result['charge']:+d}，单重态。")
     doc.line(f"起点 XYZ 的 SHA-256 为 {result['start_sha256']}。", "small")
+    level = "精细" if result.get("precision") == "tight" else "标准"
+    doc.line(
+        f"{level}松弛 · tblite 电子精度参数 accuracy = {result.get('accuracy', 0.1)}。"
+        f"终止状态为 {result['termination']}。能量变化仅相对于本次档位下重新计算的起点。"
+    )
     ok = result["status"] == "success"
     doc.table(
         ["优化器", "电子自洽", "局部几何", "接受步数 / 上限", "评估次数 / 上限", "总时限"],
@@ -322,7 +338,7 @@ def relaxation_details(doc, result, files):
         ],
     )
     doc.line(
-        f"所有原子均可移动。几何判据为最大原子力矢量模长不超过 {result['force_threshold_eh_bohr']} Eh/bohr。"
+        f"所有原子均可移动。几何判据为最大原子力矢量模长不超过 {result['force_threshold_eh_bohr']:.5f} Eh/bohr。"
         "轨迹仅记录起点和接受步，评估次数还包括回溯试探。松弛步骤本身未计算频率，不能据此断定极小值或自由能。"
         "所选方案的文献仅支持已标明的步骤，不能直接作为本次优化的证据。"
     )
@@ -346,14 +362,16 @@ def relaxation_details(doc, result, files):
 
 
 def frequency_details(doc, result, files):
+    level = "精细" if result.get("source_precision") == "tight" else "标准"
+    threshold = result.get("source_force_threshold_eh_bohr", relaxation.FORCE_THRESHOLD)
     doc.line(
-        f"来自松弛记录 {result['source_run_id']} 的末态。{result['atom_count']} 个原子，"
+        f"来自{level}松弛记录 {result['source_run_id']} 的末态。{result['atom_count']} 个原子，"
         f"总电荷 {result['charge']:+d}，气相单重态。原松弛最大原子力为 "
-        f"{display_value(result['source_max_force_eh_bohr'])} Eh/bohr。"
+        f"{display_value(result['source_max_force_eh_bohr'])} Eh/bohr，原力阈值为 {threshold:.5f} Eh/bohr。"
     )
     doc.line(f"中心 XYZ 的 SHA-256 为 {result['geometry_sha256']}。", "small")
     doc.line(
-        "在中心点收紧电子自洽精度后复核最大原子力，阈值为 0.0005 Eh/bohr。"
+        "频率任务用 accuracy = 0.0001 独立复查中心最大原子力，阈值为 0.0005 Eh/bohr。"
         "以两组位移对解析梯度作中心差分，按天然元素标准原子量对 Hessian 作质量加权。"
         f"共评估 {result['evaluations']} / {result['max_evaluations']} 次，限时 {result['timeout']} 秒。"
         "方案文献仅支持已注明的步骤，不自动证明本次频率核验。"
@@ -601,6 +619,8 @@ def make_archive(store, p):
     for row in p["results"]:
         if row["source"] == frequencies.ENGINE and row["status"] == "success":
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
+        elif row["source"] == "xtb-relax" and row["status"] == "success":
+            relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
     time = timestamp()
     current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
     p = {**p, "literature": literature.apply_rankings(current, p["rankings"])}
@@ -665,6 +685,14 @@ def make_archive(store, p):
                     "result_count": len(p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
+                    "xtb_tight_count": sum(
+                        r["source"] == "xtb-relax" and r.get("precision") == "tight"
+                        for r in p["results"]
+                    ),
+                    "xtb_refinement_count": sum(
+                        r["source"] == "xtb-relax" and r.get("start_source") == "relaxed"
+                        for r in p["results"]
+                    ),
                     "xtb_frequencies_count": sum(
                         r["source"] == frequencies.ENGINE for r in p["results"]
                     ),
