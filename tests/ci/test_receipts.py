@@ -90,6 +90,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/refinement.cjs").is_file()
         assert (cwd / "web/tests/distance.cjs").is_file()
         assert (cwd / "web/tests/alpb.cjs").is_file()
+        assert (cwd / "web/tests/openalex.cjs").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
             "MW_WEB_FIXTURE",
@@ -98,6 +99,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_REFINEMENT",
             "MW_WEB_DISTANCE",
             "MW_WEB_ALPB",
+            "MW_WEB_OPENALEX",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -112,6 +114,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_REFINEMENT": "1"}),
         ("workflows.cjs", {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", {"MW_WEB_ALPB": "1"}),
+        ("workflows.cjs", {"MW_WEB_OPENALEX": "1"}),
     ]
 
 
@@ -123,7 +126,13 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "script_name", ["web/tests/advanced.cjs", "web/tests/distance.cjs", "web/tests/alpb.cjs"]
+    "script_name",
+    [
+        "web/tests/advanced.cjs",
+        "web/tests/distance.cjs",
+        "web/tests/alpb.cjs",
+        "web/tests/openalex.cjs",
+    ],
 )
 @pytest.mark.parametrize(
     "change", ["none", "commit", "application", "citation", "script", "missing", "sidecar"]

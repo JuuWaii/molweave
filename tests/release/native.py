@@ -84,11 +84,7 @@ def install(source, root, target, commit):
 
 def environment(root, xtb_python=None):
     # No inherited engine settings, Python paths, proxies, credentials or application home.
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if key.upper() in {"SYSTEMROOT", "WINDIR", "COMSPEC"}
-    }
+    env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR", "COMSPEC") if key in os.environ}
     env["PATH"] = os.defpath
     if os.name == "nt":
         env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
@@ -187,7 +183,7 @@ class Client:
         self.origin = f"http://127.0.0.1:{port}"
         self.state = self.request("/api/bootstrap")
 
-    def request(self, path, payload=None, expected=200, origin=None, *, filename=None):
+    def request(self, path, payload=None, expected=200, origin=None, *, filename=None, private=False):
         assert path.startswith("/") and not path.startswith("//")
         http = HTTPConnection("127.0.0.1", self.port, timeout=60)
         try:
@@ -202,7 +198,15 @@ class Client:
                 http.request("POST", path, json.dumps(payload).encode(), headers)
             response = http.getresponse()
             body = response.read()
+            if private:
+                import openalex_privacy
+
+                assert response.getheader("Cache-Control") == "no-store"
+                openalex_privacy.check_bytes(response.headers.as_bytes())
+                openalex_privacy.check_bytes(body)
             if response.status != expected:
+                if private:
+                    raise RuntimeError(f"{path}: expected {expected}, got {response.status}")
                 raise RuntimeError(f"{path}: expected {expected}, got {response.status} {body[:200]!r}")
             if filename:
                 assert response.getheader("Content-Disposition") == f'attachment; filename="{filename}"'
@@ -232,6 +236,7 @@ def service(root, name, xtb_python=None, *, audit=False, deny_second=False):
                 port = int(match[1])
                 # The server already owns its listening socket when it prints this URL.
                 client = Client(port)
+                client.audited = audit and b"QA_SOCKET_AUDIT_ACTIVE" in log.read_bytes()
                 client.credits = None
                 if release_series(client.state["version"]) >= (0, 8):
                     import software_citation
@@ -486,6 +491,7 @@ def exercise(root, version, xtb_python):
     distance = None
     alpb = None
     series = release_series(version)
+    privacy = tuple(map(int, version.split("."))) >= (0, 8, 1)
     if series >= (0, 3):
         import xtb_batch as batch
 
@@ -538,6 +544,12 @@ def exercise(root, version, xtb_python):
         if alpb:
             assert first.credits == second.credits
             pairs = alpb.exercise(second, wait_job)
+        if privacy:
+            import openalex_privacy
+
+            openalex_privacy.check(second, reading, archive_for)
+    if privacy:
+        openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
         with service(root, "recover") as third:
