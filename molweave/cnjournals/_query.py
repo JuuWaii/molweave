@@ -8,7 +8,9 @@ from urllib.parse import urlencode
 from ._catalog import catalog
 
 HOST = "api.openalex.org"
+CROSSREF_HOST = "api.crossref.org"
 PATH = "/works"
+_CJK = re.compile(r"[\u3400-\u9fff]")
 _FIELDS = (
     "id,doi,title,publication_date,publication_year,language,type,primary_location,"
     "biblio,authorships,is_retracted"
@@ -133,14 +135,36 @@ def _variants(term):
     return [term, extra] if extra else [term]
 
 
-def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
-    """No I/O. The caller binds the complete preview to a single consent before calling search."""
+def _validated(terms, date_from, date_to, limit):
     journals, topics = _scope(terms)
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("国内期刊检索上限为 1 至 50 条。")
     if not date(1000, 1, 1) <= _day(date_from) <= _day(date_to):
         raise ValueError("起始日期不能早于 1000 年或晚于结束日期。")
-    issns = [j["issn"] for j in journals]
+    return [j["issn"] for j in journals], topics
+
+
+def _preview(source, host, upstream, params, issns, topics):
+    encoded = urlencode(params)
+    if len(encoded) > 7500:
+        raise ValueError("期刊检索式编码过长，请减少检索词。")
+    target = f"https://{host}{PATH}"
+    query = " · ".join(f"{key}={value}" for key, value in params.items())
+    return {
+        "source": source,
+        "upstream": upstream.lower(),
+        "query": f"国内期刊 · {upstream} 主刊 ISSN 专查（与通用 {upstream} 共用数据） · GET {target} · {query}",
+        "params": params,
+        "endpoint": target,
+        "url": target + "?" + encoded,
+        "issns": issns,
+        "topics": topics,
+    }
+
+
+def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+    """No I/O. The caller binds the complete preview to a single consent before calling search."""
+    issns, topics = _validated(terms, date_from, date_to, limit)
     params = {
         "filter": "primary_location.source.issn:"
         + "|".join(issns)
@@ -158,16 +182,33 @@ def preview(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> 
             params["search"] = f"({params['search']}) AND ({secondary})"
     else:
         params["sort"] = "publication_date:desc"
-    if len(urlencode(params)) > 7500:
-        raise ValueError("期刊检索式编码过长，请减少检索词。")
-    target = f"https://{HOST}{PATH}"
-    query = " · ".join(f"{key}={value}" for key, value in params.items())
-    return {
-        "source": "cnjournals",
-        "query": f"国内期刊 · OpenAlex 主刊 ISSN 专查（与通用 OpenAlex 共用数据） · GET {target} · {query}",
-        "params": params,
-        "endpoint": target,
-        "url": target + "?" + urlencode(params),
-        "issns": issns,
-        "topics": topics,
+    return _preview("cnjournals", HOST, "OpenAlex", params, issns, topics)
+
+
+def preview_crossref(terms: list[str], date_from: str, date_to: str, limit: int = 15) -> dict:
+    """No network. Keep the original Chinese/English topics and expose every ISSN in the filter."""
+    issns, topics = _validated(terms, date_from, date_to, limit)
+    params = {
+        "filter": ",".join(
+            [
+                "type:journal-article",
+                f"from-pub-date:{date_from}",
+                f"until-pub-date:{date_to}",
+                *("issn:" + issn for issn in issns),
+            ]
+        ),
+        "rows": limit,
+        "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
+        "published,published-online,published-print,ISSN,update-to",
     }
+    if topics:
+        params["query.title"] = topics[0]
+        if len(topics) > 1:
+            params["query.bibliographic"] = " ".join(topics)
+    else:
+        params.update(sort="published", order="desc")
+    query = _preview("cn_crossref", CROSSREF_HOST, "Crossref", params, issns, topics)
+    if topics and _CJK.search(topics[0]):
+        query["title_phrase"] = topics[0]
+        query["query"] += " · 本地复核题名是否包含首个中文主题词（不自动翻译）"
+    return query

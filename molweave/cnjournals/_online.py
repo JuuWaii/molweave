@@ -12,10 +12,9 @@ from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 from ._catalog import catalog, edition_matches
-from ._query import HOST, PATH, _key, _variants
+from ._query import _CJK, CROSSREF_HOST, HOST, PATH, _key, _variants
 
 _MAX_BYTES = 2_500_000
-_CJK = re.compile(r"[\u3400-\u9fff]")
 _DOI = re.compile(r"10\.[0-9]{4,9}/[a-z0-9._;()/:+-]{1,230}")
 # Only bibliographic landing pages, used as text, never as outbound request targets.
 _PUBLISHERS = {
@@ -35,25 +34,38 @@ _PUBLISHERS = {
 
 
 class Records(list):
-    def __init__(self, rows=(), *, status="ok", message=""):
+    def __init__(self, rows=(), *, status="ok", message="", rate_limited=False):
         super().__init__(rows)
         self.status = status
         self.warnings = [message] if message else []
+        self.rate_limited = rate_limited
 
 
 class _RateLimited(Exception):
     pass
 
 
-def _request(params):
+def _read_json(host, params):
     deadline = monotonic() + 10
-    conn = HTTPSConnection(HOST, timeout=8)
+    conn = HTTPSConnection(host, timeout=8)
+
+    def set_remaining():
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        if conn.sock:
+            conn.sock.settimeout(min(remaining, 8))
+
     try:
         conn.request(
             "GET",
             PATH + "?" + urlencode(params),
-            headers={"User-Agent": "MolWeave/0.2", "Accept": "application/json"},
+            headers={
+                "User-Agent": "MolWeave/0.3 (+https://github.com/JuuWaii/molweave)",
+                "Accept": "application/json",
+            },
         )
+        set_remaining()
         response = conn.getresponse()
         if response.status == 429:
             raise _RateLimited
@@ -61,21 +73,37 @@ def _request(params):
             raise ValueError("服务未返回题录")
         body = bytearray()
         while len(body) <= _MAX_BYTES:
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise TimeoutError
-            if conn.sock:
-                conn.sock.settimeout(min(remaining, 8))
+            set_remaining()
             block = response.read1(min(65536, _MAX_BYTES + 1 - len(body)))
             if not block:
+                set_remaining()
                 data = json.loads(body)
-                if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+                if not isinstance(data, dict):
                     raise ValueError("未识别的题录响应")
-                return data["results"][: params["per_page"]]
+                return data
             body.extend(block)
         raise ValueError("响应过长")
     finally:
         conn.close()
+
+
+def _request(params):
+    data = _read_json(HOST, params)
+    if not isinstance(data.get("results"), list):
+        raise TypeError("未识别的 OpenAlex 题录响应")
+    return data["results"][: params["per_page"]]
+
+
+def _request_crossref(params):
+    data = _read_json(CROSSREF_HOST, params)
+    message = data.get("message")
+    if (
+        data.get("status") != "ok"
+        or not isinstance(message, dict)
+        or not isinstance(message.get("items"), list)
+    ):
+        raise ValueError("未识别的 Crossref 题录响应")
+    return message["items"][: params["rows"]]
 
 
 def _text(value):
@@ -209,6 +237,7 @@ def _record(item, selected, query, start, end):
         "article_number": "",
         "document_type": kind,
         "source": "cnjournals",
+        "upstream": "openalex",
         "source_id": work_url.rsplit("/", 1)[1],
         "source_url": landing,
         "metadata_url": work_url,
@@ -226,19 +255,31 @@ def _record(item, selected, query, start, end):
 
 
 def retrieve(query, start, end):
+    is_crossref = query["source"] == "cn_crossref"
+    if is_crossref:
+        from ._crossref import parse_item
+
+        fetch = _request_crossref
+    else:
+        parse_item, fetch = _record, _request
     try:
-        items = _request(query["params"])
+        items = fetch(query["params"])
     except TimeoutError:
         return Records(status="timeout", message="国内期刊检索超时，请稍后重新预览。")
     except _RateLimited:
-        return Records(status="error", message="国内期刊的 OpenAlex 公共查询额度受限，请稍后重新预览。")
+        provider = "Crossref" if is_crossref else "OpenAlex"
+        return Records(
+            status="rate_limited" if is_crossref else "error",
+            message=f"国内期刊的 {provider} 公共查询额度受限，请稍后重新预览。",
+            rate_limited=True,
+        )
     except (OSError, HTTPException, ValueError, TypeError, RecursionError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
     selected = {j["issn"]: j for j in catalog()}
     rows, seen = [], set()
     for item in items:
         try:
-            row = _record(item, selected, query, start, end)
+            row = parse_item(item, selected, query, start, end)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, IndexError):
             continue
         if not row:
@@ -251,6 +292,13 @@ def retrieve(query, start, end):
         return Records(status="error", message="本次返回的记录均未通过主刊、日期或题录完整性检查。")
     if not rows:
         return Records(status="empty")
+    skipped = len(items) - len(rows)
+    if phrase := query.get("title_phrase"):
+        # Crossref may match just one Chinese character of a phrase. This is a local filter,
+        # not an upstream failure, and does not authorize fetching another page.
+        rows = [row for row in rows if phrase in row["title_hits"]]
+        if not rows:
+            return Records(status="empty")
     prefer_zh = any(_CJK.search(t) for t in query["topics"])
     if query["topics"]:
         rows.sort(
@@ -261,8 +309,6 @@ def retrieve(query, start, end):
             ),
             reverse=True,
         )
-    if len(rows) < len(items):
-        return Records(
-            rows, status="partial", message=f"已跳过 {len(items) - len(rows)} 条重复或不匹配的记录。"
-        )
+    if skipped:
+        return Records(rows, status="partial", message=f"已跳过 {skipped} 条重复或不匹配的记录。")
     return Records(rows)
