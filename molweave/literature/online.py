@@ -36,6 +36,7 @@ TOPICS = {
     "spin": "spin state",
     "charge": "charge distribution",
     "metal": "transition metal",
+    "coordination": "coordination chemistry",
     "cluster": "molecular cluster",
     "periodic": "periodic DFT",
     "polymer": "polymer",

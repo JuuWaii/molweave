@@ -465,7 +465,7 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     time = timestamp()
-    current = [r for r in p["literature"] if r.get("plan_id") == plan["id"]]
+    current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
     p = {**p, "literature": literature.apply_rankings(current, p["rankings"])}
     refs = matching_references(p)
     reading = records.selected_bibliography(p)

@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from molweave.examples import EXAMPLES
 from molweave.models import NewProject, References, StartJob
-from molweave.storage import Conflict, Missing, Store, safe_path, uid
+from molweave.storage import Conflict, Missing, Store, encode, public_project, safe_path, uid
 
 
 def test_payloads():
@@ -38,6 +38,42 @@ def test_transaction_rollback_and_integrity(tmp_path):
         store.file(first, item)
     with pytest.raises(Missing):
         store.load("../abc")
+
+
+def test_legacy_coordination_label_only_updates_generated_clause_in_memory(tmp_path):
+    store = Store(tmp_path)
+    pid = uid()
+    path = store.root / pid / "project.json"
+    path.parent.mkdir()
+    note = "部分覆盖。本条未核实 ion solvation、transition metal。文中采用 GFN2-xTB。"
+    ref = {
+        "plan_id": "xtb-gfn2",
+        "sources": ["builtin"],
+        "method_verified": True,
+        "matched_topics": ["singlepoint", "forces"],
+        "relevance": note,
+    }
+    others = [
+        {**ref, "plan_id": "metal-dft"},
+        {**ref, "user_review": {"method": "reviewed"}},
+        {**ref, "sources": ["crossref"]},
+        {**ref, "relevance": "transition metal"},
+    ]
+    project = {
+        "id": pid,
+        "rankings": {},
+        "plans": [
+            {"id": "xtb-gfn2", "keywords": ["ion solvation", "coordination chemistry"]},
+            {"id": "metal-dft", "keywords": ["ion solvation", "transition metal"]},
+        ],
+        "literature": [ref, *others],
+    }
+    path.write_bytes(encode(project))
+    fixed = {**ref, "relevance": note.replace("transition metal", "coordination chemistry")}
+    loaded = store.load(pid)
+    assert public_project(loaded)["literature"] == [fixed, *others]
+    assert loaded == project
+    assert path.read_bytes() == encode(project)
 
 
 @pytest.mark.parametrize("name", ["../x", "C:/x", "x\\y", "AUX.xyz", "/x", "COM2", "x.", "a:b"])

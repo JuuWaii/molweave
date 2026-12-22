@@ -70,7 +70,6 @@ def _topics(plan):
             "giao": "nmr",
             "dipole moment": "electronic",
             "bsse": "cp",
-            "coordination chemistry": "metal",
             "reaction barrier": "transition",
             "reaction energy": "thermo",
             "hydrogen bonding": "hbond",
@@ -95,6 +94,10 @@ def _topics(plan):
             aliases[k.strip().casefold()] for k in keywords if k.strip().casefold() in aliases
         )
     )
+    # Coordination alone does not imply a transition metal. A specific metal
+    # plan already covers the generic term and must keep its narrower evidence gate.
+    if "metal" in topics and "coordination" in topics:
+        topics.remove("coordination")
     if not topics:
         # Free text is never sent to a network service.
         direction = str(plan.get("direction", ""))
@@ -123,6 +126,30 @@ def _topics(plan):
     ):
         topics.append("defect_states")
     return topics
+
+
+def reference_view(project: dict) -> list[dict]:
+    """Correct a generated legacy topic label without rewriting stored evidence."""
+    rows = list(project.get("literature", []))
+    for i, ref in enumerate(rows):
+        note = ref.get("relevance", "")
+        if (
+            TOPICS["metal"] not in note
+            or "builtin" not in ref.get("sources", [])
+            or not ref.get("method_verified")
+            or ref.get("user_review")
+        ):
+            continue
+        plan = next((p for p in project.get("plans", []) if p.get("id") == ref.get("plan_id")), None)
+        if not plan:
+            continue
+        missing = [TOPICS[t] for t in _topics(plan) if t not in ref.get("matched_topics", [])]
+        if TOPICS["coordination"] in missing and "metal" not in ref.get("matched_topics", []):
+            new = "。本条未核实 " + "、".join(missing) + "。"
+            old = new.replace(TOPICS["coordination"], TOPICS["metal"])
+            if old in note:
+                rows[i] = {**ref, "relevance": note.replace(old, new, 1)}
+    return rows
 
 
 def _method(plan, topics):
@@ -201,6 +228,7 @@ def _required(topics):
         "nmr",
         "solvation",
         "metal",
+        "coordination",
         "polymer",
         "md",
         "radical",

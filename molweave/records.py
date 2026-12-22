@@ -144,9 +144,8 @@ def candidate_csv(rows):
 def candidate_file(project, ext):
     if ext not in {"csv", "ris", "enw"}:
         raise Missing("无此候选格式")
-    rows = unverified(
-        {**project, "literature": literature.apply_rankings(project["literature"], project["rankings"])}
-    )
+    current = literature.apply_rankings(literature.reference_view(project), project["rankings"])
+    rows = unverified({**project, "literature": current})
     if not rows:
         raise Missing("当前没有待核实候选")
     if ext == "csv":
@@ -182,7 +181,7 @@ def bibliography_files(rows, folder):
 def bibliography_file(project, ext):
     if ext not in {"ris", "enw"}:
         raise Missing("无此普通书目格式")
-    current = literature.apply_rankings(project["literature"], project["rankings"])
+    current = literature.apply_rankings(literature.reference_view(project), project["rankings"])
     rows = selected_bibliography({**project, "literature": current})
     if not rows:
         raise Missing("请先选择并保存普通书目")

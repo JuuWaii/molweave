@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from molweave.literature import apply_rankings, online, search_literature
+from molweave.literature import apply_rankings, online, preview_search, search_literature
 from molweave.literature.search import _catalog, window_start
 
 TODAY = date(2026, 12, 21)
@@ -20,6 +20,31 @@ HB = {
 
 def find_result(refs, doi):
     return next(r for r in refs if r["doi"] == doi)
+
+
+@pytest.mark.parametrize("extra", [[], ["polyether", "lithium ion"]])
+def test_ion_coordination_does_not_claim_transition_metal_or_system_evidence(extra):
+    keywords = ["ion solvation", "coordination chemistry", *extra]
+    plan = {"id": "xtb-gfn2", "method": "GFN2-xTB", "keywords": keywords}
+    assert preview_search({}, plan, as_of=TODAY)["terms"][:2] == keywords[:2]
+    refs = search_literature({}, plan, as_of=TODAY)
+    ref = find_result(refs, "10.1038/s41597-025-04720-7")
+    assert [r for r in refs if r["method_verified"]] == [ref]
+    assert ref["coverage"] == "method" and ref["matched_topics"] == ["singlepoint", "forces"]
+    assert "本条未核实 " + "、".join(keywords) + "。" in ref["relevance"]
+    assert all("transition metal" not in r["relevance"] for r in refs)
+
+
+def test_only_explicit_transition_metal_plans_match_metal_evidence():
+    generic = {"method": "PBE0", "keywords": ["coordination chemistry", "spin state"]}
+    refs = search_literature({}, generic, as_of=TODAY)
+    assert refs and not any(r["method_verified"] for r in refs)
+    specific = {"method": "PBE0", "keywords": ["transition metal", "spin state"]}
+    copper = {**generic, "keywords": ["transition metal", *generic["keywords"]]}
+    matches = search_literature({}, copper, as_of=TODAY)
+    assert matches == search_literature({}, specific, as_of=TODAY)
+    ref = find_result(matches, "10.1038/s41467-026-72230-0")
+    assert ref["verified"] and ref["matched_topics"] == ["metal", "spin"]
 
 
 def test_real_hbond_and_independent_evidence(monkeypatch):

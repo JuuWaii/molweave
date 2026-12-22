@@ -5,7 +5,13 @@ from .export import export_bibliography, export_candidates, export_endnote
 from .rankings import import_rankings
 from .records import filter_references, merge_references, reference_key
 from .review import review_reference
-from .search import apply_rankings, normalize_references, preview_search, search_literature
+from .search import (
+    apply_rankings,
+    normalize_references,
+    preview_search,
+    reference_view,
+    search_literature,
+)
 
 __all__ = [
     "apply_rankings",
@@ -20,6 +26,7 @@ __all__ = [
     "preview_dois",
     "preview_search",
     "reference_key",
+    "reference_view",
     "review_reference",
     "search_literature",
 ]

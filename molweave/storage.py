@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from .literature import reference_view
+
 ID = re.compile("[a-f0-9]{32}")
 INVALID_PART = re.compile(r'[<>:"\\|?*\x00-\x1f\x7f]|[ .]$')
 RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)", re.IGNORECASE)
@@ -77,6 +79,7 @@ def digest(path):
 def public_project(p):
     return {
         **{k: v for k, v in p.items() if k not in {"rankings", "review_originals"}},
+        "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
 
