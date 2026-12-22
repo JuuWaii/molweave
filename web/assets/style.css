@@ -922,3 +922,45 @@ dialog.discovery {width:min(720px,95vw)}
   .scan-table [data-label]::before {content:attr(data-label);display:block;font-size:11px;color:var(--dim);font-weight:400}
   .scan-table .failure {grid-column:1/-1}
 }
+
+/* Local software credit is available before a project exists. */
+.credit-modal {width:min(620px,95vw)}
+.software-citation>div {min-width:0}
+.software-citation textarea {margin-top:6px;background:var(--bg);font-size:14px;line-height:1.6}
+.software-citation small {margin-top:6px}
+.software-citation [role=status] {color:var(--active)}
+.software-citation [role=status]:empty {display:none}
+.credit-links {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:10px}
+.credit-links .outline {display:flex;align-items:center;justify-content:center;gap:7px;padding-inline:6px;font-size:14px;color:var(--teal);border-radius:8px}
+.solvent-fields {display:flex;gap:8px;margin-top:6px}
+.solvent-fields :is(input,select) {margin:0;min-width:0}
+.solvent-fields select {max-width:154px;padding-inline:8px;font-size:13px;color:var(--teal)}
+.pair-plan {background:var(--bg);padding:12px 14px;border-radius:8px;margin:12px 0}
+.pair-plan small,.pair-modal small {margin-top:6px}
+.pair-panels .stack {align-content:start}
+.pair-panels .pane p {margin-top:0}
+.pair-points {display:grid;grid-template-columns:1fr 1.35fr;gap:10px}
+.pair-points>div,.pair-delta {background:var(--bg);padding:14px;border-radius:9px}
+.pair-points>div+div,.pair-delta {color:var(--active);background:var(--aqua)}
+.pair-points small {font-size:13px;margin-bottom:6px;color:inherit}
+.pair-modal .batch-confirm pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow:auto;font-size:12px}
+.pair-report {margin-top:14px;container-type:inline-size;font-variant-numeric:tabular-nums}
+.pair-report .pair-delta {margin-top:10px}
+.pair-delta b {font-size:13px}
+.pair-delta strong {font-size:19px}
+.pair-delta small {margin-top:5px;color:inherit}
+.pair-report .comparison-table {margin-top:10px}
+.pair-atoms .pair-charge {color:var(--active);margin-top:3px}
+.pair-raw code {overflow-wrap:anywhere;display:block;margin-top:7px;font-size:12px}
+.pair-files {margin-top:14px;gap:14px}
+@container (max-width:360px) {
+  .pair-report :is(td,th) {font-size:12px;padding:6px 3px}
+}
+@media (max-width:540px) {
+  .credit-links {grid-template-columns:1fr 1fr}
+  .credit-modal .modal-body {padding:16px}
+  .pair-points {grid-template-columns:1fr}
+  .pair-points>div {display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:10px}
+  .pair-points small {margin:0}
+  .solvent-fields select {max-width:44%;font-size:12px}
+}

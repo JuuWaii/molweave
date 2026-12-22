@@ -18,7 +18,8 @@ export const directions = [
   '周期材料与表面性质','聚合物玻璃化温度','NBO、QTAIM 与 NCI 分析','反应速率与同位素效应',
   '界面润湿与接触角','径向分布函数 RDF','酸解离常数 pKa','氧化还原电位','激发态发光',
   '离子输运与扩散','生物大分子的静态物化性质',
-  '聚醚与锂离子配位 · GFN2-xTB 固定构型单点能与原子力初筛'
+  '聚醚与锂离子配位 · GFN2-xTB 固定构型单点能与原子力初筛',
+  'GFN2-xTB 气相与 ALPB 隐式溶剂配对单点对照'
 ]
 const opts = (items,value)=>Object.entries(items).map(([key,name])=>option(key,name,value)).join('')
 export const blankSystem = () => ({name:'',format:'description',role:'primary',text:'',fragments:'',charge:'',multiplicity:''})
@@ -102,7 +103,7 @@ function numeric(field,title,value,min) {
     <input type="number" data-system="${field}" min="${min}" max="999" value="${esc(value)}" placeholder="未知" aria-label="${title}">
     ${tool('decrease','减少'+title,'minus')}${tool('increase','增加'+title,'plus')}</span></label>`
 }
-export function inputView({draft,active,project,dirty,undo,draftOrigin}) {
+export function inputView({draft,active,project,dirty,undo,draftOrigin,boot}) {
   const s=draft.systems[active],multi=draft.systems.length>1
   const format=s.format
   return `<main class="workspace">${sceneHTML()}
@@ -141,10 +142,15 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin}) {
       <div class="separator"></div>
       <div class="row between"><label for="direction">研究方向</label>${btn('directions','常见方向'+icon('down',14),'','text')}</div>
       <textarea id="direction" data-field="direction" maxlength="1200" rows="2" required placeholder="写下想研究的机理或目标性质">${esc(draft.direction)}</textarea>
-      <label>溶剂环境 <span class="optional">可选</span>
-        <input data-field="solvent" maxlength="100" list="solvents" placeholder="未指定，可输入溶剂名称" value="${esc(draft.solvent)}">
+      <label for="project-solvent">溶剂环境 <span class="optional">可选</span></label>
+      <div class="solvent-fields">
+        <input id="project-solvent" data-field="solvent" maxlength="100" list="solvents" placeholder="可输入溶剂名称" value="${esc(draft.solvent)}">
         <datalist id="solvents"><option>水</option><option>乙醇</option><option>甲醇</option><option>乙腈</option><option>气相</option></datalist>
-      </label>
+        ${boot?.alpb_solvents?`<select id="alpb-solvent" aria-label="选填 ALPB 溶剂">
+          <option value="">ALPB 溶剂</option>
+          ${Object.entries(boot.alpb_solvents).map(([id,zh])=>`<option value="${esc(id)}" title="${esc(id)}">${esc(zh)}</option>`).join('')}
+        </select>`:''}
+      </div>
     </div>
     <div class="submit-area">
       <button class="primary" id="generate" type="submit">${project&&!dirty?'查看分析方案':project||draftOrigin?'新建项目并生成方案':'生成分析方案'}${icon('next')}</button>

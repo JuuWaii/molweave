@@ -327,6 +327,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_ALPB==='1') {
+      await require('./alpb.cjs')({page,el,click,go,shot,resize,post,latest,plan,job,calculate,writes,
+        act,boot,type,python,work,env,wait})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_DISTANCE==='1') {
       await require('./distance.cjs')({page,el,click,go,shot,resize,post,latest,plan,job,calculate,writes,
         act,boot,type,python,work,env})

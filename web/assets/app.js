@@ -1,3 +1,5 @@
+import { solvation } from './alpb.js'
+import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
 import { switchPrompt } from './switch.js'
 import { curation } from './curation.js'
@@ -38,6 +40,7 @@ const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
+const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
@@ -91,6 +94,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   discoveryUI.invalidate()
+  pairUI.destroy()
   batchUI.destroy()
   relaxUI.destroy()
   frequencyUI.destroy()
@@ -133,7 +137,7 @@ function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
   return `<header class="mast">
-    <button type="button" class="brand" data-act="about" title="MolWeave contributors · 非商业免费，商用须事先另获书面许可 · 点击查看来源" aria-label="机理谱 MolWeave 来源与授权">
+    <button type="button" class="brand" data-act="about" title="MolWeave contributors · 非商业免费，商用须事先另获书面许可 · 点击查看来源和软件引用" aria-label="机理谱 MolWeave 来源与授权、软件引用">
       <img src="/assets/mark.svg" width="38" height="38" alt=""><b>机理谱</b><span>MolWeave</span></button>
     <nav aria-label="工作流程">${steps.map((name,i)=>`<button type="button" data-act="go" data-i="${i}" class="step ${step===i?'current':i<step?'past':''}" ${i>max?'disabled':''} ${step===i?'aria-current="step"':''} aria-label="第 ${i+1} 步 ${name}">
       <i>${i+1}</i><span>${name}</span></button>`).join('')}</nav>
@@ -393,7 +397,7 @@ function importTrajectory(sample) {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    const route={'xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
+    const route={'xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
     let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const title=engine==='xtb-relax'&&batch?.precision==='tight'?'GFN2-xTB 精细松弛':engineName(engine)
@@ -553,11 +557,18 @@ async function act(button) {
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
   if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
+  if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
     case 'retry': return init()
     case 'go': state.step=index;render();return
+    case 'pairEdit':
+      state.step=0
+      render()
+      $('[data-field=solvent]').focus()
+      toast('核对溶剂与研究方向后重新生成方案，原项目会保留。')
+      return
     case 'distanceGroups':
       state.step=0
       render()
@@ -590,17 +601,26 @@ async function act(button) {
       <h3>方案、文件与计算</h3>
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
+      <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
       <h3>可选 AI 解读</h3>
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
       <h3>证据与导出</h3>
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
+      ${citationEntry(boot)}
+      <p>从左上角机理谱标识打开「引用本软件」，可复制中英文署名并离线下载软件引用。软件引用与论文分开。</p>
       <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。</p>
     </div>`);return
+    case 'citation':
+      dialog('引用本软件',citationHTML(boot),'credit-modal')
+      for(const field of $$('.software-citation textarea')) field.style.height=(field.scrollHeight+2)+'px'
+      return
+    case 'copyCredit': return copyCredit(button.dataset.lang)
     case 'about':dialog('来源与授权',`<div class="stack">
       <div class="row"><img src="/assets/mark.svg" width="38" height="38" alt=""><h3>MolWeave 机理谱 · ${esc(boot.version)}</h3></div>
       <p>${esc(boot.attribution?.copyright||'Copyright (c) 2026 MolWeave contributors')}</p>
+      ${citationEntry(boot)}
       <p>原始来源　<a class="text" href="https://github.com/JuuWaii/molweave" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">https://github.com/JuuWaii/molweave${icon('external',14)}</a></p>
       <p>${esc(boot.attribution?.terms||'下载、使用、修改与分发均须保留原始来源。非商业免费，商用须事先另获书面许可。')}修改版须保留署名并注明改动。</p>
       <p>第三方软件、数据和依赖按各自许可使用。完整条款见随附许可文件。</p>
@@ -777,6 +797,12 @@ async function act(button) {
     case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
     case 'export':return exportZip()
     case 'endnote':return exportZip(true)
+    case 'pairPackage':
+      state.step=4
+      render()
+      $('.package').scrollIntoView({block:'start'})
+      if(keyboard) $('[data-act=export]').focus()
+      return
     case 'package':$('.package').scrollIntoView({block:'start'});return
   }
 }
@@ -803,6 +829,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('input',e=>{
   const el=e.target
   booksUI.input(el)
+  pairUI.input(el)
   batchUI.input(el)
   relaxUI.input(el)
   frequencyUI.input(el)
@@ -821,7 +848,16 @@ document.addEventListener('input',e=>{
     items.forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(term))
     $('#no-match').hidden=items.some(b=>!b.hidden)
   }
+  if(el.id==='alpb-solvent') {
+    const value=state.boot.alpb_solvents?.[el.value]
+    if(!value) return
+    $('[data-field=solvent]').value=value
+    state.draft.solvent=value
+    dirty()
+    return
+  }
   if(el.dataset.field) {
+    if(el.dataset.field==='solvent'&&$('#alpb-solvent')) $('#alpb-solvent').value=''
     state.draft[el.dataset.field]=el.value
     dirty()
   }

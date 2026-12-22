@@ -1,3 +1,4 @@
+import { citationEntry } from './citation.js'
 import { doajInfo } from './catalog.js'
 import { curatedCard, editable } from './curation.js'
 import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, rankingRows } from './library.js'
@@ -233,7 +234,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
       ${pageLinks}
       </section>
       <aside class="pane package">
-        <h2>交付资料</h2>
+        <div class="row between wrap"><h2>交付资料</h2>${citationEntry(boot)}</div>
         ${general?libraryPanel(p,s.library):`<p>已选 ${count} 篇 · ${schemes[scheme]} ${chosen.map(r=>label(scheme,r)).join(' / ')}</p>
         ${btn('saveRefs',saved?'选择已保存':'保存筛选与选择','check','outline',saved?'disabled':'')}
         <div class="separator"></div>

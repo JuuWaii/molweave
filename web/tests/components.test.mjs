@@ -774,3 +774,76 @@ test('distance results, unconstrained origin and aggregate-only summaries reject
   assert.throws(()=>check(summary,{system:'fixture'}))
   assert.throws(()=>check(summary,{evidence:['a']}))
 })
+
+import { createHash } from 'node:crypto'
+import { checkPairPreview, completePair, pairEngine, pairReport, pairRequest } from '../assets/alpb.js'
+import { citationEntry, citationHTML } from '../assets/citation.js'
+
+test('software credits are available with no project, version checked and download paths fixed',()=>{
+  const downloads={cff:'/api/software/cff',enw:'/api/software/enw',bib:'/api/software/bib',ris:'/api/software/ris'}
+  const software_citation={version:'test-1',zh:'署名 test-1 </textarea><script>',en:'test-1 <sample>',downloads}
+  const boot={version:'test-1',software_citation}
+  assert.ok(citationEntry(boot))
+  assert.equal(citationEntry({}),'')
+  assert.match(citationHTML(boot),/&lt;\/textarea&gt;&lt;script&gt;/)
+  assert.equal(citationHTML(boot).match(/ download="/g).length,4)
+  assert.doesNotMatch(citationHTML({...boot,version:'other'}),/ download=|copyCredit/)
+  const bad={...software_citation,downloads:{...downloads,enw:'https://invalid.example/software',bib:'/api/software/bib?query'}}
+  assert.doesNotMatch(citationHTML({...boot,software_citation:bad}),/invalid.example|query|MolWeave.enw|MolWeave.bib/)
+})
+
+const alpbBoot={alpb_solvents:{acetonitrile:'乙腈'}}
+const alpbPlan={...plan,id:pairEngine,engines:[pairEngine],method:'GFN2-xTB',basis:'内置参数化原子轨道',
+  solvent:'acetonitrile',solvent_zh:'乙腈',convention:'gsolv'}
+const jobHashes={gas:'c'.repeat(64),alpb:'b'.repeat(64)}
+const alpbProject={...p,selected_plan_id:pairEngine,plans:[alpbPlan],systems:[{...system,id:'s1'}],solvent:'乙腈',
+  structures:[{...draftXYZ(text),id:'s1',xyz:text}],figures:[],
+  files:Object.entries(jobHashes).map(([id,sha256])=>({scope:'plan',path:`inputs/xtb-alpb/s1-xtb-${id}-job.json`,sha256}))}
+test('solvent pair binds both inputs, exact solvent, medium order, electronic settings, state and budget',async()=>{
+  const req=pairRequest(alpbProject,alpbBoot)
+  assert.deepEqual(req,{plan_id:'xtb-alpb',solvent:'acetonitrile'})
+  assert.ok(!canRun(alpbProject,{[pairEngine]:{available:true}},pairEngine))
+  for(const changes of [{selected_plan_id:'xtb-gfn2'},{plans:[{...alpbPlan,solvent:'water'}]},
+    {plans:[{...alpbPlan,solvent_zh:'甲醇'}]},{plans:[{...alpbPlan,ready:false}]},{systems:[system,system]},
+    {systems:[{...system,id:'s1',multiplicity:3}]},{structures:[{...alpbProject.structures[0],periodic:true}]}])
+    assert.throws(()=>pairRequest({...alpbProject,...changes},alpbBoot))
+  const hash=createHash('sha256').update(text).digest('hex')
+  const v={...alpbPlan,...req,input_sha256:jobHashes,system_id:'s1',system_name:system.name,atom_count:3,xyz:text,sha256:hash,source_sha256:hash,
+    charge:0,multiplicity:1,point_count:2,media:['gas','alpb'],timeout:600,accuracy:.1,max_iter:250,
+    electronic_temperature_k:300,preview_id:'local'}
+  assert.deepEqual(await checkPairPreview(alpbProject,alpbBoot,v),draftXYZ(text))
+  for(const changes of [{solvent:'water'},{solvent_zh:'水'},{convention:'other'},{sha256:'e'.repeat(64)},
+    {source_sha256:'0'.repeat(64)},{xyz:text.replace('0.9572','0.99')},{medium:'gas',media:['gas','gas']},
+    {media:['alpb','gas']},{point_count:1},{timeout:601},{charge:1},{accuracy:.3},{electronic_temperature_k:299},
+    {max_iter:251},{preview_id:null},{input_sha256:{...jobHashes,gas:jobHashes.alpb}}])
+    await assert.rejects(checkPairPreview(alpbProject,alpbBoot,{...v,...changes}))
+})
+
+test('only a matched complete pair has a signed difference, atom comparison, graph and bounded AI summary',()=>{
+  const point={status:'success',energy_eh:-1,max_force_atom:2,max_force_eh_bohr:.01,atomic_charges_e:[-.9,.5,.4],
+    force_vectors_au:[[.002,0,0],[.008,.006,0],[0,.003,0]]}
+  const r={...alpbPlan,engine:pairEngine,source:pairEngine,plan_id:pairEngine,system_id:'s1',atom_count:3,charge:0,multiplicity:1,
+    run_id:'pair-test-run',geometry_sha256:'f'.repeat(64),source_sha256:'a'.repeat(64),complete:true,status:'success',
+    gas:point,alpb:{...point,energy_eh:-1.001},delta_eh:-.001,delta_kj_mol:-2.62549963948}
+  const proj={...alpbProject,results:[r],figures:[{},r,r]}
+  assert.ok(completePair(proj,r)&&canInterpret(proj,r))
+  assert.equal(initialFigure(proj),1)
+  assert.match(pairReport(proj,r,formatValue,()=>'',1),/pair-delta/)
+  for(const changes of [{delta_kj_mol:2.6255},{delta_eh:.001},{solvent:'water'},{complete:false},{charge:1},{source:'xtb'},
+    {gas:{...point,max_force_atom:3}},{alpb:{...point,status:'failed',summary:'<bad>'}},
+    {gas:{...point,atomic_charges_e:[0,1,0]}},{gas:{...point,force_vectors_au:[]}},{gas:{...point,atomic_charges_e:[NaN,0,1]}}]) {
+    const bad={...r,...changes}
+    assert.ok(!completePair(proj,bad)&&!canInterpret(proj,bad))
+    assert.equal(initialFigure({...proj,results:[bad]}),-1)
+    assert.doesNotMatch(pairReport(proj,bad,formatValue,()=>'',1),/pair-delta|pair-atoms|viewRunFigure|<bad>/)
+  }
+  const summary={engine:r.engine,method:r.method,basis:r.basis,status:'success',complete:true,geometry:'fixed',solvent:r.solvent,
+    convention:r.convention,delta_kj_mol:r.delta_kj_mol,units:{delta_kj_mol:'kJ/mol'},limitations:['测试限定']}
+  const check=(result_summary,extra={})=>verifyResultPreview(proj,r,{mode:'result',run_id:r.run_id,result_summary,evidence_ids:[],
+    messages:[{role:'user',content:JSON.stringify({result_summary,evidence:[],...extra})}]})
+  check(summary)
+  for(const changes of [{solvent:'water'},{energy_eh:-1},{delta_kj_mol:1},{atom_count:3},{units:{delta_kj_mol:'Eh'}}])
+    assert.throws(()=>check({...summary,...changes}))
+  assert.throws(()=>check(summary,{system:'fixture'}))
+  assert.throws(()=>check(summary,{evidence:['item']}))
+})

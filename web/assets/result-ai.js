@@ -1,3 +1,4 @@
+import { completePair, pairEngine } from './alpb.js'
 import { completeFrequencies, frequencyEngine, modeCounts } from './vibrations.js'
 import { validRelaxation } from './precision.js'
 import { btn, engineName, esc } from './ui.js'
@@ -8,6 +9,7 @@ export function canInterpret(p,r) {
   if(!r||r.status!=='success'||r.engine!==r.source||r.comparison||r.association||r.converged===false||
      r.plan_id!==p.selected_plan_id||!r.run_id||r.system_id!=='s1'||p.systems.length!==1||
      p.results.filter(x=>x.run_id===r.run_id).length!==1) return false
+  if(r.engine===pairEngine) return completePair(p,r)
   if(r.engine===frequencyEngine) return completeFrequencies(p,r)
   if(r.engine==='xtb-relax') return validRelaxation(p,r)&&r.calculation_plan_id==='xtb-relax'&&
     ['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)
@@ -19,7 +21,7 @@ export function canInterpret(p,r) {
 }
 const labels={
   precision:'松弛档位',accuracy:'电子精度参数',source_precision:'来源松弛档位',source_force_threshold_eh_bohr:'来源松弛力阈值',
-  engine:'计算引擎',method:'方法',basis:'基组或表示',medium:'环境',geometry:'几何',status:'状态',
+  solvent:'规范溶剂名',convention:'溶剂模型约定',engine:'计算引擎',method:'方法',basis:'基组或表示',medium:'环境',geometry:'几何',status:'状态',
   atom_count:'原子数',charge:'总电荷',multiplicity:'自旋多重度',converged:'收敛',reference:'参考态',
   energy_eh:'总能',electronic_temperature_k:'电子温度',max_force_atom:'最大力原子序号',
   max_force_eh_bohr:'最大力',rms_gradient_eh_bohr:'梯度均方根',homo_eh:'HOMO 能量',lumo_eh:'LUMO 能量',
@@ -66,6 +68,11 @@ export function verifyResultPreview(p,r,view) {
        limitations.some(t=>typeof t!=='string')||'system' in payload||!Array.isArray(payload.evidence)||payload.evidence.length||
        !Array.isArray(view.evidence_ids)||view.evidence_ids.length)
       throw Error('核验摘要与本机核验结果不一致或包含额外内容。')
+  }
+  if(r.engine===pairEngine) {
+    const expected={engine:r.engine,method:r.method,basis:r.basis,status:'success',complete:true,
+      geometry:'fixed',solvent:r.solvent,convention:'gsolv',delta_kj_mol:r.delta_kj_mol}
+    return checkAggregate(expected,{delta_kj_mol:'kJ/mol'})
   }
   if(r.engine==='xtb-batch'&&r.batch_source==='distance') {
     const expected={engine:r.engine,batch_source:'distance',method:r.method,basis:r.basis,status:r.status,
