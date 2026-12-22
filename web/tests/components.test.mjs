@@ -131,7 +131,7 @@ test('user and candidate data are text, downloads are local',()=>{
 import { fragmentGroups, structureFormat } from '../assets/model.js'
 import { atomRows, atomicTable, planStatus } from '../assets/pages.js'
 import { dateRange, queryDraft, searchOptions, checkTarget, official } from '../assets/discovery.js'
-import { decodeBibliography, libraryMatches, libraryIds, libraryChanged, importForm } from '../assets/library.js'
+import { decodeBibliography, filterTitle, libraryForm, readLibraryFilter, libraryMatches, libraryIds, libraryChanged, importForm } from '../assets/library.js'
 import { candidatePanel } from '../assets/evidence.js'
 
 test('compact fragment ranges preserve order and reject repetition and unbounded input',()=>{
@@ -316,4 +316,43 @@ test('catalog toggles one term, previews actual shared sources and only accepts 
   for(const url of [target+'?query=bad',target+'#hash',target.replace('api.','evil@api.'),
     target.replace('api.','other.'),target.replace('test','another'),target.replace('/works/','/other/')])
     assert.ok(!validDoiPreview(preview(url)))
+})
+
+test('Han characters in a title say nothing about language or journal origin',()=>{
+  const records=Array.from({length:6},(_,i)=>({title:'锂离子 · 示例 '+i,language:'unknown',domestic:true,
+    sources:['cn_crossref'],year:2025,rankings:{jcr:[]}}))
+  const before=structuredClone(records)
+  const criteria={titleHan:true,keyword:'  锂离子 ',domestic:'true',sources:['cn_crossref'],
+    period:'custom',date_from:'2025-01-01',date_to:'2025-12-31',scheme:'jcr',ranks:['unknown']}
+  assert.equal(records.filter(r=>libraryMatches(r,criteria)).length,6)
+  assert.equal(records.filter(r=>libraryMatches(r,{...criteria,language:'zh'})).length,0)
+  for(const change of [{domestic:'unknown'},{ranks:['Q2']},{sources:['cnjournals']},{date_from:'2026-01-01'}])
+    assert.equal(records.filter(r=>libraryMatches(r,{...criteria,...change})).length,0)
+  assert.deepEqual(records,before)
+  assert.ok(libraryMatches({title:'Li-ion 𠀀',language:'en',domestic:false},{titleHan:true,language:'en',domestic:'false'}))
+  assert.ok(libraryMatches({title:'配位'},{titleHan:true,language:'unknown',domestic:'unknown'}))
+  assert.ok(!libraryMatches({title:'Li-ion （α）',language:'zh',domestic:true,authors:['张三']},{titleHan:true}))
+  assert.ok(!libraryMatches({},{titleHan:true}))
+})
+test('local keyword is one literal substring in title, individual author or DOI with safe filter summary and reset',()=>{
+  const record={title:'Na+ Complex （结构）',authors:['Test, A','B. Baker'],doi:'10.5555/TEST-a',
+    journal:'Other journal',relevance:'unrelated evidence'}
+  for(const keyword of ['  nA+ cOM  ','BAke','  5555/test-A','结构','   ']) assert.ok(libraryMatches(record,{keyword}))
+  for(const keyword of ['other journal','unrelated','a b.','.*','10.5555/TEST-b']) assert.ok(!libraryMatches(record,{keyword}))
+  assert.ok(!libraryMatches({},{keyword:'missing'}))
+  const input=new FormData()
+  input.set('keyword','  <tag> a&B  ')
+  input.set('titleHan','on')
+  input.set('language','unknown')
+  const filter=readLibraryFilter(input)
+  assert.equal(filter.keyword,'<tag> a&B')
+  assert.equal(filter.titleHan,true)
+  assert.match(filterTitle(filter),/关键词「<tag> a&B」 · 题名含汉字 · 全文语种未知/)
+  const form=libraryForm(p,filter)
+  assert.match(form,/value="&lt;tag&gt; a&amp;B"/)
+  assert.match(form,/name="titleHan" checked/)
+  const empty=readLibraryFilter(new FormData())
+  assert.ok(!empty.titleHan&&!empty.keyword)
+  assert.equal(filterTitle(empty),filterTitle({}))
+  assert.doesNotMatch(libraryForm(p,{}),/name="titleHan" checked/)
 })

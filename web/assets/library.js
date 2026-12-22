@@ -14,18 +14,23 @@ const select=(title,name,options,value,all=true)=>`<label>${title}<select name="
 const zoneLabel=(z,id)=>id==='unknown'?'未分区或未知':z==='jcr'?id:id+' 区'
 const origin=ref=>String(ref.domestic??'unknown')
 const language=ref=>ref.language||'unknown'
+const languageLabel=id=>id==='unknown'?'全文语种未知':languages[id]?'全文语种为'+languages[id]:''
+const hanInTitle=/[\p{Unified_Ideograph}\u3007\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/u
 const type=ref=>ref.document_type||'unknown'
 const sources=ref=>ref.sources?.length?ref.sources:['unknown']
 const sourceTitle=id=>id==='unknown'?'来源未知':sourceName(id)
 export const rankingRows=(ref,scheme)=>(ref.rankings?.[scheme]||[]).filter(row=>
   row.year&&row.category&&row.source&&(scheme!=='cas'||Number(row.year)<=2025))
 export function classifications(ref) {
-  return [languages[language(ref)],domestic[origin(ref)],types[type(ref)]].filter(Boolean).join(' · ')
+  return [languageLabel(language(ref)),domestic[origin(ref)],types[type(ref)]].filter(Boolean).join(' · ')
 }
 export function libraryMatches(ref,f={},today) {
   if(f.language&&f.language!==language(ref)||f.domestic&&f.domestic!==origin(ref)||f.type&&f.type!==type(ref)) return false
   if(f.sources?.length&&!sources(ref).some(id=>f.sources.includes(id))) return false
   if(f.journal&&!String(ref.journal||'').toLowerCase().includes(f.journal.toLowerCase())) return false
+  if(f.titleHan&&!hanInTitle.test(ref.title||'')) return false
+  const keyword=f.keyword?.trim().toLowerCase()
+  if(keyword&&![ref.title,ref.doi,...(ref.authors||[])].some(value=>value?.toLowerCase().includes(keyword))) return false
   if(f.period&&f.period!=='all') {
     const {date_from,date_to}=f.period==='custom'?f:dateRange(f.period,today)
     // Only compare the precision actually present in the metadata.
@@ -40,20 +45,28 @@ export function libraryMatches(ref,f={},today) {
 }
 export function filterTitle(f={}) {
   return [f.period==='custom'?`${f.date_from} 至 ${f.date_to}`:periods[f.period||'all'],
-    languages[f.language],domestic[f.domestic],types[f.type],f.journal,
+    f.keyword?.trim()&&`关键词「${f.keyword.trim()}」`,f.titleHan&&'题名含汉字',
+    languageLabel(f.language),domestic[f.domestic],types[f.type],f.journal&&`刊名「${f.journal}」`,
     ...(f.sources||[]).map(sourceTitle),
     f.scheme?schemes[f.scheme]+' '+f.ranks.map(id=>zoneLabel(f.scheme,id)).join(' / '):'分区不限'
   ].filter(Boolean).join(' · ')
 }
 export function libraryForm(p,f) {
   const options=[...new Set(p.literature.flatMap(sources))]
-  return `<form id="library-filter" class="stack">
+  return `<form id="library-filter" class="stack" autocomplete="off">
+    <label>本地关键词 <span class="optional">题名、作者或 DOI</span>
+      <input name="keyword" type="search" spellcheck="false" autocapitalize="off" autocorrect="off"
+        value="${esc(f.keyword)}" placeholder="输入任意片段，不区分大小写"></label>
+    <div class="row wrap">
+      <label class="check"><input type="checkbox" name="titleHan" ${f.titleHan?'checked':''}>题名含汉字</label>
+      <small>仅检查题名，不推断全文语种或期刊归属。</small>
+    </div>
     <div class="line">${periodPicker(f.period||'all','name="period"')}${select('文章类型','type',types,f.type)}</div>
     <div class="line" id="custom-dates" ${f.period==='custom'?'':'hidden'}>
       <label>开始日期<input type="date" name="date_from" value="${esc(f.date_from)}"></label>
       <label>结束日期<input type="date" name="date_to" value="${esc(f.date_to)}"></label>
     </div>
-    <div class="line">${select('语种','language',languages,f.language)}${select('期刊归属','domestic',domestic,f.domestic)}</div>
+    <div class="line">${select('全文语种','language',languages,f.language)}${select('期刊归属','domestic',domestic,f.domestic)}</div>
     <label>刊名关键词<input name="journal" type="search" maxlength="250" value="${esc(f.journal)}" placeholder="输入部分中文或英文刊名"></label>
     ${options.length?`<div><strong>题录来源 <span class="optional">可多选，留空不限</span></strong>
       <div class="row wrap filter-list">${options.map(id=>`<label class="check"><input type="checkbox" name="sources" value="${esc(id)}"
@@ -65,7 +78,7 @@ export function libraryForm(p,f) {
         ${values.map(id=>`<label class="check"><input type="checkbox" name="${scheme}" value="${id}" ${f.scheme===scheme&&f.ranks.includes(id)?'checked':''}>${zoneLabel(scheme,id)}</label>`).join('')}
       </div>`).join('')}
     </div>
-    <small>只在当前题录中筛选。年、月不完整时按题录提供的日期精度比较。期刊归属未知时不推断国别。中科院大类仅使用截至 2025 年的版本。</small>
+    <small>筛选仅在本机进行。全文语种和期刊归属以题录信息为准，日期按已有精度比较。中科院大类仅使用截至 2025 年的版本。</small>
     <div class="row between">${btn('resetLibrary','清空筛选','reset','text')}<button type="submit" class="primary">应用筛选</button></div>
   </form>`
 }
@@ -75,7 +88,8 @@ export function readLibraryFilter(data) {
   const period=get('period'),date_from=get('date_from'),date_to=get('date_to')
   if(scheme&&!ranks.length) throw Error('请至少选择一个区间，或将分区切换为不限。')
   if(period==='custom'&&(!date_from||!date_to||date_from>date_to)) throw Error('请确认自定义日期已填完，开始日期不晚于结束日期。')
-  return {scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
+  return {keyword:get('keyword'),titleHan:data.has('titleHan'),
+    scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
     domestic:get('domestic'),journal:get('journal'),sources:data.getAll('sources')}
 }
 export const libraryIds=(p,library)=>p.literature.filter(r=>r.bibliography_exportable===true&&r.plan_id===p.selected_plan_id&&library.ids.has(r.id)).map(r=>r.id)

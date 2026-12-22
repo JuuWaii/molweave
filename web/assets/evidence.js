@@ -201,7 +201,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
             ${btn('pageLibrary',allChecked?'取消本页选择':'选择本页可导出项','check','text',visible.length?'':'disabled')}
           </div>
           <small>${items.length} 条 · ${filter.selected?'仅看已选书目':esc(filterTitle(filter))}</small>
-          <small>可按来源、时间、语种、国内期刊、类型、刊名与分区筛选。未核实题录仅供查阅。</small>
+          <small>本机可搜题名、作者或 DOI。「题名含汉字」可与全文语种、期刊归属、分区等条件叠加。未核实题录仅供查阅。</small>
         </div>`:`<div class="filters">
         ${Object.entries(schemes).map(([key,title])=>`<div class="filter ${key===scheme?'current':''}">
           <label><input type="radio" name="scheme" value="${key}" ${key===scheme?'checked':''}>${title}</label>
