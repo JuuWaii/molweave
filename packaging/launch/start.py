@@ -24,6 +24,20 @@ def verify_files():
     print(f"SHA-256 OK ({len(files)} files)")
 
 
+def check_frequency_math(np):
+    """Exercise the bundled LAPACK routines on a small matrix, without an engine."""
+    matrix = np.array([[2.0, 1.0], [1.0, 2.0]])
+    q, r = np.linalg.qr(matrix)
+    values, vectors = np.linalg.eigh(matrix)
+    if not (
+        np.allclose(q @ r, matrix)
+        and np.allclose(np.linalg.svd(matrix, compute_uv=False), [3.0, 1.0])
+        and np.allclose(values, [1.0, 3.0])
+        and np.allclose((vectors * values) @ vectors.T, matrix)
+    ):
+        raise RuntimeError("频率分析所需的 NumPy 线性代数自检失败，请核对便携包。")
+
+
 def check():
     from io import BytesIO
 
@@ -42,6 +56,7 @@ def check():
         compute,
         curation,
         ensemble,
+        frequencies,
         literature,
         solid,
         visual,
@@ -57,19 +72,31 @@ def check():
         cnjournals.preview,
         cnjournals.search,
         cnjournals.catalog,
+        cnjournals.match_journal,
         chemistry.propose_plans,
         chemistry.xtb_ready,
         chemistry.batch_xtb_plan,
         chemistry.relax_xtb_plan,
+        chemistry.frequency_xtb_plan,
+        chemistry.xtb_frequency_example,
         chemistry.xtb_relax_example,
         chemistry.xtb_batch_example,
         ensemble.prepare_xtb_frames,
         ensemble.compare_xtb,
         ensemble.prepare_relaxation,
         ensemble.summarize_relaxation,
+        ensemble.summarize_frequencies,
+        ensemble.render_frequency_mode,
+        ensemble.displace_frequency_mode,
+        frequencies.register,
         compute.run_xtb_batch,
         compute.run_xtb_relaxation,
+        compute.run_xtb_frequencies,
+        compute.verify_xtb_relaxation,
+        compute.verify_xtb_frequencies,
         cnjournals.preview_crossref,
+        cnjournals.preview_doaj,
+        cnjournals.search_doaj,
         literature.preview_dois,
         literature.lookup_dois,
         compute.write_xtb_inputs,
@@ -88,6 +115,7 @@ def check():
     Image.new("RGB", (4, 4)).save(buffer, format="PNG")
     if Chem.MolFromSmiles("O").GetNumAtoms() != 1 or np.dot([1, 2], [3, 4]) != 11:
         raise RuntimeError("RDKit or NumPy check failed")
+    check_frequency_math(np)
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

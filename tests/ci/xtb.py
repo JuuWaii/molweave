@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "release"))
@@ -78,10 +79,35 @@ def install(root, bundles, commit):
     return exe
 
 
+def check_browser_inputs(app, path, commit, target, fixtures):
+    """Reject a stale checkout or mismatched source ZIP before executing browser scripts."""
+    source = path.with_name(path.name.removesuffix(f"-{target}.zip") + "-source.zip")
+    if not source.exists():
+        # Standalone local portable checks remain possible. Linux CI builds both ZIPs.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise ValueError("浏览器验收任务缺少本次构建的配套源码包")
+        return
+    bundle.check_digest(source)
+    meta = bundle.verify(source)
+    if meta["commit"] != commit or meta["target"] != "source":
+        raise ValueError("浏览器测试的源码包与目标提交不一致")
+    with ZipFile(source) as archive:
+        manifest = json.loads(archive.read("MolWeave/MANIFEST.json"))
+    native_files = json.loads((app / "MANIFEST.json").read_bytes())
+    for name in manifest.keys() | native_files.keys():
+        if bundle.selected(name) and manifest.get(name) != native_files.get(name):
+            raise ValueError(f"源码包与实测包应用文件不同 {name}")
+    for fixture in fixtures:
+        name = fixture.relative_to(app).as_posix()
+        if bundle.inputs.digest(fixture) != manifest.get(name):
+            raise ValueError(f"浏览器测试脚本或数据与源码包不同 {name}")
+
+
 def browser_checks(root, bundles, commit, interpreter):
     """Use the ZIP's application, assets, dependencies and interpreter in a fresh profile."""
     root.mkdir()
-    native.install(bundles, root, native.native_target(), commit)
+    target = native.native_target()
+    native.install(bundles, root, target, commit)
     app = root / "MolWeave"
     tests = app / "web/tests"
     tests.mkdir(parents=True)
@@ -98,14 +124,23 @@ def browser_checks(root, bundles, commit, interpreter):
     (app / fixture.parent).mkdir(parents=True)
     shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
     scripts = HERE.parents[1] / "web/tests"
-    for name in ("offline_service.py", "advanced.cjs", "referrer.cjs", "browser.cjs", "workflows.cjs"):
+    for name in (
+        "offline_service.py",
+        "advanced.cjs",
+        "frequencies.cjs",
+        "referrer.cjs",
+        "browser.cjs",
+        "workflows.cjs",
+    ):
         shutil.copyfile(scripts / name, tests / name)
-    # The advanced workflow returns early. Run the original workflow separately.
+    check_browser_inputs(app, bundles, commit, target, [app / fixture, *tests.iterdir()])
+    # Each optional branch returns early. Keep all three workflow runs independent.
     for script, options, flags in (
         ("referrer.cjs", ["chromium"], {"MW_WEB_FIXTURE": "1"}),
         ("browser.cjs", [], {}),
         ("workflows.cjs", ["chromium"], {}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ADVANCED": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_FREQUENCIES": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

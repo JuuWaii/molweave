@@ -77,22 +77,66 @@ def test_dont_issue_receipts_on_failure(tmp_path, monkeypatch, failure):
     assert not folder.exists()
 
 
-def test_browser_checks_cover_original_and_advanced_workflows(tmp_path, monkeypatch):
+def test_browser_checks_cover_original_advanced_and_frequency_workflows(tmp_path, monkeypatch):
     calls = []
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(xtb.native, "native_target", lambda: "linux-x86_64")
     monkeypatch.setattr(xtb.native, "install", lambda *args: None)
 
     def capture(command, *, env, cwd, check, timeout):
         assert check and timeout > 0 and command[1].is_file()
         assert (cwd / "web/tests/advanced.cjs").is_file()
+        assert (cwd / "web/tests/frequencies.cjs").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
-        calls.append((command[1].name, env.get("MW_WEB_FIXTURE"), env.get("MW_WEB_ADVANCED")))
+        flags = ("MW_WEB_FIXTURE", "MW_WEB_ADVANCED", "MW_WEB_FREQUENCIES")
+        calls.append((command[1].name, *(env.get(key) for key in flags)))
 
     monkeypatch.setattr(xtb.subprocess, "run", capture)
     xtb.browser_checks(tmp_path / "临时 UI", tmp_path, "1" * 40, tmp_path / "interpreter")
     assert calls == [
-        ("referrer.cjs", "1", None),
-        ("browser.cjs", None, None),
-        ("workflows.cjs", None, None),
-        ("workflows.cjs", None, "1"),
+        ("referrer.cjs", "1", None, None),
+        ("browser.cjs", None, None, None),
+        ("workflows.cjs", None, None, None),
+        ("workflows.cjs", None, "1", None),
+        ("workflows.cjs", None, None, "1"),
     ]
+
+
+def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    target = tmp_path / "MolWeave-0.5.0-111111111111-linux-x86_64.zip"
+    with pytest.raises(ValueError, match="配套源码包"):
+        xtb.check_browser_inputs(tmp_path, target, "1" * 40, "linux-x86_64", [])
+
+
+@pytest.mark.parametrize("change", ["none", "commit", "application", "script", "missing", "sidecar"])
+def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change):
+    from zipfile import ZipFile
+
+    app = tmp_path / "MolWeave"
+    script = app / "web/tests/advanced.cjs"
+    script.parent.mkdir(parents=True)
+    script.write_bytes(b"published test fixture")
+    native = {"web/assets/app.js": sha256(b"app").hexdigest()}
+    (app / "MANIFEST.json").write_bytes(xtb.bundle.encoded(native))
+    manifest = {**native, "web/tests/advanced.cjs": xtb.bundle.inputs.digest(script)}
+    commit = "1" * 40
+    source = tmp_path / "MolWeave-0.5.0-111111111111-source.zip"
+    target = tmp_path / "MolWeave-0.5.0-111111111111-linux-x86_64.zip"
+    if change == "application":
+        manifest["web/assets/app.js"] = sha256(b"new app").hexdigest()
+    if change == "script":
+        script.write_bytes(b"later checkout")
+    if change == "missing":
+        del manifest["web/tests/advanced.cjs"]
+    with ZipFile(source, "x") as archive:
+        archive.writestr("MolWeave/MANIFEST.json", xtb.bundle.encoded(manifest))
+    digest = "0" * 64 if change == "sidecar" else xtb.bundle.inputs.digest(source)
+    source.with_suffix(".zip.sha256").write_bytes(f"{digest}  {source.name}\n".encode())
+    meta = {"commit": "2" * 40 if change == "commit" else commit, "target": "source"}
+    monkeypatch.setattr(xtb.bundle, "verify", lambda path: meta)
+    if change == "none":
+        xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])
+    else:
+        with pytest.raises(ValueError):
+            xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])

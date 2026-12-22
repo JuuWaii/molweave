@@ -73,6 +73,15 @@ def test_check_does_not_start_server(launcher, monkeypatch):
     assert calls == ["files", "check"]
 
 
+def test_frequency_math_checks_lapack_result_and_vectors(launcher, monkeypatch):
+    import numpy as np
+
+    launcher.check_frequency_math(np)
+    monkeypatch.setattr(np.linalg, "eigh", lambda matrix: (np.array([1.0, 3.0]), np.eye(2)))
+    with pytest.raises(RuntimeError, match="线性代数"):
+        launcher.check_frequency_math(np)
+
+
 def test_bound_address_is_browser_target(launcher, monkeypatch, capsys, tmp_path):
     import uvicorn
 

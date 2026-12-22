@@ -353,6 +353,23 @@ def test_curation_does_not_package_personal_bibliographies():
 
 
 @pytest.mark.parametrize(
+    "path",
+    [
+        "molweave/literature/response.json",
+        "molweave/compute/atomic-masses.csv",
+        "molweave/ensemble/mode.xyz",
+        "molweave/chemistry/vibration-reference.json",
+        "tests/compute/evidence/xtb-frequencies/extra.xyz",
+        "tests/compute/evidence/xtb-frequencies/project.json",
+    ],
+)
+def test_new_scientific_data_require_review(path):
+    assert not bundle.selected(path)
+    with pytest.raises(ValueError, match=path):
+        bundle.check_resources([path])
+
+
+@pytest.mark.parametrize(
     "name",
     [
         "rdkit/Data/Fonts/Amadeus.ttf",
@@ -460,8 +477,13 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/chemistry/batch.py",
         "molweave/library.py",
         "molweave/relaxation.py",
+        "molweave/frequencies.py",
+        "molweave/chemistry/frequencies.py",
         "molweave/chemistry/relaxation.py",
         "molweave/compute/_opt_worker.py",
+        "molweave/compute/_freq_worker.py",
+        "molweave/compute/_frequencies.py",
+        "molweave/compute/_harmonic.py",
         "molweave/compute/_optimize.py",
         "molweave/curation/__init__.py",
         "molweave/curation/README.md",
@@ -469,14 +491,22 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/curation/requirements.txt",
         "molweave/ensemble/_batch.py",
         "molweave/ensemble/_relax_plots.py",
+        "molweave/ensemble/_frequency_plots.py",
+        "molweave/ensemble/_frequency_data.py",
+        "molweave/ensemble/_frequencies.py",
         "molweave/ensemble/_relaxation.py",
         "molweave/ensemble/_comparison.py",
         "molweave/literature/doi.py",
+        "molweave/literature/doaj.py",
         "molweave/cnjournals/_crossref.py",
         "web/assets/batch.js",
+        "web/assets/catalog.js",
+        "web/assets/frequency.js",
         "web/assets/curation.js",
         "web/assets/library.js",
         "web/assets/relax.js",
+        "web/assets/switch.js",
+        "web/assets/vibrations.js",
         "web/assets/result-ai.js",
     ],
 )
@@ -491,20 +521,30 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/release/xtb_batch.py": b"# test",
         "tests/release/xtb_relax.py": b"# test",
         "tests/release/curation.py": b"# test",
+        "tests/release/recompute.py": b"# test",
+        "tests/release/xtb_frequencies.py": b"# test",
+        "tests/release/project_guards.py": b"# test",
         "tests/ci/xtb-linux-arm64.txt": b"@EXPLICIT",
         "web/tests/workflows.cjs": b"// test",
         "web/tests/advanced.cjs": b"// test",
+        "web/tests/frequencies.cjs": b"// test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
         "tests/compute/evidence/xtb-relax/s1-xtb-relax.out": b"fixture",
         "tests/compute/evidence/xtb-relax/s1-xtb-relax-job.json": b"{}",
+        "tests/compute/evidence/xtb-frequencies/geometry.xyz": b"fixture",
+        "tests/compute/evidence/xtb-frequencies/s1-xtb-frequencies-job.json": b"{}",
+        "tests/compute/evidence/xtb-frequencies/s1-xtb-frequencies.out": b"fixture",
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
     assert all(bundle.developer_file(n) and not bundle.selected(n) for n in dev)
+    bundle.check_resources(dev)
     for name in [
         "tests/private.key",
         "web/tests/node_modules/pkg/index.cjs",
         "tests/home.json",
+        "tests/compute/evidence/xtb-frequencies/private.xyz",
+        "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",
         "projects/data.py",

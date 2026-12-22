@@ -46,6 +46,7 @@ REQUIRED = {
     "molweave/bibliography/_tagged.py",
     "molweave/chemistry/tight_binding.py",
     "molweave/chemistry/relaxation.py",
+    "molweave/chemistry/frequencies.py",
     "molweave/curation/_fields.py",
     "molweave/curation/requirements.txt",
     "molweave/cnjournals/_catalog.py",
@@ -55,6 +56,9 @@ REQUIRED = {
     "molweave/compute/_xtb.py",
     "molweave/compute/_xtb_worker.py",
     "molweave/compute/_opt_worker.py",
+    "molweave/compute/_freq_worker.py",
+    "molweave/compute/_frequencies.py",
+    "molweave/compute/_harmonic.py",
     "molweave/compute/_optimize.py",
     "molweave/compute/requirements-xtb.txt",
     "molweave/literature/query.py",
@@ -62,18 +66,27 @@ REQUIRED = {
     "molweave/batches.py",
     "molweave/library.py",
     "molweave/relaxation.py",
+    "molweave/frequencies.py",
     "molweave/ensemble/_batch.py",
     "molweave/ensemble/_relax_plots.py",
+    "molweave/ensemble/_frequency_plots.py",
+    "molweave/ensemble/_frequency_data.py",
+    "molweave/ensemble/_frequencies.py",
     "molweave/ensemble/_relaxation.py",
     "molweave/chemistry/batch.py",
     "molweave/cnjournals/_crossref.py",
     "molweave/ensemble/_comparison.py",
     "web/assets/batch.js",
+    "web/assets/catalog.js",
     "web/assets/curation.js",
+    "web/assets/frequency.js",
     "web/assets/library.js",
     "web/assets/relax.js",
+    "web/assets/switch.js",
+    "web/assets/vibrations.js",
     "web/assets/result-ai.js",
     "molweave/literature/doi.py",
+    "molweave/literature/doaj.py",
     "molweave/attribution.py",
     "molweave/records.py",
     "molweave/consent.py",
@@ -154,16 +167,31 @@ def selected(name):
     }
 
 
+FREQUENCY_FIXTURES = "tests/compute/evidence/xtb-frequencies/"
+
+
 def check_resources(names):
     for name in names:
         p = PurePosixPath(name)
+        if name.startswith(FREQUENCY_FIXTURES) and not developer_file(name):
+            raise ValueError(f"请核实新增频率回放数据和来源 {name}")
         if (
-            name.startswith(("molweave/cnjournals/", "molweave/bibliography/", "molweave/curation/"))
+            name.startswith(
+                (
+                    "molweave/cnjournals/",
+                    "molweave/bibliography/",
+                    "molweave/curation/",
+                    "molweave/literature/",
+                    "molweave/chemistry/",
+                    "molweave/compute/",
+                    "molweave/ensemble/",
+                )
+            )
             and not selected(name)
             and "__pycache__" not in p.parts
             and not any(part.startswith(".") for part in p.parts)
         ):
-            raise ValueError(f"请核实新增文献数据资源及其再分发许可 {name}")
+            raise ValueError(f"请核实新增数据资源及其再分发许可 {name}")
 
 
 def git(*args):
@@ -176,6 +204,9 @@ DEV_FILES = {
     "requirements-dev.txt",
     ".github/workflows/ci.yml",
     "docs/workbench.png",
+    FREQUENCY_FIXTURES + "geometry.xyz",
+    FREQUENCY_FIXTURES + "s1-xtb-frequencies-job.json",
+    FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
     "tests/release/glyme.json",
     "tests/visual/spectra.json",
     "tests/ci/package.json",
@@ -187,6 +218,8 @@ def developer_file(name):
     """Reviewed development files in the source ZIP only, never in the portable runtime."""
     if name in DEV_FILES:
         return True
+    if name.startswith(FREQUENCY_FIXTURES):
+        return False
     p = PurePosixPath(name)
     if any(
         part.startswith(".") or part in {"__pycache__", "node_modules", "projects"} for part in p.parts
