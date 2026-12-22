@@ -1,6 +1,6 @@
-# 构象筛查、多帧 XYZ 统计与批量单点比较
+# 构象筛查、多帧 XYZ 统计、批量单点与局部松弛分析
 
-复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计与批次预览可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
+复用项目的 Python 3.11/3.12、RDKit、NumPy、Pillow 和 visual 画布及文件输出器。构象筛查、结构统计、批次与松弛预览可在便携版离线使用。单独安装依赖用 `python -m pip install -r molweave/ensemble/requirements.txt`。本模块不联网，不探测或启动外部模拟器。批量单点和局部松弛实算由[计算模块](../compute/README.md)在用户逐次授权后调用已配置的 tblite。
 
 ## 接入
 
@@ -28,6 +28,19 @@
 
 全批通过时按 `(Eᵢ − min E) × 2625.49964` 换算相对能（kJ/mol），内部采用 [NIST CODATA 2022](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) 的 Hartree 焦耳值乘阿伏伽德罗常数再除以 1000。表中 `energy_rank` 仅按数值排序。`closest_gap_kj_mol` 给出与其他帧最小能差，`close_pair_le_1_kj_mol=1` 提醒复核相差不超过 1 kJ/mol 的帧。此阈值仅用于提示，无法估算方法误差或判定稳定性。另导出相对能与力的 PNG/SVG 图、`s1-xtb-batch-lowest.xyz`、正交双视图及几何测量表。精确并列时导出首个同能帧。最低帧仅限所选固定输入几何，未经 xTB 优化或频率验证，不能据此推断全局最低点、自由能、布居或速率。
 
+## GFN2-xTB 气相局部松弛
+
+`prepare_relaxation(project, *, source, batch=None, text=None, frame_index=None)` 复核当前方案、原子顺序、坐标与电子态，限单个非周期、2–96 原子的有限单重态体系。返回 `xyz`、`atom_count`、`source_index` 和 `warnings`，不执行计算。
+
+- `source="structure"` 从已选择 `xtb-gfn2` 的原结构取坐标，不接收其他起点参数。
+- `source="batch"` 由上层核验项目、批次和来源文件归属及摘要，传入完整成功的批次结果 `batch`、归档 `input/frames.xyz` 的原样 UTF-8 文本，以及从 1 开始的批次帧号 `frame_index`。本模块再验证整批及每帧摘要、结构、顺序与能量一致性。原代表 3、1、2 按此顺序计算时，选批次第 1 帧会返回 `source_index=3`。只复用几何，起点能量与力重新计算。
+
+`summarize_relaxation(project, plan, out_dir, *, xyz, result)` 接收 `chemistry.relax_xtb_plan` 子计划、独立空目录、授权起点和计算模块的单条原始记录。返回 `{files, figures, results, warnings}`，上层另存逐原子力和完整记录。步 0 是实际初始评估，之后只计 L-BFGS 已接受的移动，评估总数另含回溯试探。步号没有物理时间含义。
+
+- `trajectory.csv` 逐点给出总能（Eh）、相对起点能差（kJ/mol）、最大原子力及其序号、3N 个力分量的均方根（Eh/bohr）、对齐 RMSD、示踪距离及变化（Å）和对应 XYZ 的 SHA-256。原子从 1 编号。
+- `initial.xyz`、`trajectory.xyz` 和末点均保留原坐标。电子收敛且几何收敛通过、最大原子力矢量模长 ≤ 0.0005 Eh/bohr 时才生成 `relaxed.xyz`。未收敛时 `last.xyz` 和结果中的末次数值仅供诊断。仅有起点时保留单点，初始评估失败时仅有输入、空表头和状态说明，数值缺项为 null。多点时可在 VMD 手动加载同目录的 `s1-relaxation.tcl`，仅查看原子。
+- `s1-relaxation`、`s1-relaxation-geometry` 的 PNG/SVG 展示能量和力、共用标尺的几何对照。全原子等权 Kabsch 刚体对齐至起点，排除镜像。示踪距离优先在起点 3.5 Å 内涉及 Li、Na、K、Mg、Ca 的非氢对中选首尾变化最大者，再依次考虑其他非氢近邻、任意近邻和最近对。变化小于 10⁻¹⁰ Å 时选该组最近对。固定该对贯穿整段，不能据此判定成键。未经频率核验，不能确认极小值、全局稳定性或自由能。
+
 ## 导入统计
 
 普通分子、非周期聚合物或材料。输入为 UTF-8 四列 XYZ，坐标单位 Å，帧间原子数、顺序和元素须与准备结构一致。每帧保留一行注释，可空。上限 16 MiB、2–2000 帧、每帧 2–20000 原子、累计 25 万行坐标。请先展开周期边界并核实编号。同元素互换、隐含周期条件和实际时间间隔无法从普通 XYZ 确认。
@@ -41,3 +54,5 @@
 运行 `python -m pytest tests/ensemble tests/core/test_workbench.py::test_rdkit_then_multiframe_analysis`。macOS arm64、Python 3.11、RDKit 2026.09.3 下通过丁烷实算和 SDF 复算、手性与双键回读、刚体运动及镜像、手工位移水二聚体、失败与上限、API 授权及 ZIP 集成测试。未在该岗位实测原生 Windows、Linux 或真实 VMD。
 
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
+
+松弛测试见 `tests/ensemble/test_relaxation.py`。同一实算开关下，已用四水合锂验证达到力阈值及限制为 1 步时的未收敛输出。另在本机通过工作台接口验证聚醚锂 XYZ 批次和乱序丁烷代表批次的指定帧、ZIP 及收敛结构回读。合成记录只用于检查字段、数值边界、状态和绘图。
