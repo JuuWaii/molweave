@@ -4,7 +4,8 @@
 
 - `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
-- `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。
+- `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600, scan=None)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。仅刚性两片段距离序列传入 scan。
+- `verify_xtb_distance(project, plan, *, frames, scan, results, jobs, logs, raw_outputs)` 离线重建距离序列，逐帧复核成功批次，不启动计算。通过时返回 None，缺失、不完整或记录不一致时抛出 ValueError。
 - `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600, precision="standard")` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
@@ -72,6 +73,14 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 2. 明确授权后将原项目、子计划和规范 `frames` 传给 `run_xtb_batch`。执行前重新核对全批电子态、元素顺序、非周期边界与接触距离。各帧串行启动独立进程，使用不同临时目录，重复坐标也逐一计算。整批共用 1–600 秒时限。
 3. 每帧文件前缀为 `s1-xtb-f01` 至 `s1-xtb-f08`。按帧保存 XYZ、上述单点产物和可用诊断。输入 `-job.json` 包含帧序号与规范 XYZ 的 SHA-256，日志和原始数值均记录该 JSON 的 SHA-256。单独复算时将该帧的输入复制为新空目录内的 `job.json`，按单点配置在该目录运行独立解释器 `-I -B -u` 加可信 `_xtb_worker.py` 的绝对路径，核对标准输出及 `done.json`。
 4. 将整批 results 和来源序号传给 `ensemble.compare_xtb`。超时、启动失败、未收敛或摘要不符的帧标为 failed，未启动的帧保留输入及原因。任何一帧失败都不产生全批最低帧、排序或相对能。
+
+### 刚性两片段距离序列
+
+选择 `xtb-gfn2`，在单份非周期 XYZ 中声明两组互斥、覆盖全部原子的非共价片段。水二聚体示例用 `scan={"anchor_a": 1, "anchor_b": 4, "start_angstrom": 2.6, "stop_angstrom": 3.8, "count": 7}`。锚原子按全体系从 1 编号。固定第一片段，沿原 A→B 方向整体平移第二片段。锚距 1–20 Å，等间隔递增，步长至少 0.01 Å，含端点共 3–8 帧。仍适用 2–256 原子、全批至多 1024 个原子位置与 600 秒总时限。
+
+使用 `chemistry.distance_xtb_plan(project)` 和 `ensemble.prepare_distance_frames(project, scan=scan)` 预览。另行授权后，将同一 scan、方案及规范帧列表交给 `run_xtb_batch`。计算前重建全部帧，逐个核对实际坐标、顺序及锚距。每帧的 `-job.json` 在原有字段上增加来源、原始 XYZ 摘要、采样参数与实际距离。用 `ensemble.compare_xtb(..., source="distance", scan=scan)` 比较同一气相、电荷和电子态下的固定几何总能。最低采样点不代表平衡距离或结合能，最大原子力也不等于整片段沿扫描方向的合力。选帧后另行松弛会解除距离限制。
+
+重用成功批次时，`verify_xtb_distance` 的 results 取自 `records/frames.json`。jobs、logs、raw_outputs 依次为各帧 `-job.json`、`.out`、`-raw.json` 的 UTF-8 文本列表，按帧号排列并保留原换行。它会核对输入摘要、电子自洽迭代、原始能量和梯度、部分电荷、力与逐帧记录。此检查用于发现来源和文件不一致，不替代独立复算。
 
 ### 实验性局部几何松弛
 

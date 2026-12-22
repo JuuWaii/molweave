@@ -427,7 +427,13 @@ def run_calculation(
 
 
 def run_xtb_batch(
-    project: dict, plan: dict, out_dir: Path, *, frames: list[str], timeout: int = 600
+    project: dict,
+    plan: dict,
+    out_dir: Path,
+    *,
+    frames: list[str],
+    timeout: int = 600,
+    scan: dict | None = None,
 ) -> dict:
     """Run an authorized, prevalidated set of fixed geometries against a single deadline."""
     if type(timeout) is not int or not 1 <= timeout <= 600:
@@ -440,10 +446,17 @@ def run_xtb_batch(
         or not isinstance(plan, dict)
     ):
         raise ValueError("请先选择已就绪的 GFN2-xTB 或 RDKit 构象方案。")
+    if (scan is not None) != (plan.get("batch_source") == "distance"):
+        raise ValueError("距离序列需同时提供本次距离方案与采样参数。")
     # The original selection remains intact, including for archived RDKit projects.
     view = dict(project, selected_plan_id="xtb-gfn2")
     structures = _structures(view, plan, "xtb")
-    prepared = _xtb.frame_jobs(project, plan, structures, frames)
+    if scan is not None:
+        from ._distance import distance_jobs
+
+        prepared = distance_jobs(project, plan, structures, frames, scan)
+    else:
+        prepared = _xtb.frame_jobs(project, plan, structures, frames)
     jobs = [("s1", f"s1-xtb-f{i:02d}", _json(j)) for i, j in enumerate(prepared, 1)]
     return _run_jobs(plan, out_dir, "xtb", structures, jobs, deadline, batch=True)
 
@@ -569,20 +582,13 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
             if result["status"] != "success":
                 warnings.append(f"{stem} 未通过计算完整性检查。{failure}")
             if batch:
+                result.update(_xtb.frame_record(params, payload, log))
+            else:
                 result.update(
-                    frame_index=frame_index,
-                    frame_sha256=params["frame_sha256"],
-                    xyz_sha256=sha256(xyz).hexdigest(),
-                    atom_count=len(params["numbers"]),
-                    charge=params["charge"],
-                    multiplicity=params["multiplicity"],
+                    input_sha256=sha256(payload).hexdigest(),
+                    job_label=stem,
+                    output_sha256=sha256(log).hexdigest(),
                 )
-            result.update(
-                input_sha256=sha256(payload).hexdigest(),
-                job_label=stem,
-            )
-            if log or not batch:
-                result["output_sha256"] = sha256(log).hexdigest()
             files.append(
                 _save(out_dir, sid, stem + "-result.json", _json(result), "json", stem + " 计算记录")
             )

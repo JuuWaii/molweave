@@ -42,7 +42,12 @@ def job(project, plan, structures, *, batch=False):
     if batch:
         # A conformer project keeps its selected RDKit plan. Recheck the separate
         # single-point plan against the unmodified original project.
-        eligible = chemistry.batch_xtb_plan(project) == plan
+        build = (
+            chemistry.distance_xtb_plan
+            if plan.get("batch_source") == "distance"
+            else chemistry.batch_xtb_plan
+        )
+        eligible = build(project) == plan
     else:
         eligible = chemistry.xtb_ready(project)
     if any(plan.get(k) != v for k, v in expected.items()) or not eligible:
@@ -119,6 +124,24 @@ def frame_jobs(project, plan, structures, frames):
         raise ValueError("批量单点合计不能超过 1024 个原子。")
 
     return [prepared_frame(project, base, text, i) for i, text in enumerate(frames, 1)]
+
+
+def frame_record(params, payload, log):
+    """Bind the result to the exact files written for this frame, even after a failed child."""
+    index = params["frame_index"]
+    record = {
+        "frame_index": index,
+        "frame_sha256": params["frame_sha256"],
+        "xyz_sha256": sha256(xyz(params).encode()).hexdigest(),
+        "atom_count": len(params["numbers"]),
+        "charge": params["charge"],
+        "multiplicity": params["multiplicity"],
+        "input_sha256": sha256(payload).hexdigest(),
+        "job_label": f"s1-xtb-f{index:02d}",
+    }
+    if log:
+        record["output_sha256"] = sha256(log).hexdigest()
+    return record
 
 
 def prepared_frame(project, base, text, index):
@@ -230,7 +253,7 @@ def result(payload, data, log):
     occupations = raw["orbital_occupations_e"]
     digest = sha256(payload).hexdigest()
     lines = log.splitlines()
-    if "frame_index" in params:
+    if "frame_index" in params or params.get("batch_source") == "distance":
         marker = f"frame={params['frame_index']} input_sha256={digest}".encode()
         if [row for row in lines if row.startswith(b"frame=")] != [marker]:
             raise ValueError("GFN2-xTB 日志与本帧输入不匹配。")
@@ -290,6 +313,23 @@ def result(payload, data, log):
     if any(1e-3 < x < 2 - 1e-3 for x in occupations):
         notes.append("300 K 电子温度下存在分数占据，请用更高水平方法核对近简并与自旋。")
     history = _cycles(log, energy, params["max_iter"])
+    if params.get("batch_source") == "distance":
+        # The JSON and header come from the pinned Python worker. Allow native
+        # stdout buffering to place the SCC table on either side of the energy.
+        header = [
+            json.dumps(versions).encode(),
+            marker,
+            b"GFN2-xTB / gas / single point",
+            f"atoms={n} charge={params['charge']} uhf=0 positions=bohr".encode(),
+        ]
+        if (
+            data != (json.dumps(raw, indent=2, allow_nan=False) + "\n").encode()
+            or lines[:4] != header
+            or not log.endswith(b"\n")
+            or sum(line.startswith(b"GFN2-xTB energy") for line in lines) != 1
+            or not history
+        ):
+            raise ValueError("距离采样点的原始记录与单点计算日志不一致。")
     return dict(
         engine="xtb",
         system_id="s1",
