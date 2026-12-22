@@ -313,6 +313,12 @@ def _qualitative(plain, summary):
     ):
         if relaxation:
             _check_relaxation_claims(clause)
+            # Only a complete question about the SCC criterion, never a result or a prefix.
+            if re.fullmatch(
+                r"(?:电子自洽|SCC)\s*(?:判据)?(?:用于)?(?:检查|核查|判断)电荷迭代是否稳定",
+                clause.strip(),
+            ):
+                continue
             # A criterion or its limitation can be discussed without stating a result.
             clause = re.sub(r"几何收敛(?=判据|标准|条件|不代表|不等于|不能)", "几何判据", clause)
         for claim in re.finditer(
@@ -340,7 +346,8 @@ def _check_relaxation_claims(clause):
     for report in re.finditer(
         r"(?:无|没有|未见|不存在|未发现|不含|排除|消除|有|存在|发现|检测到)"
         r"(?:任何|明显|一个|多个)?(?:虚频|负频|负本征值)|"
-        r"(?:频率|本征值)(?:均|全|都|全部)(?:为)?正|(?:已|经过|通过了)频率(?:验证|计算|分析)|"
+        r"(?:频率|本征值)(?:均|全|都|全部)(?:为)?正|已(?:算|计算)(?:振动)?频率|"
+        r"(?:已(?:经|完成)?|经过|通过了)(?:振动)?频率(?:验证|计算|分析)|"
         r"(?:自洽|SCC)(?:收敛|通过|达标)?(?:也|就|即)?(?:代表|表示|表明|说明|等于|保证|意味着)几何达标|"
         r"\b(?:no|without|zero)\s+imaginary\s+(?:modes?|frequencies|frequency)\b",
         clause,

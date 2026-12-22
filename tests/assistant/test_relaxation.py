@@ -354,6 +354,48 @@ def test_future_check_is_not_a_claim(answer):
     assert response["explanation"].endswith(answer["explanation"])
 
 
+def test_scc_question_is_scoped_to_relaxation_and_one_whole_clause(answer):
+    p, plan = case()
+    state = assistant.preview(p, plan, run_id=RUN)["result_summary"]
+    question = "电子自洽检查电荷迭代是否稳定"
+    answer.update(
+        explanation=question + "，几何判据检查原子力矢量是否在阈值内。",
+        terms=[
+            "electron self-consistency",
+            "residual atomic force magnitude",
+            "vibrational frequency analysis",
+        ],
+        warnings=["建议在同一理论水平下复核振动模式是否存在虚频。"],
+    )
+    parsed = _protocol.parse_response(envelope(answer), [], (), summary=state)
+    assert parsed["explanation"].endswith(answer["explanation"])
+    assert parsed["terms"] == answer["terms"] and answer["warnings"][0] in parsed["warnings"]
+    variant = answer | {"explanation": "SCC 判据用于判断电荷迭代是否稳定。"}
+    _protocol.parse_response(envelope(variant), [], (), summary=state)
+    other, fixed = archived()
+    single = assistant.preview(other, fixed, run_id=RID)["result_summary"]
+    with pytest.raises(RuntimeError, match="已拦截"):
+        _protocol.parse_response(envelope(answer), [], (), summary=single)
+    for text in (
+        "电子自洽检查电荷迭代已经稳定。",
+        "电子自洽检查结构是否稳定。",
+        question + "并说明结构稳定。",
+        question + "，体系稳定。",
+        question + "，已算频率。",
+        question + "，已完成振动频率计算。",
+        question + "，没有虚频。",
+        question + "，已找到极小值。",
+        question + "，自由能降低。",
+        question + "，电子自洽意味着几何达标。",
+        question + "，最大力为０.０００４。",
+        answer["explanation"] + "已经确认反应路径。",
+        answer["explanation"] + "体系达到平衡。",
+    ):
+        for change in ({"explanation": text}, {"warnings": [text]}):
+            with pytest.raises(RuntimeError, match="已拦截"):
+                _protocol.parse_response(envelope(answer | change), [], (), summary=state)
+
+
 def test_result_terms_cannot_hide_measurements_or_frequency_claims(answer):
     p, plan = case()
     state = assistant.preview(p, plan, run_id=RUN)["result_summary"]
