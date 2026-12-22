@@ -45,6 +45,10 @@ explanation 不超过 700 字，warnings 最多 4 条，每条不超过 120 字�
 _RESULT_FORMAT = """下方是本次的合规示例。请结合可用信息调整措辞和检索词，保持正文与复核点均无数字。
 terms 使用英文检索短语，不用字段名、下划线或单位。
 """
+_ALPB_FORMAT = """
+按下方格式回复，只改写 explanation 和 warnings 中的两句定性中文，evidence_ids 保持为空数组。
+terms 必须按顺序原样保留下方三个英文方法短语，不增删、不改写，不补充物理量或体系名称。
+"""
 _TERMS = """
 terms 给出 3 到 6 条互不重复的英文短语，每项只含一个概念，便于逐项检索。首项用于精确匹配，切忌整句、拼接多种概念、布尔运算符、字段限定符和引号。后续把离子、研究方向、分析方法分开，每项 1 到 3 个词，每条不超过 80 字符。"""
 _WITH_SYSTEM = "已提供 system。首项必须是该具体体系最短的英文常用名，例如 diglyme、polyethylene oxide 或 water dimer。只用与本体系相符的名称，不把研究方向、计算方法拼进首项。"
@@ -105,10 +109,13 @@ def _result_example(summary):
 
 
 def instruction(include_system, *, summary=None):
-    task = _PLAN if summary is None else _RESULT
     if summary is not None and summary["engine"] == ALPB:
-        task = _ALPB
-    elif summary is not None and summary["engine"] == FREQUENCIES:
+        return {
+            "role": "system",
+            "content": _ALPB + _EVIDENCE + _ALPB_FORMAT + _result_example(summary),
+        }
+    task = _PLAN if summary is None else _RESULT
+    if summary is not None and summary["engine"] == FREQUENCIES:
         task = _FREQUENCY_TASK
     elif summary is not None and summary.get("batch_source") == "distance":
         task = _DISTANCE

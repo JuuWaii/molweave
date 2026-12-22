@@ -286,6 +286,27 @@ def test_reject_modified_wire_messages(monkeypatch):
     assert not calls
 
 
+def test_pair_prompt_keeps_three_method_terms_without_inviting_expansion(monkeypatch):
+    view = assistant.preview(*_case(), run_id=RID)
+    prompt = view["messages"][0]["content"]
+    assert "原样保留" in prompt and "三个英文方法短语" in prompt
+    assert _protocol._RESULT_FORMAT not in prompt and _protocol._TERMS not in prompt
+    assert "物理量作为检索词" not in prompt
+    terms = ["implicit solvent", "single point", "solvent effects"]
+    assert _reply(view)["terms"] == terms
+    calls = _mock(monkeypatch)
+    assert assistant.advise(view, api_key="synthetic-pair")["terms"] == terms
+    assert calls[0]["messages"] == view["messages"]
+
+
+def test_pair_rejects_expanded_terms_instead_of_dropping_free_energy():
+    view = assistant.preview(*_case(), run_id=RID)
+    answer = _reply(view)
+    answer["terms"].extend(["gas phase", "total energy", "free energy"])
+    with pytest.raises(RuntimeError, match="已拦截"):
+        _protocol.parse_response(envelope(answer), [], (), summary=view["result_summary"])
+
+
 def test_model_cannot_add_energy_claims_or_reverse_the_subtraction():
     view = assistant.preview(*_case(), run_id=RID)
     summary = view["result_summary"]
