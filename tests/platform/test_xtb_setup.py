@@ -345,6 +345,10 @@ def test_no_symlink_into_existing_directory(isolated):
 def test_short_windows_scratch_preserves_unicode_prefix_and_cleans_failure(isolated, monkeypatch):
     scratch = isolated.parent / "mw 安装 临时"
     scratch.mkdir()
+    local = isolated.parent / "Local"
+    temporary = local / "Temp"
+    temporary.mkdir(parents=True)
+    monkeypatch.setattr(setup, "windows_local_app_data", lambda: local)
     monkeypatch.setattr(setup.tempfile, "tempdir", str(scratch))
     monkeypatch.setattr(setup, "target", lambda: "windows-x64")
     setup.LOCK.write_bytes((ROOT / "tests/ci/xtb-windows-x64.txt").read_bytes())
@@ -352,7 +356,8 @@ def test_short_windows_scratch_preserves_unicode_prefix_and_cleans_failure(isola
 
     def fail(prefix, work, system, locked):
         assert prefix.parent == setup.STORE and "机理谱 测试" in str(prefix)
-        assert work.parent == scratch.resolve() and not work.is_relative_to(setup.STORE)
+        assert work.parent == temporary.resolve() and str(work).isascii()
+        assert not work.is_relative_to(setup.STORE)
         (work / "test.conda").write_bytes(b"fixture")
         raise ValueError("simulated")
 
@@ -360,3 +365,57 @@ def test_short_windows_scratch_preserves_unicode_prefix_and_cleans_failure(isola
     with pytest.raises(ValueError, match="simulated"):
         setup.install()
     assert not list(scratch.iterdir()) and not list(setup.STORE.iterdir())
+    assert not list(temporary.iterdir())
+
+
+def test_windows_unicode_user_needs_ascii_work_dir_before_any_download(isolated, monkeypatch):
+    monkeypatch.setattr(setup.tempfile, "tempdir", str(isolated))
+    monkeypatch.setattr(setup, "windows_local_app_data", lambda: isolated)
+    monkeypatch.setattr(setup, "target", lambda: "windows-x64")
+    setup.LOCK.write_bytes((ROOT / "tests/ci/xtb-windows-x64.txt").read_bytes())
+    (isolated / "MANIFEST.json").write_text(json.dumps({setup.LOCK.name: setup.digest(setup.LOCK)}))
+    setup.STORE.mkdir()
+    keep = setup.STORE / "env-existing"
+    keep.mkdir()
+    with pytest.raises(ValueError, match="短 ASCII"):
+        setup.install()
+    assert list(setup.STORE.iterdir()) == [keep]
+
+
+def test_windows_private_ascii_fallback_is_cleaned_on_success(isolated, monkeypatch):
+    monkeypatch.setattr(setup.tempfile, "tempdir", str(isolated))
+    store = isolated.parent / "MW"
+    store.mkdir()
+    monkeypatch.setattr(setup, "STORE", store)
+    monkeypatch.setattr(setup, "windows_local_app_data", lambda: pytest.fail("unnecessary query"))
+    with setup.scratch_directory("windows-x64") as folder:
+        assert Path(folder).parent == store.resolve() and str(folder).isascii()
+        (Path(folder) / "cache.conda").touch()
+    assert not list(store.iterdir())
+
+
+def test_windows_known_folder_wide_api_releases_buffer(monkeypatch):
+    import ctypes
+
+    result = ctypes.create_unicode_buffer("C:\\Users\\测试\\AppData\\Local")
+    freed = []
+
+    def query(key, flags, token, output):
+        assert flags == 0 and token is None
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.addressof(result)
+        return query.status
+
+    def free(pointer):
+        freed.append(pointer.value)
+
+    def library(name, winmode):
+        assert winmode == 0x800
+        return SimpleNamespace(SHGetKnownFolderPath=query, CoTaskMemFree=free)
+
+    monkeypatch.setattr(ctypes, "WinDLL", library, raising=False)
+    query.status = 0
+    assert setup.windows_local_app_data() == Path(result.value)
+    query.status = -1
+    with pytest.raises(OSError):
+        setup.windows_local_app_data()
+    assert freed == [ctypes.addressof(result)] * 2
