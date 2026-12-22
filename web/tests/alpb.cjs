@@ -139,7 +139,10 @@ module.exports=async function alpb({page,el,click,go,shot,resize,post,latest,pla
     assert.equal(await page.locator('.pair-atoms tbody tr').count(),r.atom_count)
     const cell=el('.pair-atoms tbody td')
     assert.equal(Number(await cell.locator('span').last().getAttribute('title')),r.gas.atomic_charges_e[0])
-    assert.equal(Number(await cell.locator('span').first().getAttribute('title')),Math.hypot(...r.gas.force_vectors_au[0]))
+    // WebKit and the Node test process can round the same norm one ulp apart.
+    const norm=Number(await cell.locator('span').first().getAttribute('title'))
+    const expectedNorm=Math.hypot(...r.gas.force_vectors_au[0])
+    assert.ok(Number.isFinite(norm)&&Math.abs(norm-expectedNorm)<=8*Number.EPSILON*expectedNorm)
     assert.ok(await el('.pair-report .comparison-table').evaluate(x=>x.clientWidth+1>=x.scrollWidth))
     assert.ok(await el('.pair-atoms .atom-table').evaluate(x=>x.clientWidth+1>=x.scrollWidth))
     await capture('.pair-delta','pair-energy')
