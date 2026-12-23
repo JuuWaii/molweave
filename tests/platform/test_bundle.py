@@ -23,7 +23,7 @@ def app():
     citation = (ROOT / "CITATION.cff").read_bytes()
     files["CITATION.cff"] = re.sub(rb'(?m)^version: "[^"]+"', b'version: "0.0.0-test"', citation)
     files["LICENSE"] = files["NOTICE"] = f"{bundle.LICENSE_ID} {bundle.PROJECT_URL}".encode()
-    files["README.md"] = files["NOTICE"]
+    files["README.md"] = files["README_AI.md"] = files["NOTICE"]
     files["requirements.txt"] = (ROOT / "requirements.txt").read_bytes()
     files["web/index.html"] = b'<script src="/assets/app.js"></script>'
     files[bundle.CATALOG] = (ROOT / bundle.CATALOG).read_bytes()
@@ -165,8 +165,20 @@ def test_wrong_citation_version_rejected_even_with_updated_manifest(app, tmp_pat
         bundle.verify(altered)
 
 
+def test_ai_guide_in_preview_and_manual(monkeypatch):
+    def list_docs(*args):
+        assert args[0] == "ls-files"
+        return b"\0".join(name.encode() for name in ("README.md", "README_AI.md") if name in args)
+
+    monkeypatch.setattr(bundle, "git", list_docs)
+    _, app = bundle.snapshot(preview=True)
+    assert b"](README_AI.md)" in app["README.md"]
+    assert app["README_AI.md"] == (ROOT / "README_AI.md").read_bytes()
+
+
 def test_readme_links_use_this_zip_only(app, tmp_path):
-    app["README.md"] += b" [license](LICENSE) [heading](#here) [upstream](https://example.invalid/)"
+    app["README.md"] += b" [guide](README_AI.md) [heading](#here) [upstream](https://example.invalid/)"
+    app["README_AI.md"] += b" [license](LICENSE) [manual](README.md)"
     app["molweave/compute/README.md"] = b"[notice](../../NOTICE) [data](../../tests/data%20set.py#x)"
     source = tmp_path / "with-docs.zip"
     bundle.write_zip(source, app, "source", "TEST", development={"tests/data set.py": b"# fixture"})
@@ -178,6 +190,11 @@ def test_readme_links_use_this_zip_only(app, tmp_path):
     bundle.write_zip(other, app, "source", "TEST")
     with pytest.raises(ValueError, match="molweave/compute/README.md"):
         bundle.verify(other)
+    app["README_AI.md"] += b" [missing](missing.md)"
+    broken = tmp_path / "missing-guide-target.zip"
+    bundle.write_zip(broken, app, "source", "TEST", development={"tests/data set.py": b"# fixture"})
+    with pytest.raises(ValueError, match="README_AI.md"):
+        bundle.verify(broken)
 
 
 def test_frontend_and_dependency_drift(app):
@@ -303,6 +320,7 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/openalex.js",
         "web/README.md",
         "README.md",
+        "README_AI.md",
     ],
 )
 def test_shipping_incomplete_module_fails(app, name):
@@ -355,7 +373,7 @@ def test_v02_modules_and_attribution_required(app, name):
 
 
 def test_attribution_applies_to_every_archive(app):
-    for name in ("LICENSE", "NOTICE", "README.md"):
+    for name in ("LICENSE", "NOTICE", "README.md", "README_AI.md"):
         for invalid in (b"MIT", bundle.PROJECT_URL.encode(), bundle.LICENSE_ID.encode()):
             with pytest.raises(ValueError, match="NOTICE"):
                 bundle.validate_app({**app, name: invalid})

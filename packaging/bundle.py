@@ -35,9 +35,10 @@ MODULES = (
 PROJECT_URL = "https://github.com/JuuWaii/molweave"
 LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
 PUBLIC_FILES = ("LICENSE", "NOTICE", "CITATION.cff")
+ROOT_READMES = ("README.md", "README_AI.md")
 CATALOG = "molweave/literature/catalog.json"
 REQUIRED = {
-    "README.md",
+    *ROOT_READMES,
     *PUBLIC_FILES,
     "molweave/assistant/_protocol.py",
     "molweave/assistant/_results.py",
@@ -177,7 +178,7 @@ def selected(name):
     if name.startswith("web/assets/"):
         return p.suffix in {".js", ".css", ".png", ".svg", ".webp", ".woff2", ".txt", ".md"}
     return name in {
-        "README.md",
+        *ROOT_READMES,
         *PUBLIC_FILES,
         "LICENSE.md",
         "LICENSE.txt",
@@ -295,7 +296,7 @@ def snapshot(preview=False, *, development=None):
                 "requirements.txt",
                 *PUBLIC_FILES,
                 "CHANGELOG.md",
-                "README.md",
+                *ROOT_READMES,
             )
             .decode()
             .split("\0")
@@ -437,10 +438,10 @@ def validate_app(app):
         raise ValueError(f"必需文件为空 {sorted(empty)}")
     if not all(
         token.encode() in app[name]
-        for name in ("LICENSE", "NOTICE", "README.md")
+        for name in ("LICENSE", "NOTICE", *ROOT_READMES)
         for token in (LICENSE_ID, PROJECT_URL)
     ):
-        raise ValueError("请检查 LICENSE、NOTICE 和 README.md 的非商业署名许可与来源")
+        raise ValueError("请检查 LICENSE、NOTICE、README.md 和 README_AI.md 的非商业署名许可与来源")
     check_catalog(app[CATALOG])
     inputs.check_requirements(app["requirements.txt"])
     for name, data in app.items():
@@ -624,7 +625,7 @@ def blocked_runtime(name):
 def check_readme_links(archive, manifest):
     """Resolve inline Markdown file links against this ZIP, never the build machine."""
     for name in manifest:
-        if posixpath.basename(name) != "README.md" or name.startswith("runtime/"):
+        if posixpath.basename(name) not in ROOT_READMES or name.startswith("runtime/"):
             continue
         text = archive.read("MolWeave/" + name).decode("utf-8")
         for link in re.findall(r"\]\(([^)\s]+)\)", text):
