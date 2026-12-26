@@ -570,6 +570,8 @@ def exercise(root, version, xtb_python):
             trajectory.check_neighbor_structure(second, sampled_trajectory)
         if series >= (0, 28):
             questions = project_guards.check_questions(second)
+        if series >= (0, 29):
+            completed = project_guards.check_geometry(second, completed, wait_job, archive_for)
         if series >= (0, 18):
             prior_checklist = csl_libraries.checklist(second, citations)
         if series >= (0, 19):
@@ -636,6 +638,8 @@ def exercise(root, version, xtb_python):
             if series >= (0, 28):
                 for project in questions:
                     assert third.request("/api/projects/" + project["id"]) == project
+            if series >= (0, 29):
+                assert third.request("/api/projects/" + completed["id"]) == completed
             if series >= (0, 19):
                 cp2k_grid.restored(third, grids)
             if series >= (0, 21):

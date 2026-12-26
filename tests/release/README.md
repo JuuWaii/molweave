@@ -207,3 +207,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.28.0 多问题规划
 
 原生包用水二聚体预览氢键相互作用和振动两问，复核独立路线简报、带方案建项、输入文件、拒绝重放、保留原项目与重启回读。另用 `MW_WEB_QUESTIONS=1 node web/tests/workflows.cjs chromium webkit` 测交互。此项无需额外计算引擎或联网。
+
+## 0.29.0 已计算构型出图
+
+原生验证使用本机 RDKit 产生的丁烷代表，拒绝用 #2 的预览确认 #1，重新预览后单独保存 #2。按原多帧 XYZ 核对选中帧字节，检查脚本、测量、PNG、归档与恢复，不增加计算记录。另用 `MW_WEB_GEOMETRY=1 node web/tests/workflows.cjs chromium webkit` 覆盖结果页面与操作。配置 `MW_WEB_XTB_PYTHON` 后增加本机 GFN2-xTB 路线。测试真实 PyMOL 必须另行配置并设置 `MOLWEAVE_TEST_PYMOL=1`。内置图和脚本均不证明 VMD 已实际运行。

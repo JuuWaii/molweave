@@ -303,6 +303,17 @@ def check_reference_trace():
         raise RuntimeError("参考文献追溯目标自检失败，请核对便携包。")
 
 
+def check_geometry():
+    """No rendering or engine launch is needed to validate the installed entry point."""
+    from molweave import geometry, visual
+
+    request = geometry.Selection(
+        plan_id="rdkit-conformers", source="rdkit", source_run_id="a" * 12, rank=1, renderer="local"
+    )
+    if request.rank != 1 or not callable(visual.render_geometry):
+        raise RuntimeError("结果构型出图入口自检失败，请核对便携包。")
+
+
 def check_questions():
     """One in-memory preparation, two questions, no project or engine."""
     from molweave import question_report, questions, workflow
@@ -455,6 +466,7 @@ def check():
     check_lithium()
     check_grid()
     check_questions()
+    check_geometry()
     check_reference_trace()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")

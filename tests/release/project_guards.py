@@ -399,3 +399,50 @@ def check_questions(client):
     assert request(path) == source
     print("Independent questions, offline brief, local inputs and replay protection OK")
     return source, child
+
+
+def check_geometry(client, original, wait_job, archive_for):
+    """Render an explicit original result, never the input or an implicit latest task."""
+    import hashlib
+    import json
+
+    request = client.request
+    path = "/api/projects/" + original["id"]
+    (result,) = [r for r in original["results"] if r["engine"] == "rdkit"]
+    options = {
+        "plan_id": "rdkit-conformers",
+        "source": "rdkit",
+        "source_run_id": result["run_id"],
+        "rank": 2,
+        "renderer": "local",
+    }
+    (multiframe,) = [f for f in original["files"] if f["path"].endswith("/s1-conformers.xyz")]
+    frames = request(multiframe["url"]).splitlines(keepends=True)
+    stride = int(frames[0]) + 2
+    preview = request(path + "/geometry/preview", options)
+    assert preview["ready"] and preview["geometry"]["rank"] == 2
+    xyz = b"".join(frames[stride : 2 * stride])
+    assert xyz == preview["xyz"].encode() and xyz != original["structures"][0]["xyz"].encode()
+    assert request(path) == original
+    confirm = {**options, "consent": True, "preview_id": preview["preview_id"]}
+    request(path + "/geometry/run", dict(confirm, rank=1), expected=409)
+    confirm["preview_id"] = request(path + "/geometry/preview", options)["preview_id"]
+    job = request(path + "/geometry/run", confirm)
+    saved = wait_job(client, original, "geometry", job)
+    assert saved["results"] == original["results"]
+    (record,) = saved["geometry_views"]
+    assert record["run_id"] == job["geometry_id"] and record["geometry"] == preview["geometry"]
+    assert record["geometry"]["xyz_sha256"] == hashlib.sha256(xyz).hexdigest()
+    request(path + "/geometry/run", confirm, expected=409)
+    with archive_for(client, saved) as z:
+        prefix = f"results/{record['run_id']}/geometry/"
+        assert z.read(prefix + "geometry.xyz") == xyz
+        assert xyz.hex().encode() in z.read(prefix + "view.tcl")
+        assert b"angstrom" in z.read(prefix + "measurements.csv")
+        assert json.loads(z.read(prefix + "evidence.json"))["record"]["geometry"] == record["geometry"]
+        for pic in ("geometry-a.png", "geometry-b.png"):
+            assert z.read(prefix + pic).startswith(b"\x89PNG\r\n\x1a\n")
+            assert (prefix + pic).encode() in z.read("report.html")
+        assert json.loads(z.read("manifest.json"))["geometry_view_count"] == 1
+    print("Saved RDKit #2 XYZ, VMD script, measurements, offline images and source evidence OK")
+    return saved

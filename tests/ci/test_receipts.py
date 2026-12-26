@@ -104,6 +104,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/neighbor-structure.cjs").is_file()
         assert (cwd / "web/tests/checklist.cjs").is_file()
         assert (cwd / "web/tests/questions.cjs").is_file()
+        assert (cwd / "web/tests/geometry-view.cjs").is_file()
         assert (cwd / "web/tests/grid.cjs").is_file()
         assert (cwd / "web/tests/grid-import.cjs").is_file()
         assert (cwd / "web/tests/kpoints.cjs").is_file()
@@ -134,6 +135,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_NEIGHBOR_STRUCTURE",
             "MW_WEB_CHECKLIST",
             "MW_WEB_QUESTIONS",
+            "MW_WEB_GEOMETRY",
             "MW_WEB_GRID",
             "MW_WEB_GRID_IMPORT",
             "MW_WEB_KPOINTS",
@@ -167,6 +169,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_NEIGHBOR_STRUCTURE": "1"}),
         ("workflows.cjs", {"MW_WEB_CHECKLIST": "1"}),
         ("workflows.cjs", {"MW_WEB_QUESTIONS": "1"}),
+        ("workflows.cjs", {"MW_WEB_GEOMETRY": "1"}),
         ("workflows.cjs", {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", {"MW_WEB_GRID_IMPORT": "1"}),
         ("workflows.cjs", {"MW_WEB_KPOINTS": "1"}),
@@ -203,6 +206,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/neighbor-structure.cjs",
         "web/tests/checklist.cjs",
         "web/tests/questions.cjs",
+        "web/tests/geometry-view.cjs",
         "web/tests/grid.cjs",
         "web/tests/grid-import.cjs",
         "web/tests/kpoints.cjs",
