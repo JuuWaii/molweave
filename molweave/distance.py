@@ -121,18 +121,23 @@ def check_table(batch, row, results):
             energies.append(frame["energy_eh"])
         else:
             _require(frame["status"] == "failed" and frame.get("energy_eh") is None)
-    _require(row["success_count"] == len(energies) and row["complete"] is (row["status"] == "success"))
+    check_ranking(row, energies, count, _require)
+
+
+def check_ranking(row, energies, count, require):
+    """Check the energy comparisons of one ordered set, including ties and failures."""
+    require(row["success_count"] == len(energies) and row["complete"] is (row["status"] == "success"))
     if not row["complete"]:
-        _require(
+        require(
             row["lowest_frame"] is row["spread_kj_mol"] is None
             and all(
                 r.get("relative_kj_mol") is None and r.get("energy_rank") is None for r in row["frames"]
             )
         )
         return
-    _require(len(energies) == count)
+    require(len(energies) == count)
     low = min(energies)
-    _require(
+    require(
         row["lowest_frame"] == energies.index(low) + 1
         and math.isclose(
             row["spread_kj_mol"], (max(energies) - low) * KJ_PER_MOL, rel_tol=1e-10, abs_tol=1e-10
@@ -141,7 +146,7 @@ def check_table(batch, row, results):
     ordered = sorted(energies)
     for i, (energy, r) in enumerate(zip(energies, row["frames"], strict=True)):
         gap = min(abs(energy - e) for j, e in enumerate(energies) if i != j) * KJ_PER_MOL
-        _require(
+        require(
             r["energy_rank"] == ordered.index(energy) + 1
             and math.isclose(r["closest_gap_kj_mol"], gap, rel_tol=1e-10, abs_tol=1e-10)
             and r["close_pair_le_1_kj_mol"] == int(gap <= 1.0)

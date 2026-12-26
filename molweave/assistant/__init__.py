@@ -13,6 +13,7 @@ from ._results import (
     relaxation_payload,
     released,
     summarize,
+    trajectory_payload,
 )
 from ._transport import capabilities, configuration, credential
 
@@ -98,6 +99,8 @@ def _body(view, target):
                 allowed = alpb_payload(summary["solvent"], summary["delta_kj_mol"])
             elif summary.get("batch_source") == "distance" or "lowest_at_boundary" in summary:
                 allowed = distance_payload(summary)
+            elif summary.get("batch_source") == "trajectory":
+                allowed = trajectory_payload(summary)
             elif summary["engine"] == FREQUENCIES:
                 allowed = frequency_payload(
                     summary["max_force_eh_bohr"],

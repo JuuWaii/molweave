@@ -93,3 +93,7 @@
 在已配置 `MOLWEAVE_XTB_PYTHON` 并明确设置 `MOLWEAVE_TEST_XTB=1` 时，`tests/assistant/test_frequencies.py` 还会分别用线性二氧化碳和四水合锂离子执行真实松弛与频率核验。`tests/assistant/test_tight.py` 另用线性二氧化碳执行标准松弛、精修和谐振核验。模型端使用本机模拟服务和虚拟凭据，测试授权隔离、禁止重放及上游归档篡改拦截。
 
 可选的 `tests/assistant/test_relaxation.py::test_one_local_model_turn` 通过临时工作台对内置四水合锂离子执行一次真实松弛，再授权一次模型请求。需同时设置 `MOLWEAVE_TEST_XTB=1`、`MOLWEAVE_XTB_PYTHON` 和 `MOLWEAVE_TEST_LOCAL_AI=1`，用 `MOLWEAVE_TEST_LOCAL_AI_URL` 和 `MOLWEAVE_TEST_LOCAL_AI_MODEL` 指向自备的离线回环服务。测试仅接受无需密钥的本机模型，检查回复区分两类判据并建议复核振动模式，拒绝重用票据。启动前请确认本机服务不转发请求。
+
+### 原始轨迹选帧
+
+对 `batch_source="trajectory"`，服务在预览和确认时从所选轨迹原文重建帧，并核对批次输入、独立计算记录和逐帧输出。只允许完整成功的批次。摘要仅含固定方法、气相设置、状态、所选帧数、所选电子能跨度、全批最大原子力、单位和限制。不附原文、原子测量、帧号、逐帧能量、结构、标识、体系或文献。禁止据此推断时间演化、成键、平衡、布居或自由能。

@@ -9,7 +9,7 @@ from ._gaussian import parse_gaussian_log
 from ._harmonic import MASS
 from ._optimize import run_xtb_relaxation, verify_xtb_relaxation
 from ._process import capabilities
-from ._run import run_calculation, run_xtb_batch, write_xtb_inputs
+from ._run import run_calculation, run_xtb_batch, verify_xtb_frames, write_xtb_inputs, xtb_input
 
 XTB_MASSES_AMU = MappingProxyType(MASS)
 
@@ -24,8 +24,10 @@ __all__ = [
     "run_xtb_relaxation",
     "verify_xtb_alpb",
     "verify_xtb_distance",
+    "verify_xtb_frames",
     "verify_xtb_frequencies",
     "verify_xtb_relaxation",
     "write_alpb_inputs",
     "write_xtb_inputs",
+    "xtb_input",
 ]

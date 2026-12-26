@@ -248,16 +248,25 @@ class DistanceScan(Payload):
 
 
 class BatchPreview(PlanChoice):
-    source: Literal["xyz", "rdkit", "distance"]
+    source: Literal["xyz", "rdkit", "distance", "trajectory"]
     scan: DistanceScan | None = None
     source_run_id: str | None = Field(default=None, pattern="^[0-9a-f]{12}$")
     text: str | None = Field(default=None, min_length=1, max_length=1_000_000)
-    indices: list[Annotated[int, Field(ge=1, le=512)]] | None = Field(
+    indices: list[Annotated[int, Field(ge=1, le=2000)]] | None = Field(
         default=None, min_length=2, max_length=8
     )
 
     @model_validator(mode="after")
     def input_source(self):
+        if self.source == "trajectory":
+            if (
+                not self.source_run_id
+                or not self.indices
+                or self.model_fields_set.intersection({"text", "scan"})
+                or len(set(self.indices)) != len(self.indices)
+            ):
+                raise ValueError("只接受本项目的一条轨迹和 2–8 个互异的原始帧号")
+            return self
         if self.source == "distance":
             if self.scan is None or self.model_fields_set.intersection(
                 {"text", "source_run_id", "indices"}
@@ -271,8 +280,10 @@ class BatchPreview(PlanChoice):
                 raise ValueError("上传多帧 XYZ 时请只提供文本")
         elif not self.source_run_id or self.text is not None:
             raise ValueError("复算构象时请选择本项目中的 RDKit 记录，不能另传文本")
-        if self.indices is not None and len(set(self.indices)) != len(self.indices):
-            raise ValueError("代表构象的序号不能重复")
+        if self.indices is not None and (
+            max(self.indices) > 512 or len(set(self.indices)) != len(self.indices)
+        ):
+            raise ValueError("代表构象的序号不能重复或超出范围")
         return self
 
 

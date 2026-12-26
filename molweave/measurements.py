@@ -80,7 +80,7 @@ def _check_table(path, rows, frames):
         _require(next(reader, None) is None)
 
 
-def _replay(store, project, plan, row):
+def replay(store, project, plan, row):
     sid, rid = row["system_id"], row["run_id"]
     _require(
         row["source"] == row["engine"] == "trajectory"
@@ -127,7 +127,7 @@ def verify(store, project, plan):
         for row in project["results"]:
             if "measurements" in row or "trajectory_sha256" in row:
                 pending.remove(row["run_id"])
-                _replay(store, project, plan, row)
+                replay(store, project, plan, row)
         _require(not pending)
     except (
         KeyError,

@@ -3,7 +3,7 @@
 import hashlib
 from dataclasses import dataclass
 
-from . import __version__, chemistry, compute, distance, ensemble, workflow
+from . import __version__, chemistry, compute, distance, ensemble, trajectory_batch, workflow
 from .models import BatchPreview
 from .storage import Conflict, Forbidden, Missing, encode, timestamp, uid
 
@@ -61,6 +61,7 @@ def _representatives(store, p, rid):
 def prepare(store, p, request):
     parent = workflow.same_plan(p, request)
     rdkit = request.source == "rdkit"
+    stored = request.source == "trajectory"
     if parent["id"] != ("rdkit-conformers" if rdkit else "xtb-gfn2"):
         raise Conflict("多帧 XYZ 与片段距离序列需选择 GFN2-xTB 方案，复算代表构象需选择原 RDKit 方案")
     s = p["systems"][0]
@@ -77,7 +78,19 @@ def prepare(store, p, request):
         raw = request.text
         if rdkit:
             raw, count, partial = _representatives(store, p, request.source_run_id)
+        if stored:
+            raw, count, origin = trajectory_batch.source(store, p, parent, request)
         info = ensemble.prepare_xtb_frames(p, text=raw, source=request.source, indices=request.indices)
+        if stored:
+            if info["available_count"] != count or info["indices"] != request.indices:
+                raise Conflict("原始轨迹帧数或帧序号与所选记录不符")
+            info.update(**origin, preview_frames=info["frames"])
+            info["warnings"].append(
+                "按所选顺序读取原始 XYZ，未对齐或优化。仅比较这些帧的固定几何电子能，"
+                "不代表时间演化、结合自由能或构象布居。"
+            )
+            if "manually displaced Li24" in raw:
+                info["warnings"].append("轨迹含手工移动 Li24 的演示初猜，未进行动力学模拟。")
     frames = info.pop("frames")
     if rdkit and info["available_count"] != count:
         raise Conflict("代表构象 XYZ 的帧数与本轮记录不符，请重新检查来源")
@@ -102,7 +115,12 @@ def prepare(store, p, request):
         sha256=_sha("".join(frames)),
         source_sha256=_sha(raw),
     )
-    return Batch(view, plan, frames, None if rdkit else raw)
+    if stored:
+        view["assumptions"] = [
+            "批内按选择顺序编号，原帧号另列。读取原始 XYZ 坐标（Å），不对齐、重排原子、补氢或优化。",
+            *plan["assumptions"][1:],
+        ]
+    return Batch(view, plan, frames, None if rdkit or stored else raw)
 
 
 def authorize(store, p, request, previews):
@@ -138,6 +156,10 @@ def run(store, p, batch):
         raw, count, _ = _representatives(store, current, view["source_run_id"])
         if _sha(raw) != view["source_sha256"] or count != view["available_count"]:
             raise Conflict("排队期间代表构象发生改变，请重新预览")
+    if view["source"] == "trajectory":
+        request = trajectory_batch.request(view)
+        if prepare(store, current, request) != batch:
+            raise Conflict("排队期间原始轨迹或选择发生改变，请重新预览")
     rid = uid()[:12]
     prefix = f"results/{rid}/xtb-batch"
     snapshot = {
@@ -196,5 +218,13 @@ def run(store, p, batch):
         records = [("frames.json", "各帧完整计算记录", rows)]
         if view["source"] == "distance":
             records.append(("distance.json", "实测锚距、逐帧诊断与比较记录", result))
+        if view["source"] == "trajectory":
+            records.extend(trajectory_batch.record(batch, result, rows))
         collect("records", lambda out: _write(out, records))
     return result["status"] == "success" and result["complete"] is True
+
+
+def replay(store, p, row):
+    if row.get("batch_source") == "trajectory" or "selected_measurements" in row:
+        return trajectory_batch.replay(store, p, row)
+    return distance.replay(store, p, row)

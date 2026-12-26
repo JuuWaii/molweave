@@ -75,6 +75,10 @@ def _result_example(summary):
         meaning = "电子自洽检查电荷迭代，几何判据检查残余受力。"
         check = "建议在同一理论水平下检查振动模式是否存在虚频。"
         terms = ["geometry optimization", "residual forces", "vibrational analysis"]
+    elif summary.get("batch_source") == "trajectory":
+        meaning = "电子能跨度描述所选固定几何间的总能差异。"
+        check = "请核对原始帧的原子编号、组成和电子态是否一致。"
+        terms = ["relative energy", "fixed geometry", "single point"]
     elif summary.get("batch_source") == "distance":
         meaning = "各点相对电子能以同批采样点中最低的电子能为参考。"
         check = "请核对采样范围和固定取向是否限制了比较。"
@@ -121,6 +125,11 @@ def instruction(include_system, *, summary=None):
         task = _FREQUENCY_TASK
     elif summary is not None and summary.get("batch_source") == "distance":
         task = _DISTANCE
+    elif summary is not None and summary.get("batch_source") == "trajectory":
+        task += (
+            "\n只有原始轨迹选帧的固定几何单点汇总，只解释电子能跨度或最大原子力的含义。"
+            "不得猜测来源、结构、顺序、趋势、时间、能量高低、成键、布居或自由能。"
+        )
     elif summary is not None and summary.get("geometry") == "relaxed":
         task = _RELAXATION
     if summary is not None and "tight" in (summary.get("precision"), summary.get("source_precision")):
@@ -292,13 +301,12 @@ def messages(project, plan, include_system, *, summary=None):
         evidence = _evidence(project, plan)
         data = {"plan": safe, "evidence": evidence}
     else:
-        restricted = (
-            summary["engine"] in ("xtb-relax", FREQUENCIES, ALPB)
-            or summary.get("batch_source") == "distance"
-        )
+        restricted = summary["engine"] in ("xtb-relax", FREQUENCIES, ALPB) or summary.get(
+            "batch_source"
+        ) in ("distance", "trajectory")
         if restricted and include_system:
             raise ValueError(
-                "配对单点、刚性距离采样、松弛及频率解读仅支持受控数值摘要，请取消附带体系名称与方向。"
+                "配对单点、刚性距离采样、轨迹选帧、松弛及频率解读仅支持受控数值摘要，请取消附带体系名称与方向。"
             )
         evidence = (
             [] if restricted or summary.get("batch_source") == "rdkit" else _evidence(project, plan)
@@ -352,7 +360,7 @@ def _qualitative(plain, summary):
     relaxation = summary["engine"] == "xtb-relax"
     if summary["engine"] == ALPB:
         _check_alpb_text(plain)
-    elif summary.get("batch_source") == "distance":
+    elif summary.get("batch_source") in ("distance", "trajectory"):
         _check_distance_text(plain)
     elif (relaxation or summary["engine"] == FREQUENCIES) and released(summary):
         _check_scan_inference(plain)
@@ -636,7 +644,7 @@ def parse_response(raw, evidence_ids, secrets, *, summary=None):
                     _check_local_claims(term)
                     if released(summary):
                         _check_scan_inference(term)
-            if summary.get("batch_source") == "distance":
+            if summary.get("batch_source") in ("distance", "trajectory"):
                 for term in terms:
                     _check_distance_text(term)
             if summary["engine"] == FREQUENCIES:

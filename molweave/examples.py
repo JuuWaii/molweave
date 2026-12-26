@@ -225,3 +225,16 @@ TRAJECTORY = {
     "text": illustrative_frames(),
     "measurements": [{"atoms": [1, 4]}, {"atoms": [2, 1, 3]}, {"atoms": [3, 1, 4, 5]}],
 }
+
+
+def glyme_trajectory(text):
+    return {
+        "name": "diglyme-li.xyz",
+        "system_id": "s1",
+        "text": text,
+        "measurements": [{"atoms": [24, oxygen]} for oxygen in (2, 5, 8)],
+        "description": (
+            "三帧手工初猜，仅移动 Li24。可追踪它到 O2、O5 和 O8 的距离，"
+            "再按 3、1、2 的顺序预览固定几何单点。未做动力学模拟或优化。"
+        ),
+    }

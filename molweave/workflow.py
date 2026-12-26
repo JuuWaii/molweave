@@ -11,7 +11,6 @@ from . import (
     bibliography,
     chemistry,
     compute,
-    distance,
     ensemble,
     literature,
     measurements,
@@ -19,6 +18,7 @@ from . import (
     rendering,
     retrieval,
     solid,
+    trajectory_batch,
     visual,
 )
 from .models import Molecule, NewProject, References
@@ -372,10 +372,12 @@ def assistant_preview(p, request, *, store=None):
             raise Conflict("溶剂对照仅允许解读两项均完成且通过核对的数值摘要")
         verified(store, p, result)
     if result["source"] == "xtb-batch":
+        from .batches import replay
+
         if store is None:
             raise Conflict("缺少批次来源记录")
-        if distance.replay(store, p, result) is not None and request.include_system:
-            raise Conflict("距离序列仅允许解读核对后的数值摘要")
+        if replay(store, p, result) is not None and request.include_system:
+            raise Conflict("距离序列和轨迹选帧仅允许解读核对后的数值摘要")
     if result["source"] == "xtb-relax":
         from .relaxation import verified_xyz
 
@@ -761,6 +763,12 @@ def trajectory(store, p, request):
                 info["results"][0]["warnings"].append(warning)
                 warning = f"多帧记录 {rid} 含手工位移演示帧，未进行分子动力学模拟。"
             info["warnings"].append(warning)
+        if plan["id"] == "xtb-gfn2" and sid == "s1":
+            if "manually displaced Li24" in request.text:
+                warning = "本次轨迹含手工移动 Li24 的初猜，未优化，也未进行动力学模拟。"
+                info["results"][0]["warnings"].append(warning)
+                info["warnings"].append(warning)
+            trajectory_batch.stamp(p, rid, raw, info, out)
         return info
 
     with store.transaction(p) as bundle:

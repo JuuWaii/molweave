@@ -163,8 +163,10 @@ def _batch(project, row, out):
     )
     rdkit = project["selected_plan_id"] == "rdkit-conformers"
     source = row["batch_source"]
-    _check(source == "rdkit" if rdkit else source in ("distance", "xyz"))
+    _check(source == "rdkit" if rdkit else source in ("distance", "xyz", "trajectory"))
     distance = source == "distance"
+    trajectory = source == "trajectory"
+    _check(trajectory == ("selected_measurements" in row))
     if not distance:
         # Never admit a relabelled scan to the more permissive XYZ message format.
         _check(
@@ -174,6 +176,13 @@ def _batch(project, row, out):
     if rdkit:
         limit = _representatives(project, row["source_run_id"], out)
         out["limitations"].append(_RD)
+    elif trajectory:
+        parent = _one(project, row["source_run_id"])
+        _check(parent["engine"] == "trajectory" and parent["status"] == "success")
+        limit = _integer(row["available_count"], n, 2000)
+        (count,) = [v["value"] for v in parent["values"] if v["label"] == "帧数"]
+        _integer(count, limit, limit)
+        _check(len(row["indices"]) == n and limit * out["atom_count"] <= 250000)
     else:
         _check(not row.get("source_run_id"))
         limit = n
@@ -183,7 +192,9 @@ def _batch(project, row, out):
         _check(frame["status"] == "success")
         _integer(frame["frame_index"], i, i)
         original = _integer(frame["source_index"], 1, limit)
-        _check(original not in seen and (rdkit or original == i))
+        _check(original not in seen and (rdkit or trajectory or original == i))
+        if trajectory:
+            _integer(row["indices"][i - 1], original, original)
         seen.add(original)
         rows.append(
             {
@@ -205,6 +216,14 @@ def _batch(project, row, out):
     _matches(spread, max(f["relative_kj_mol"] for f in rows))
     if distance:
         return _distance(project, row)
+    if trajectory:
+        return trajectory_payload(
+            {
+                "frame_count": n,
+                "spread_kj_mol": spread,
+                "max_force_eh_bohr": max(f["max_force_eh_bohr"] for f in rows),
+            }
+        )
     out.update(
         batch_source=source,
         frame_count=n,
@@ -223,6 +242,29 @@ def _batch(project, row, out):
         ]
     )
     return out
+
+
+def trajectory_payload(data):
+    """Keep raw frames, provenance, atom measurements and individual energies local."""
+    return {
+        "engine": "xtb-batch",
+        "batch_source": "trajectory",
+        "method": _LEVELS["xtb-gfn2"][0],
+        "basis": _LEVELS["xtb-gfn2"][1],
+        "medium": "gas",
+        "geometry": "fixed",
+        "status": "success",
+        "complete": True,
+        "frame_count": _integer(data["frame_count"], 2, 8),
+        "spread_kj_mol": _number(data["spread_kj_mol"], minimum=0),
+        "max_force_eh_bohr": _number(data["max_force_eh_bohr"], minimum=0),
+        "units": {"spread_kj_mol": "kJ/mol", "max_force_eh_bohr": "Eh/bohr"},
+        "limitations": [
+            "仅比较所选原始帧在相同组成与电子态下的气相固定几何单点。",
+            "最大原子力按各原子的力矢量模长取全批最大值。",
+            "不含优化或热力学校正，不能推断时间演化、结合自由能、布居或反应机理。",
+        ],
+    }
 
 
 def _distance(project, row):
@@ -927,6 +969,12 @@ def readout(summary):
             f"末点减起点 {summary['delta_kj_mol']:.6g} kJ/mol。尚未验证极小值。"
         )
     if summary["engine"] == "xtb-batch":
+        if summary["batch_source"] == "trajectory":
+            return (
+                f"本机记录 · {name}，所选 {summary['frame_count']} 个原始帧的固定几何单点。"
+                f"电子能跨度 {summary['spread_kj_mol']:.6g} kJ/mol，"
+                f"全批最大原子力 {summary['max_force_eh_bohr']:.6g} Eh/bohr。"
+            )
         if summary["batch_source"] == "distance":
             boundary = "出现在采样区间端点" if summary["lowest_at_boundary"] else "出现在区间内部"
             return (

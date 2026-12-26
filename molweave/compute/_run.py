@@ -382,10 +382,15 @@ def _check_output(out_dir):
         raise ValueError("输出目录须为已存在且无链接的本地目录。")
 
 
+def xtb_input(project: dict, plan: dict) -> dict:
+    """Rebuild the prepared electronic state and geometry without requiring an engine."""
+    return _xtb.job(project, plan, _structures(project, plan, "xtb"))
+
+
 def write_xtb_inputs(project: dict, plan: dict, out_dir: Path) -> dict:
     """Export the exact input without probing or launching the optional interpreter."""
     _check_output(out_dir)
-    job = _xtb.job(project, plan, _structures(project, plan, "xtb"))
+    job = xtb_input(project, plan)
     files = [
         _save(out_dir, "s1", "s1-xtb-job.json", _json(job), "json", "GFN2-xTB 复算参数与坐标"),
         _save(out_dir, "s1", "s1-xtb.xyz", _xtb.xyz(job).encode(), "xyz", "GFN2-xTB 初始几何（Å）"),
@@ -474,6 +479,47 @@ def _execute_frame(exe, work, deadline):
     if not failure and time.monotonic() > deadline:
         failure = "本帧超出整批运行时限，未采纳数值。"
     return log, diag, failure
+
+
+def verify_xtb_frames(project, plan, *, frames, results, read):
+    """Replay an ordered fixed-geometry batch from the recorded worker files. No execution."""
+    tasks = _xtb.frame_jobs(project, plan, _structures(project, plan, "xtb"), frames)
+    for i, (task, result) in enumerate(zip(tasks, results, strict=True), 1):
+        stem = f"s1-xtb-f{i:02d}"
+        payload = _json(task)
+        if (
+            read(stem + "-job.json") != payload.decode()
+            or read(stem + ".xyz") != _xtb.xyz(task)
+            or read(stem + "-result.json") != _json(result).decode()
+        ):
+            raise ValueError("逐帧复算输入或输出记录不一致。")
+        log = (read(stem + ".out", optional=True) or "").encode()
+        raw = read(stem + "-raw.json", optional=True)
+        if result["status"] == "success":
+            if not log or not raw or len(raw) > 1024**2:
+                raise ValueError("已完成的原始帧缺少可核查的输出。")
+            expected = _xtb.result(payload, raw.encode(), log)
+            if read(stem + "-atoms.csv").encode() != _xtb.atom_table(payload, expected):
+                raise ValueError("原子力与逐帧输出表不一致。")
+        else:
+            failure = result["summary"]
+            if raw is not None or not isinstance(failure, str) or not failure:
+                raise ValueError("未收敛的原始帧缺少失败原因或混入计算值。")
+            expected = {
+                "engine": "xtb",
+                "system_id": "s1",
+                "method": plan["method"],
+                "basis": plan["basis"],
+                "values": [],
+                "warnings": [failure],
+                "status": "failed",
+                "summary": failure,
+            }
+        expected.update(_xtb.frame_record(task, payload, log))
+        if json.dumps(result, sort_keys=True, allow_nan=False) != json.dumps(
+            expected, sort_keys=True, allow_nan=False
+        ):
+            raise ValueError("原始计算记录与输入或日志不一致。")
 
 
 def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False):

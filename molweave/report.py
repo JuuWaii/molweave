@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import (
     __version__,
-    distance,
+    batches,
     frequencies,
     literature,
     measurements,
@@ -427,11 +427,21 @@ def measurement_table(doc, result, files):
 
 def batch_table(doc, result, files):
     scan = result.get("scan")
+    stored = result["batch_source"] == "trajectory"
     if result["batch_source"] == "rdkit":
         doc.line(
             f"从 RDKit 记录 {result['source_run_id']} 读取所选代表构象。"
             "这里只比较 GFN2-xTB 单点能，不与 MMFF94s 势能相减。所选方案的文献不自动适用于本次复算。"
         )
+    elif stored:
+        rid = result["source_run_id"]
+        doc.line(
+            f"选自轨迹 {rid} 的 {result['available_count']} 帧，原始帧号按批内顺序为 "
+            + "、".join(map(str, result["indices"]))
+            + "。从未对齐的 XYZ 原文读取，帧号从 1 开始。选择顺序不代表时间或反应路径。"
+        )
+        doc.line("原始轨迹 SHA-256　" + result["source_sha256"], "small")
+        doc.links([(f"results/{rid}/trajectory/trajectory.xyz", "来源轨迹 XYZ 原文")])
     elif result["batch_source"] == "distance":
         doc.line(
             f"刚性片段间距离序列 · 固定片段 1，沿原始锚原子 {scan['anchor_a']} → {scan['anchor_b']} "
@@ -469,15 +479,41 @@ def batch_table(doc, result, files):
     doc.table(
         [
             "批次帧",
-            "实测锚距 / Å" if scan else "来源序号",
+            "实测锚距 / Å" if scan else "原始帧号" if stored else "来源序号",
             "状态",
             "总能 / Eh",
             "相对能 / kJ·mol⁻¹",
             "最大原子力 / Eh·Bohr⁻¹",
         ],
         rows,
+        readings=stored,
     )
     doc.line("相对能由未舍入的总能计算。峰值为该帧各原子力矢量模长的最大值。", "small")
+    if stored and result["selected_measurements"]:
+        series = result["selected_measurements"]
+        doc.line("原帧几何与批内相对电子能", "h3")
+        doc.table(
+            [
+                "批次帧",
+                "原始帧号",
+                *(m["label"] + " / " + m["unit"] for m in series),
+                "相对能 / kJ·mol⁻¹",
+            ],
+            [
+                [
+                    f["frame_index"],
+                    f["source_index"],
+                    *(
+                        "未定义" if m["series"][i] is None else display_value(m["series"][i])
+                        for m in series
+                    ),
+                    display_value(f["relative_kj_mol"]) if complete else "—",
+                ]
+                for i, f in enumerate(result["frames"])
+            ],
+            readings=True,
+        )
+        doc.line("原帧测量沿用来源记录的原子顺序。未定义角在对照 CSV 中留空，不能按零处理。", "small")
     links = {
         "input/snapshot.json": "计算条件与来源",
         "input/frames.xyz": "刚性平移轨迹 XYZ" if scan else "本批计算坐标",
@@ -488,6 +524,9 @@ def batch_table(doc, result, files):
     if scan:
         links["input/original.xyz"] = "两片段原始 XYZ"
         links["records/distance.json"] = "距离与受力明细"
+    if stored:
+        links["records/trajectory-comparison.csv"] = "原始帧与固定单点对照 CSV"
+        links["records/trajectory.json"] = "逐帧对应记录"
     prefix = f"results/{result['run_id']}/xtb-batch/"
     paths = {f["path"] for f in files if f.get("run_id") == result["run_id"]}
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
@@ -831,8 +870,8 @@ def make_archive(store, p):
     for row in p["results"]:
         if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):
             solvation.verified(store, p, row)
-        elif row["source"] == "xtb-batch" or row.get("batch_source") == "distance":
-            distance.replay(store, p, row)
+        elif row["source"] == "xtb-batch" or row.get("batch_source") in ("distance", "trajectory"):
+            batches.replay(store, p, row)
         elif row["source"] == frequencies.ENGINE and row["status"] == "success":
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
         elif row["source"] == "xtb-relax" and row["status"] == "success":
@@ -912,6 +951,10 @@ def make_archive(store, p):
                     ),
                     "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
+                    "xtb_trajectory_batch_count": sum(
+                        r["source"] == "xtb-batch" and r.get("batch_source") == "trajectory"
+                        for r in p["results"]
+                    ),
                     "xtb_distance_count": sum(
                         r["source"] == "xtb-batch" and r.get("batch_source") == "distance"
                         for r in p["results"]

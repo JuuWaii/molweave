@@ -31,7 +31,7 @@ from . import (
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
-from .examples import EXAMPLES, TRAJECTORY
+from .examples import EXAMPLES, TRAJECTORY, glyme_trajectory
 from .instance import data_home
 from .jobs import Jobs
 from .models import (
@@ -226,6 +226,7 @@ def create_app(home=None):
 
     @app.get("/api/bootstrap")
     def bootstrap():
+        batch_example = chemistry.xtb_batch_example()
         return {
             "version": __version__,
             "attribution": ATTRIBUTION,
@@ -233,7 +234,8 @@ def create_app(home=None):
             "token": token,
             "examples": EXAMPLES,
             "alpb_solvents": chemistry.alpb_solvents(),
-            "xtb_batch_example": chemistry.xtb_batch_example(),
+            "xtb_batch_example": batch_example,
+            "xtb_trajectory_example": glyme_trajectory(batch_example),
             "trajectory_example": TRAJECTORY,
             "projects": store.summaries(),
             "capabilities": workflow.capabilities(),
