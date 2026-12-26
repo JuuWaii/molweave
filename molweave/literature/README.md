@@ -1,14 +1,14 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.12.0，兼容 0.1–0.11.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.13.0，兼容 0.1–0.12.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.12.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.13.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.12.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.13.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.12.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.13.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -20,6 +20,10 @@
 | `CITATION.cff` | 采用 [CFF 1.2.0](https://citation-file-format.github.io/1.2.0/schema.json)，作者为一个团队实体。用 `license-url` 指向[自定义许可](https://github.com/JuuWaii/molweave/blob/main/LICENSE) |
 
 不同导入过滤器的版本字段映射可能不同，RIS 与 ENW 在备注中也保留版本。未填写软件 DOI、机构或发布日期，备注中的版权年份不代表发布日期。
+
+## 单锂簇方法证据
+
+`li-pbe0-svp` 不沿用水二聚体或其他体系的严格证据。内置单点方法参照只列为候选。新检索题录的手工原文核验另需 `li_gas_single_point=true`，声明已核实单锂含氧簇气相、+1 单重态、整簇固定几何单点。方法与基组栏分别填 `RKS PBE0` 和 `def2-SVP`。普通书目、分区表或用户声明均不能自行满足全部严格条件。
 
 ## 检索与导入
 

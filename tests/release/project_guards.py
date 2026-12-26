@@ -244,3 +244,41 @@ def check_journal_url(query, number):
         expression = query["params"]["expression"]
         assert expression.startswith(f'bibjson.journal.issns:"{number}" AND ')
         assert unquote(url.path) == "/api/search/articles/" + expression
+
+
+def check_lithium(client, archive_for):
+    """Run unconditionally in isolated release checks. No PySCF installation required."""
+    import hashlib
+    import json
+
+    example = next(p for p in client.state["examples"] if p["name"] == "二甘醇二甲醚与锂离子")
+    request = client.request
+    p = request("/api/projects", {k: v for k, v in example.items() if k != "description"})
+    args = {"plan_id": "li-pbe0-svp"}
+    assert [x["id"] for x in p["plans"]] == [
+        "xtb-gfn2",
+        "cluster-wb97xd",
+        "ion-shell-md",
+        args["plan_id"],
+    ]
+    path = "/api/projects/" + p["id"]
+    selected = request(path + "/select", args)
+    assert not any(r["verified"] or r["method_verified"] for r in selected["literature"])
+    view = request(path + "/pyscf/li/preview", args)
+    assert view["ready"] is False and view["atom_count"] == 24 and view["electrons"] == 76
+    assert view["grid_level"] == 3 and view["timeout"] == 300
+    request(path + "/run", dict(args, engine="pyscf", consent=True), expected=409)
+    launch = dict(args, preview_id=view["preview_id"])
+    request(path + "/pyscf/li/run", dict(launch, consent=False), expected=403)
+    request(path + "/pyscf/li/run", dict(launch, consent=True, grid_level=4), expected=422)
+    request(path + "/pyscf/li/run", dict(launch, consent=True), expected=409)
+    assert request(path) == selected and not selected["results"]
+    with archive_for(client, selected) as archive:
+        data = archive.read("inputs/li-pbe0-svp/s1-pyscf-job.json")
+        assert view["input_sha256"] == hashlib.sha256(data).hexdigest()
+        job = json.loads(data)
+        assert job["reference"] == "RKS" and job["charge"] == job["multiplicity"] == 1
+        assert job["source_sha256"] == hashlib.sha256(archive.read("source/s1.xyz")).hexdigest()
+        assert "10.1063/1.478522" in archive.read("report.md").decode()
+        assert json.loads(archive.read("metadata/evidence.json")) == []
+    print("Gas-phase single-Li RKS input, no PySCF, single-use consent and archive OK")

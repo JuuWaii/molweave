@@ -1,6 +1,14 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.12.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.13.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.13.0 · 单锂含氧簇气相整簇单点
+
+- `chemistry.propose_plans(project)` 的普通列表及顺序不变。创建新项目时，服务仅在 `chemistry.li_pbe0_plan(project)` 准入后追加 `li-pbe0-svp`，任务 `pyscf-sp`，唯一计算引擎 `pyscf`。单份显式 XYZ、s1 主体或复合物、无周期/分片/介质，1 Li、至少 1 O、仅 Li/H/C/O，2–24 原子，显式 +1、单重态，2–80 偶数电子。检查原件、连通性、近接触与最近 Li–O 1.50–3.00 Å。旧项目可经 `/fork` 或已收敛 `/xtb/relax/structure` 取草稿另建，既不升级原计划也不继承授权。原件摘要可跨报告对照，不自动建立来源声明。
+- 下列 POST 路径均相对于 `/api/projects/{pid}`。`/select` 生成 `inputs/li-pbe0-svp/s1-pyscf-job.json`。`/pyscf/li/preview` 只接受 `{"plan_id":"li-pbe0-svp"}`。返回 `preview_id`、`ready`（仅表示解释器已配置）、项目与体系、原始 `xyz`、`source_sha256`、`geometry_sha256`、`input_sha256`、原子与电子数、电荷、自旋、RKS PBE0/def2-SVP、`grid_level=3`、`conv_tol=1e-10`、`max_cycle=80`、`threads=1`、`timeout=300` 及限制。未配置 PySCF 仍可预览与导出。
+- `/pyscf/li/run` 仅收 `plan_id`、本次 `preview_id`、布尔 `consent=true`。10 分钟内单次有效，绑定项目、选择、版本时间与预览内容，排队后再核。通用 `/run` 禁止在这条方案直接启动计算。外部日志、Cube、多帧导入及 AI 结果解读不适用。方案解读仍按原有白名单与逐次预览。独立外部渲染沿用原授权。
+- `compute.li_pbe0_input(project,plan) -> bytes` 重建任务。`compute.run_calculation(project,plan,out_dir,engine="pyscf",inputs=[],timeout=300)` 仅执行整簇。每条记录在 `results/<run_id>/output/` 保留 `snapshot.json`、`s1-pyscf-job.json`、`s1-pyscf-result.json`、可用日志、成功原始数值及可选哈希绑定的网格。`compute.verify_li_pbe0(project,plan,job=bytes,raw=bytes,log=bytes)` 对照原始收敛日志和数值，不启动引擎。成功 `energy_eh` 为单点总能，`steps` 只有整簇一步。失败仅诊断。项目读取、报告与网格复用核对记录和原件。
+- 内置 PBE0 论文仅列为相关方法候选，不能提升为单锂簇证据。其他可核验新题录的 `/review` 必须另外显式声明 `li_gas_single_point=true`，实际方法 `RKS PBE0`，基组 `def2-SVP`。原有全文与题录核实、滚动窗口、SCIE 及两套分区各自的证据规则不变。两篇基础方法出处不自动导入正式文库。
 
 ## 0.12.0 · 国内期刊日期候选
 

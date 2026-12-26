@@ -182,6 +182,32 @@ def check_domestic_dates():
         raise RuntimeError("国内期刊日期范围自检失败，请核对发行包。")
 
 
+def check_lithium():
+    """Verify the optional RKS input route without probing or starting PySCF."""
+    import json
+    from copy import deepcopy
+
+    from molweave import chemistry, compute, lithium
+    from molweave.examples import EXAMPLES
+
+    example = next(p for p in EXAMPLES if p["name"] == "二甘醇二甲醚与锂离子")
+    p = example_project(deepcopy(example), lithium.PLAN)
+    plan = chemistry.li_pbe0_plan(p)
+    p["plans"].append(plan)
+    job = json.loads(compute.li_pbe0_input(p, plan))
+    if (
+        job["reference"],
+        job["medium"],
+        len(job["atoms"]),
+        job["charge"],
+        job["multiplicity"],
+        job["grid_level"],
+        job["max_cycle"],
+        job["conv_tol"],
+    ) != ("RKS", "gas", 24, 1, 1, 3, 80, 1e-10):
+        raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
+
+
 def check():
     from io import BytesIO
 
@@ -278,6 +304,7 @@ def check():
     check_software_citation()
     check_csl()
     check_domestic_dates()
+    check_lithium()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.12.0 国内期刊日期筛选**　只标年或年月的论文，可能恰好落在检索期的起点或终点附近。现在可以勾选保留这些候选，查看原日期和不确定的原因。[用《有机化学》试查](#国内期刊的日期边界)
+**0.13.0 单锂簇气相单点**　选“二甘醇二甲醚与锂离子”即可预览独立的 PySCF 任务。既能用原始几何，也能从已收敛的 xTB 记录带入构型。[试算与复核](#单锂含氧簇的气相单点复算)
+
+**国内期刊日期筛选**　只标年或年月的论文，可能恰好落在检索期的起点或终点附近。现在可以勾选保留这些候选，查看原日期和不确定的原因。[用《有机化学》试查](#国内期刊的日期边界)
 
 **离线导入与写作**　在“文献与导出”打开“导入题录”，用中英示例体验 CSL-JSON。保存普通书目后下载，供 Zotero、Pandoc 等工具读取。已有严格引用与待核候选各自导出。[按示例试用](#用-csl-json-离线写作)
 
@@ -57,11 +59,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.12.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.13.0。
 
-> 本工作使用 MolWeave 机理谱 0.12.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.13.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.12.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.13.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -127,6 +129,17 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 1. 选择 GFN2-xTB 后可直接导出 XYZ、复算参数 JSON 与说明。该方法使用内置参数化轨道，无需另选 Gaussian 基组。适用于一个已准备的非周期分子或簇，2 至 256 个原子、电荷 −6 至 +6、闭壳层单重态及[支持的元素](molweave/compute/README.md)。不自动加入连续介质。
 2. 如需计算，可使用下方的便携版安装助手。自备环境或源码版请按[独立安装步骤](molweave/compute/README.md)配置 [tblite](https://tblite.readthedocs.io/en/latest/installation.html) 0.8.0。选择方案和检查配置均不会启动引擎。确认本次运行后，可查看总能量、逐原子梯度与力、部分电荷及收敛记录。力为能量负梯度，单位 Eh/bohr。
 3. 将初筛结果用于比较相同组成、电子态与计算条件的候选几何。单个簇的总能不足以确定结合能、配位自由能或离子迁移率。需要更高层级验证时，可按方案比较设置独立参照和 DFT 复核。其他体系须重新判断参数、边界条件和自旋是否适用。
+
+### 单锂含氧簇的气相单点复算
+
+1. **选起点。** 打开“二甘醇二甲醚与锂离子”，点“生成分析方案”，查看最后一项“单锂含氧簇 · PySCF 气相单点复算”。在已有 xTB 项目中，可点“从原始构型新建草稿”。要改用松弛后的几何，请在已收敛的记录下点“用收敛构型复算 PBE0 · 新建草稿”。核对后新建项目并重新选择方案。旧项目保留原方案和结果，新项目不继承授权。
+2. **核对输入。** 仅接受单个主体或复合物的完整 XYZ（Å），气相非周期、无分片、无连续介质。恰有一个 Li，至少一个 O，只含 Li/H/C/O，共 2–24 个原子，显式总电荷 +1、多重度 1，2–80 个偶数电子。最近 Li–O 为 1.50–3.00 Å，O 必须邻近 H 或 C，整簇须通过距离与连通性筛查。仍需自行核对配体是否完整、局部几何及闭壳层假设。程序不推断氧化态，不会自动删除片段。内置四水合锂保留分片，不适用这条路线。
+3. **预览与运行。** 点“核对构型与计算预算”。内置聚醚锂应为 24 个原子、76 个电子。无需安装引擎即可导出任务 JSON。计算前须[另行配置 PySCF](#外部程序与日志)，使用已验证的 2.15.0。核对后勾选本次授权，点“运行一次”。固定几何 RKS PBE0/def2-SVP，积分网格 level 3，SCF 收敛阈值 `1e-10`，最多 80 轮，1 线程，限时 300 秒。预览不执行计算。
+4. **读结果。** 查看整簇总能（Eh）、SCF 历史、轨道能级、电子数与 Tr[DS]。密度与 HOMO 截面和 Cube 仅在网格成功生成时可用。报告包的 `results/<运行编号>/output/` 保留本次快照、输入和可用原始记录。若沿用 xTB 收敛点，请核对原始 XYZ 的 SHA-256 与来源项目的 `analysis/relaxed.xyz` 一致。修改过坐标的草稿应按新几何处理。
+
+PBE0 混合精确交换，带极化的双 ζ 基组控制计算成本。这里没有额外色散校正或弥散函数。微小能差须复核基组和积分网格，电子收敛不能证明结构稳定、配位数或动力学，也不给出结合能或结合自由能。**不要跨方法相减总能。** 比较多个几何时，请在组成、电荷、自旋和环境相同的前提下，在每种方法内相对同一参照构型算能差，再对照排序。
+
+[PBE0 方法](https://doi.org/10.1063/1.478522)、[def2 基组](https://doi.org/10.1039/B508541A) 与 PySCF [DFT](https://pyscf.org/user/dft.html)、[分子输入](https://pyscf.org/user/gto.html) 说明用于核对实现，单列于近两年严格文献之外。仅在其他体系使用相同方法和基组的论文可作为阅读候选。手工核验须另行确认本方案的气相整簇步骤，仍分别核对 SCIE、年份及 JCR JIF 或中科院大类分区。
 
 ### 从轨迹选原帧比较单点能
 
@@ -343,7 +356,7 @@ pandoc paper.md --citeproc --bibliography=bibliography.csl.json -o paper.docx
 
 选择方案后可打开解读面板。未配置时显示 [DeepSeek 官方接口](https://api-docs.deepseek.com/) 和 `deepseek-flash`，无需设置环境变量。预览在本机生成。请核对完整目标地址、模型和消息，使用专属的单次密钥，另行勾选后才会发送。第三方可能留存数据并收费。
 
-方案解读默认只发送方案字段和少量匹配的已核内置证据摘要。也可从一条成功的本机 PySCF、GFN2-xTB 单点、完整的气相与 ALPB 对照、完整批次、已收敛的局部松弛或成功的谐振频率核验记录发起**结果解读**。结果解读单独预览并授权，仅附可核对的数值摘要、方法、单位、局限与适用的证据。原 RDKit 方案的文献不会作为 xTB 复算的依据。轨迹选帧仅附所选帧数、电子能跨度、全批最大原子力及方法限制，不附原文、逐帧数据、体系名或题录。距离序列只附帧数、能量跨度、最大原子力、最低采样能是否出现在端点及方法限制，不带锚点编号、逐帧距离、结构和题录。松弛解读须复核归档与收敛条件，限物理量摘要和方法边界，不附体系名称、方向、坐标、轨迹、日志或其他步骤的文献。频率解读会复核松弛与两套位移梯度，只附模式计数、中心最大力及固定方法与限制。逐模波数、位移、结构、项目编号与文献均留在本机。外部导入、对照图或失败批次均不可发送为本机成功计算。
+方案解读默认只发送方案字段和少量匹配的已核内置证据摘要。单锂簇独立方案不开放 AI 结果解读。可从一条成功的本机常规 PySCF（`hf-sto3g` 或 `pbe0-svp`）、GFN2-xTB 单点、完整的气相与 ALPB 对照、完整批次、已收敛的局部松弛或成功的谐振频率核验记录发起**结果解读**。结果解读单独预览并授权，仅附可核对的数值摘要、方法、单位、局限与适用的证据。原 RDKit 方案的文献不会作为 xTB 复算的依据。轨迹选帧仅附所选帧数、电子能跨度、全批最大原子力及方法限制，不附原文、逐帧数据、体系名或题录。距离序列只附帧数、能量跨度、最大原子力、最低采样能是否出现在端点及方法限制，不带锚点编号、逐帧距离、结构和题录。松弛解读须复核归档与收敛条件，限物理量摘要和方法边界，不附体系名称、方向、坐标、轨迹、日志或其他步骤的文献。频率解读会复核松弛与两套位移梯度，只附模式计数、中心最大力及固定方法与限制。逐模波数、位移、结构、项目编号与文献均留在本机。外部导入、对照图或失败批次均不可发送为本机成功计算。
 
 气相和 ALPB 两侧均完成、配对文件通过复核后，结果解读只提供带单位的有符号能差、所选介质、方法、约定、完成状态和限制。两侧绝对总能、力、电荷、体系名、坐标、日志、题录和软件署名不会随该摘要发送。
 
@@ -376,4 +389,4 @@ python3.11 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-共享环境也可用 `uv venv --python 3.11` 和 `uv pip install -r requirements-dev.txt`。默认测试不会启动真实模拟器。要复测聚醚锂，请配置独立的 tblite 环境与 `MOLWEAVE_XTB_PYTHON`，再设置 `MOLWEAVE_TEST_XTB=1`。可在专用测试终端配置本机引擎并显式设置 `MOLWEAVE_TEST_PYSCF=1` 运行真实水分子和水二聚体回归。在此基础上配置 PyMOL 并设置 `MOLWEAVE_TEST_PYMOL=1`，可复测水二聚体结构、总电子密度和 HOMO 的两视角渲染。设置 `MOLWEAVE_TEST_G09_LOGS` 指向自备的 [Gaussian 公开回归样本目录](molweave/compute/README.md) 可测试旧日志对照绘图。其他验证说明见相应模块。接口、可选字段、分区及授权规则见 Git 仓库的 `contract.md`。打包工具按 HEAD 提取允许发布的文件，可在仓库根目录执行 `python packaging/bundle.py fetch` 获取依赖，随后执行 `python packaging/bundle.py build`，输出位于 `dist/bundles`。
+共享环境也可用 `uv venv --python 3.11` 和 `uv pip install -r requirements-dev.txt`。默认测试不会启动真实模拟器。已配置独立 PySCF 后，可显式设置 `MOLWEAVE_TEST_PYSCF=1` 并运行 `python -m pytest tests/core/test_lithium.py`，以四原子水合锂复核单点、Cube 和离线归档。要复测聚醚锂，请配置独立的 tblite 环境与 `MOLWEAVE_XTB_PYTHON`，再设置 `MOLWEAVE_TEST_XTB=1`。可在专用测试终端配置本机引擎并显式设置 `MOLWEAVE_TEST_PYSCF=1` 运行真实水分子和水二聚体回归。在此基础上配置 PyMOL 并设置 `MOLWEAVE_TEST_PYMOL=1`，可复测水二聚体结构、总电子密度和 HOMO 的两视角渲染。设置 `MOLWEAVE_TEST_G09_LOGS` 指向自备的 [Gaussian 公开回归样本目录](molweave/compute/README.md) 可测试旧日志对照绘图。其他验证说明见相应模块。接口、可选字段、分区及授权规则见 Git 仓库的 `contract.md`。打包工具按 HEAD 提取允许发布的文件，可在仓库根目录执行 `python packaging/bundle.py fetch` 获取依赖，随后执行 `python packaging/bundle.py build`，输出位于 `dist/bundles`。

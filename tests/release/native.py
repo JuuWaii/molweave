@@ -560,6 +560,8 @@ def exercise(root, version, xtb_python):
             citations = csl_libraries.exercise(second)
         if series >= (0, 12):
             project_guards.check_domestic_dates(second, reading)
+        if series >= (0, 13):
+            project_guards.check_lithium(second, archive_for)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
