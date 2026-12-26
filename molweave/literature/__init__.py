@@ -14,6 +14,7 @@ from .search import (
     reference_view,
     search_literature,
 )
+from .terms import suggest_terms, term_catalog
 
 __all__ = [
     "apply_rankings",
@@ -32,5 +33,7 @@ __all__ = [
     "reference_view",
     "review_reference",
     "search_literature",
+    "suggest_terms",
+    "term_catalog",
     "validate_openalex_key",
 ]

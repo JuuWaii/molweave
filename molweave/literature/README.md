@@ -1,14 +1,14 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.14.0，兼容 0.1–0.13.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.15.0，兼容 0.1–0.14.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.14.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.15.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.14.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.15.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.14.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.15.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -34,6 +34,23 @@
 - 七个入口共用四个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
 - 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
 - `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
+
+## 中英检索词助手
+
+部分国内期刊在检索服务中只收录英文题名。可在检索词编辑区打开本机词表，按分组查词或对当前公开词逐行核对。助手不读项目结构、凭据或历史记录，不调用模型或外部服务。中英表达仅供选词，不能证明专业译名、方法或分区，也不保证命中。
+
+例如在国内 Crossref 入口分两行填写 `有机化学` 和 `羰基 氧化加成`。也可把刊名换成单独一行的 `0253-2786`。第一行保留为期刊条件，第二行可选 `carbonyl oxidative addition`。核对修改前后的差别再采用，必要时撤销。换词后重新预览实际请求，确认来源、页码、日期与刊号，每次另行授权才会查询。
+
+| 原词 | 等义检索表达 | 仅供扩展的相关主题 |
+| --- | --- | --- |
+| 水二聚体 | water dimer | water cluster 还包含其他规模的团簇 |
+| 氢键 | hydrogen bond | hydrogen bond donor 与 hydrogen bond acceptor 分别指给体和受体 |
+| 电解液 | electrolyte solution | electrolyte 还可包含固态电解质 |
+| 二甘醇二甲醚、二乙二醇二甲醚（任选一名） | diglyme | 不与乙二醇二甲醚混用 |
+
+仅处理完整词条及部分用空格分开的双主题词，保留原次序。未知片段、混合语言或未收录的组合没有建议时，保留原词或分行核对。普通英文名称可忽略大小写，已收录的化学式须核对大小写。对 `CO` 与 `Co`、`NO` 与 `No`、`C` 与 `C++`、`MD` 等短词不猜含义。只填可公开的词，每次 1–12 行，每行 1–96 字。
+
+Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表。`suggest_terms(terms)` 按输入顺序返回从零开始的行号、说明和建议，不改动输入。建议中的 `ids` 可逐个回查词表。`equivalent` 是等义检索表达，`related` 仅供另行扩展。助手不创建联网预览或查询授权。
 
 ## OpenAlex 本次访问方式
 
