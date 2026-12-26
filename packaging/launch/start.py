@@ -376,6 +376,24 @@ def check_reading():
         raise RuntimeError("本机题名初筛或候选来源检查失败，请核对便携包。")
 
 
+def check_conformer():
+    """Load the selection and offline verification code without invoking a solver."""
+    from molweave import compute, conformer_pbe0
+    from molweave.compute import _conformer_worker as worker
+
+    choice = conformer_pbe0.Choice(plan_id="rdkit-conformers", source_run_id="a" * 12, ranks=[2, 1])
+    if (
+        choice.ranks != [2, 1]
+        or not callable(compute.conformer_pbe0_input)
+        or not callable(compute.verify_conformer_pbe0)
+        or not callable(compute.run_conformer_pbe0)
+        or worker.SETTINGS.get("method") != "PBE0"
+        or worker.SETTINGS.get("basis") != "def2-SVP"
+        or worker.SETTINGS.get("pyscf_version") != "2.15.0"
+    ):
+        raise RuntimeError("构象复算入口或方法设置异常，请核对便携包。")
+
+
 def check_geometry():
     """No rendering or engine launch is needed to validate the installed entry point."""
     from molweave import geometry, visual
@@ -540,6 +558,7 @@ def check():
     check_grid()
     check_questions()
     check_geometry()
+    check_conformer()
     check_reference_trace()
     check_citing()
     check_stored()

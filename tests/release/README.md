@@ -223,3 +223,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.32.0 题名初筛
 
 `native.py` 核对便携包内的 `reading.js`，复用 0.31 的本机导入示例验证词语命中、导入题名不可外发、选集未改及重启后的快照失效。`MW_WEB_READING=1 node web/tests/workflows.cjs chromium webkit` 使用合成题录和本机回环服务，检查预览正文与实际模型请求一致、非完整排列被拒、勾选隔离、撤销和延迟响应。只测试协议和交互，未评定模型的实际建议质量。
+
+## 0.33.0 代表构象的 PBE0 单点输入
+
+原生冒烟在丁烷 RDKit 筛查后，按代表 2、1 下载本批输入，逐帧与已保存代表 XYZ 及摘要对照，并确认未授权不执行、票据不能重复使用、项目未改变。浏览器门禁用 `MW_WEB_CONFORMER=1` 另测手选与预览。两项均不要求 PySCF，不能作为实算证明。另行指定受管的 PySCF 2.15.0 解释器，设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON`，可在源码环境运行 `tests/core/test_conformer_pbe0.py` 及 `tests/compute/test_conformer_pbe0.py` 的真实单点测试。

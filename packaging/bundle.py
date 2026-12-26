@@ -143,6 +143,13 @@ REQUIRED = {
     "web/assets/citing.js",
     "web/assets/stored.js",
     "web/assets/reading.js",
+    "web/assets/conformer-pbe0.js",
+    "molweave/conformer_source.py",
+    "molweave/conformer_pbe0.py",
+    "molweave/conformer_records.py",
+    "molweave/conformer_report.py",
+    "molweave/compute/_conformer.py",
+    "molweave/compute/_conformer_worker.py",
     "molweave/reading.py",
     "molweave/assistant/reading.py",
     "molweave/literature/reading.py",
@@ -281,7 +288,9 @@ DISTANCE_FIXTURES = "tests/compute/evidence/xtb-gfn2/distance/"
 ALPB_FIXTURES = "tests/compute/evidence/xtb-alpb/"
 WATER_FIXTURES = "tests/compute/evidence/water-difference/"
 LI_CP_FIXTURES = "tests/compute/evidence/li-cp-pbe0-svp/"
+CONFORMER_FIXTURES = "tests/compute/evidence/conformer-pbe0/"
 REVIEWED_FIXTURES = (
+    CONFORMER_FIXTURES,
     LI_CP_FIXTURES,
     FREQUENCY_FIXTURES,
     TIGHT_FIXTURES,
@@ -330,6 +339,12 @@ DEV_FILES = {
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
     TIGHT_FIXTURES + "s1-xtb-relax-job.json",
     TIGHT_FIXTURES + "s1-xtb-relax.out",
+    CONFORMER_FIXTURES + "source.json",
+    *(
+        f"{CONFORMER_FIXTURES}{i:02d}-{file}"
+        for i in (1, 2)
+        for file in ("frame.xyz", "input.json", "output.out", "result.json")
+    ),
     *(
         f"{LI_CP_FIXTURES}s1-pyscf{suffix}"
         for suffix in ("-job.json", ".out", "-difference.json", "-result.json")

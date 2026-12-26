@@ -349,6 +349,13 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/citing.js",
         "web/assets/stored.js",
         "web/assets/reading.js",
+        "web/assets/conformer-pbe0.js",
+        "molweave/conformer_source.py",
+        "molweave/conformer_pbe0.py",
+        "molweave/conformer_records.py",
+        "molweave/conformer_report.py",
+        "molweave/compute/_conformer.py",
+        "molweave/compute/_conformer_worker.py",
         "molweave/reading.py",
         "molweave/assistant/reading.py",
         "molweave/literature/reading.py",
@@ -559,6 +566,8 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/xtb-alpb/user.out",
         "tests/compute/evidence/water-difference/pbe0-svp-3/user.out",
         "tests/compute/evidence/li-cp-pbe0-svp/user.json",
+        "tests/compute/evidence/conformer-pbe0/03-frame.xyz",
+        "tests/compute/evidence/conformer-pbe0/unknown.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -781,6 +790,13 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
+    for file in ["source.json"] + [
+        f"{i:02d}-{suffix}"
+        for i in (1, 2)
+        for suffix in ("frame.xyz", "input.json", "result.json", "output.out")
+    ]:
+        name = "tests/compute/evidence/conformer-pbe0/" + file
+        dev[name] = (ROOT / name).read_bytes()
     for suffix in ("-job.json", ".out", "-difference.json", "-result.json"):
         name = f"tests/compute/evidence/li-cp-pbe0-svp/s1-pyscf{suffix}"
         dev[name] = (ROOT / name).read_bytes()
@@ -805,6 +821,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/compute/evidence/xtb-alpb/private.json",
         "tests/compute/evidence/water-difference/hf-sto3g-2/private.json",
         "tests/compute/evidence/li-cp-pbe0-svp/private.out",
+        "tests/compute/evidence/conformer-pbe0/project.json",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

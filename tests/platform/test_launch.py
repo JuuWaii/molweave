@@ -102,7 +102,16 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_citing()
     launcher.check_stored()
     launcher.check_reading()
+    launcher.check_conformer()
     assert not list(tmp_path.iterdir())
+
+
+def test_conformer_check_rejects_method_drift(launcher, monkeypatch):
+    from molweave.compute import _conformer_worker
+
+    monkeypatch.setitem(_conformer_worker.SETTINGS, "method", "PBE")
+    with pytest.raises(RuntimeError, match="构象复算"):
+        launcher.check_conformer()
 
 
 def test_reading_check_rejects_ai_for_imported_titles(launcher, monkeypatch):

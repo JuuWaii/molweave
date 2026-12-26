@@ -54,6 +54,13 @@
 
 遇到 `batch_source="trajectory"`，从 `source_run_id` 找原始轨迹。按 `indices` 将 `input/frames.xyz` 与原始 `trajectory.xyz` 对照，勿用对齐文件。以 `records/trajectory-comparison.csv` 关联批次帧 `frame_index` 和原帧 `source_index`，例如上述批内第 2 帧对应原帧 1。按原帧号核对测量与单位，未定义值留空。仅当 `complete=true` 且各帧均成功时，才能报告相对所选最低点的电子能差。不得把说明中的示例数值写进用户结果。
 
+### 代表构象 PBE0 复算
+
+- 在“结果图谱”指定一条 RDKit 运行，点“PBE0 复算”，按所需顺序选 1–4 个代表。可用丁烷 2、1。先核对构型、输入和预算，不代替用户确认。只支持可核的气相中性闭壳单分子，含 C 和 H，仅 H/C/N/O/F，全氢 ≤24 个原子、重原子 ≤12、电子 ≤80。完整操作见[代表构象单点能](README.md#用代表构象比较单点能)。
+- 查独立 ZIP 的 `manifest.json`、`SHA256SUMS` 与 `source.json`。`conformer-pbe0-inputs` 只证明已准备输入。`conformer-pbe0-results` 也可能是失败或取消诊断。常规报告按 `metadata/project.json` 的 `conformer_batches` 定位 `conformer-pbe0/<run_id>/`。核对 `source_run_id`、批内 `position`、原代表 `rank`、`rdkit_id` 与 XYZ 摘要，勿将原 SMILES 初猜、其他批次或松弛后坐标代入。
+- 对照总表 `result.json`、`comparison.csv` 与各 `frames/01/` 等目录中的 `geometry.xyz`、`input.json`、`output.log` 和 `result.json`。只接纳本帧对应的收敛记录，检查气相 RKS PBE0/def2-SVP、3 级网格、SCF 容差 1e-10 和 PySCF 版本。单帧或任一帧失败、缺失、取消、错配，均不提供相对能或排序。
+- 同一选集内，`mmff_kcal_mol` 各减该列最小值乘 4.184，`energy_eh` 各减该列最小值乘 2625.49964。输出两列相对能（kJ/mol），不要套用原筛查零点或跨列相减。极小差异请给原值并提示复核。缺弥散函数与额外色散修正，未做 DFT 优化或热校正，不能给出全局最低、布居、能垒或自由能。不要将单点作业或结果转交其他服务。
+
 ### 单锂同构型对照 ZIP
 
 0.14 起，在[原帧对照流程](README.md#核对原帧与-pbe0-结果)中，由用户逐帧指定 PBE0 项目和成功运行。只读对照包可由 `manifest.json` 的 `kind=li-comparison` 识别。先核对 `files` 和 `SHA256SUMS`，再读 `README.txt`、`comparison.json` 与 `comparison.csv`。此包不含坐标、论文或完整日志。若只有对照包，请明确尚未独立验证计算原件。

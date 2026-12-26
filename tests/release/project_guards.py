@@ -446,3 +446,40 @@ def check_geometry(client, original, wait_job, archive_for):
         assert json.loads(z.read("manifest.json"))["geometry_view_count"] == 1
     print("Saved RDKit #2 XYZ, VMD script, measurements, offline images and source evidence OK")
     return saved
+
+
+def check_conformer_inputs(client, original):
+    """Compare the exact stored butane coordinates to a 2,1 ordered input archive without a solver."""
+    import hashlib
+    import io
+    import json
+    from zipfile import ZipFile
+
+    request = client.request
+    root = "/api/projects/" + original["id"]
+    path = root + "/conformer-pbe0/"
+    (record,) = [r for r in original["results"] if r["engine"] == "rdkit"]
+    (multi,) = [f for f in original["files"] if f["path"].endswith("/s1-conformers.xyz")]
+    lines = request(multi["url"]).splitlines(keepends=True)
+    stride = int(lines[0]) + 2
+    options = {"plan_id": "rdkit-conformers", "source_run_id": record["run_id"], "ranks": [2, 1]}
+    preview = request(path + "preview", options)
+    assert not preview["available"] and preview["electrons"] == 34 and preview["timeout_seconds"] == 600
+    query = dict(options, preview_id=preview["preview_id"])
+    with ZipFile(io.BytesIO(request(path + "inputs", query))) as z:
+        assert not z.testzip() and "result.json" not in z.namelist()
+        for pos, rank in enumerate(query["ranks"], 1):
+            prefix = f"frames/{pos:02}/"
+            xyz = b"".join(lines[(rank - 1) * stride : rank * stride])
+            assert z.read(prefix + "geometry.xyz") == xyz == preview["frames"][pos - 1]["xyz"].encode()
+            msg = json.loads(z.read(prefix + "input.json"))
+            assert msg["rank"] == rank and msg["position"] == pos
+            assert msg["xyz_sha256"] == hashlib.sha256(xyz).hexdigest()
+            assert msg["method"] == "PBE0" and msg["basis"] == "def2-SVP"
+        assert sorted(z.read("SHA256SUMS").decode().splitlines()) == sorted(
+            f"{hashlib.sha256(z.read(n)).hexdigest()}  {n}" for n in z.namelist() if n != "SHA256SUMS"
+        )
+    request(path + "run", dict(query, consent=False), expected=403)
+    request(path + "inputs", query, expected=409)
+    assert request(root) == original
+    print("Butane RDKit ranks 2,1, exact PBE0 inputs and single-use consent without PySCF OK")

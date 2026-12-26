@@ -2,6 +2,22 @@
 
 沿用 schema_version=1。以下按版本从新到旧排列，0.33.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
 
+## 0.33.0 · 从同轮 RDKit 代表做固定几何单点
+
+仅 `rdkit-conformers`，不改已选方案。接口均为同源 `POST /api/projects/{pid}/conformer-pbe0/` 后接下表操作名，带会话令牌。正文仅接受严格 JSON 对象，最多 2048 字节。拒绝重复键、额外字段、路径、坐标、程序选项、查询参数或外部凭据。Q 为 `{plan_id,source_run_id,ranks}`，ranks 是 1–4 个互异的原代表序号，保留请求顺序。H 为 `{plan_id,run_id}`，指定已保存的复算批次。
+
+| 操作 | 本机请求和返回 |
+| --- | --- |
+| `preview` | Q。核验来源与准入，返回按批内号排列的 `frames`、完整 `xyz`、`input_json`、引擎配置状态、说明、预算和 `preview_id`。同项目新预览撤销原执行预览。 |
+| `inputs` | Q 加 `preview_id`。重新核对后返回输入 ZIP，不消耗运行确认。 |
+| `run` | Q 加 `preview_id` 与 `consent:true`。核对项目、来源、顺序和引擎配置，单次确认 600 秒过期。返回含 `conformer_batch_id` 的 Job，按原 `GET /api/jobs/{id}` 轮询。 |
+| `cancel` | `{plan_id,job_id}`。只可中止本项目尚未进入最终核对的对应任务。已取消任务结束后 Job 为 `failed`，已存诊断状态为 `cancelled`。 |
+| `result` | H。离线重建输入、逐帧核对已保存输出并重算派生表和图，返回记录、逐帧结果和下载用 `preview_id`。 |
+| `download` | H 加下载用 `preview_id`。重新核对后返回结果或诊断 ZIP，不允许将此票据用于执行。 |
+
+- `conformer_source` 核对历史 XYZ、SDF、审计和 `source_digest`，包括部分完成筛查中通过校验的代表。缺摘要的早期运行仍可按原用途读取，不允许据此复算。`compute.conformer_pbe0_input`、`run_conformer_pbe0`、`verify_conformer_pbe0` 仅接收后端重建的一帧。相同组成、原子序、显式 0/1、无分片、全氢单分子，含 C 和 H，只限 H/C/N/O/F，原子 ≤24、重原子 ≤12、电子 ≤80。气相 PySCF 2.15.0，RKS PBE0/def2-SVP，网格 3，SCF 容差 1e-10、最多 80 轮，单线程串行每帧最多 300 秒。
+- `p.conformer_batches` 单独索引，`conformer-pbe0/{run_id}/` 保存逐帧输入和输出、来源、批次 JSON、CSV 及适用的 SVG。报告同时核对并收录。原 `results`、xTB、文献与 AI 解读不继承复算数据。仅成功且至少两帧时，MMFF94s 和 PBE0 各按本次选集分别归零，折算系数为 4.184 与 2625.49964。其余情形两列相对值均为 null。核对摘要和日志无法认证外部机器或保证理论精度。
+
 ## 0.32.0 · 题名初筛和独立阅读顺序
 
 以下均为 `POST /api/projects/{pid}/reading` 下的同源 JSON 请求。上限 16 KiB，须传 `plan_id`，禁止额外字段、重复键、查询串或调用方鉴权头。与 `/assistant`、检索和计算的票据分离，项目 schema、日期口径、严格引用、一般书目和下载格式不变。
