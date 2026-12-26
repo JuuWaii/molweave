@@ -184,10 +184,11 @@ export function historyPanel(p) {
       const settings=saved(r)
       return `<article>
         <div class="row between wrap"><strong>${providerList(r.sources)}</strong>
-        ${r.kind==='import'?`<span class="badge neutral">导入 · ${r.format==='csl-json'?'CSL-JSON':esc(r.format)}</span>`:
+        ${r.kind==='import'?`<span class="badge neutral">导入 · ${r.format==='csl-json'?'CSL-JSON':r.format==='gb-journal'?'期刊引用文本':esc(r.format)}</span>`:
           r.kind==='doi'&&Array.isArray(r.dois)&&r.dois.length?btn('repeatQuery','带入 DOI 补录','edit','text',`data-i="${i}"`):
           historyActions(i,settings)}</div>
         <small>${esc(historyTime(r))} · ${r.kind==='online'?pageStats(r):`新增 ${esc(r.added??'—')} 篇`}</small>
+        ${r.kind==='import'&&r.format==='gb-journal'?`<small>收到 ${esc(r.received)} 条 · 跳过 ${esc(r.skipped)} 条 · 合并时按已有记录去重</small>`:''}
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
         ${i===records.length-1?'':alexIssue(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
@@ -402,13 +403,18 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       toast(msg+prompt,issues.length>0&&issues.length===record.providers.length)
     })
   }
-  function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref',fromTrace=false) {
-    if(!fromTrace) {
+  function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref',origin='') {
+    if(!origin) {
       state.doiSource=source
       state.doiDraft=value
     }
     dialog('按 DOI 精确补录',`<div class="stack">
-      ${fromTrace?`<div class="row wrap between" id="doi-from-trace">
+      ${origin==='journal'?`<div id="doi-from-journal">
+        <div class="row wrap between"><strong>期刊引用文本 · 尚未合并</strong>
+          ${btn('journalBack','返回导入文本','back','text')}</div>
+        <small>仅带入勾选的 DOI。原补录草稿保留，返回时放弃本次编辑。原文可在本项目重新打开「导入题录」时恢复。</small>
+        <div id="journal-context"></div></div>`:''}
+      ${origin==='trace'?`<div class="row wrap between" id="doi-from-trace">
         <small>本次来自参考文献追溯。原补录草稿保留，返回时放弃本次编辑。</small>
         ${btn('traceBack','返回参考列表','back','text')}</div>`:''}
       <label>补录来源<select id="doi-source">${Object.keys(doiEndpoints).map(s=>option(s,sourceName(s),source)).join('')}</select></label>
@@ -427,7 +433,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     return busy('正在本机校验 DOI…',async()=>{
       const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source,...alexOption(use)})
       if(!field.isConnected||field.value!==text||$('#doi-source').value!==source||p!==state.project||selected!==p.selected_plan_id) return
-      if(!validDoiPreview(data,source)||$('#doi-from-trace')&&text===field.defaultValue&&data.dois.join('\n')!==text)
+      if(!validDoiPreview(data,source)||$('#doi-from-trace,#doi-from-journal')&&text===field.defaultValue&&data.dois.join('\n')!==text)
         throw Error('DOI 请求目标或内容不完整，请重新核对。')
       const mode=alexMode(data,[source],use)
       ticket={kind:'doi',mode,source,id:data.preview_id,text,dois:data.dois}
@@ -503,7 +509,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   function input(el) {
     if(el.id==='doi-input'||el.id==='doi-source') {
       invalidate()
-      if(!$('#doi-from-trace')) {
+      if(!$('#doi-from-trace,#doi-from-journal')) {
         state.doiDraft=$('#doi-input').value
         state.doiSource=$('#doi-source').value
       }
@@ -622,5 +628,6 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,invalidate,openTracedDoi:value=>openDoi(value,'crossref',true)}
+  return {actions,input,invalidate,openTracedDoi:value=>openDoi(value,'crossref','trace'),
+    openImportedDoi:value=>openDoi(value,'crossref','journal')}
 }

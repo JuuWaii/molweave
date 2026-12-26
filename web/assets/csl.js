@@ -1,4 +1,8 @@
-import { $, esc, icon, warnings } from './ui.js'
+import {
+  journal, journalText, prepareJournal, journalHTML, journalList, journalInput,
+  clearJournal, copyJournal, locateJournal, selectedDOIs, journalContext
+} from './journal.js'
+import { $, $$, esc, icon, warnings } from './ui.js'
 import { digest } from './precision.js'
 import { collectionTitles, decodeBibliography, importForm } from './library.js'
 
@@ -9,7 +13,7 @@ const isFile=file=>/\.json$/i.test(file?.name||'')
 
 // NoteExpress starts with tags like {Reference Type}:, not a quoted JSON property.
 export function isCSL(format,text) {
-  return format===csl||/^\s*(?:\[|\{\s*["}])/.test(text)
+  return format===csl||/^\s*(?:\[|\{\s*["}])/.test(text)&&!journalText(text)
 }
 export function cslCount(text) {
   if(text.length>2_000_000) throw Error('超过 200 万字符，请分批导入。')
@@ -43,47 +47,65 @@ export function cslPreviewHTML(v,plan,count) {
   </section>${warnings(v.warnings)}`
 }
 
-export function referenceImporter({state,api,endpoint,busy,dialog,finish}) {
-  let form,project,plan,ticket,beforeFile
+export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi}) {
+  let form,project,plan,ticket,beforeFile,timer,view,parked
   function destroy() {
-    form=project=plan=ticket=beforeFile=null
+    clearTimeout(timer)
+    form=project=plan=ticket=beforeFile=view=null
   }
+  function forget() {parked=null}
   const current=()=>form?.isConnected&&state.project===project&&project.selected_plan_id===plan
   const fields=()=>form.elements
   const preview=()=>$('[data-act=cslPreview]',form)
   const submit=()=>$('button[type=submit]',form)
-  const json=()=>isFile($('#ref-file').files[0])||isCSL(fields().format.value,fields().text.value)
-  function reset() {
-    ticket=null
-    const {authorized,format,source,text}=fields()
-    const active=json()
-    authorized.checked=false
-    authorized.disabled=active
-    $('#ref-permission').hidden=active
-    $('#ref-permission span').textContent=permission
+  function mode() {
+    const {format,text}=fields()
+    if(isFile($('#ref-file').files[0])||isCSL(format.value,text.value)) return csl
+    return format.value===journal||format.value==='auto'&&journalText(text.value)?journal:''
+  }
+  function revoke() {
+    fields().authorized.checked=false
     submit().disabled=true
-    submit().hidden=active
-    preview().hidden=!active
-    preview().disabled=!text.value.trim()
+  }
+  function reset() {
+    clearTimeout(timer)
+    ticket=view=null
+    const {authorized,format,source,text}=fields()
+    const active=mode(),empty=!text.value.trim()
+    revoke()
+    const pending=Boolean(active)||empty&&format.value==='auto'
+    authorized.disabled=pending
+    $('#ref-permission').hidden=pending
+    $('#ref-permission span').textContent=permission
+    submit().hidden=pending
+    preview().hidden=!pending
+    preview().disabled=empty
     $('#csl-preview').replaceChildren()
     if(active&&!source.disabled) {
       source.dataset.previous=source.value
       source.value='import'
     }
     if(!active&&source.disabled) source.value=source.dataset.previous||'auto'
-    source.disabled=active
-    $('#csl-status').textContent=active?note:''
-    const sample=$('[data-act=cslExample]',form)
-    if(sample) sample.disabled=Boolean(text.value.trim())
-    if(active&&format.value!==csl&&format.value!=='auto') {
+    source.disabled=Boolean(active)
+    $('#csl-status').textContent=active===csl?note:active===journal?'期刊引用文本 · 仅在本机解析。预览不会导入或访问链接。':''
+    $('#journal-guide').hidden=active===csl||!active&&(!empty||format.value!=='auto')
+    $('#csl-guide').hidden=active===journal||!active&&(!empty||format.value!=='auto')
+    $('.ref-format',form).hidden=$('#journal-guide').hidden&&$('#csl-guide').hidden
+    for(const sample of $$('.ref-examples button',form)) sample.disabled=!empty
+    if(active===csl&&format.value!==csl&&format.value!=='auto') {
       preview().disabled=true
-      $('#csl-status').textContent='当前文本像 JSON，请将导出格式切换到 CSL-JSON 或自动识别。'
+      $('#csl-status').textContent='当前文本像 JSON，请将题录格式切换到 CSL-JSON 或自动识别。'
     }
   }
   function input(el) {
-    if(!form||el.form!==form) return
+    if(!current()||el.form!==form) return
     if(el.name==='authorized') {
-      submit().disabled=!el.checked||json()&&!ticket
+      submit().disabled=!el.checked||Boolean(mode())&&!ticket
+      return
+    }
+    if(view&&el.closest('#journal-preview')) {
+      if(el.dataset.journalDoi!==undefined) revoke()
+      journalInput(view,el)
       return
     }
     if(el.name==='format') beforeFile=null
@@ -92,21 +114,39 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish}) {
     reset()
   }
   function open() {
-    dialog('题录导入 · CSL-JSON 等',importForm(Boolean(state.boot.csl_example)),'discovery ref-import')
+    dialog('导入题录',importForm(Boolean(state.boot.csl_example),Boolean(state.boot.journal_example)),'discovery ref-import')
     project=state.project
     plan=project.selected_plan_id
     form=$('#import-refs')
+    // A native maxlength silently clips pastes before the input event. Refuse
+    // an oversized paste as a whole, keeping any existing citation intact.
+    fields().text.onpaste=event=>{
+      const field=event.currentTarget,content=event.clipboardData?.getData('text/plain')
+      if(!current()||!content) return
+      const length=field.value.length-field.selectionEnd+field.selectionStart
+      if(length+content.replace(/\r\n/g,'\n').length<=field.maxLength) return
+      event.preventDefault()
+      reset()
+      $('#ref-decoded').textContent='粘贴会超出 200 万字符，已保留原文。请分批粘贴。'
+    }
+    if(parked?.pid===project.id&&parked.body.plan_id===plan) {
+      fields().format.value=parked.body.format
+      fields().source.value=parked.source
+      fields().text.value=parked.body.text
+      $('#ref-decoded').textContent='已恢复带入 DOI 前的文本。原授权已清除，合并前请重新预览。'
+    }
+    forget()
     reset()
   }
-  function example() {
+  function example(kind) {
     if(!current()||fields().text.value.trim()) return
-    const text=state.boot.csl_example
-    if(typeof text!=='string'||cslCount(text)!==2) throw Error('本机示例不可用，请粘贴 CSL-JSON 题录数组。')
-    if(fields().format.value!==csl) beforeFile=fields().format.value
-    fields().format.value=csl
+    const text=kind===csl?state.boot.csl_example:state.boot.journal_example
+    if(typeof text!=='string'||(kind===csl?cslCount(text)!==2:!journalText(text))) throw Error('本机示例不可用，请粘贴题录。')
+    if(fields().format.value!==kind) beforeFile=fields().format.value
+    fields().format.value=kind
     fields().text.value=text
     $('#ref-file').value=''
-    $('#ref-decoded').textContent='已填入两条虚构示例，仅供练习，请勿引用。'
+    $('#ref-decoded').textContent='已填入虚构示例，仅供练习，请勿引用。'
     reset()
     fields().text.focus()
     fields().text.scrollTop=0
@@ -139,30 +179,44 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish}) {
   }
   function request() {
     const {source,format,text}=fields()
-    return {plan_id:plan,source:source.value,format:json()?csl:format.value,text:text.value}
+    return {plan_id:plan,source:source.value,format:mode()===csl?csl:format.value,text:text.value}
   }
   async function look() {
-    if(!current()||!json()||preview().disabled) return
+    if(!current()||!mode()||preview().disabled) return
     reset()
-    const target=form,body=request(),count=cslCount(body.text)
+    const target=form,body=request(),kind=mode(),count=kind===csl?cslCount(body.text):0
+    if(body.text.length>2_000_000) throw Error('超过 200 万字符，请分批导入。')
     await busy('正在本机预览题录…',async()=>{
       const data=await api(endpoint('/literature/import/preview'),body)
-      if(data?.request_sha256!==undefined&&data.request_sha256!==await digest(JSON.stringify([body.source,body.format,body.text],null,2)))
+      if((kind===journal||data?.request_sha256!==undefined)&&data?.request_sha256!==await digest(JSON.stringify([body.source,body.format,body.text],null,2)))
         throw Error('预览对应的题录文本不符，请重新预览。')
-      if(!current()||target!==form||!sameRequest(body,request())) return
+      if(!current()||target!==form||!sameRequest(body,request())||mode()!==kind) return
       const box=$('#csl-preview')
-      box.innerHTML=cslPreviewHTML(data,plan,count)
+      if(kind===journal) {
+        view=prepareJournal(data,plan,body.text)
+        box.innerHTML=journalHTML(data,view)
+        journalList(view)
+      } else box.innerHTML=cslPreviewHTML(data,plan,count)
       $('#csl-status').textContent=''
       const warning=$('.warning',box)
       if(warning&&warning.scrollHeight>warning.clientHeight) warning.tabIndex=0
+      preview().hidden=true
+      if(!data.accepted) return
       ticket={body,preview_id:data.preview_id}
       $('#ref-permission').hidden=false
-      $('#ref-permission span').textContent='我有权使用这些题录，已核对预览和限制，同意在本机合并到当前方案。'
+      $('#ref-permission span').textContent=kind===journal?
+        `我有权使用这些题录，已核对预览，同意合并全部 ${data.accepted} 条接纳项。导入后另行勾选并保存普通书目。`:
+        '我有权使用这些题录，已核对预览和限制，同意在本机合并到当前方案。'
       fields().authorized.disabled=false
-      preview().hidden=true
       submit().hidden=false
+      const live=ticket
+      timer=setTimeout(()=>{
+        if(!current()||ticket!==live) return
+        reset()
+        $('#csl-status').textContent='本次预览已过期，原文已保留。请重新预览。'
+      },600000)
     })
-    if(ticket) {
+    if(current()&&target===form&&(ticket||view)) {
       $('#csl-preview').focus({preventScroll:true})
       $('#csl-preview').scrollIntoView({block:'start'})
     }
@@ -170,8 +224,8 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish}) {
   async function save(target) {
     if(!current()||target!==form||!form.reportValidity()||!fields().authorized.checked) return
     const body=request()
-    if(json()||ticket) {
-      if(!ticket||!json()||!sameRequest(ticket.body,body)) {
+    if(mode()||ticket) {
+      if(!ticket||!mode()||!sameRequest(ticket.body,body)) {
         reset()
         throw Error('题录内容已改变，请重新预览并确认。')
       }
@@ -183,7 +237,33 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish}) {
       if(current()&&target===form) finish(next)
     })
   }
-  return {destroy,input,read,readError,save,actions:{importRefs:open,cslExample:example,cslPreview:look}}
+  const action=fn=>button=>{
+    if(!current()||!view||!$('#journal-preview',form)?.contains(button)) return
+    if(ticket&&!sameRequest(ticket.body,request())) {
+      reset()
+      throw Error('题录已更改，请重新预览。')
+    }
+    return fn(view,button)
+  }
+  function transfer(v) {
+    const selected=selectedDOIs(v)
+    if(!selected.length||!ticket||selected.length!==v.ids.size) return
+    // Only the selected DOI strings go into the existing local query editor.
+    // The in-memory text is scoped to this project/plan. No old ticket, file,
+    // checked state or credential crosses the modal boundary.
+    parked={pid:project.id,body:ticket.body,source:fields().source.dataset.previous||'auto'}
+    openDoi(selected.map(r=>r.key).join('\n'))
+    $('#journal-context').innerHTML=journalContext(selected,v.rows)
+    $('#doi-input').focus()
+  }
+  const turn=delta=>action(v=>{v.page+=delta;journalList(v,true)})
+  return {destroy,forget,input,read,readError,save,actions:{
+    importRefs:open,cslExample:()=>example(csl),journalExample:()=>example(journal),cslPreview:look,
+    journalPrev:turn(-1),journalNext:turn(1),journalCopy:action(copyJournal),journalTransfer:action(transfer),
+    journalClear:action(v=>{revoke();clearJournal(v)}),
+    journalLocate:action((v,b)=>locateJournal(v,fields().text,Number(b.dataset.row))),
+    journalBack:()=>{if(parked&&$('#doi-from-journal')) open()}
+  }}
 }
 const sameRequest=(a,b)=>a.plan_id===b.plan_id&&a.format===b.format&&a.source===b.source&&a.text===b.text
 

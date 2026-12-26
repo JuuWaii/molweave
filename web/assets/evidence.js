@@ -137,6 +137,7 @@ function reference(ref,s,i,bookIndex) {
         const labels=[...new Set(rows.map(r=>r.year+' '+label(scheme,r.rank)))]
         return labels.length?`<span class="badge neutral">${name} ${esc(labels.join(' / '))}</span>`:''
       }).join(''):''}
+      ${ref.import_format==='gb-journal'||ref.source_records?.some(x=>x.import_format==='gb-journal')?'<span class="badge neutral">期刊引用文本</span>':''}
       ${ref.import_format==='csl-json'||ref.source_records?.some(x=>x.import_format==='csl-json')?'<span class="badge neutral">CSL-JSON</span>':''}
       ${ref.in_window===false?'<span class="badge amber">未通过严格日期筛选</span>':''}
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
@@ -227,7 +228,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const allChecked=visible.length&&visible.every(r=>s.library.ids.has(r.id))
   const librarySaved=!libraryChanged(p,s.library)
   const files=archive?.files||[]
-  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · CSL-JSON 等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料','archive','outline compact'),`
+  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · 期刊引用等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料','archive','outline compact'),`
     <div class="columns literature">
       <section class="pane">
         <div class="tabs book-tabs">

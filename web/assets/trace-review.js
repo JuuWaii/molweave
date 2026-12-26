@@ -16,7 +16,7 @@ export function reviewPicker(hasReview,fromEditor) {
         ${btn('traceDemo','试用离线示例','layers','text')}
       </div>
       <input type="file" id="trace-files" aria-label="追溯清单" accept=".json,application/json" multiple hidden autocomplete="off">
-      <small id="trace-file-help">请一次选齐。支持机理谱 0.21.0、0.22.0、0.23.0、0.24.0 和 0.25.0 的单篇追溯清单，每份最多 2 MiB、1,000 条，合计最多 8 MiB。</small>
+      <small id="trace-file-help">请一次选齐。支持机理谱 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0 和 0.26.0 的单篇追溯清单，每份最多 2 MiB、1,000 条，合计最多 8 MiB。</small>
       <div id="trace-read" role="status"></div>
     </div>
     <small>文件只在当前浏览器中读取，不上传、不写入项目。关闭或换清单后不会保留。${hasReview?'成功打开新清单将替换当前列表。':''}</small>

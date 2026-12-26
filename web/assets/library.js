@@ -7,7 +7,7 @@ export const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'�
 const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
 export const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
 const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
-const formats={auto:'自动识别','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
+const formats={auto:'自动识别','gb-journal':'期刊引用文本（常见 GB/T 7714 写法）','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
 const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
 const schemes={jcr:'JCR JIF',cas:'中科院大类'}
 export const portals={cnki:'https://www.cnki.net/',wanfang:'https://www.wanfangdata.com.cn/',vip:'https://qikan.cqvip.com/',opaj:'https://opaj.napstic.cn/periodicals'}
@@ -138,22 +138,29 @@ export function libraryButton(kind,ext) {
   return btn(kind,name,'download','text',`data-ext="${ext}" aria-label="下载${collectionTitles[kind]} · ${name}"`)
 }
 
-export function importForm(example=false) {
+export function importForm(example=false,journal=false) {
   return `<form class="stack" id="import-refs" autocomplete="off">
-    <div class="line">${select('导出格式','format',formats,'auto',false)}${select('题录来源','source',origins,'auto',false)}</div>
-    <label>选择导出文件<input type="file" id="ref-file" accept=".json,.ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain,application/json,application/vnd.citationstyles.csl+json"></label>
+    <div class="line">${select('题录格式','format',formats,'auto',false)}${select('题录来源','source',origins,'auto',false)}</div>
+    <label>选择题录文件<input type="file" id="ref-file" accept=".json,.ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain,application/json,application/vnd.citationstyles.csl+json"></label>
     <div>
       <div class="row between wrap"><label for="ref-text">或粘贴、编辑题录文本</label>
-        ${example?btn('cslExample','填入中英示例 · CSL-JSON','layers','text'):''}</div>
+        <div class="row wrap ref-examples">
+          ${journal?btn('journalExample','期刊引用示例','book','text'):''}
+          ${example?btn('cslExample','CSL-JSON 示例','layers','text'):''}
+        </div></div>
       <textarea id="ref-text" name="text" required maxlength="2000000" spellcheck="false" rows="6" aria-describedby="ref-file-note"
-        placeholder="CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
+        placeholder="可粘贴期刊引用文本、CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
       <small id="ref-file-note">最多 500 条、200 万字符。CSL-JSON 用 UTF-8，旧格式也支持 GB18030 或带 BOM 的 UTF-16。</small>
       <small id="ref-decoded" role="status"></small>
     </div>
     <div class="ref-format">
-      <strong>CSL-JSON（.json）</strong> · 仅限题录数组
-      <small>支持 Zotero 等工具导出的部分题录字段。普通 JSON、项目档案和单个对象无法直接导入。</small>
-      <details><summary>字段要求与导入限制</summary>
+      <div id="journal-guide">
+        <strong>期刊引用文本</strong> · 常见 GB/T 7714 写法
+        <small>[序号] 作者. 题名[J]. 刊名, 年, 卷(期): 页码. DOI</small>
+        <small>也可用 [J/OL]。编号条目可换行，无编号时每条占一行。仅支持部分写法，合并前可逐条对照。</small>
+      </div>
+      <details id="csl-guide"><summary>CSL-JSON（.json）字段与限制</summary>
+        <p>支持 Zotero 等工具导出的部分题录字段。普通 JSON、项目档案和单个对象无法直接导入。</p>
         <p>使用方括号包围 1–500 条记录。期刊论文使用 article-journal，提供 id、type、title、container-title、issued.date-parts。日期仅限单组年、年月或年月日。</p>
         <p>综述用 article-journal 并设置 genre 为 Review article。paper-conference、document 也需 container-title。book、thesis 则使用 publisher。</p>
         <p>author 为数组。已知姓与名时使用 family 和 given，中文整名或机构可用 literal。无 DOI 也可导入。缺作者需补录，缺题名、载体、年份或不支持的类型可能跳过。</p>

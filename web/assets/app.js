@@ -50,7 +50,6 @@ document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) fo
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
-const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
@@ -59,6 +58,7 @@ const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fres
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
@@ -217,6 +217,7 @@ function render(keep=false) {
   }
 }
 function resetDiscovery() {
+  importUI.forget()
   Object.assign(state,{bookDrafts:new Map(),query:null,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null,distanceDraft:null})
 }
 function fresh(example=null,fromResult=false,draftOrigin=null) {
@@ -538,8 +539,8 @@ function finishImport(next) {
   Object.assign(state.search,{view:'library',page:0,source:''})
   const record=next.search_history?.at(-1)
   render()
-  const csl=record?.format==='csl-json',hasNotes=Boolean(record?.warnings?.length)
-  toast(`导入完成，新增 ${record?.added??'—'} 篇。${hasNotes?'请查看记录中的提示。':''}${csl?'在「交付资料」保存勾选后可下载。':''}`,hasNotes&&!csl)
+  const reviewed=['csl-json','gb-journal'].includes(record?.format),hasNotes=Boolean(record?.warnings?.length)
+  toast(`导入完成，新增 ${record?.added??'—'} 篇。${hasNotes?'请查看记录中的提示。':''}${reviewed?'在「交付资料」保存勾选后可下载。':''}`,hasNotes&&!reviewed)
 }
 function filterBooks(filter) {
   state.search.library.filter=filter
@@ -598,7 +599,7 @@ async function act(button) {
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)
   if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
-  if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action]()
+  if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action](button)
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
