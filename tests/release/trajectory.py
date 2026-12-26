@@ -219,3 +219,74 @@ def check_li_draft(client, p):
     print(
         "Original Li frame drafts 3,1,2 without engines, unchanged source and no inherited results OK"
     )
+
+
+def check_neighbors(client, p):
+    """v0.16 uses the original three synthetic frames even when a later batch exists."""
+    from zipfile import ZipFile
+
+    request = client.request
+    path = "/api/projects/" + p["id"]
+    base = path + "/neighbors/"
+    demo = client.state["xtb_trajectory_example"]
+    source = p["results"][0]
+    selection = demo["neighbors"]
+    assert selection == {
+        "trajectory_sha256": sha256(demo["text"].encode()).hexdigest(),
+        "center": 24,
+        "element": "O",
+        "cutoffs": [2.1, 2.3, 2.5],
+    }
+    args = {
+        **selection,
+        "run_id": source["run_id"],
+        "system_id": "s1",
+        "plan_id": p["selected_plan_id"],
+    }
+    request(base + "preview", dict(args, text=demo["text"]), expected=422)
+    request(base + "preview", dict(args, cutoffs=[2.3, 2.1]), expected=422)
+    request(base + "preview", dict(args, trajectory_sha256="a" * 64), expected=409)
+    v = request(base + "preview", args)
+    h = dict(args, preview_id=v["preview_id"])
+    assert v["candidate_count"] == 3 and "_details" not in v
+    assert [r["counts"] for r in v["frames"]] == [[2, 3, 3], [2, 2, 3], [0, 2, 3]]
+    assert [r["nearest_atom"] for r in v["frames"]] == [8, 2, 8]
+    assert [r["same_count_changes"] for r in v["summaries"]] == [1, 1, 0]
+    a = request(base + "page", dict(h, section="atoms", offset=0))
+    assert [r["occurrences"][0] for r in a["rows"]] == [2, 1, 1]
+    f = request(base + "page", dict(h, section="frame", frame=1, offset=0))
+    assert [r["atom"] for r in f["rows"]] == [8, 2, 5]
+    assert f["rows"][1]["distance"] < 2.1 < f["rows"][2]["distance"]
+    request(base + "download", dict(h, cutoffs=[2.3]), expected=409)
+    raw = request(base + "download", h, filename="neighbors.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        report = json.loads(z.read("neighbors.json"))
+        assert report["frames"] == v["frames"] and report["summaries"] == v["summaries"]
+        assert json.loads(z.read("source.json"))["trajectory_sha256"] == source["trajectory_sha256"]
+        manifest = json.loads(z.read("manifest.json"))
+        assert manifest["kind"] == "neighbors" and manifest["version"] == client.state["version"]
+        assert sorted(manifest["files"]) == sorted(z.namelist())
+        checks = z.read("SHA256SUMS").decode().splitlines()
+        assert sorted(checks) == sorted(
+            f"{sha256(z.read(n)).hexdigest()}  {n}" for n in z.namelist() if n != "SHA256SUMS"
+        )
+        for name in (
+            "LICENSE",
+            "NOTICE",
+            "software/CITATION.cff",
+            "software/MolWeave.ris",
+            "software/MolWeave.enw",
+        ):
+            assert z.read(name)
+        assert not any(n.endswith(".xyz") for n in z.namelist())
+        assert all(v["preview_id"].encode() not in z.read(n) for n in z.namelist())
+        rows = list(csv.DictReader(io.StringIO(z.read("members.csv").decode("utf-8-sig"))))
+        assert len(rows) == 9
+        assert [(r["frame"], r["atom"]) for r in rows if r["inside_1"] == "1"] == [
+            ("1", "2"),
+            ("1", "8"),
+            ("2", "2"),
+            ("2", "5"),
+        ]
+    assert request(path) == p
+    print("Read-only distance neighbors, unrounded cutoffs, changed membership and ZIP checks OK")

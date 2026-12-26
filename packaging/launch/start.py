@@ -198,6 +198,33 @@ def check_terms():
         raise RuntimeError("中英词表未保留期刊或歧义缩写，请核对发行包。")
 
 
+def check_neighbors():
+    """Bounded local distance calculation. No workbench data or solver."""
+    from copy import deepcopy
+
+    from molweave import chemistry, ensemble
+    from molweave.examples import EXAMPLES, glyme_trajectory
+
+    example = next(p for p in EXAMPLES if p["name"] == "二甘醇二甲醚与锂离子")
+    project = example_project(deepcopy(example))
+    plan = next(p for p in project["plans"] if p["id"] == "xtb-gfn2")
+    demo = glyme_trajectory(chemistry.xtb_batch_example())
+    selection = demo["neighbors"]
+    stats = ensemble.neighbor_statistics(
+        project,
+        plan,
+        system_id=demo["system_id"],
+        text=demo["text"],
+        center=selection["center"],
+        element=selection["element"],
+        cutoffs=selection["cutoffs"],
+    )
+    counts = [f["counts"] for f in stats["frames"]]
+    swaps = [s["same_count_changes"] for s in stats["summaries"]]
+    if counts != [[2, 3, 3], [2, 2, 3], [0, 2, 3]] or swaps != [1, 1, 0]:
+        raise RuntimeError("近邻统计或未舍入距离判定自检失败，请核对便携包。")
+
+
 def check_lithium():
     """Verify the optional RKS input route without probing or starting PySCF."""
     import json
@@ -325,6 +352,7 @@ def check():
     check_csl()
     check_domestic_dates()
     check_terms()
+    check_neighbors()
     check_lithium()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
