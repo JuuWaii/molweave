@@ -1,6 +1,19 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.30.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.31.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.31.0 · 本机已存来源校补
+
+以下均为 `POST /api/projects/{pid}/curation` 下的同源 JSON 操作。只读本项目已存数据，不触发检索。手工校补、独立的在线双源对照与复用继续支持原请求。
+
+| 后缀 | 输入与结果 |
+| --- | --- |
+| `/stored` | 仅 `plan_id,reference_id`，限当前方案可校补且有 DOI 的原始未核实候选。返回 `reference_id,doi,original,options,warnings,snapshot_id,expires_in`。按 `source_records` 原序检查前 32 项，`index` 从 1 起，保留原号。每项含 `index,source,mode,searched_at,fields,differences,date_precision,usable,warnings`。可安全对照但资料不够的版本仅供查看。单次比对上限 256 KiB，内存中最多暂留 48 份比对，含在线双源比对。 |
+| `/preview` | 在原 `plan_id,reference_id,fields,basis` 上同时传 `snapshot_id,source_index`，不得混用在线 `comparison_id`。逐键传齐 `CitationFields` 全部 14 项，含显式空值和按署名顺序的作者数组。保留原 DOI。服务只接受所指的可用来源，生成普通副本预览，列出手工改动与对选集的影响。 |
+| `/save` | 同一请求加 `confirmed:true,preview_id`。来源快照与本次预览各 600 秒内有效，绑定项目、方案、修订时间、原题录及全部来源，保存时再次检查。更换来源或修改字段、依据后必须重新预览。副本不自动入选，原条目从普通勾选中移除，严格选集与原题录不变。 |
+| `/remove` | 按副本 `reference_id` 与原确认流程撤回。再次带入会生成不同的副本标识，避免旧操作影响新副本。 |
+
+`curation.stored_source` 保留 `index,source,mode,searched_at,fields` 和 `source_sha256,changed_fields`。摘要为前五项按键排序、无多余空白、非 ASCII 原样 UTF-8 JSON 的 SHA-256。修改项依次对照带入值与最终字段，空数组表示两者一致。摘要不认证外部来源。保存版本可跨重启独立核对，后续检索不会重写底稿。只有明确勾选的普通副本才随报告导出。跨项目复用不复制校补依据或对照快照。
 
 ## 0.30.0 · 谁引用了它
 
@@ -11,7 +24,7 @@
 | `/preview` | `doi,date_from,date_to,work_type,page,limit` 及可选布尔 `use_openalex_key`。日期 YYYY-MM-DD，1800–2099 含起止日。类型 `article/review/all`，页码 1–10，每页 1–20。返回规范 DOI、条件、`queries` 两步预览、`warnings`、授权方式、`preview_id,expires_in`。预览不收密钥。 |
 | 前缀本身 | 同上参数、`preview_id,consent:true` 和仅自选时填写的 `openalex_api_key`。按项目版本、计划、参数和访问方式核验，600 秒一次有效。OpenAlex `GET /works/doi:{doi}` 核原工作，再按 `cites:{W编号}`、日期、可选类型、`publication_date:desc` 和页信息取一页。只用固定 HTTPS 主机。失败不重试、不降级。 |
 | `/example` | 只传计划。返回 `demo=true` 的合成演示，不可补录或重开。 |
-| `/restore` | 另传 `text`，单份真实 JSON 原文 ≤128 KiB，请求 ≤256 KiB。仅本机校验，重建同一页。拒绝异版、错来源、重复键、摘要不符、条目或选择矛盾。 |
+| `/restore` | 另传 `text`，单份真实 JSON 原文 ≤128 KiB，请求 ≤256 KiB。仅本机校验，重建同一页。支持 0.30.0、0.31.0，保留生成时版本与摘要。拒绝其他版本、错来源、重复键、摘要不符、条目或选择矛盾。 |
 
 `citing-works` 清单 `schema_version=1`。`software,queried_at,source,demo`、源 `doi,work_id`、查询条件、`total`（可空）、`provided,counts,items,warnings` 与 `snapshot_sha256,selected_dois`。摘要覆盖除摘要本身与选中数组以外的完整对象，按键排序、无额外空白的 UTF-8 JSON 取 SHA-256，不能认证来源。原页内顺序从 1 起。每项仅 `index,status,reason,work_id,doi,title,journal,date,work_type`。`verified/pending/skipped` 计数按行互斥，只有非演示的 `verified` 可选入 1–8 个不同 DOI 另行补录。空选也可保存清单。该结果不授予原文、SCIE、分区或方法证据。
 
@@ -35,7 +48,7 @@
 - 工作台在 `/api/projects/{pid}/cp2k/kpoints/` 下使用 POST。只接受当前已选且就绪的 `cp2k-pbe` 或 `cp2k-pbe-d3`。限 1–32 原子、体积 (0,1000] Å³、三维中性单重态小晶胞，同 0.19 的非磁性、整数占据和输入边界。`preview` 仅传 `{plan_id}`。服务端用原结构和规范主输入重建三档，每组仅一次授权，参数和路径不能由客户端覆盖。
 - 响应含 `experiment="kpoints"`、`points`、`decks`（a/b/c 输入文本，只在预览返回）、`ready`、`detail`、`warnings`、`preview_id`。`points` 依次含 `id, cutoff_ry, rel_cutoff_ry, target_spacing_inv_a, spacing_inv_a, k_mesh, nominal_points`。按 `chemistry.periodic.mesh` 将倒格矢模长除以 0.40、0.32、0.24 Å⁻¹ 分别向上取整，间距在确定格数后舍入到 12 位小数。重复网格或单档乘积超过 512 即拒绝。顶层 `k_mesh` 为默认中档。固定 500/60 Ry。`inputs` 加 `preview_id` 可离线取 ZIP。`run` 再加 `consent:true`，逐次核对计划、项目、输入及程序数据摘要。三档串行，单档 300 秒、合计 900 秒。`cancel` 传 `{plan_id,job_id}`。
 - 项目 `kpoint_runs` 可缺省。与 `grid_runs` 共用任务锁和项目配额，目录、票据和历史独立。`result` 传 `{plan_id,run_id}`，验证收据及原件并重建汇总，返回 `status,points,comparisons,run_id,created_at,snapshot_id` 等，档位行含状态及可用原始数。仅完整成功时按 a→b、b→c、a→c 给 `parameter="KPOINTS"`、`delta_mev_per_atom,max_force_delta_ev_a,element,atom`。失效或不一致拒绝复用。`download` 再传 `snapshot_id` 取独立 ZIP。一般报告与 AI 不混入实验。
-- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0、0.28.0、0.29.0 或 0.30.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志。`List of Kpoints` 声明须与坐标表行数相符，核对每个格点坐标及倒反对的权重覆盖。校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.28.0 的完整版本序列。
+- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0、0.28.0、0.29.0、0.30.0 或 0.31.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志。`List of Kpoints` 声明须与坐标表行数相符，核对每个格点坐标及倒反对的权重覆盖。校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.28.0 的完整版本序列。
 
 ## 0.26.0 · 本机期刊引用文本
 
@@ -78,7 +91,7 @@
 | `traceSelection(view, ids)` | 仅接受本次核对创建的只读对象和独立的 DOI 集合。按首次出现顺序返回 0–8 个可查 DOI。空集不能补录，转交后必须独立预览和授权 |
 | `traceReport(view, ids)` | 本机生成 `MolWeave-reference-comparison.json`。不携带文件名、题名、刊名、原始提示、项目或凭据。该派生文件不可再当作单篇清单导入 |
 
-- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0 或 0.30.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
+- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0 或 0.31.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
 - 内存 `view.sources` 保持输入顺序，`view.rows` 按规范 DOI 的首次出现顺序合并 `unique` 和 `duplicate`，各 `hits` 指向**从 0 起**的数组位置 `source` 和从 1 起的原编号 `index`。`view.original` 为原选并集，不截断。超过 8 个不同原选时，保留全部供查看，本次选择初始化为空。
 - 导出 `kind=reference-comparison`，`schema_version=1`，含 `software, created_at, example, notes, sources, references, selected`。**导出编号均从 1 起**。`sources[]` 记录 `source, provider, doi, queried_at, software_version, sha256`（合成示例为 null）、原始列表状态与统计、原勾选 `selected:[{index,doi}]` 和不可比对的 `excluded:[{index,status}]`。`references[]` 逐 DOI 列出 `parent_count` 和 `hits:[{source,index,status,duplicate_of}]`，重复原编号仍展示，每个父 DOI 仅计一次。顶层 `selected` 是当前所选 DOI 字符串数组。显示筛选不改变导出范围。
 - 网格结果兼容 0.19.0 至 0.22.0 的四点原生成功包。既有项目、追溯、授权、题录和分区规则保留。
@@ -106,7 +119,7 @@
 | `import/preview` | 不保存。返回当前 `source` 各字段、`system_name`、重建的成功摘要 `status,message,warnings,points,comparisons`、`origin` 与 `preview_id`。无新记录编号，不探测引擎 |
 | `import/save` | 用户确认后再发同一包，补 `X-Grid-Preview` 和 `X-Grid-Consent: true`。10 分钟单次票据绑定当前项目内容、方案和原包摘要。重验后原子保存，返回 `run_id,plan_id,origin`。刷新项目，按新增记录单独复核 |
 
-- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0 或 0.30.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
+- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0 或 0.31.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
 - 重建全部输入、逐点日志证据、数值文件、图和说明，核查文件清单和校验和。仅规范输入、已核验日志、重算表和来源收据进入独立事务，原始 ZIP 不落盘。原包不含 POSCAR/CIF，原始结构文本 SHA-256 不同会提示，四份规范输入仍须逐字节一致。内容一致性不能证明身份和外部执行。用户操作与边界见 [换机复核](README.md#换机复核四点结果)。
 - 仅外部记录的 `grid_runs[]` 和 `result` 增 `origin`，含 `kind=external,archive_sha256,archive_version,run_version,run_id,created_at,cp2k_version,source_sha256`。其中 `origin.run_id,origin.created_at` 属于原批次，顶层两项属于本地记录。拒绝同项目同原包或同原批次重复保存。重启、`result` 和 `download` 均不沿用旧授权。读取和下载都重核原件。派生包 `MolWeave-grid-review.zip` 的 `manifest.json` 标 `kind=cp2k-grid-review`，与 `summary.json` 均保留 `origin`，禁止循环导入。
 - 三维晶格轴仅由 `&SUBSYS / &CELL` 的唯一 A、B、C 行定义。含硼或碳的旧失败批次只保留原有失败证据。

@@ -329,6 +329,35 @@ def check_citing():
         raise RuntimeError("被引检索离线预览或演示自检失败，请核对便携包。")
 
 
+def check_stored():
+    """An incomplete local source cannot grant an exportable paper or issue a lookup."""
+    from molweave import curation
+
+    doi = "10.5555/synthetic-local-check"
+    ref = {
+        "id": "ref-local-check",
+        "doi": doi,
+        "sources": ["import"],
+        "source_records": [
+            {
+                "source": "import",
+                "mode": "import",
+                "doi": doi,
+                "date": "2020",
+                "metadata_incomplete": True,
+            }
+        ],
+    }
+    view = curation.stored_view(ref)
+    if (
+        view["doi"] != doi
+        or len(view["options"]) != 1
+        or view["options"][0]["usable"]
+        or view["options"][0]["fields"]["date"] != "2020"
+    ):
+        raise RuntimeError("本机已存题录对照或完整性检查失败，请核对便携包。")
+
+
 def check_geometry():
     """No rendering or engine launch is needed to validate the installed entry point."""
     from molweave import geometry, visual
@@ -495,6 +524,7 @@ def check():
     check_geometry()
     check_reference_trace()
     check_citing()
+    check_stored()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

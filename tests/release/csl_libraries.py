@@ -231,3 +231,38 @@ def citing_preview(client, state, expired=None):
     assert request(path) == project
     print("Offline incoming citations, demo isolation and no implicit project update OK")
     return request(route + "/preview", query)["preview_id"]
+
+
+def stored_preview(client, prior=None):
+    """Exercise the installed, read-only origin comparison with local synthetic metadata."""
+    request = client.request
+    plan = {"plan_id": "binding-wb97xd"}
+    if prior is None:
+        demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
+        payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+        path = "/api/projects/" + request("/api/projects", payload)["id"]
+        request(path + "/select", plan)
+        sample = json.loads(client.state["csl_example"])[0]
+        sample["DOI"] = "10.5555/synthetic-local-test"
+        body = dict(plan, format="csl-json", source="import", text=json.dumps([sample]))
+        ticket = request(path + "/literature/import/preview", body)
+        project = request(
+            path + "/literature/import", dict(body, consent=True, preview_id=ticket["preview_id"])
+        )
+    else:
+        project, previous = prior
+        path = "/api/projects/" + project["id"]
+    ref = next(r for r in project["literature"] if r["doi"] == "10.5555/synthetic-local-test")
+    key = dict(plan, reference_id=ref["id"])
+    local = request(path + "/curation/stored", key)
+    (option,) = local["options"]
+    assert option["fields"]["doi"] == ref["doi"] and not option["usable"] and option["warnings"]
+    assert not ref["verified"] and not project["selected_bibliography_ids"]
+    args = dict(key, source_index=option["index"], fields=option["fields"], basis="离线自测")
+    request(path + "/curation/preview", dict(args, snapshot_id=local["snapshot_id"]), expected=422)
+    if prior:
+        assert local["snapshot_id"] != previous
+        request(path + "/curation/preview", dict(args, snapshot_id=previous), expected=409)
+    assert request(path) == project
+    print("Stored metadata view, imported-only restriction and project isolation OK")
+    return project, local["snapshot_id"]

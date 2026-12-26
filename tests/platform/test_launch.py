@@ -100,7 +100,23 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_csl()
     launcher.check_reference_trace()
     launcher.check_citing()
+    launcher.check_stored()
     assert not list(tmp_path.iterdir())
+
+
+def test_stored_check_rejects_automatic_promotion(launcher, monkeypatch):
+    from molweave import curation
+
+    original = curation.stored_view
+
+    def promoted(ref):
+        view = original(ref)
+        view["options"][0]["usable"] = True
+        return view
+
+    monkeypatch.setattr(curation, "stored_view", promoted)
+    with pytest.raises(RuntimeError, match="已存题录"):
+        launcher.check_stored()
 
 
 def test_citing_check_rejects_a_preview_with_wrong_sort(launcher, monkeypatch):

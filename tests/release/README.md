@@ -215,3 +215,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.30.0 谁引用了它
 
 `native.py` 检查本地被引页脚本、两步预览、禁用合成清单重开及项目不变，覆盖取消和重启后票据失效。无需网络或密钥。`MW_WEB_CITING=1 node web/tests/workflows.cjs chromium webkit` 通过合成 OpenAlex 响应验证交互与补录边界。此处的离线回归不能说明上游当前可达或返回完整。
+
+## 0.31.0 已存来源校补
+
+`native.py` 从本地便携包核对 `stored.js`。使用带合成 DOI 的离线导入件，检查可查看但不获完整来源资格、服务重启使快照失效及项目未改写。`MW_WEB_STORED=1 node web/tests/workflows.cjs chromium webkit` 使用模拟来源，覆盖从查看差异到确认保存的交互。真实期刊返回值和联网可用性需另行检查。
