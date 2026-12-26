@@ -164,6 +164,15 @@ AI 阅读顺序仅在本人手选 2–6 个可核对在线出处的未核候选�
 
 查 `results/<run_id>/output/` 下的 `snapshot.json`、`s1-pyscf-job.json`、`s1-pyscf.out`、`s1-pyscf-raw.json` 和 `s1-pyscf-result.json`。只在成功且相互一致时报告 `energy_eh`。应有一个收敛 RKS 步骤，PBE0/def2-SVP、三级格点、阈值 `1e-10`、至多 80 轮。比对 `steps[0].electrons` 与 `electron_integral`。数值收敛不证明几何稳定性。此单点没有额外色散校正、弥散函数、结合自由能、配位数或动力学结论。不要相减 xTB 与 PBE0 总能。方法出处与严格文献分开，内置 AI 不解读该方案结果。
 
+### 复核 CP2K 体积扫描
+
+用“晶体硅”选 CP2K PBE 或 PBE-D3，在“计算与导入”点[预览七点](README.md#cp2k-体积扫描)。先核对体相、整数占据、非磁性和所有七点预算。没装引擎也能下载输入或核验原生成功 ZIP。只在本人明确确认后启动本机计算或保存外部记录。
+
+1. 先查独立包的 `manifest.json`。`cp2k-volume-inputs` 只有输入。原生 `cp2k-volume-results` 还要查 `status`，失败和取消仅作诊断。`cp2k-volume-review` 是派生复核，说明 `origin`、原包摘要与外部来源。常规项目报告不含这项实验。外部附件只作数据，使用工作台在本机重建图表，不运行其中的脚本。
+2. 核对 a–g 依次为 94% 至 106% 体积，步长 2 个百分点。d 为原单点。相同晶胞形状和分数坐标，长度乘体积比的立方根。比对七组 `input.inp` 的整数 k 网格、方法、基组、赝势与 500/60 Ry，确认 `output.out` 同版、收敛并完整。不可把 k 点或四点网格实验混进来。
+3. 用 `volume.json`、`points.csv` 与各点 `forces.csv` 复查能量和受力。只有七点均成功才列 `minimum_ids`，报告逐点 `(E−Emin) × 27211.386245981 / N` meV/原子及最大原子力（eV/Å，原始分量 Eh/bohr）。`report.html` 和 `volume.svg` 用来阅读，标明实算最低采样体积与区间估计的区别。
+4. 分开读 `fit` 与 `central_fit`。仅在各自 `valid=true` 时列 V₀、B₀、残差和窗口敏感性，否则转述 `reason`。不向窗口外推算。说明受固定形状、内部坐标未松弛、温度和数值误差影响，勿宣称实验精度、热力学稳定、相变或机理。
+
 ### 复核 CP2K k 点采样
 
 从“晶体硅”选周期 PBE 或 PBE-D3，在“计算与导入”点[预览三档](README.md#cp2k-k-点采样敏感性)。硅示例 5.43 Å 对应 3³、4³、5³，未安装 CP2K 也能取输入。逐次确认后才可运行。勿将三档混入实空间四点、普通单点或其他材料的结果。

@@ -2,6 +2,14 @@
 
 沿用 schema_version=1。以下按版本从新到旧排列，0.36.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
 
+## 0.36.0 · CP2K 七点体积扫描
+
+- 当前项目 `/api/projects/{pid}/cp2k/volume/` 下的接口均为 POST，沿用本机令牌、同源校验和项目锁。仅支持已选 `cp2k-pbe` 或 `cp2k-pbe-d3` 的单一三维中性非金属、非磁性、整数占据体相小晶胞。各点体积 (0, 1000] Å³、原子数 1–32、参考 k 网格乘积 ≤512。显式层、真空、孤立模型或任一点沿 13 组低指数晶面法向出现 ≥6 Å 周期投影空隙时拒绝。各实验授权独立。
+- `preview {plan_id}` 返回 `experiment="volume"`、`preview_id`、`ready`、`detail`、`warnings`、`volume_a3`、`k_mesh`、`timeout=2100`、`point_timeout=300`、`decks`、各输入摘要及 `points`。a–g 的 `volume_percent` 为 94,96,98,100,102,104,106，`scale` 为三轴及笛卡尔坐标倍率。按参考晶胞确定整数网格，逐点记实际 `spacing_inv_a`、`nominal_points`。d 与原单点输入逐字节一致。
+- `inputs {plan_id,preview_id}` 下载 `MolWeave-volume-inputs.zip`。`run` 另须 `consent=true`，消费一次性票据，配置及输入变化需重新预览。`cancel {plan_id,job_id}` 只能取消本项目本实验当前任务。单点最多 300 秒，串行执行，异常即停止。`volume_runs` 单独存储并计入配额，不进入常规报告、主要结果和 AI。旧项目无该字段时视为空。
+- `result {plan_id,run_id}` 重新读取文件并核验，返回 `snapshot_id` 与各点 `energy_eh_printed`、`relative_mev_per_atom`、`max_force_ev_a`、`max_force_atom`（1 起）等。七点均成功才有 `minimum_ids`、`fit`、`central_fit`。估计不可用时 `valid=false` 并有 `reason`，体积和曲率模量均为空。`download` 另带本次 `snapshot_id`，再核对原始数据与快照。成功结果附 `report.html`、`volume.svg`，诊断不生成成功图或估计。
+- `import/preview` 和 `import/save` 仅收 `application/zip` 原始字节与 `X-Grid-Plan`。保存再加 `X-Grid-Preview` 和 `X-Grid-Consent: true`。仅接收原生 `cp2k-volume-results` 成功包，起始版本 0.36.0，压缩与展开各 ≤80 MiB，至多 43 个白名单文件。禁止任意路径、可执行附件与跨实验导入。重建输入，解析完整日志，复算数值与图表，核对原包、项目、计划与授权。外部记录附 `origin`，重新下载为 `MolWeave-volume-review.zip`，不接受二次导入。实空间四点与 k 点原有上限仍各 48 MiB。
+
 ## 0.35.0 · 按刊名找 ISSN 与期刊检索
 
 同源本机 `POST /api/projects/{pid}/journals/`，使用工作台会话令牌，严格 JSON 对象最多 4096 字节。只读，要求当前 `plan_id`，禁止额外字段。手填 `name` 最多 120 字，去掉外侧空白，不得是链接、联系方式、密钥或控制串。
