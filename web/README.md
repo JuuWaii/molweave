@@ -56,6 +56,15 @@
 
 `neighbors.js` 仅向当前项目本机 `/neighbors/preview`、`/neighbors/page` 和 `/neighbors/download` 提交原始轨迹标识、SHA-256、所选条件和必要的分页或预览标识。`neighbor-view.js` 使用本机返回值绘图。改动条件或关闭即清除结果与选帧，原始文件改变或预览失效时需重新核对。统计和独立下载不会改写项目。
 
+### 查看和导出当前原帧
+
+在上述示例的 2.1 Å 视图，点「查看本帧结构」和「查看近邻更替」。原帧 2 有两个近邻，O2 仍在内，O5 进入，O8 离开。用图上的加号、减号和等号辨认，也可展开「图中候选与三维距离」逐行核对。原帧 3 的近邻数为零，图里仍能查到刚离开的 O2 和 O5 在这一帧的位置。首帧不计算进出。
+
+- 点图中候选、点「本帧成员」或「逐原子」表里的编号，或在图下输入编号后点「定位」。展开「本帧坐标（Å）」查看中心与该原子的原始 XYZ。点「查看上帧」或「查看下帧」会保留指定原子与视角。拖动或聚焦图后按方向键旋转，Shift 加方向键加大步长，0 或 Home 复位。
+- 图只显示中心及最多 48 个同元素候选。指定原子与最近者优先保留，其余优先画进出范围者，再画范围内和范围外的候选，同类按距离和编号排序。图上优先标中心和指定原子，最多 12 个编号。近邻数包括未绘原子，原表和 ZIP 可查全体。各帧按所绘点的范围缩放，投影会重叠，不从标记大小、虚线或投影间距推断成键或真实距离。
+- `neighbor-structure.js` 仅在主动查看或导出时向本机 `/neighbors/structure` 请求一个原帧。滑条、统计图和截断切换会撤下旧图，不预取。显式查看上、下帧或更替帧才读取对应帧。原始文件、预览或参数失效需重新统计。
+- 点 PNG（宽 2800 像素）或 SVG 下载当前视角。下载前重新核对同一帧和视角，`neighbor-figure.js` 只用核对通过的数值、固定图注和软件署名生成图片。图中含结构投影、所绘候选的前后帧距离及来源校验摘要，分享前请核对公开范围。图像独立下载，近邻统计 ZIP 不含原始坐标。
+
 ## 原始帧与 PBE0 对照
 
 1. 从「历史项目」打开已用 GFN2-xTB 完成轨迹选帧计算的气相单锂含氧簇。进入「结果图谱 → 原帧与 PBE0 对照」。多批次时先指定一个完整批次。支持含原件的 0.10 项目，普通 XYZ 批次、部分失败或证据不全的批次不能用于此对照。
@@ -110,12 +119,15 @@ MW_WEB_OPENALEX=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DATES=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LITHIUM=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_COMPARISON=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 ```
+
+`MW_WEB_NEIGHBOR_STRUCTURE=1` 用合成轨迹检查与原始 XYZ 对应的坐标、键盘和拖动、原帧切换、图上点选、密集体系、窄屏、同元素中心、第二体系、PNG 和独立 SVG。实际改动隔离的示例原件验证拒绝旧图。错帧、坐标整体平移、预览过期和晚到响应由浏览器拦截模拟。无计算和外联。
 
 `MW_WEB_NEIGHBORS=1` 用隔离测试项目与本机接口验证三帧示例、54 个同元素候选、等距与截断相等、2000 帧重开、跨体系、键盘和 320 px 暗色。另核对摘要 ZIP 与校验清单、原项目不变、隔离原件变动被拒、旧预览失效及手选原帧 3 → 1 → 2。只到单点预览，不启动计算。预览错配、过期和迟到响应包含浏览器拦截的合成故障。
 

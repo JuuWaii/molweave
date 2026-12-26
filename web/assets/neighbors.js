@@ -1,3 +1,4 @@
+import { dropStructure, structureActions } from './neighbor-structure.js'
 import { $, option } from './ui.js'
 import { Scene } from './scene.js'
 import { trajectoryExample } from './trajectory.js'
@@ -105,10 +106,13 @@ const invalid='轨迹或参数有变化，请重新打开这条轨迹。'
 export function neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch}) {
   let active
   function destroy() {
+    if(active) dropStructure(active)
     active?.scene?.destroy()
     active=null
   }
   function reset(c) {
+    dropStructure(c)
+    c.camera=null
     c.version++
     c.request=c.data=c.page=null
     c.ids=[]
@@ -201,6 +205,7 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
   }
   function locate(c,frame) {
     if(active!==c||!c.data||!integer(frame,c.data.frame_count)) return
+    if(frame!==c.frame) {dropStructure(c);c.pageRequest=null}
     c.frame=frame
     if(c.section!=='atoms') {
       c.section='frames'
@@ -230,6 +235,7 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
         $('#neighbor-error').textContent=`请输入 1 至 ${data.frame_count} 的整数。已保留原帧 ${c.frame}。`
       }
     }
+    input.oninput=()=>dropStructure(c)
     input.onchange=jump
     input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump()}}
     showCutoff(c)
@@ -242,13 +248,15 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
       c.request={...c.key,...read()}
     } else if(!c.data) return
     const version=c.version
+    if(kind==='page') c.pageRequest=params
+    const stale=()=>c.version!==version||kind==='page'&&c.pageRequest!==params
     const payload=preview?c.request:{...c.request,preview_id:c.data.preview_id,...params}
     const trigger=document.activeElement
     await busy(preview?'正在核对原始轨迹并统计…':zip?'正在生成近邻摘要…':'正在读取明细…',async()=>{
       try {
         const data=await api(endpoint('/neighbors/'+kind),payload,zip)
         if(zip&&(data.size<22||await data.slice(0,2).text()!=='PK')) throw Error('摘要 ZIP 无效。')
-        if(c.version!==version||!ensure(c)) return
+        if(stale()||!ensure(c)) return
         if(preview) present(c,data)
         else if(zip) {
           const url=URL.createObjectURL(data)
@@ -264,12 +272,12 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
           showTable(c)
         }
       } catch(error) {
-        if(c.version!==version||active!==c) return
+        if(stale()||active!==c) return
         invalidate(c,error.message+' 请核对条件并重新统计。')
         throw error
       }
     })
-    if(active===c&&c.version===version&&c.data) {
+    if(active===c&&!stale()&&c.data) {
       const target=preview?$('#neighbor-heading'):trigger?.matches('button:enabled')?trigger:
         $('#neighbor-tabs [aria-pressed=true]')
       target.focus({preventScroll:true})
@@ -290,7 +298,12 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
     const c=active
     if(c?.data&&ensure(c)) return fn(c,button.dataset)
   }
+  const swap=c=>{
+    const swaps=c.data.frames.filter((f,i)=>f.changed[c.k]&&f.counts[c.k]===c.data.frames[i-1].counts[c.k])
+    return (swaps.find(f=>f.frame>c.frame)||swaps[0])?.frame
+  }
   return {destroy,actions:{
+    ...structureActions({state,api,endpoint,busy,downloadPath,ensure,invalidate,locate,swap,action}),
     neighborOpen:b=>open(Number(b.dataset.i)),
     neighborPick:()=>pick(active),
     neighborExample:()=>{
@@ -302,17 +315,18 @@ export function neighborController({state,api,endpoint,busy,dialog,downloadPath,
     },
     neighborPreview:()=>fetchPart(active,'preview'),
     neighborZip:action(c=>fetchPart(c,'download')),
-    neighborRadius:action((c,{i})=>{c.k=Number(i);showCutoff(c)}),
+    neighborRadius:action((c,{i})=>{
+      if(Number(i)!==c.k) dropStructure(c)
+      c.k=Number(i)
+      showCutoff(c)
+    }),
     neighborPrev:action(c=>locate(c,c.frame-1)),
     neighborNext:action(c=>locate(c,c.frame+1)),
     neighborFrame:action((c,{i})=>{
       locate(c,Number(i))
       $('#neighbor-range').focus()
     }),
-    neighborSwap:action(c=>{
-      const swaps=c.data.frames.filter((f,i)=>f.changed[c.k]&&f.counts[c.k]===c.data.frames[i-1].counts[c.k])
-      locate(c,(swaps.find(f=>f.frame>c.frame)||swaps[0])?.frame)
-    }),
+    neighborSwap:action(c=>locate(c,swap(c))),
     neighborTable:action((c,{section})=>table(c,section,section==='frames'?Math.floor((c.frame-1)/framePage)*framePage:0)),
     neighborBack:action(c=>step(c,-1)),
     neighborMore:action(c=>step(c,1)),

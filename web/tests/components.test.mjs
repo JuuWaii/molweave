@@ -1623,3 +1623,96 @@ test('neighbor changes require adjacent complete, explicitly opened memberships 
     assert.equal(memberChange(data,0,[a,{...b,...invalid}]),'')
   assert.equal(memberChange(data,1,[a,b]),'')
 })
+
+import { cameraStart, checkedStructure, diagram, projectedAtoms, structureSVG } from '../assets/neighbor-figure.js'
+
+function viewFixture(frame=2,k=1) {
+  const {origin:{st},request,data}=nearFixture()
+  const q={...request,preview_id:data.preview_id,frame,cutoff_index:k,focus_atom:2}
+  const row=data.frames[frame-1],prev=data.frames[frame-2]
+  const inside=k===2,first=frame===1
+  const s={...q,center_element:'O',center_xyz:[0,0,0],previous_frame:prev?.frame??null,
+    previous_count:prev?.counts[k-1]??null,cutoff:k,count:row.counts[k-1],candidate_count:4,limit:48,omitted:0,
+    entered:first?null:inside?0:1,left:first?null:inside?0:1,retained:first?null:inside?2:0,
+    warnings:['<untrusted>'],atoms:[
+      {atom:2,xyz:[first?1:1.1,0,0],distance:first?1:1.1,previous_distance:first?null:1,
+        status:first?'initial':inside?'retained':'left'},
+      {atom:3,xyz:[0,first?1.1:.99,0],distance:first?1.1:.99,previous_distance:first?null:1.1,
+        status:first?inside?'initial':'outside':inside?'retained':'entered'},
+      {atom:5,xyz:[0,0,3],distance:3,previous_distance:first?null:3,status:'outside'},
+      {atom:6,xyz:[0,0,-3],distance:3,previous_distance:first?null:3,status:'outside'}
+    ].sort((a,b)=>a.distance-b.distance)}
+  const boot={version:'0.17.0',attribution:{source:'https://github.com/JuuWaii/molweave',
+    copyright:'Copyright (c) 2026 MolWeave contributors'}}
+  return {s,q,data,st,boot}
+}
+test('raw structure ties to current run, frame, focus, radius and verified preview',()=>{
+  const {s,q,data,st}=viewFixture()
+  const valid=x=>checkedStructure(x,q,data,st)
+  assert.ok(valid(s))
+  for(const diff of [
+    {plan_id:'other'},{system_id:'s2'},{run_id:'abcdef012346'},{center:4},{element:'O'},{center_element:'N'},
+    {trajectory_sha256:'b'.repeat(64)},{preview_id:'x'.repeat(32)},{cutoffs:[2,3]},{cutoff:2},{cutoff_index:2},
+    {focus_atom:null},{frame:3},{previous_frame:null},{candidate_count:3},{count:2},{previous_count:0},
+    {entered:0},{left:0},{retained:1},{limit:50},{omitted:1},{atoms:[]},{center_xyz:[1,0,0]},
+    {center_xyz:[NaN,0,0]},{warnings:null}]) assert.ok(!valid({...s,...diff}),JSON.stringify(diff))
+  assert.ok(!checkedStructure({...s,focus_atom:1},{...q,focus_atom:1},data,st))
+})
+test('raw structure verifies exact membership, previous nearest, element and coordinate agreement',()=>{
+  for(const frame of [1,2]) for(const k of [1,2]) {
+    const {s,q,data,st}=viewFixture(frame,k)
+    assert.ok(checkedStructure(s,q,data,st))
+    for(const corruption of [
+      r=>r.atoms.reverse(),r=>r.atoms.pop(),r=>r.atoms[1].atom=4,r=>r.atoms[2].atom=6,
+      r=>r.atoms[1].distance+=1e-7,r=>r.atoms[0].distance=Infinity,r=>r.atoms[0].status='outside',
+      r=>r.atoms.at(-1).xyz.push(5),r=>r.atoms[2].xyz[1]=NaN,r=>r.atoms.find(a=>a.atom===2).previous_distance=1.00000001
+    ]) {
+      const copy=structuredClone(s)
+      corruption(copy)
+      assert.ok(!checkedStructure(copy,q,data,st))
+    }
+  }
+})
+test('original absolute XYZ translates without moving the centered projection; yaw and pitch move candidates',()=>{
+  const {s}=viewFixture()
+  const initial={yaw:0,pitch:0}
+  const at=projectedAtoms(s,initial),moved=projectedAtoms(s,{yaw:90,pitch:0})
+  assert.equal(at.find(p=>p.id===2).x,280+153*1.1/3)
+  assert.ok(Math.abs(moved.find(p=>p.id===2).x-280)<1e-9)
+  assert.equal(moved.find(p=>p.id===5).x,433)
+  const copy=structuredClone(s)
+  copy.center_xyz=[1,2,3]
+  copy.atoms.forEach(a=>{a.xyz=a.xyz.map((v,i)=>v+copy.center_xyz[i])})
+  assert.equal(diagram(copy,initial).markup,diagram(s,initial).markup)
+  assert.notEqual(diagram(s,initial).markup,diagram(s,cameraStart()).markup)
+  assert.doesNotMatch(diagram(s,cameraStart()).markup,/data-near-atom/)
+})
+test('exports include shown frame, distances, provenance and license only, never the DOM or query identifiers',()=>{
+  const {s,q,data,st,boot}=viewFixture()
+  assert.ok(checkedStructure(s,q,data,st))
+  const source={...s,private_name:'do-not-copy',comment:'file:///tmp/private',unexpected:'<script>'}
+  const svg=structureSVG(source,cameraStart(),boot)
+  for(const v of [boot.version,'MolWeave contributors','非商业','原帧 2','进入 1','离开 1','1.1','0.99',s.trajectory_sha256])
+    assert.ok(svg.includes(v))
+  for(const v of ['do-not-copy','file:///','script','href=','untrusted','data-near-atom',s.run_id,s.preview_id])
+    assert.ok(!svg.includes(v))
+  assert.throws(()=>structureSVG(source,cameraStart(),{...boot,version:'0.17.0<unsafe>'}))
+  assert.throws(()=>structureSVG(source,cameraStart(),{...boot,attribution:{source:'file:///test'}}))
+})
+test('a dense end-on view retains center and focus labels, with bounded label count and finite markup',()=>{
+  const {s,boot}=viewFixture()
+  s.atoms=Array.from({length:48},(_,i)=>({
+    atom:i+2,xyz:[0,0,(i+1)*Number.MIN_VALUE],status:'retained',distance:(i+1)*Number.MIN_VALUE,previous_distance:.9
+  }))
+  s.focus_atom=49
+  s.omitted=4
+  s.candidate_count=52
+  for(const compact of [true,false]) {
+    const camera={yaw:0,pitch:0,compact}
+    const chart=diagram(s,camera)
+    assert.match(chart.markup,/>O1</)
+    assert.match(chart.markup,/>H49</)
+    assert.ok(chart.unlabeled>=37)
+    assert.doesNotMatch(structureSVG(s,camera,boot),/NaN|Infinity|undefined/)
+  }
+})

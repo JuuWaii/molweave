@@ -59,12 +59,14 @@ export function results({data:d,limit}) {
     </section>
   </div>
   <div class="neighbor-reading">
-    <div id="neighbor-current" aria-live="polite" aria-atomic="true"></div>
+    <div><div id="neighbor-current" aria-live="polite" aria-atomic="true"></div>
+      ${btn('neighborStructure','查看本帧结构','cube','text','aria-expanded="false" aria-controls="neighbor-structure"')}</div>
     ${limit?`<div class="row between wrap neighbor-pick">
       <div>${btn('neighborToggle','','plus','text')}<small id="neighbor-order" role="status"></small></div>
       ${btn('neighborBatch','带到单点比较','layers','outline','aria-haspopup="dialog" disabled')}
     </div>`:''}
   </div>
+  <section id="neighbor-structure" aria-label="原帧近邻结构" hidden></section>
   <div>
     <div class="row between wrap">
       <div id="neighbor-tabs" role="group" aria-label="查看明细">
@@ -188,12 +190,14 @@ export function showTable({data:d,k,frame,section,offset,page,recentMembers}) {
   } else {
     hint=members?`原帧 ${frame} · 全部 ${total} 个候选，按距离升序。用未舍入值判定，等于截断也在内。`:
       `每个候选的出现帧数与占比，分母为全部 ${d.frame_count} 帧。包含从未进入截断的原子。`
+    hint+='点原子编号查看它在本帧的位置。'
     if(members) {
       const change=memberChange(d,k,recentMembers)
       if(change) hint+=`<strong class="neighbor-change">${change}</strong>`
     }
     head=`<th scope="col">原子</th>${members?'<th scope="col">距离 · Å</th>':''}${radii}`
-    rows=page.rows.map(r=>`<tr><th scope="row">${d.element}${r.atom}</th>${members?`<td>${r.distance}<span class="neighbor-mobile"> Å</span></td>`:''}
+    rows=page.rows.map(r=>`<tr><th scope="row">${btn('neighborInspect',d.element+r.atom,'','text',
+        `data-atom="${r.atom}" aria-label="查看 ${d.element}${r.atom} 在原帧 ${frame} 的位置"`)}</th>${members?`<td>${r.distance}<span class="neighbor-mobile"> Å</span></td>`:''}
       ${d.cutoffs.map((_,i)=>`<td class="${i===k?'chosen':''}">${members?(r.inside[i]?'内':'外'):
         `${r.occurrences[i]} 帧<small>${percent(r.fractions[i])}</small>`}</td>`).join('')}</tr>`).join('')
   }
