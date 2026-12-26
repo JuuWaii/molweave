@@ -4,7 +4,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, frequencies, lithium, relaxation, solvation, workflow
+from . import batches, frequencies, grid, lithium, relaxation, solvation, workflow
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
@@ -15,10 +15,29 @@ class Jobs:
         self.lock = threading.Lock()
         self.busy = set()
         self.items = {}
+        self.grids = {}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulation")
 
     def close(self):
+        with self.lock:
+            for batch in self.grids.values():
+                batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def cancel_grid(self, pid, query):
+        with self.lock:
+            batch = self.grids.get(query.job_id)
+            item = self.items.get(query.job_id)
+            if (
+                not batch
+                or not item
+                or item["project_id"] != pid
+                or query.plan_id != batch.query.plan_id
+                or not batch.cancel()
+            ):
+                raise Conflict("未找到此项目可取消的网格任务，或已进入最终核验。")
+            item["message"] = "正在取消网格实验，等待清理并保存可核验的诊断"
+            return item.copy()
 
     def claim(self, pid):
         check_id(pid)
@@ -50,7 +69,9 @@ class Jobs:
         jid = uid()
         try:
             p = self.store.load(pid)
-            if isinstance(request, LithiumRun):
+            if isinstance(request, grid.Run):
+                request = grid.authorize(self.store, p, request, previews)
+            elif isinstance(request, LithiumRun):
                 request = lithium.authorize(self.store, p, request, previews)
             elif isinstance(request, AlpbRun):
                 request = solvation.authorize(self.store, p, request, previews)
@@ -76,10 +97,13 @@ class Jobs:
                     "status": "queued",
                     "message": "等待执行",
                 }
+                if isinstance(request, grid.Experiment):
+                    self.grids[jid] = request
             self.pool.submit(self.execute, jid, p, request)
         except Exception:
             with self.lock:
                 self.items.pop(jid, None)
+                self.grids.pop(jid, None)
             self.release(pid)
             raise
         return self.get(jid)
@@ -90,6 +114,7 @@ class Jobs:
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
             runner = {
+                grid.Experiment: grid.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
                 batches.Batch: batches.run,
@@ -98,6 +123,9 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, grid.Experiment):
+                reason = "已取消" if request.stop.is_set() else "未完整成功"
+                message = f"网格实验{reason}，请在计算页核对本批次的诊断。"
             elif isinstance(request, solvation.Pair):
                 message = "配对未完整收敛。已保存单点诊断，不提供两侧差值。"
             elif isinstance(request, relaxation.Relaxation):
@@ -111,4 +139,5 @@ class Jobs:
         finally:
             with self.lock:
                 self.busy.discard(p["id"])
+                self.grids.pop(jid, None)
                 self.items[jid].update(status=status, message=message)

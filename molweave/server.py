@@ -24,6 +24,7 @@ from . import (
     chemistry,
     cnjournals,
     frequencies,
+    grid,
     li_comparison,
     library,
     literature,
@@ -149,6 +150,11 @@ def guard(req, token):
                 return error(422, checklist.INVALID)
             if int(length) > checklist.MAX_BYTES:
                 return error(413, checklist.INVALID)
+        if "/cp2k/grid/" in req.url.path:
+            if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
+                return error(422, grid.INVALID)
+            if int(length) > 4096:
+                return error(413, grid.INVALID)
         if "/neighbors/" in req.url.path:
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, "近邻统计只接受当前轨迹的本机 JSON 选项，无需外部密钥。")
@@ -308,6 +314,7 @@ def create_app(home=None):
     li_comparison.register(app, route, store, jobs, previews)
     neighbors.register(app, route, store, jobs)
     checklist.register(app, route, store, jobs)
+    grid.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):

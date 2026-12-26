@@ -938,6 +938,8 @@ def snapshot(p, refs, time):
     data = public_project(p)
     # Only the explicitly selected ordinary rows are written under bibliography/.
     data.pop("curated", None)
+    # Grid runs are independently rechecked and downloaded, never single-point results.
+    data.pop("grid_runs", None)
     data.update(
         literature=refs,
         candidate_count=len(records.unverified(p)),

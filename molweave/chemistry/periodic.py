@@ -137,7 +137,12 @@ def periodic(c: Context):
             notes.extend(convergence(s, slab=slab) for s in c.systems)
         steps.extend(
             [
-                "先保持赝势与几何固定，分别将 CUTOFF 从 500 提至 650 Ry、REL_CUTOFF 从 60 提至 80 Ry，再单独加密 k 点。每次只改变一项并记录最大力差及目标能差。仅生成起始输入。",
+                "先保持赝势与几何固定，分别将 CUTOFF 从 500 提至 650 Ry、REL_CUTOFF 从 60 提至 80 Ry，再单独加密 k 点。每次只改变一项并记录最大力差及目标能差。"
+                + (
+                    "符合条件的小晶胞可在计算页另做四点网格敏感性实验。"
+                    if c.grid_experiment and not slab and not adsorption
+                    else "仅生成起始输入。"
+                ),
                 "检验更大轨道基组与同价电子 GTH-PBE 的配对。比较材料同一物理量在 PBE 和 PBE-D3 下的变化，不能把跨方法总能差直接当作吸附能或相稳定性。",
             ]
         )

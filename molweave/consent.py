@@ -54,12 +54,19 @@ class Previews:
             self._tickets[key] = (time.monotonic() + self.TTL, digest)
         return {**data, "preview_id": key}
 
-    def consume(self, kind, project, data, key):
+    def _check(self, kind, project, data, key, *, consume):
         with self._lock:
-            entry = self._tickets.pop(key, None)
+            entry = self._tickets.pop(key, None) if consume else self._tickets.get(key)
         if (
             not entry
             or entry[0] <= time.monotonic()
             or not secrets.compare_digest(entry[1], self._digest(kind, project, data))
         ):
             raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
+
+    def verify(self, kind, project, data, key):
+        """Check an attachment against its preview without authorizing execution."""
+        self._check(kind, project, data, key, consume=False)
+
+    def consume(self, kind, project, data, key):
+        self._check(kind, project, data, key, consume=True)

@@ -81,8 +81,18 @@ def public_project(p):
         **{
             k: v
             for k, v in p.items()
-            if k not in {"rankings", "review_originals", "saved_bibliographies"}
+            if k not in {"rankings", "review_originals", "saved_bibliographies", "grid_runs"}
         },
+        **(
+            {
+                "grid_runs": [
+                    {key: item[key] for key in ("id", "created_at", "plan_id", "status")}
+                    for item in p["grid_runs"]
+                ]
+            }
+            if p.get("grid_runs")
+            else {}
+        ),
         "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
@@ -92,7 +102,7 @@ class Bundle:
     def __init__(self, project, root):
         self.project, self.root, self.key = project, root, uid()
         self.names = {f["path"].casefold() for f in project["files"]}
-        self.size = sum(f["size"] for f in project["files"])
+        self.size, self.count = usage(project)
 
     def collect(self, prefix, scope, writer, **tags):
         """Only declared artifacts become addressable, downloadable or exportable."""
@@ -109,7 +119,8 @@ class Bundle:
             path = safe_path(directory, local)
             size = path.stat().st_size
             self.size += size
-            if self.size > MAX_TOTAL or len(self.names) > MAX_FILES:
+            self.count += 1
+            if self.size > MAX_TOTAL or self.count > MAX_FILES:
                 raise ValueError("项目超过 256 MiB 或 500 个文件的限制，请另建项目")
             fid = uid()
             artifact = dict(
@@ -134,6 +145,15 @@ class Bundle:
             )
         self.project["warnings"].extend(data.get("warnings", []))
         return data
+
+
+def usage(p):
+    """Grid bundles share the project quota but never join the primary file catalog."""
+    runs = p.get("grid_runs", ())
+    return (
+        sum(f["size"] for f in p["files"]) + sum(r["size"] for r in runs),
+        len(p["files"]) + sum(r["count"] for r in runs),
+    )
 
 
 class Store:
@@ -200,6 +220,7 @@ class Store:
                 bundle = Bundle(p, Path(tmp))
                 yield bundle
                 active = {check_id(f["bundle"]) for f in p["files"]}
+                active.update(check_id(r["bundle"]) for r in p.get("grid_runs", ()))
                 if bundle.key in active:
                     dest = base / bundle.key
                     os.replace(tmp, dest)

@@ -93,6 +93,7 @@ class Context:
     pre_v07: bool = False
     pre_v08: bool = False
     solvent_input: str = ""
+    grid_experiment: bool = False
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -315,4 +316,8 @@ def context(project: dict) -> Context:
         pre_v07,
         pre_v08,
         value,
+        version[0].isdigit()
+        and len(version) == 2
+        and version[1].isdigit()
+        and tuple(map(int, version)) >= (0, 19),
     )

@@ -164,7 +164,7 @@ EXAMPLES = [
     example(
         "晶体硅",
         "周期材料结构与电子性质",
-        "常规晶胞，提供 POSCAR 初始坐标，检查周期计算输入。",
+        "常规晶胞，可预览 CP2K 四点网格敏感性实验并离线下载输入。",
         system("金刚石型硅", SILICON, "poscar", "bulk"),
     ),
     example(

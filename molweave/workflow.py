@@ -138,6 +138,8 @@ def selection_preview(p, request):
         "curated": len(p.get("curated", [])),
     }
     # Earlier projects may contain retrieved articles without a separate search history.
+    if p.get("grid_runs"):
+        counts["grid_runs"] = len(p["grid_runs"])
     external = any(
         set(r.get("sources", [])) - {"builtin"} or r.get("searched_at") for r in p["literature"]
     )
@@ -151,6 +153,10 @@ def selection_preview(p, request):
         ]
         if at_risk:
             warnings.append("建议在新项目尝试。若确定重置，请先导出所需报告。")
+        if p.get("grid_runs"):
+            warnings.append(
+                "重置将删除当前方案的网格敏感性实验。请先单独下载所需批次，常规报告不含这些文件。"
+            )
     return {
         "plan_id": target,
         "current_plan_id": current,
@@ -197,6 +203,7 @@ def select(store, p, request, *, previews=None):
     plan = find(p["plans"], request.plan_id)
     if p["selected_plan_id"] == plan["id"]:
         return p
+    p.pop("grid_runs", None)
     # Manually curated copies can be costly to recreate. Keep each set local to
     # its original plan and clear the export selection whenever plans change.
     if p.get("curated"):
