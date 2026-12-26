@@ -57,6 +57,8 @@ def evaluate(
                 check_sample(data, payload, log, diag, sample, history)
             except (ValueError, IndexError, KeyError, ArithmeticError):
                 data, reason = None, "k 点采样、电子数、程序来源或串行日志与本批次不符。"
+                if "volume_percent" in sample:
+                    reason = "晶胞体积、固定 k 网格、电子数、程序来源或串行日志与本批次不符。"
         # v0.19 misread B/C atoms as duplicate lattice axes and stopped at a.
         # Keep that exact *failed* local receipt inspectable. This never upgrades
         # a point, changes a new run, or authorizes an external batch.
@@ -233,6 +235,16 @@ def report(plan, decks, records, hashes, timeout, sampling=False):
         ],
         "comparisons": comparisons,
     }
+    document = _document(plan, deck, elements, records, summary, hashes, timeout)
+    document["format"] = K_FORMAT if sampling else "molweave-cp2k-grid-v1"
+    document["directions"] = (
+        "ΔE = (E_to − E_from) × eV/Eh × 1000 / N，单位 meV/原子。力差 = max_i ‖F_to,i − F_from,i‖₂ × (eV/Eh) / (Å/bohr)，单位 eV/Å。原子从 1 编号，并列取首个。"
+    )
+    files["kpoints.json" if sampling else "grid.json"] = _serialize(document)
+    return summary, files
+
+
+def _document(plan, deck, elements, records, summary, hashes, timeout):
     # Numeric arrays in the JSON, original decimal precision retained in each force CSV.
     exported = []
     for r in records:
@@ -242,10 +254,9 @@ def report(plan, decks, records, hashes, timeout, sampling=False):
                 list(map(float, xyz)) for xyz in r["force_vectors_eh_per_bohr"]
             ]
         exported.append(point)
-    document = {
+    return {
         **summary,
         "points": exported,
-        "format": K_FORMAT if sampling else "molweave-cp2k-grid-v1",
         "plan_id": plan["id"],
         "system_id": "s1",
         "method": plan["method"],
@@ -267,14 +278,15 @@ def report(plan, decks, records, hashes, timeout, sampling=False):
             "angstrom_per_bohr": str(A_PER_BOHR),
             "constants": "CODATA 2022",
         },
-        "directions": "ΔE = (E_to − E_from) × eV/Eh × 1000 / N，单位 meV/原子。力差 = max_i ‖F_to,i − F_from,i‖₂ × (eV/Eh) / (Å/bohr)，单位 eV/Å。原子从 1 编号，并列取首个。",
     }
+
+
+def _serialize(document):
     # Include the execution-only fields (e.g. deadline) in local consistency checks.
     # The host also pins the complete file bytes in a separate project receipt.
     document["record_sha256"] = sha256(
         json.dumps(document, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     ).hexdigest()
-    files["kpoints.json" if sampling else "grid.json"] = (
+    return (
         json.dumps(document, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True) + "\n"
     ).encode()
-    return summary, files

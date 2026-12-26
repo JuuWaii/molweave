@@ -7,6 +7,7 @@ from ._grid_log import _stamp
 from ._grid_setup import fingerprint_of
 from ._kpoints import K_FORMAT, K_TIMEOUT, check_sampling
 from ._log import _real
+from ._volume import V_FORMAT, V_TIMEOUT
 
 # Text passed to the parsers must have unambiguous physical lines. In particular,
 # str.splitlines() and splitting the normalized stream on LF must agree.
@@ -47,13 +48,14 @@ def _text(stream):
         raise ValueError
 
 
-def check_external(metadata, decks, files, *, sampling=False):
+def check_external(metadata, decks, files, *, sampling=False, volume=False):
     """Fail cheaply on incompatible receipts before reparsing any iteration or force table."""
     points = metadata["points"]
     if (
-        metadata["format"] != (K_FORMAT if sampling else "molweave-cp2k-grid-v1")
+        metadata["format"]
+        != (V_FORMAT if volume else K_FORMAT if sampling else "molweave-cp2k-grid-v1")
         or metadata["status"] != "success"
-        or metadata["timeout_s"] != (K_TIMEOUT if sampling else 1200)
+        or metadata["timeout_s"] != (V_TIMEOUT if volume else K_TIMEOUT if sampling else 1200)
         or metadata["point_timeout_s"] != 300
         or metadata["fingerprint"] != fingerprint_of(metadata["engine_sha256"])
         or not isinstance(points, list)
@@ -77,14 +79,28 @@ def check_external(metadata, decks, files, *, sampling=False):
             _text(diag)
 
 
-def _signature(lines, record, *, sampling):
+def _signature(lines, record, *, sampling, volume=None):
     """Compare echoed build, settings and host across points, without returning private fields."""
     signature = sha256()
     endpoints = {}
     echoes = set()
     pw_levels = []
+    seen_volume = False
     for raw in lines:
         line = " ".join(raw.split())
+        if volume is not None and line.startswith("CELL| Vector "):
+            # The three vectors and their lengths were checked against this
+            # point's own deck. All other settings, including k, stay fixed.
+            if not line.startswith(tuple(f"CELL| Vector {a} [angstrom]:" for a in "abc")):
+                raise ValueError
+            continue
+        if volume is not None and line.startswith("CELL| Volume"):
+            value = line.removeprefix("CELL| Volume [angstrom^3]:").strip()
+            if seen_volume or abs(_real(value) - volume) > 5.01e-7:
+                raise ValueError
+            seen_volume = True
+            signature.update(b"CELL| Volume\n")
+            continue
         if sampling and line.startswith("BRILLOUIN| ") and not line.startswith(_K_CONTROLS):
             # The per-deck mesh and weighted list vary. Keep comparing the fixed controls.
             continue
@@ -121,16 +137,17 @@ def _signature(lines, record, *, sampling):
     return signature.digest()
 
 
-def _sequence(record, lines, history, *, sampling):
+def _sequence(record, lines, history, *, sampling, volume=None):
     """Compare serial process times and stable metadata without persisting host information."""
     evidence = record["evidence_lines"]
     start = _stamp(lines[evidence["start"] - 1], "PROGRAM STARTED AT")
     end = _stamp(lines[evidence["end"] - 1], "PROGRAM ENDED AT")
-    signature = _signature(lines, record, sampling=sampling)
+    signature = _signature(lines, record, sampling=sampling, volume=volume)
+    limit = V_TIMEOUT if volume is not None else K_TIMEOUT if sampling else 1200
     if (
         (history and (signature != history[0][2] or start < history[-1][1]))
         or (end - start).total_seconds() > 300
-        or (history and (end - history[0][0]).total_seconds() > (K_TIMEOUT if sampling else 1200))
+        or (history and (end - history[0][0]).total_seconds() > limit)
         or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", record["version"])
     ):
         raise ValueError
@@ -151,4 +168,5 @@ def check_sample(data, payload, log, diag, sample, history):
     _text(diag)
     lines = log.decode().splitlines()
     check_sampling(lines, payload, sample)
-    _sequence({**data, "cutoff_ry": 500}, lines, history, sampling=True)
+    volume = sample.get("volume_a3")
+    _sequence({**data, "cutoff_ry": 500}, lines, history, sampling=volume is None, volume=volume)

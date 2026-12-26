@@ -19,6 +19,7 @@ from ._grid_setup import POINTS, data_names, fingerprint_of, grid_inputs, instal
 from ._kpoints import K_TIMEOUT, TARGETS, recipe
 from ._log import MAX_LOG
 from ._run import _GATE, _read
+from ._volume import PERCENT, V_TIMEOUT, volume_recipe
 
 _LIMIT = 256 * 1024
 _LIMITS = {"output.out": MAX_LOG, "stderr.txt": _process._MAX_DIAG}
@@ -33,14 +34,28 @@ class _Batch:
     timeout: int
     sampling: bool
 
+    @property
+    def tables(self):
+        return {"volume.svg", "points.csv"} if self is _VOLUME else _TABLES
+
     def prepare(self, project, plan):
+        if self is _VOLUME:
+            return volume_recipe(project, plan)
         if self.sampling:
             return recipe(project, plan)
         return grid_inputs(project, plan), {}
 
+    def finish(self, plan, decks, records, hashes, timeout):
+        if self is _VOLUME:
+            from ._volume_report import volume_report
+
+            return volume_report(plan, decks, records, hashes, timeout)
+        return report(plan, decks, records, hashes, timeout, self.sampling)
+
 
 _GRID = _Batch("grid.json", tuple(POINTS), 1200, False)
 _KPOINTS = _Batch("kpoints.json", tuple(TARGETS), K_TIMEOUT, True)
+_VOLUME = _Batch("volume.json", tuple(PERCENT), V_TIMEOUT, True)
 
 
 def _directory(root):
@@ -69,7 +84,7 @@ def _contents(root, batch):
         files[file.relative_to(root).as_posix()] = data
 
     for item in root.iterdir():
-        if item.name == batch.document or item.name in _TABLES:
+        if item.name == batch.document or item.name in batch.tables:
             read(item)
         elif item.name in batch.labels:
             _directory(item)
@@ -84,6 +99,8 @@ def _contents(root, batch):
 
 def _timeout(seconds, batch):
     if type(seconds) is not int or not 1 <= seconds <= batch.timeout:
+        if batch is _VOLUME:
+            raise ValueError(f"体积扫描总时限须为 1 至 {V_TIMEOUT} 秒的整数。")
         raise ValueError(f"网格计算总时限须为 1 至 {batch.timeout} 秒的整数。")
 
 
@@ -154,6 +171,21 @@ def run_kpoints(
     return _run(_KPOINTS, project, plan, out_dir, timeout, cancelled, fingerprint)
 
 
+def run_volume(
+    project: dict,
+    plan: dict,
+    out_dir: Path,
+    *,
+    timeout: int = V_TIMEOUT,
+    fingerprint: str,
+    cancelled: Callable[[], bool],
+) -> dict:
+    """Run the seven regenerated volumes under one explicit host authorization."""
+    if not isinstance(fingerprint, str) or not re.fullmatch("[0-9a-f]{64}", fingerprint):
+        raise ValueError("体积扫描需先预览并核对本机程序和数据文件指纹。")
+    return _run(_VOLUME, project, plan, out_dir, timeout, cancelled, fingerprint)
+
+
 def _run(batch, project, plan, out_dir, timeout, cancelled, fingerprint):
     _timeout(timeout, batch)
     if not callable(cancelled):
@@ -164,6 +196,8 @@ def _run(batch, project, plan, out_dir, timeout, cancelled, fingerprint):
         deadline = time.monotonic() + timeout
         _directory(out_dir)
         if any(out_dir.iterdir()):
+            if batch is _VOLUME:
+                raise ValueError("体积扫描需使用独立空目录。")
             raise ValueError("网格实验需使用独立空目录。")
         decks, levels = batch.prepare(project, plan)
         d3 = plan["id"] == "cp2k-pbe-d3"
@@ -206,7 +240,7 @@ def _run(batch, project, plan, out_dir, timeout, cancelled, fingerprint):
                         history=history,
                     )
                 )
-            summary, files = report(plan, decks, records, config[2], timeout, batch.sampling)
+            summary, files = batch.finish(plan, decks, records, config[2], timeout)
             for name, content in files.items():
                 write(name, content)
             if _verify(batch, project, plan, out_dir) != summary:
@@ -245,7 +279,7 @@ def _rebuild(batch, project, plan, files, *, external):
     timeout = metadata["timeout_s"]
     _timeout(timeout, batch)
     if external:
-        check_external(metadata, decks, files, sampling=batch.sampling)
+        check_external(metadata, decks, files, sampling=batch.sampling, volume=batch is _VOLUME)
 
     records, rebuilt, history = [], {}, []
     for (point, deck), saved in zip(decks.items(), metadata["points"], strict=True):
@@ -276,7 +310,7 @@ def _rebuild(batch, project, plan, files, *, external):
         records.append(record)
     if external and not batch.sampling:
         check_batch(records, rebuilt)
-    summary, derived = report(plan, decks, records, hashes, timeout, batch.sampling)
+    summary, derived = batch.finish(plan, decks, records, hashes, timeout)
     rebuilt.update(derived)
     # Exact serialization catches extra or repeated JSON keys, non-finite values,
     # type substitutions (true vs 1), altered decimal digits and every CSV field.
@@ -295,10 +329,17 @@ def verify_kpoints(project: dict, plan: dict, out_dir: Path) -> dict:
     return _verify(_KPOINTS, project, plan, out_dir)
 
 
+def verify_volume(project: dict, plan: dict, out_dir: Path) -> dict:
+    """Recover all seven statuses, rechecking every input, log, table and plot offline."""
+    return _verify(_VOLUME, project, plan, out_dir)
+
+
 def _verify(batch, project, plan, out_dir):
     try:
         return _rebuild(batch, project, plan, _contents(out_dir, batch), external=False)[0]
     except _REPLAY_ERRORS as exc:
+        if batch is _VOLUME:
+            raise ValueError("体积扫描原件不完整，或输入、日志、数值和图表不一致。") from exc
         raise ValueError("网格实验原件不完整，或输入、日志、逐点数据和差值表不一致。") from exc
 
 
@@ -312,10 +353,15 @@ def replay_kpoints(project: dict, plan: dict, files: dict[str, bytes]) -> tuple[
     return _replay(_KPOINTS, project, plan, files)
 
 
+def replay_volume(project: dict, plan: dict, files: dict[str, bytes]) -> tuple[dict, dict[str, bytes]]:
+    """Rebuild a complete seven-point result from its original inputs and logs."""
+    return _replay(_VOLUME, project, plan, files)
+
+
 def _replay(batch, project, plan, files):
     try:
         required = (
-            _TABLES
+            batch.tables
             | {batch.document}
             | {f"{p}/{k}" for p in batch.labels for k in _POINT_FILES - {"stderr.txt"}}
         )
@@ -332,6 +378,10 @@ def _replay(batch, project, plan, files):
             raise ValueError
         return _rebuild(batch, project, plan, snapshot, external=True)
     except _REPLAY_ERRORS:
+        if batch is _VOLUME:
+            raise ValueError(
+                "无法复核体积扫描。请核对晶胞、原子顺序与方案，使用七点均成功的完整原包。"
+            ) from None
         if batch.sampling:
             raise ValueError(
                 "无法复核 k 点采样。请核对晶胞、原子顺序和方案，使用三档均成功的完整原包。"
