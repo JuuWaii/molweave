@@ -14,6 +14,7 @@ from . import (
     compute,
     difference,
     ensemble,
+    import_review,
     literature,
     lithium,
     measurements,
@@ -369,11 +370,37 @@ def _import_view(p, request, content, refs):
 
 
 def preview_import(p, request):
+    if request.review_items:
+        view, _ = import_review.prepare(p, same_plan(p, request), request)
+        return view
     content, _, refs = _parse_bibliography(p, request)
     return _import_view(p, request, content, refs)
 
 
 def import_bibliography(store, p, request, previews=None):
+    if request.review_items:
+        if not previews or not request.preview_id:
+            raise Forbidden("请先逐条预览并确认本次所选题录")
+        try:
+            if not request.consent or not request.selected_indices:
+                raise Forbidden("请先核对所选条号并单独确认本次导入")
+            view, trial = import_review.prepare(p, same_plan(p, request), request)
+            previews.consume("import-items", p, view, request.preview_id)
+            if view["blocked"] or not trial:
+                raise Conflict(view["blocked"] or "没有可合并的题录")
+        finally:
+            previews.discard(request.preview_id)
+        hit = trial["search_history"][-1]
+        event(
+            trial,
+            "search",
+            plan_id=request.plan_id,
+            online=False,
+            sources=hit["sources"],
+            added=hit["added"],
+        )
+        store.save(trial)
+        return trial
     try:
         content, source, refs = _parse_bibliography(p, request)
     except (ValueError, Conflict):

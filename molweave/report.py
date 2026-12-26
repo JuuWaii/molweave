@@ -324,7 +324,9 @@ def history_item(hit):
             dates = f"{start} 至 {hit['date_to']}" if start else "近两年"
     stamp = hit["time"][:19].replace("T", " ") + " UTC"
     counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
-    if hit.get("kind") == "import" and "skipped" in hit:
+    if hit.get("kind") == "import" and hit.get("review_items"):
+        counts = f"按所选导入 {hit['returned']} 条 · 重复或合并 {hit['merged']} 条 · {counts}"
+    elif hit.get("kind") == "import" and "skipped" in hit:
         counts = f"接纳 {hit['returned']} 条 · 跳过 {hit['skipped']} 条 · {counts}"
     if hit.get("kind") == "online" and hit.get("providers") and "returned" in hit:
         counts = f"返回 {hit['returned']} 条 · {counts}"

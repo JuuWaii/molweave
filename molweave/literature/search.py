@@ -568,6 +568,13 @@ def preview_search(
     )
 
 
+def local_candidate(item: dict, plan: dict, source: str):
+    """Normalize one imported candidate without discarding its position in a batch."""
+    if source not in LABELS or source == "builtin":
+        raise ValueError("请提供有效题录来源")
+    return _reference(normalize_paper(item, source), None, plan)
+
+
 def normalize_references(
     records: list[dict],
     plan: dict,
@@ -592,8 +599,7 @@ def normalize_references(
     skipped = 0
     for item in records:
         try:
-            paper = normalize_paper(item, source)
-            rows.append(_reference(paper, None, plan))
+            rows.append(local_candidate(item, plan, source))
         except (AttributeError, TypeError, ValueError, OverflowError):
             skipped += 1
     if records and not rows:

@@ -155,6 +155,18 @@ class ImportPreview(PlanChoice):
     format: Literal[
         "auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json", "gb-journal"
     ] = "auto"
+    review_items: bool = False
+    selected_indices: list[Annotated[int, Field(ge=1, le=500)]] | None = Field(
+        default=None, min_length=1, max_length=500
+    )
+
+    @model_validator(mode="after")
+    def import_selection(self):
+        if "selected_indices" in self.model_fields_set:
+            indices = self.selected_indices
+            if not self.review_items or not indices or len(set(indices)) != len(indices):
+                raise ValueError("请逐条预览并核对所选条号")
+        return self
 
 
 class ImportBibliography(ImportPreview):

@@ -455,47 +455,6 @@ def _merge_pair(old, new):
             evidence=result["article_evidence"],
             candidate_exportable=False,
         )
-    records = deepcopy(old.get("source_records", []))
-
-    def record_id(row):
-        match = row.get("date_match") or {}
-        return (
-            row["source"],
-            row.get("mode", "keyword"),
-            row.get("page"),
-            row.get("limit"),
-            row.get("journal_issn"),
-            row.get("openalex_journals_only"),
-            match.get("date_from"),
-            match.get("date_to"),
-            row.get("metadata_url"),
-            row.get("source_id"),
-            row.get("import_format"),
-            row.get("country"),
-            row.get("domestic"),
-            row.get("metadata_incomplete"),
-            # Already grouped by DOI. An otherwise identical copy from the
-            # same upstream work ID can also arrive without a DOI.
-            *(
-                tuple(row[k]) if isinstance(row.get(k), list) else row.get(k)
-                for k in _DISPLAY_FIELDS
-                if k != "doi"
-            ),
-            tuple(row.get("issns", [])),
-            tuple(row.get("journal_languages", [])),
-            tuple(
-                tuple(sorted(name.items()))
-                for name in csl_names(row.get("csl_authors"), row.get("authors"))
-            ),
-        )
-
-    known = {record_id(row) for row in records}
-    for row in new.get("source_records", []):
-        if record_id(row) not in known:
-            records.append(deepcopy(row))
-            known.add(record_id(row))
-    result["source_records"] = records
-    result["metadata_differences"] = _differences(records)
     result["sources"] = list(
         dict.fromkeys(
             [*old.get("sources", ["builtin"] if builtin(old) else []), *new.get("sources", [])]
@@ -533,9 +492,61 @@ def _merge_pair(old, new):
     return result
 
 
-def merge_references(refs):
-    """Deduplicate a batch without coalescing distinct DOIs that share a title."""
-    by_id = {}
+def _merge_group(group):
+    """Accumulate snapshots once. Winner selection depends on fields, never the growing trail."""
+    result = deepcopy(group[0])
+    if len(group) == 1:
+        return result
+    records = result.pop("source_records", [])
+
+    def record_id(row):
+        match = row.get("date_match") or {}
+        return (
+            row["source"],
+            row.get("mode", "keyword"),
+            row.get("page"),
+            row.get("limit"),
+            row.get("journal_issn"),
+            row.get("openalex_journals_only"),
+            match.get("date_from"),
+            match.get("date_to"),
+            row.get("metadata_url"),
+            row.get("source_id"),
+            row.get("import_format"),
+            row.get("country"),
+            row.get("domestic"),
+            row.get("metadata_incomplete"),
+            # Already grouped by DOI. An otherwise identical copy from the
+            # same upstream work ID can also arrive without a DOI.
+            *(
+                tuple(row[k]) if isinstance(row.get(k), list) else row.get(k)
+                for k in _DISPLAY_FIELDS
+                if k != "doi"
+            ),
+            tuple(row.get("issns", [])),
+            tuple(row.get("journal_languages", [])),
+            tuple(
+                tuple(sorted(name.items()))
+                for name in csl_names(row.get("csl_authors"), row.get("authors"))
+            ),
+        )
+
+    known = {record_id(row) for row in records}
+    for ref in group[1:]:
+        result = _merge_pair(result, ref)
+        result.pop("source_records", None)
+        for row in ref.get("source_records", []):
+            key = record_id(row)
+            if key not in known:
+                records.append(deepcopy(row))
+                known.add(key)
+    result["source_records"] = records
+    result["metadata_differences"] = _differences(records)
+    return result
+
+
+def merge_keys(refs):
+    """Resolve DOI-less aliases in this exact group, shared by preview and merge."""
     aliases = {}
     for ref in refs:
         if ordinary_only(ref):
@@ -548,9 +559,16 @@ def merge_references(refs):
             matches = aliases.get((key, ref.get("plan_id")), set())
             if len(matches) == 1:
                 key = next(iter(matches))
-        key = (ref.get("plan_id"), key)
-        by_id[key] = _merge_pair(by_id[key], ref) if key in by_id else deepcopy(ref)
-    return list(by_id.values())
+        yield ref.get("plan_id"), key
+
+
+def merge_references(refs):
+    """Deduplicate a batch without coalescing distinct DOIs that share a title."""
+    refs = list(refs)
+    groups = {}
+    for key, ref in zip(merge_keys(refs), refs, strict=True):
+        groups.setdefault(key, []).append(ref)
+    return [_merge_group(group) for group in groups.values()]
 
 
 def filter_references(

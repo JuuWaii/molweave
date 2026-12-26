@@ -86,10 +86,11 @@ def prepare_journal_import(project, content):
             entry.update(accepted=False, warnings=["与内置或已核对的题录重复，保留项目原记录"])
             excluded += 1
             continue
-        if key in seen:
-            entry["warnings"].append(f"与第 {seen[key]} 行题录重复，合并后请核对字段差异")
-        else:
-            seen[key] = entry["start_line"]
+        if "index" not in entry:  # The item picker checks all formats against the exact selection.
+            if key in seen:
+                entry["warnings"].append(f"与第 {seen[key]} 行题录重复，合并后请核对字段差异")
+            else:
+                seen[key] = entry["start_line"]
         accepted.append(row)
     if excluded:
         content["warnings"].append(

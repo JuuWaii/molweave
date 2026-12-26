@@ -336,8 +336,17 @@ def create_app(home=None):
         if req.url.path.endswith("/assistant"):
             return error(422, "请检查解释请求、密钥格式和预览编号")
         if req.url.path.endswith(IMPORT_ROUTES):
+            if isinstance(exc.body, dict) and (
+                exc.body.get("review_items") is True or "selected_indices" in exc.body
+            ):
+                if req.url.path.endswith("/literature/import/preview"):
+                    previews.discard_scope(("import-items", req.path_params.get("pid")))
+                ticket = exc.body.get("preview_id")
+                if isinstance(ticket, str):
+                    previews.discard(ticket)
             return error(
-                422, "请检查题录格式、预览编号和文本长度（最多 200 万字符）。请勿提交额外字段。"
+                422,
+                "请检查题录格式、预览编号、所选条号和文本长度（最多 200 万字符）。请勿提交额外字段。",
             )
         if req.url.path.endswith(SEARCH_ROUTES):
             # Validation locations can contain client-provided field names.
@@ -518,6 +527,13 @@ def create_app(home=None):
 
     @app.post(route + "/literature/import/preview")
     def preview_import(pid: str, request: ImportPreview):
+        if request.review_items:
+            # Serialize replacement with confirmation without saving any preview data.
+            with jobs.writing(pid) as project:
+                scope = ("import-items", pid)
+                previews.discard_scope(scope)
+                view = workflow.preview_import(project, request)
+                return previews.issue("import-items", project, view, scope=scope)
         project = store.load(pid)
         return previews.issue("bibliography", project, workflow.preview_import(project, request))
 
