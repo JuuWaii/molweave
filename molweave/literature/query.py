@@ -7,7 +7,7 @@ import unicodedata
 from datetime import date
 
 from .journal import journal_filter
-from .online import METHODS, TOPICS, UPSTREAMS, endpoint, parameters, query_suffix
+from .online import DOMESTIC_SOURCES, METHODS, TOPICS, UPSTREAMS, endpoint, parameters, query_suffix
 
 SOURCES = tuple(UPSTREAMS)
 
@@ -379,6 +379,7 @@ def build_preview(
     today,
     page=1,
     journal_issn=None,
+    include_partial_dates=False,
 ):
     sources = list(SOURCES[:2]) if sources is None else sources
     if (
@@ -390,12 +391,23 @@ def build_preview(
         raise ValueError(f"请选择 1 至 {len(SOURCES)} 个有效检索入口，不可重复")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("每个来源的题录数量须为 1 至 50 的整数")
+    domestic = any(s in DOMESTIC_SOURCES for s in sources)
+    if type(include_partial_dates) is not bool:
+        raise ValueError("日期不确定候选选项必须为布尔值")
+    if include_partial_dates and not domestic:
+        raise ValueError("请先选择至少一个国内期刊入口，或关闭日期不确定候选选项。")
     scope = journal_filter(journal_issn, sources)
     validate_page(page, sources)
     first, last = _date_option(date_from, start), _date_option(date_to, today)
     if not date(1000, 1, 1) <= first <= last <= today:
         raise ValueError("请确认起止日期顺序，结束日期不得晚于今天")
     warnings = []
+    if include_partial_dates:
+        warnings.append(
+            "仅限国内期刊入口已返回的本页。只给年或年月且与检索范围部分重叠的记录，"
+            "将标为日期不确定的候选，不能据此核准发表日或严格引用。"
+            "不扩大上游日期范围，不补查其他页，通用入口沿用原规则。"
+        )
     if scope:
         warnings.append(
             f"限定 ISSN {scope['journal_issn']}，只保留题录中明确列出该号的文章。"
@@ -478,7 +490,7 @@ def build_preview(
         )
     queries = []
     for source in sources:
-        if source in ("cnjournals", "cn_crossref", "cn_doaj"):
+        if source in DOMESTIC_SOURCES:
             from molweave import cnjournals
 
             if source == "cn_doaj":
@@ -535,6 +547,7 @@ def build_preview(
         "warnings": warnings,
         "date_from": first.isoformat(),
         "date_to": last.isoformat(),
+        **({"include_partial_dates": include_partial_dates} if domestic else {}),
         "limit": limit,
         "page": page,
         **scope,

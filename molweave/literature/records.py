@@ -65,6 +65,16 @@ def ordinary_only(ref):
     return "curation" in ref or str(ref.get("id", "")).startswith("bib-")
 
 
+def partial_date_note(ref):
+    """Describe only the affected source records, never the DOI as a whole."""
+    hits = dict.fromkeys(
+        f"{LABELS[row['source']]} {row['date']}"
+        for row in ref.get("source_records", [])
+        if (row.get("date_match") or {}).get("partial") is True
+    )
+    return "、".join(hits) + " 与检索范围仅部分重叠，发表日期不确定" if hits else ""
+
+
 def csl_names(names, authors):
     """Keep explicit CSL name parts only if they still describe the entire displayed byline."""
     if not isinstance(names, list) or not isinstance(authors, list) or len(names) != len(authors):
@@ -448,12 +458,15 @@ def _merge_pair(old, new):
     records = deepcopy(old.get("source_records", []))
 
     def record_id(row):
+        match = row.get("date_match") or {}
         return (
             row["source"],
             row.get("mode", "keyword"),
             row.get("page"),
             row.get("limit"),
             row.get("journal_issn"),
+            match.get("date_from"),
+            match.get("date_to"),
             row.get("metadata_url"),
             row.get("source_id"),
             row.get("import_format"),

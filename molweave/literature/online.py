@@ -138,6 +138,7 @@ UPSTREAMS = {
     "doaj": "doaj",
     "cn_doaj": "doaj",
 }
+DOMESTIC_SOURCES = ("cnjournals", "cn_crossref", "cn_doaj")
 _MAX_RESPONSE = 2_500_000
 _CROSSREF_LOCK = Lock()
 _next_crossref = 0.0
@@ -644,19 +645,53 @@ def _openalex(item, *, exact=False):
     return paper
 
 
-def _cn_record(item, source):
+def _cn_record(item, source, start, end, include_partial_dates):
+    from molweave.cnjournals._dates import date_bounds
+
     from .records import normalize_paper
 
-    return normalize_paper(item, source)
+    # The source date, not the interval or an upstream flag, is the only citation date.
+    paper = normalize_paper(item, source)
+    published = paper["date"]
+    first, last = date_bounds(published)
+    partial = first < start or last > end
+    if last < start or first > end or (partial and not include_partial_dates):
+        return None
+    if include_partial_dates:
+        paper["date_match"] = {
+            "precision": {4: "year", 7: "month", 10: "day"}[len(published)],
+            "start": first,
+            "end": last,
+            "date_from": start,
+            "date_to": end,
+            "partial": partial,
+        }
+    return paper
 
 
-def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=None):
+def _date_counts(data, limit):
+    # These are adapter-local counts before deduplication, never upstream page totals.
+    raw = getattr(data, "date_stats", None)
+    if not isinstance(raw, dict):
+        return None
+    counts = {k: raw.get(k) for k in ("checked", "excluded", "partial")}
+    if not all(type(v) is int and 0 <= v <= limit for v in counts.values()):
+        return None
+    if counts["partial"] + counts["excluded"] > counts["checked"]:
+        return None
+    return counts
+
+
+def _fetch(
+    query, terms, start, end, requested_limit=15, *, openalex_api_key=None, include_partial_dates=False
+):
     source = query["source"]
     label = _LABELS[source]
     params = query["params"]
     page = query.get("page", 1)
     journal_issn = query.get("journal_issn")
     rejected_issn = 0
+    date_stats = None
 
     def result(status, rows, detail):
         imprecise = sum(len(r["date"]) < 10 for r in rows)
@@ -668,6 +703,11 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
         if status == "ok" and (imprecise or incomplete):
             status = "partial"
         scope = {}
+        if date_stats is not None and status in ("ok", "partial", "empty"):
+            scope["date_stats"] = date_stats
+            detail += f" 本页去重前核对日期 {date_stats['checked']} 条，按日期筛除 {date_stats['excluded']} 条。"
+            if include_partial_dates:
+                detail += f" 仅部分重叠、日期不确定的候选 {date_stats['partial']} 条。"
         if journal_issn:
             scope = {"journal_issn": journal_issn, "rejected_issn": rejected_issn}
             detail = f"限定 ISSN {journal_issn}。{detail}"
@@ -711,11 +751,13 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
                 data = _request_doaj(params)
             parse = parse_article
             limit = params["pageSize"]
-        elif source in ("cnjournals", "cn_crossref", "cn_doaj"):
+        elif source in DOMESTIC_SOURCES:
             from molweave import cnjournals
 
             limit = requested_limit
             paging = {"page": page} if page > 1 else {}
+            if include_partial_dates:
+                paging["include_partial_dates"] = True
             if source == "cn_crossref":
                 with crossref_slot(monotonic() + 10):
                     data = cnjournals.search_crossref(list(terms), start, end, limit, **paging)
@@ -727,8 +769,10 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
                     list(terms), start, end, limit, **paging, **access.options(openalex_api_key)
                 )
 
+            date_stats = _date_counts(data, limit)
+
             def parse(item):
-                return _cn_record(item, source)
+                return _cn_record(item, source, start, end, include_partial_dates)
         elif source == "europe_pmc":
             data = _request_europe_pmc(params)
             parse = _europe_pmc
@@ -777,7 +821,9 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
                 # one, and must not replace the journal's other edition.
                 record["issns"] = actual
             published = record["date"]
-            if not start[: len(published)] <= published <= end[: len(published)]:
+            if source not in DOMESTIC_SOURCES and not (
+                start[: len(published)] <= published <= end[: len(published)]
+            ):
                 continue
             title = record["title"].casefold()
             abstract = ""
@@ -788,7 +834,7 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
             record["source"] = source
             # Domestic providers perform their own local filtering and may
             # already know the original upstream position before filtering.
-            if source in ("cnjournals", "cn_crossref", "cn_doaj"):
+            if source in DOMESTIC_SOURCES:
                 position = raw.get("position", position)
             if type(position) is int and 1 <= position <= limit:
                 record["position"] = position
@@ -808,6 +854,8 @@ def _fetch(query, terms, start, end, requested_limit=15, *, openalex_api_key=Non
         return result("timeout", rows, "请求超时，未切换来源。")
     if status == "rate_limited" or getattr(data, "rate_limited", False):
         return limited(rows, getattr(data, "retry_after_seconds", None))
+    if status == "empty" and not rows and date_stats and date_stats["excluded"]:
+        return result("empty", [], "本页通过题录检查的记录均被日期筛除，未请求下一页。")
     if status == "empty" and not rows and getattr(data, "warnings", []):
         return result("empty", [], "本页无符合日期范围和精度要求的题录，未请求下一页。")
     if status in ("partial", "error") or getattr(data, "warnings", []):
@@ -862,6 +910,8 @@ def retrieve(preview, *, openalex_api_key=None):
                 preview["date_from"],
                 preview["date_to"],
                 preview["limit"],
+                include_partial_dates=source in DOMESTIC_SOURCES
+                and preview.get("include_partial_dates") is True,
                 **access.options(key),
             )
             if info.pop("_stop_upstream", False):

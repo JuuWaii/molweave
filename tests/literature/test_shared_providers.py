@@ -154,7 +154,9 @@ def test_partial_and_truncated_records_keep_granularity_and_distinct_authorizati
         cnjournals,
         "search_crossref",
         lambda *_: Batch(
-            domestic(date="2026"), domestic(doi="10.5555/missing", authors=[]), status="partial"
+            domestic(date="2025", year=2025),
+            domestic(doi="10.5555/missing", authors=[]),
+            status="partial",
         ),
     )
     rows = search(["cn_crossref"])
@@ -163,7 +165,7 @@ def test_partial_and_truncated_records_keep_granularity_and_distinct_authorizati
     assert p["imprecise_dates"] == p["incomplete_records"] == 1
     assert "private-service-detail" not in str(rows.warnings)
     fresh = {r["doi"]: r for r in rows if "cn_crossref" in r["sources"]}
-    assert fresh[DOI]["date"] == "2026" and fresh[DOI]["bibliography_exportable"]
+    assert fresh[DOI]["date"] == "2025" and fresh[DOI]["bibliography_exportable"]
     assert not fresh[DOI]["in_window"] and not fresh["10.5555/missing"]["bibliography_exportable"]
 
 

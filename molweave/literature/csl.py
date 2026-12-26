@@ -9,7 +9,7 @@ from hashlib import sha256
 
 from .export import _line, _selection
 from .journal import journal_code
-from .records import LABELS, csl_names, ordinary_only
+from .records import LABELS, csl_names, ordinary_only, partial_date_note
 
 _NOTES = {
     "references": "MolWeave 严格文献。仅适用于所核对的方法步骤。",
@@ -71,6 +71,8 @@ def _item(row, key, doi, kind):
     }
     if row.get("document_type") == "review":
         item["genre"] = "Review article"
+    if kind != "references" and not ordinary_only(row) and partial_date_note(row):
+        item["note"] += "国内期刊来源含日期不确定的边界记录，请核对发表日。"
     if doi:
         item["DOI"] = doi
     if row.get("language") in ("zh", "en"):

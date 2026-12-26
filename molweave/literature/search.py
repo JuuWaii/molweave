@@ -25,6 +25,7 @@ from .records import (
     merge_references,
     normalize_paper,
     ordinary_only,
+    partial_date_note,
     reference_key,
     source_snapshot,
 )
@@ -482,6 +483,8 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
             )
             if pages:
                 ref["evidence"] += " · 题录检索页 " + "、".join(pages)
+            if not ref["verified"] and (note := partial_date_note(ref)):
+                ref["evidence"] += " · " + note
             ref["candidate_exportable"] = candidate_exportable(ref)
             ref["bibliography_exportable"] = bibliography_exportable(ref)
         except (KeyError, TypeError, AttributeError, IndexError) as exc:
@@ -512,6 +515,7 @@ def preview_search(
     limit: int = 15,
     page: int = 1,
     journal_issn: str | None = None,
+    include_partial_dates: bool = False,
     as_of: date | None = None,
 ) -> dict:
     """Build the actual provider parameters locally, before requesting permission."""
@@ -535,6 +539,7 @@ def preview_search(
         limit=limit,
         page=page,
         journal_issn=journal_issn,
+        include_partial_dates=include_partial_dates,
         start=window_start(today),
         today=today,
     )
@@ -652,9 +657,12 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
             warnings.append(status["message"])
         for paper in rows:
             ref = _reference({**paper, "searched_at": searched_at}, None, plan)
-            ref["source_records"][0].update(page=preview["page"], limit=preview["limit"])
+            source = ref["source_records"][0]
+            source.update(page=preview["page"], limit=preview["limit"])
+            if "date_match" in ref:
+                source["date_match"] = ref.pop("date_match")
             if "journal_issn" in preview:
-                ref["source_records"][0]["journal_issn"] = preview["journal_issn"]
+                source["journal_issn"] = preview["journal_issn"]
             rows_online.append(ref)
     combined = merge_references([*refs.values(), *rows_online])
     refs.clear()
@@ -686,6 +694,7 @@ def search_literature(
     limit: int = 15,
     page: int = 1,
     journal_issn: str | None = None,
+    include_partial_dates: bool = False,
     openalex_api_key: str | None = None,
 ) -> list[dict]:
     if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
@@ -702,6 +711,10 @@ def search_literature(
             raise ValueError("请先选择 OpenAlex 或国内 OpenAlex 并授权本次联网。")
     if journal_issn is not None and (not online or terms is None or sources is None):
         raise ValueError("单刊 ISSN 检索须先预览公开检索词和支持的来源，并授权本次联网。")
+    if type(include_partial_dates) is not bool:
+        raise ValueError("日期不确定候选选项必须为布尔值")
+    if include_partial_dates and (not online or terms is None or sources is None):
+        raise ValueError("保留日期不确定候选须先预览检索词与国内期刊来源，并单独授权本次联网。")
     validate_page(page, sources if isinstance(sources, list) else [])
     if page > 1 and (not online or terms is None or sources is None):
         raise ValueError("指定页码须先预览公开检索词与来源，并单独授权本次联网。")
@@ -739,6 +752,7 @@ def search_literature(
                 limit=limit,
                 page=page,
                 journal_issn=journal_issn,
+                include_partial_dates=include_partial_dates,
                 as_of=today,
             )
             info = _interactive(refs, plan, preview, warnings, openalex_api_key=openalex_api_key)

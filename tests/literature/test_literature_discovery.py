@@ -101,7 +101,7 @@ def domestic():
     return {
         "title": "测试用题录",
         "authors": ["测试作者"],
-        "year": 2026,
+        "year": 2025,  # Only full years through 2025 fit the default domestic window.
         "journal": "示例刊物",
         "source": "cnjournals",
         "language": "zh",
