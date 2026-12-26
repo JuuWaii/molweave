@@ -205,6 +205,8 @@ def check():
         compute.verify_xtb_relaxation,
         compute.verify_xtb_frequencies,
         compute.verify_xtb_distance,
+        compute.verify_xtb_frames,
+        compute.xtb_input,
         compute.write_alpb_inputs,
         compute.run_xtb_alpb,
         compute.verify_xtb_alpb,

@@ -69,3 +69,115 @@ def restored(client, project, archive_for):
             doc = z.read(name).decode()
             assert all(t in doc for t in ["O1–O4", "全未定义", stem + ".csv", stem + ".png"])
     print("Offline XYZ measurement selection, undefined torsion, restart and export OK")
+
+
+def sample(client, wait_job):
+    """v0.10 retains the old demo and selects raw, non-aligned frames from a separate run."""
+    example = next(p for p in client.state["examples"] if p["name"] == "二甘醇二甲醚与锂离子")
+    request = client.request
+    p = request("/api/projects", {k: example[k] for k in ("name", "direction", "solvent", "systems")})
+    path = "/api/projects/" + p["id"]
+    plan = {"plan_id": "xtb-gfn2"}
+    request(path + "/select", plan)
+    demo = client.state["xtb_trajectory_example"]
+    assert demo["text"] == client.state["xtb_batch_example"]
+    p = request(path + "/trajectory", {k: demo[k] for k in ("text", "measurements", "system_id")})
+    (source,) = p["results"]
+    indices = [3, 1, 2]
+    args = dict(plan, source="trajectory", source_run_id=source["run_id"], indices=indices)
+    preview = path + "/xtb/preview"
+    request(preview, dict(args, text=demo["text"]), expected=422)
+    request(preview, dict(args, indices=[2, 2]), expected=422)
+    view = request(preview, args)
+    assert view["indices"] == indices and view["source_run_id"] == source["run_id"]
+    assert view["source_sha256"] == sha256(demo["text"].encode()).hexdigest()
+    assert view["origin_sha256"] == source["origin_sha256"]
+    assert view["sha256"] == sha256("".join(view["preview_frames"]).encode()).hexdigest()
+    assert view["total_atoms"] == 72 and view["timeout"] == 600
+    assert view["ready"] is client.state["capabilities"]["xtb"]["available"]
+    assert [m["atoms"] for m in view["selected_measurements"]] == [[24, 2], [24, 5], [24, 8]]
+    raw = demo["text"].splitlines()
+    for j, original in enumerate(indices):
+        xyz = view["preview_frames"][j].splitlines()
+        assert len(xyz) == 26
+        points = []
+        for i, line in enumerate(xyz[2:]):
+            atom = raw[(original - 1) * 26 + 2 + i].split()
+            points.append(list(map(float, atom[1:])))
+            assert line.split()[0] == atom[0] and list(map(float, line.split()[1:])) == points[-1]
+        for m in view["selected_measurements"]:
+            assert math.isclose(
+                m["series"][j], math.dist(points[23], points[m["atoms"][1] - 1]), abs_tol=1e-10
+            )
+    run = path + "/xtb/run"
+    request(run, dict(args, preview_id=view["preview_id"], consent=False), expected=403)
+    request(
+        run,
+        dict(args, preview_id=request(preview, args)["preview_id"], consent=True, indices=[1, 2, 3]),
+        expected=409,
+    )
+    ticket = dict(args, preview_id=request(preview, args)["preview_id"], consent=True)
+    if not view["ready"]:
+        request(run, ticket, expected=409)
+        assert request(path) == p
+        print("Original trajectory order, preview and absent-engine guard OK")
+        return p
+    result = wait_job(client, p, "xtb-batch", request(run, ticket))
+    request(run, ticket, expected=409)
+    first, batch = result["results"]
+    assert first == source and batch["complete"] and batch["lowest_frame"] == 2
+    assert (
+        batch["batch_source"] == "trajectory"
+        and batch["selected_measurements"] == view["selected_measurements"]
+    )
+    from xtb_batch import GLYME
+
+    for frame, idx in zip(batch["frames"], indices, strict=True):
+        assert frame["source_index"] == idx
+        assert math.isclose(frame["energy_eh"], GLYME[idx - 1][0], rel_tol=0, abs_tol=5e-6)
+        assert math.isclose(frame["max_force_eh_bohr"], GLYME[idx - 1][1], rel_tol=0, abs_tol=5e-6)
+    print("Real three-frame xTB in original trajectory order 3,1,2 OK")
+    return result
+
+
+def check_sample(client, p, archive_for):
+    path = "/api/projects/" + p["id"]
+    request = client.request
+    assert request(path) == p
+    with archive_for(client, p) as z:
+        source = p["results"][0]
+        assert (
+            z.read(f"results/{source['run_id']}/trajectory/trajectory.xyz")
+            == client.state["xtb_batch_example"].encode()
+        )
+        if len(p["results"]) == 1:
+            return
+        batch = p["results"][1]
+        name = f"results/{batch['run_id']}/xtb-batch/records/trajectory-comparison.csv"
+        rows = list(csv.DictReader(io.StringIO(z.read(name).decode())))
+        assert [r["source_index"] for r in rows] == ["3", "1", "2"]
+        for i, r in enumerate(rows):
+            assert r["source_run_id"] == source["run_id"] and int(r["frame_index"]) == i + 1
+            assert (
+                float(r["m1_distance_Li24-O2_A"])
+                == source["measurements"][0]["series"][int(r["source_index"]) - 1]
+            )
+            assert float(r["relative_kj_mol"]) == batch["frames"][i]["relative_kj_mol"]
+        assert name.encode() in z.read("report.html") and name.encode() in z.read("report.md")
+    args = {
+        "plan_id": "xtb-gfn2",
+        "source": "batch",
+        "source_run_id": batch["run_id"],
+        "frame_index": 2,
+        "max_steps": 1,
+    }
+    start = request(path + "/xtb/relax/preview", args)
+    assert start["source_index"] == 1 and start["ready"] is False
+    message = request(path + "/assistant/preview", {"plan_id": "xtb-gfn2", "run_id": batch["run_id"]})
+    summary = message["result_summary"]
+    assert summary["batch_source"] == "trajectory" and message["evidence_ids"] == []
+    assert not set(summary) & {"frames", "source_run_id", "indices", "selected_measurements", "xyz"}
+    assert request(path) == p
+    print(
+        "Replayed raw trajectory source, CSV, summary-only preview and relaxation origin without engine"
+    )
