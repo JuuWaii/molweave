@@ -304,3 +304,53 @@ def test_self_contained_copy_survives_plan_switch_but_corrupt_origin_does_not_ex
     d.post("/export", {}, 422)
     assert not d.post("/curation/remove", {"reference_id": copy["id"], "confirmed": True})["curated"]
     assert len(stored_lookups) == 2
+
+
+def test_complete_date_and_language_after_reuse_and_combined_export(service, stored_lookups):
+    from molweave import bibliography
+
+    source = Books(service, "隔离的合成题录源项目")
+    original = seed(source)
+    form = draft(source, original)
+    form["fields"].update(date="2022-11-07", language="en", article_number="010301", pages="")
+    (book,) = source.save(form)["curated"]
+    assert book["date"] == "2022-11-07" and book["language"] == "en"
+    target = Books(service)
+    key = {"source_project_id": source.id}
+    version = target.post("/curation/reuse/list", key)
+    picked = next(row for row in version["records"] if row["doi"] == DOI)
+    choice = {**key, "ids": [picked["id"]]}
+    ticket = target.post("/curation/reuse/preview", choice)
+    saved = target.post(
+        "/curation/reuse", {**choice, "preview_id": ticket["preview_id"], "confirmed": True}
+    )
+    assert not saved["selected_bibliography_ids"] and not saved["selected_literature_ids"]
+    assert saved["curated"][0]["curation"]["kind"] == "reused"
+    other = target.save(
+        {
+            "basis": BASIS,
+            "fields": {**test_library.CITATION, "date": "2014-03", "pages": "13-16", "language": "zh"},
+        }
+    )
+    target.post("/bibliography", {"ids": [item["id"] for item in other["curated"]]})
+    files = target.archive()
+    assert not json.loads(files["metadata/evidence.json"])
+    for ext in ("ris", "enw", "csl.json"):
+        name = "bibliography." + ext
+        data = files["bibliography/" + name]
+        assert data == target.client.get(target.path + "/" + name).content
+        assert all(
+            value.encode() not in data
+            for value in (source.id, BASIS, "stored_source", "source_records", "隔离的合成题录源项目")
+        )
+        rows = bibliography.parse(bibliography.decode_text(data))["records"]
+        assert len(rows) == 2
+        by_date = {r["date"]: r for r in rows}
+        reused, manual = by_date["2022-11-07"], by_date["2014-03"]
+        assert (
+            reused["language"] == "en" and reused["doi"] == DOI and reused["article_number"] == "010301"
+        )
+        assert manual["language"] == "zh" and manual["pages"] == "13-16"
+        assert not any(r.get("verified") or r.get("scie") for r in rows)
+    assert source.project()["curated"] == [book]
+    assert stored_lookups == [("crossref", DOI), ("openalex", DOI)]

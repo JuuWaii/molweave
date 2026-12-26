@@ -61,7 +61,10 @@ def _record(r, doi, *, candidate=False, general=False):
     note = " · ".join(filter(None, [_line(r.get(k)) for k in ("plan_id", "relevance", "evidence")]))
     marker = "MolWeave 待核实候选" if candidate else ""
     stored = _stored_provider(r) if general else ""
-    published, language = "", ""
+    # Precision belongs to the final row, independent of how it entered this
+    # library. Never borrow dates or languages from the audit/source history.
+    published = _published(r)
+    language = r["language"] if r.get("language") in ("zh", "en") else ""
     if candidate:
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
     if general:
@@ -82,11 +85,6 @@ def _record(r, doi, *, candidate=False, general=False):
                 note += " · 比对来源 " + " / ".join(compared)
             if stored:
                 note += " · 校补采用已存来源 " + stored
-                # Preserve only the final, explicitly confirmed precision. Year
-                # alone is already encoded by PY / %D and must stay year-only.
-                published = _published(r)
-                if r.get("language") in ("zh", "en"):
-                    language = r["language"]
         else:
             status = "另有经核查的方法步骤" if r.get("verified") else "未核实或不符合严格筛选"
             note = f"{marker}，{status}。此处为独立书目，不作为严格引用。{note}"
