@@ -483,3 +483,51 @@ def check_conformer_inputs(client, original):
     request(path + "inputs", query, expected=409)
     assert request(root) == original
     print("Butane RDKit ranks 2,1, exact PBE0 inputs and single-use consent without PySCF OK")
+
+
+def check_gaussian_exchange(client, original):
+    """Native no-engine archive check using the actual saved RDKit representatives."""
+    import csv
+    import hashlib
+    import io
+    import json
+    from zipfile import ZipFile
+
+    request = client.request
+    root = "/api/projects/" + original["id"]
+    path = root + "/conformer-g09/"
+    (r,) = [item for item in original["results"] if item["engine"] == "rdkit"]
+    (f,) = [f for f in original["files"] if f["path"].endswith("/s1-conformers.xyz")]
+    lines = request(f["url"]).splitlines(keepends=True)
+    n = int(lines[0]) + 2
+    q = {"plan_id": "rdkit-conformers", "source_run_id": r["run_id"], "ranks": [2, 1]}
+    v = request(path + "preview", q)
+    route = "#P SP PBE1PBE/6-31G(d,p) SCF=Tight Int=UltraFine NoSymm 5D"
+    assert v["route"] == route and v["charge"] == 0 and v["multiplicity"] == 1
+    with ZipFile(io.BytesIO(request(path + "inputs", dict(q, preview_id=v["preview_id"])))) as z:
+        assert not z.testzip() and not {"result.json", "comparison.svg"} & set(z.namelist())
+        assert json.loads(z.read("manifest.json"))["kind"] == "conformer-g09-inputs"
+        rows = list(csv.DictReader(io.StringIO(z.read("index.csv").decode("utf-8-sig"))))
+        frames = []
+        for i, rank in enumerate(q["ranks"]):
+            data = b"".join(lines[n * (rank - 1) : n * rank])
+            frames.append(data)
+            prefix = f"frames/{i + 1:02}/"
+            assert z.read(prefix + "geometry.xyz") == data
+            title = rows[i]["title"]
+            assert int(rows[i]["rank"]) == rank and int(rows[i]["vmd_frame"]) == i
+            assert v["batch_id"] in title and hashlib.sha256(data).hexdigest()[:20] in title
+            assert (
+                z.read(prefix + "single.gjf")
+                == f"{route}\n\n{title}\n\n0 1\n".encode("ascii") + data.split(b"\n", 2)[2] + b"\n"
+            )
+        assert z.read("representatives.xyz") == b"".join(frames)
+        assert b"representatives.xyz" in z.read("view.tcl") and b"<svg" in z.read("structures.svg")
+        assert set(z.read("SHA256SUMS").decode().splitlines()) == {
+            hashlib.sha256(z.read(name)).hexdigest() + "  " + name
+            for name in z.namelist()
+            if name != "SHA256SUMS"
+        }
+    request(path + "check", dict(q, preview_id=v["preview_id"], logs=["eA==", "eQ=="]), expected=422)
+    assert request(root) == original
+    print("Butane Gaussian 09 SP handoff, VMD XYZ order, invalid log rejection and read-only state OK")

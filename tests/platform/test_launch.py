@@ -103,7 +103,16 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_stored()
     launcher.check_reading()
     launcher.check_conformer()
+    launcher.check_gaussian_exchange()
     assert not list(tmp_path.iterdir())
+
+
+def test_check_gaussian_exchange_rejects_drift(launcher, monkeypatch):
+    from molweave.compute import _g09_exchange
+
+    monkeypatch.setattr(_g09_exchange, "ROUTE", _g09_exchange.ROUTE.replace("5D", "6D"))
+    with pytest.raises(RuntimeError, match="Gaussian 09"):
+        launcher.check_gaussian_exchange()
 
 
 def test_conformer_check_rejects_method_drift(launcher, monkeypatch):

@@ -227,3 +227,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.33.0 代表构象的 PBE0 单点输入
 
 原生冒烟在丁烷 RDKit 筛查后，按代表 2、1 下载本批输入，逐帧与已保存代表 XYZ 及摘要对照，并确认未授权不执行、票据不能重复使用、项目未改变。浏览器门禁用 `MW_WEB_CONFORMER=1` 另测手选与预览。两项均不要求 PySCF，不能作为实算证明。另行指定受管的 PySCF 2.15.0 解释器，设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON`，可在源码环境运行 `tests/core/test_conformer_pbe0.py` 及 `tests/compute/test_conformer_pbe0.py` 的真实单点测试。
+
+## 0.34.0 代表构象的 Gaussian 09 文件交接
+
+原生验收使用当前包生成的丁烷 RDKit 代表，按 2、1 比对十位小数 XYZ、VMD 帧序、ASCII 单点输入及标题、输入包 SHA-256，检查损坏日志被拒且项目不变。`MW_WEB_G09=1` 的独立浏览器测试另从同一提交的源码包读取 `tests/compute/g09_synthetic.py`，只用明确标注的合成日志验证逆序回读、确认、撤销与重启。上述验收均不运行 Gaussian 或 VMD。

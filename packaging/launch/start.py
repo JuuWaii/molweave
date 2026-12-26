@@ -394,6 +394,28 @@ def check_conformer():
         raise RuntimeError("构象复算入口或方法设置异常，请核对便携包。")
 
 
+def check_gaussian_exchange():
+    """Only inspect local code. Never probe a Gaussian binary, VMD or user files."""
+    from molweave import compute, gaussian_exchange, gaussian_records
+    from molweave.compute import _g09_exchange
+
+    if (
+        _g09_exchange.ROUTE != gaussian_records.ROUTE
+        or gaussian_records.ROUTE != "#P SP PBE1PBE/6-31G(d,p) SCF=Tight Int=UltraFine NoSymm 5D"
+        or not all(
+            callable(fn)
+            for fn in (
+                compute.gaussian_conformer_inputs,
+                compute.check_gaussian_conformers,
+                compute.verify_gaussian_conformers,
+            )
+        )
+        or set(gaussian_exchange.ACTIONS)
+        != {f"/conformer-g09/{k}" for k in ("preview", "inputs", "check", "save", "result", "download")}
+    ):
+        raise RuntimeError("Gaussian 09 交接入口或固定参数异常，请核对便携包。")
+
+
 def check_geometry():
     """No rendering or engine launch is needed to validate the installed entry point."""
     from molweave import geometry, visual
@@ -559,6 +581,7 @@ def check():
     check_questions()
     check_geometry()
     check_conformer()
+    check_gaussian_exchange()
     check_reference_trace()
     check_citing()
     check_stored()

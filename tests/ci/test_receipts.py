@@ -114,10 +114,12 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/stored.cjs").is_file()
         assert (cwd / "web/tests/reading.cjs").is_file()
         assert (cwd / "web/tests/conformer-pbe0.cjs").is_file()
+        assert (cwd / "web/tests/conformer-g09.cjs").is_file()
         assert (cwd / "web/tests/difference.cjs").is_file()
         assert (cwd / "web/tests/difference-line.cjs").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
+        assert (cwd / "tests/compute/g09_synthetic.py").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
             "MW_WEB_FIXTURE",
@@ -149,6 +151,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_STORED",
             "MW_WEB_READING",
             "MW_WEB_CONFORMER",
+            "MW_WEB_G09",
             "MW_WEB_DIFFERENCE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
@@ -187,6 +190,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", {"MW_WEB_READING": "1"}),
         ("workflows.cjs", {"MW_WEB_CONFORMER": "1"}),
+        ("workflows.cjs", {"MW_WEB_G09": "1"}),
         ("workflows.cjs", {"MW_WEB_DIFFERENCE": "1"}),
     ]
 
@@ -228,10 +232,12 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/stored.cjs",
         "web/tests/reading.cjs",
         "web/tests/conformer-pbe0.cjs",
+        "web/tests/conformer-g09.cjs",
         "web/tests/difference.cjs",
         "web/tests/difference-line.cjs",
         "tests/solid/grid_fixture.py",
         "tests/solid/kpoint_fixture.py",
+        "tests/compute/g09_synthetic.py",
     ],
 )
 @pytest.mark.parametrize(

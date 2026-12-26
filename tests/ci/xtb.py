@@ -124,6 +124,7 @@ def browser_checks(root, bundles, commit, interpreter):
         Path("tests/solid/crystal-a-pbe.txt"),
         Path("tests/solid/grid_fixture.py"),
         Path("tests/solid/kpoint_fixture.py"),
+        Path("tests/compute/g09_synthetic.py"),
     ]
     for fixture in fixtures:
         (app / fixture.parent).mkdir(parents=True, exist_ok=True)
@@ -160,6 +161,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "stored.cjs",
         "reading.cjs",
         "conformer-pbe0.cjs",
+        "conformer-g09.cjs",
         "difference.cjs",
         "difference-line.cjs",
         "referrer.cjs",
@@ -201,6 +203,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_READING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CONFORMER": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_G09": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DIFFERENCE": "1"}),
     ):
         subprocess.run(

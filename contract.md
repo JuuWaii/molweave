@@ -2,6 +2,21 @@
 
 沿用 schema_version=1。以下按版本从新到旧排列，0.34.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
 
+## 0.34.0 · RDKit 代表构象的 Gaussian 09 交接与回读
+
+仅同源本机 `POST /api/projects/{pid}/conformer-g09/`，需会话令牌和严格 JSON，无执行入口。Q 与 0.33 的记录选择相同，字段为 `{plan_id:"rdkit-conformers",source_run_id,ranks:[2,1]}`，1–4 个已核互异代表，保留顺序。H 为 `{plan_id,run_id}`，指独立外部核对记录。拒绝重复键、额外选项、路径、文件名、脚本和外部凭据。
+
+| 操作 | 请求与返回 |
+| --- | --- |
+| `preview` | Q。重读原构象及审计，返回本组 `batch_id`、来源摘要、精确题行与路由、逐帧 `xyz` 和 `gjf`、十分钟有效的 `preview_id`。同项目新预览替换旧授权。 |
+| `inputs` | Q 加 `preview_id`。重建并下载 `conformer-g09-inputs` ZIP。无副作用。 |
+| `check` | D 为 Q 加 `preview_id` 和 `logs`。每帧一份原始文件标准 Base64 字符串，按文件选择顺序组成数组。每份原文 1 字节至 2 MiB，无文件名。按题行重新配对，完整一致才返回原帧数据、`log_index`、原件 SHA-256、最大坐标分量差（Å）、SCF 轮次、电子能与可用相对值、`check_id`。只读，不存日志。 |
+| `save` | D 加 `check_id` 和 `consent:true`。原字节再次提交本机核验，单次确认。返回更新后的完整项目。重复同组相同原件拒绝。 |
+| `result` | H。离线重建此组输入、精简证据、数值与派生文件，返回详情及下载用 `preview_id`。 |
+| `download` | H 加下载用 `preview_id`。重验后下载 `conformer-g09-review` ZIP。 |
+
+`check` / `save` 请求上限 12 MiB，其余 2048 字节。票据绑定项目、方案、版本、原件、顺序和使用目的。日志每个文件独立核对。受控固定路由 `#P SP PBE1PBE/6-31G(d,p) SCF=Tight Int=UltraFine NoSymm 5D`，原姿态 `Input orientation` 六位小数 Å。仅外部一致性核对，不能认证真实执行。保存至 `p.gaussian_batches` 及 `conformer-g09/{run_id}/`，含逐帧格式化核验资料与原件摘要，无文件名或原文。报告 `manifest.json.gaussian_batch_count` 单独计数。旧项目缺省空列表。单帧 `relative_kj_mol=null`，多帧按本批最小电子能归零并由 Eh 乘 2625.49964。与 `p.results`、`p.conformer_batches`、一般导入和 AI 保持独立。
+
 ## 0.33.0 · 从同轮 RDKit 代表做固定几何单点
 
 仅 `rdkit-conformers`，不改已选方案。接口均为同源 `POST /api/projects/{pid}/conformer-pbe0/` 后接下表操作名，带会话令牌。正文仅接受严格 JSON 对象，最多 2048 字节。拒绝重复键、额外字段、路径、坐标、程序选项、查询参数或外部凭据。Q 为 `{plan_id,source_run_id,ranks}`，ranks 是 1–4 个互异的原代表序号，保留请求顺序。H 为 `{plan_id,run_id}`，指定已保存的复算批次。

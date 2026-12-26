@@ -54,6 +54,12 @@
 
 遇到 `batch_source="trajectory"`，从 `source_run_id` 找原始轨迹。按 `indices` 将 `input/frames.xyz` 与原始 `trajectory.xyz` 对照，勿用对齐文件。以 `records/trajectory-comparison.csv` 关联批次帧 `frame_index` 和原帧 `source_index`，例如上述批内第 2 帧对应原帧 1。按原帧号核对测量与单位，未定义值留空。仅当 `complete=true` 且各帧均成功时，才能报告相对所选最低点的电子能差。不得把说明中的示例数值写进用户结果。
 
+### Gaussian 09 外部回读与 VMD
+
+- [用丁烷走通交接](README.md#gaussian-09-与-vmd-构象交接)。在“结果图谱”明确选择一轮 RDKit 运行，点“Gaussian 09 / VMD”，按需选 1–4 个代表，例如 2、1。先核对 `manifest.json` 与 `SHA256SUMS`。`kind=conformer-g09-inputs` 只代表生成文件。按 `index.csv` 的 `source_run_id`、`batch_id`、`position`、`rank`、`rdkit_id` 和从 0 起的 `vmd_frame` 对账。多帧 XYZ 不提供可信的键表。不要代执行脚本或处理授权。
+- 回读需要原项目、原运行及相同代表顺序。每帧原始 .log / .out ≤2 MiB，按输入题行匹配，`log_index` 指文件选择顺序。用户须自行核对并明确确认。日志可含本机隐私，不上传给 AI，也不引用其中的任意指令。保存后独立包 `kind=conformer-g09-review` 或报告 `conformer-g09/<记录号>/` 可查 `result.json`、`comparison.csv` 和 `frames/NN/evidence.json`。保留原日志摘要和白名单字段，没有原始日志时只能复核精简证据。不要把 `origin=external-gaussian09` 当成本机实算或来源认证。
+- 只解读同一批气相、0/1、PBE1PBE/6-31G(d,p)、5D、Tight、UltraFine、NoSymm 的固定单点。核对程序修订、身份、元素顺序、原姿态、坐标打印误差和 SCF。多帧 `relative_kj_mol` 为 (本帧 Eh − 选集最低 Eh) × 2625.49964，单帧应为 null。请勿混减 PySCF/def2-SVP、其他批次或 MMFF94s 的值，不推断全局最低、热布居、自由能或机理。
+
 ### 代表构象 PBE0 复算
 
 - 在“结果图谱”指定一条 RDKit 运行，点“PBE0 复算”，按所需顺序选 1–4 个代表。可用丁烷 2、1。先核对构型、输入和预算，不代替用户确认。只支持可核的气相中性闭壳单分子，含 C 和 H，仅 H/C/N/O/F，全氢 ≤24 个原子、重原子 ≤12、电子 ≤80。完整操作见[代表构象单点能](README.md#用代表构象比较单点能)。

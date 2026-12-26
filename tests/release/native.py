@@ -620,6 +620,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "conformer-pbe0.js").read_bytes()
             assert script and second.request("/assets/conformer-pbe0.js") == script
             project_guards.check_conformer_inputs(second, completed)
+        if series >= (0, 34):
+            script = (root / "MolWeave" / "web" / "assets" / "conformer-g09.js").read_bytes()
+            assert script and second.request("/assets/conformer-g09.js") == script
+            project_guards.check_gaussian_exchange(second, completed)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
