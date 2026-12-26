@@ -56,6 +56,10 @@
 
 精确检索单个 ISSN 时请保留主题词，来源只选通用 Crossref、DOAJ 或两者。刊号可写成 8 位或在中间加短横，末位可以是 X。请预览规范刊号和检索目标。系统只接收返回数据能核对该刊号的记录，不自动扩展到同刊的另一个 ISSN。命中刊号不能证明 SCIE 收录或分区。
 
+### 离线题录交换
+
+0.11 起，`--check` 使用随包中英文示例核对 CSL-JSON 读写。无需 Pandoc、Zotero 或外部 Schema 依赖。可在“文献与导出”导入本地题录。严格文献、普通书目、待核候选分别保存为 `references.csl.json`、`bibliography.csl.json`、`candidates.csl.json`，无有效题录的组不生成下载文件。[使用说明](../README.md#用-csl-json-离线写作)
+
 ## 从已验收的提交生成候选资产
 
 [GitHub Actions 工作流](../.github/workflows/ci.yml) 仅申请 `contents: read`。使用 [GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 和[完整提交 SHA 固定的 Actions](https://docs.github.com/en/actions/reference/security/secure-use)。没有发布步骤、定时任务、自托管 runner 或个人凭据。

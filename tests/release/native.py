@@ -554,6 +554,10 @@ def exercise(root, version, xtb_python):
             measured = trajectory.exercise(second)
         if series >= (0, 10):
             sampled_trajectory = trajectory.sample(second, wait_job)
+        if series >= (0, 11):
+            import csl_libraries
+
+            citations = csl_libraries.exercise(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -579,6 +583,8 @@ def exercise(root, version, xtb_python):
                 trajectory.restored(third, measured, archive_for)
             if series >= (0, 10):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
+            if series >= (0, 11):
+                csl_libraries.restored(third, citations, archive_for)
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

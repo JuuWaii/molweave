@@ -1,0 +1,83 @@
+"""Native, offline CSL-JSON interoperability and isolation checks for 0.11+."""
+
+import json
+
+
+def exercise(client):
+    request = client.request
+    demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
+    payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+    path = "/api/projects/" + request("/api/projects", payload)["id"]
+    plan = {"plan_id": "binding-wb97xd"}
+    before = request(path + "/select", plan)
+    for kind in ("references", "bibliography"):
+        request(path + "/" + kind + ".csl.json", expected=404)
+    text = client.state["csl_example"]
+    body = dict(plan, format="csl-json", text=text, source="import")
+    url = path + "/literature/import"
+    request(url + "/preview", dict(body, text='[{"id":1,"id":2}]'), expected=422)
+    request(url, body, expected=403)
+    view = request(url + "/preview", body)
+    assert view["accepted"] == view["total"] == view["added"] == 2
+    command = dict(body, consent=True, preview_id=view["preview_id"])
+    request(url, dict(command, text=text + " "), expected=409)
+    request(url, command, expected=409)
+    assert request(path) == before
+    command["preview_id"] = request(url + "/preview", body)["preview_id"]
+    project = request(url, command)
+    request(url, command, expected=409)
+    rows = [r for r in project["literature"] if r.get("import_format") == "csl-json"]
+    assert len(rows) == 2 and not project["selected_bibliography_ids"]
+    assert all(not r["doi"] and not r["verified"] for r in rows)
+    request(path + "/references", {"ids": [rows[0]["id"]]}, expected=422)
+    eligible = next((r for r in before["literature"] if r["eligible"]["jcr"]), None)
+    if eligible:
+        request(path + "/references", {"ids": [eligible["id"]]})
+    project = request(path + "/bibliography", dict(plan, ids=[r["id"] for r in rows]))
+    snapshot = request(path + "/export", {})
+    names = {"bibliography", "candidates"}
+    if eligible:
+        names.add("references")
+    assert {f["kind"] for f in snapshot["csl_files"]} == names
+    saved = {}
+    for f in snapshot["csl_files"]:
+        name = f["kind"] + ".csl.json"
+        assert f["path"] == f["kind"] + "/" + name and f["url"] == snapshot["url"] + "/" + name
+        data = request(path + "/" + name, filename=name)
+        assert request(f["url"], filename=name) == data
+        items = json.loads(data)
+        assert items and len({item["id"] for item in items}) == len(items)
+        if f["kind"] == "references":
+            assert len(items) == 1 and items[0]["DOI"] == eligible["doi"]
+        elif f["kind"] == "bibliography":
+            expected = {r["title"]: r for r in json.loads(text)}
+            assert len(items) == 2
+            for r in items:
+                assert "DOI" not in r and "URL" not in r
+                for k, v in expected[r["title"]].items():
+                    if k != "id":
+                        assert r[k] == v
+            copy = request(url + "/preview", dict(body, text=data.decode()))
+            assert copy["added"] == 0 and copy["accepted"] == 2
+        else:
+            assert all("待核实" in item["note"] for item in items)
+        saved[f["path"]] = data
+    return project, snapshot, saved
+
+
+def restored(client, state, archive_for):
+    project, snapshot, saved = state
+    path = "/api/projects/" + project["id"]
+    assert client.request(path) == project
+    with archive_for(client, project) as archive:
+        counts = json.loads(archive.read("manifest.json"))["csl_counts"]
+        for f in snapshot["csl_files"]:
+            data = saved[f["path"]]
+            assert archive.read(f["path"]) == client.request(f["url"]) == data
+            assert len(json.loads(data)) == counts[f["kind"]]
+            for report in ("report.html", "report.md"):
+                assert f["path"].encode() in archive.read(report)
+        for ext in ("ris", "enw"):
+            name = "bibliography." + ext
+            assert archive.read("bibliography/" + name) == client.request(path + "/" + name)
+    print("Local CSL import, selection, snapshots, replay and restart OK", counts)

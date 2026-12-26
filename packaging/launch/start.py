@@ -143,6 +143,23 @@ def check_software_citation():
         raise RuntimeError("软件引用与运行版本或来源不符，请核对发行包。")
 
 
+def check_csl():
+    """Exercise the bundled parser and writer without registering a project."""
+    import json
+
+    from molweave import bibliography, literature
+    from molweave.examples import CSL_EXAMPLE
+
+    entries = bibliography.parse(CSL_EXAMPLE)["records"]
+    data = literature.export_csl(entries, kind="bibliography")
+    items = json.loads(data)
+    if len(items) != 2 or any(
+        not item.get("id") or any(item[k] != ref[k] for k in ("title", "author", "type", "issued"))
+        for item, ref in zip(items, json.loads(CSL_EXAMPLE), strict=True)
+    ):
+        raise RuntimeError("CSL-JSON 离线读写自检失败，请核对发行包。")
+
+
 def check():
     from io import BytesIO
 
@@ -237,6 +254,7 @@ def check():
     check_distance_and_journal()
     check_solvent_preview()
     check_software_citation()
+    check_csl()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")
