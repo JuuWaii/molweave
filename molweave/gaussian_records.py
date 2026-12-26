@@ -8,7 +8,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 
-from . import __version__, compute, conformer_report, conformer_source, gaussian_report, workflow
+from . import (
+    __version__,
+    compute,
+    conformer_report,
+    conformer_source,
+    gaussian_report,
+    schema_versions,
+    workflow,
+)
 from .assistant._protocol import decode
 from .geometry_source import fingerprint
 from .storage import Conflict, Missing, check_id, encode, timestamp, uid
@@ -263,7 +271,7 @@ def _read(store, p, index, event, artifacts):
     rid = index["run_id"]
     _require(
         re.fullmatch("[a-f0-9]{12}", rid)
-        and index["version"] in (PROTOCOL, "0.35.0")
+        and index["version"] in schema_versions(34)
         and datetime.fromisoformat(index["recorded_at"]).tzinfo is not None
         and event["action"] == SCOPE
         and event["plan_id"] == index["plan_id"]
