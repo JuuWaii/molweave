@@ -561,7 +561,7 @@ def exercise(root, version, xtb_python):
         if series >= (0, 12):
             project_guards.check_domestic_dates(second, reading)
         if series >= (0, 13):
-            project_guards.check_lithium(second, archive_for)
+            project_guards.check_lithium(second, archive_for, cp=series >= (0, 24))
         if series >= (0, 15):
             project_guards.check_terms(second, reading)
         if series >= (0, 16):
@@ -588,6 +588,9 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             print("Signed density viewer modules served verbatim from the portable ZIP OK")
+        if series >= (0, 24):
+            script = (root / "MolWeave" / "web" / "assets" / "li-cp.js").read_bytes()
+            assert script and second.request("/assets/li-cp.js") == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

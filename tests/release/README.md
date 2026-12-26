@@ -185,3 +185,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.23.0 水片段差分电子密度
 
 便携版不内置 PySCF。`native.py` 比对该包内交互切片模块与回环服务实际返回的脚本。离线运行 `MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit` 可检查缺引擎提示。配置独立的 `MW_WEB_PYSCF_PYTHON` 后同一指令会实际计算水簇，验证用户确认、交互切片与下载。源码测试 `tests/core/test_density_sections.py` 和 `tests/compute/test_difference.py` 默认按留存矩阵回放。须另行明确设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON` 才运行引擎测试，含 8 水 PBE0，留足 300 秒预算及测试开销。各平台原生实算需逐项记录。
+
+## 0.24.0 单锂簇反平衡与差分电子密度
+
+`native.py` 检查便携包的两片段入口、聚醚锂原始坐标和分片、五次单点预算与未授权时的拦截。便携包不含 PySCF。`MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit` 检查无引擎流程。配置独立 `MW_WEB_PYSCF_PYTHON` 后用同一命令在浏览器实算单水合锂。如需内置 24 原子长算例，另设 `MW_WEB_LI_CP_FULL=1` 并只选 chromium。未执行独立引擎时不能把输入预览记为实算。

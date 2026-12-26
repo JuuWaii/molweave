@@ -114,6 +114,7 @@ REQUIRED = {
     "web/assets/csl.js",
     "web/assets/domestic-dates.js",
     "web/assets/lithium.js",
+    "web/assets/li-cp.js",
     "web/assets/li-comparison.js",
     "web/assets/terms.js",
     "web/assets/neighbors.js",
@@ -152,6 +153,7 @@ REQUIRED = {
     "molweave/ensemble/_li_comparison.py",
     "molweave/lithium.py",
     "molweave/chemistry/lithium.py",
+    "molweave/chemistry/li_cp.py",
     "molweave/compute/_li_pbe0.py",
     "web/assets/frequency.js",
     "web/assets/issn.js",
@@ -251,7 +253,9 @@ TIGHT_FIXTURES = "tests/compute/evidence/xtb-tight/"
 DISTANCE_FIXTURES = "tests/compute/evidence/xtb-gfn2/distance/"
 ALPB_FIXTURES = "tests/compute/evidence/xtb-alpb/"
 WATER_FIXTURES = "tests/compute/evidence/water-difference/"
+LI_CP_FIXTURES = "tests/compute/evidence/li-cp-pbe0-svp/"
 REVIEWED_FIXTURES = (
+    LI_CP_FIXTURES,
     FREQUENCY_FIXTURES,
     TIGHT_FIXTURES,
     DISTANCE_FIXTURES,
@@ -299,6 +303,10 @@ DEV_FILES = {
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
     TIGHT_FIXTURES + "s1-xtb-relax-job.json",
     TIGHT_FIXTURES + "s1-xtb-relax.out",
+    *(
+        f"{LI_CP_FIXTURES}s1-pyscf{suffix}"
+        for suffix in ("-job.json", ".out", "-difference.json", "-result.json")
+    ),
     *(
         f"{WATER_FIXTURES}{case}/s1-pyscf{suffix}"
         for case in ("hf-sto3g-2", "pbe0-svp-2", "pbe0-svp-3")

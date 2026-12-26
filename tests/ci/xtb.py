@@ -138,6 +138,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "csl.cjs",
         "domestic-dates.cjs",
         "lithium.cjs",
+        "li-cp.cjs",
         "li-comparison.cjs",
         "terms.cjs",
         "neighbors.cjs",

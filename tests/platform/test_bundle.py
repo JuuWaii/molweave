@@ -316,6 +316,7 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/csl.js",
         "web/assets/domestic-dates.js",
         "web/assets/lithium.js",
+        "web/assets/li-cp.js",
         "web/assets/li-comparison.js",
         "web/assets/terms.js",
         "web/assets/neighbors.js",
@@ -359,6 +360,7 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "molweave/ensemble/_li_comparison.py",
         "molweave/lithium.py",
         "molweave/chemistry/lithium.py",
+        "molweave/chemistry/li_cp.py",
         "molweave/compute/_li_pbe0.py",
         "molweave/cnjournals/_dates.py",
         "molweave/literature/csl.py",
@@ -529,6 +531,7 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/xtb-alpb/s1-xtb-water-job.json",
         "tests/compute/evidence/xtb-alpb/user.out",
         "tests/compute/evidence/water-difference/pbe0-svp-3/user.out",
+        "tests/compute/evidence/li-cp-pbe0-svp/user.json",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -746,6 +749,9 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
+    for suffix in ("-job.json", ".out", "-difference.json", "-result.json"):
+        name = f"tests/compute/evidence/li-cp-pbe0-svp/s1-pyscf{suffix}"
+        dev[name] = (ROOT / name).read_bytes()
     for case in ("hf-sto3g-2", "pbe0-svp-2", "pbe0-svp-3"):
         for suffix in ("-job.json", ".out", "-difference.json", "-result.json"):
             name = f"tests/compute/evidence/water-difference/{case}/s1-pyscf{suffix}"
@@ -766,6 +772,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/compute/evidence/xtb-gfn2/distance/s2-xtb-f01-job.json",
         "tests/compute/evidence/xtb-alpb/private.json",
         "tests/compute/evidence/water-difference/hf-sto3g-2/private.json",
+        "tests/compute/evidence/li-cp-pbe0-svp/private.out",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

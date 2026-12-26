@@ -246,7 +246,7 @@ def check_journal_url(query, number):
         assert unquote(url.path) == "/api/search/articles/" + expression
 
 
-def check_lithium(client, archive_for):
+def check_lithium(client, archive_for, *, cp=False):
     """Run unconditionally in isolated release checks. No PySCF installation required."""
     import hashlib
     import json
@@ -259,6 +259,7 @@ def check_lithium(client, archive_for):
         "xtb-gfn2",
         "cluster-wb97xd",
         "ion-shell-md",
+        *(["li-cp-pbe0-svp"] if cp else []),
         args["plan_id"],
     ]
     path = "/api/projects/" + p["id"]
@@ -282,6 +283,38 @@ def check_lithium(client, archive_for):
         assert "10.1063/1.478522" in archive.read("report.md").decode()
         assert json.loads(archive.read("metadata/evidence.json")) == []
     print("Gas-phase single-Li RKS input, no PySCF, single-use consent and archive OK")
+    if not cp:
+        return
+    args = {"plan_id": "li-cp-pbe0-svp"}
+    current = request(path + "/select", args)
+    assert not any(r["verified"] or r["method_verified"] for r in current["literature"])
+    view = request(path + "/pyscf/li-cp/preview", args)
+    assert view["ready"] is False and view["scf_count"] == 5 and view["timeout"] == 600
+    assert view["cp_fragments"] == [
+        {"label": "Li⁺", "atoms": [24], "charge": 1, "multiplicity": 1, "electrons": 2},
+        {
+            "label": "其余全部",
+            "atoms": list(range(1, 24)),
+            "charge": 0,
+            "multiplicity": 1,
+            "electrons": 74,
+        },
+    ]
+    launch = dict(args, preview_id=view["preview_id"], consent=True)
+    request(path + "/run", dict(args, engine="pyscf", consent=True), expected=409)
+    request(path + "/pyscf/li/run", launch, expected=409)
+    request(path + "/pyscf/li-cp/run", launch, expected=422)
+    request(path + "/pyscf/li-cp/run", dict(launch, confirm_fragments=False), expected=403)
+    request(path + "/pyscf/li-cp/run", dict(launch, confirm_fragments=True), expected=409)
+    assert request(path) == current and not current["results"]
+    with archive_for(client, current) as z:
+        raw = z.read("inputs/li-cp-pbe0-svp/s1-pyscf-job.json")
+        assert hashlib.sha256(raw).hexdigest() == view["input_sha256"]
+        task = json.loads(raw)
+        assert task["cp_fragments"] == view["cp_fragments"] and task["timeout"] == 600
+        assert "10.1080/00268977000101561" in z.read("report.md").decode()
+        assert json.loads(z.read("metadata/evidence.json")) == []
+    print("Li+ | neutral set five-step CP job, two explicit confirmations, no PySCF and archive OK")
 
 
 def check_terms(client, original):

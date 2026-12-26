@@ -96,6 +96,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/csl.cjs").is_file()
         assert (cwd / "web/tests/domestic-dates.cjs").is_file()
         assert (cwd / "web/tests/lithium.cjs").is_file()
+        assert (cwd / "web/tests/li-cp.cjs").is_file()
         assert (cwd / "web/tests/li-comparison.cjs").is_file()
         assert (cwd / "web/tests/terms.cjs").is_file()
         assert (cwd / "web/tests/neighbors.cjs").is_file()
@@ -183,6 +184,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/csl.cjs",
         "web/tests/domestic-dates.cjs",
         "web/tests/lithium.cjs",
+        "web/tests/li-cp.cjs",
         "web/tests/li-comparison.cjs",
         "web/tests/terms.cjs",
         "web/tests/neighbors.cjs",
