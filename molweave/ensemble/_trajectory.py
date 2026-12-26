@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from ..visual.output import Output
-from . import _plots
+from . import _measurements, _plots
 from ._common import fit, selected_structure, value, vmd, xyz
 
 MAX_BYTES = 16 * 1024**2
@@ -105,16 +105,38 @@ def _stats(frames):
     return rmsd, rg.tolist(), rmsf.tolist(), center
 
 
-def analyze_trajectory(
-    project: dict, plan: dict, out_dir: Path, *, system_id: str = "s1", text: str
-) -> dict:
-    """Analyze all atoms and all frames with uniform weights. Lead stores the source separately."""
-    sid = system_id
+def _read_measured(project, plan, sid, text, measurements):
     _, _, elements = selected_structure(project, plan, sid)
     if len(elements) < 2:
         raise ValueError("刚体对齐后的内部形状比较至少需要两个原子。")
-    out = Output(out_dir)
+    groups = _measurements.selections(measurements, len(elements))
     frames, direct = _read(text, elements)
+    # Internal coordinates are defined on input coordinates. _stats aligns frames in place.
+    return elements, frames, direct, _measurements.measure(frames, groups, elements)
+
+
+def measure_trajectory(
+    project: dict, plan: dict, *, system_id: str, text: str, measurements: list[dict]
+) -> list[dict]:
+    """Recheck measurement rows against the source XYZ without fitting or writing artifacts."""
+    return _read_measured(project, plan, system_id, text, measurements)[3]
+
+
+def analyze_trajectory(
+    project: dict,
+    plan: dict,
+    out_dir: Path,
+    *,
+    system_id: str = "s1",
+    text: str,
+    measurements: list[dict] | None = None,
+) -> dict:
+    """Analyze all atoms and all frames with uniform weights. Lead stores the source separately."""
+    sid = system_id
+    out = Output(out_dir)
+    elements, frames, direct, measured = _read_measured(
+        project, plan, sid, text, [] if measurements is None else measurements
+    )
     rmsd, rg, rmsf, center = _stats(frames)
     n = len(frames)
     mean_rmsd, mean_rg = sum(rmsd) / n, sum(rg) / n
@@ -184,6 +206,8 @@ def analyze_trajectory(
         out.warnings.append("原文含特殊格式，VMD 脚本改用规范化的对齐坐标，原始帧另存。")
     if any(np.linalg.matrix_rank(f - f.mean(axis=0), tol=1e-8) < 2 for f in frames):
         out.warnings.append("存在共线结构，绕轴旋转不唯一，对齐后的逐原子波动需谨慎解释。")
+    if measured:
+        _measurements.export(out, sid, stem, measured)
     result = {
         "engine": "trajectory",
         "system_id": sid,
@@ -204,4 +228,6 @@ def analyze_trajectory(
         ],
         "warnings": out.warnings.copy(),
     }
+    if measured:
+        result.update(frame_count=n, measurements=measured)
     return {**out.result(), "results": [result]}
