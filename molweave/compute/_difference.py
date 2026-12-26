@@ -255,20 +255,53 @@ def _check_shells(job, shells):
     require(sha256(encode(rounded).rstrip()).hexdigest() == _SHELLS[job["basis"]])
 
 
+def _shell_factors(atoms, centers, shells, axes):
+    """Normalized primitives at x, y, z coordinates in bohr, prior to contraction."""
+    import numpy as np
+
+    for (element, _), center in zip(atoms, centers, strict=True):
+        displacements = axes - np.array(center)[:, None]
+        for order, exp, coeff in shells[element]:
+            factors = np.exp(-np.asarray(exp)[:, None, None] * displacements**2)
+            factors[:, 0] *= np.asarray(coeff)[:, None] * math.sqrt((1, 3, 15)[order] / (4 * math.pi))
+            yield order, displacements, factors
+
+
+def _fill_shell(ao, offset, order, radial, a, b, c):
+    """Real spherical functions in PySCF order for one contracted s, p or d shell."""
+    if order == 0:
+        ao[offset] = radial
+    elif order == 1:
+        ao[offset : offset + 3] = [radial * v for v in (a, b, c)]
+    else:
+        for j, poly in enumerate(
+            (
+                a * b,
+                b * c,
+                (2 * c * c - a * a - b * b) / math.sqrt(12),
+                a * c,
+                (a * a - b * b) / 2,
+            )
+        ):
+            ao[offset + j] = radial * poly
+    return offset + 2 * order + 1
+
+
+def _contract(ao, delta):
+    import numpy as np
+
+    flat = ao.reshape(ao.shape[0], -1)
+    return np.einsum("ij,ij->j", flat, delta @ flat).reshape(ao.shape[1:])
+
+
 def _reconstruct(job, shells, delta):
     """Independent real spherical AO expansion on the whole grid, using only NumPy."""
     import numpy as np
 
     coords, origin, step = water.geometry(job)
     axes = np.array(origin)[:, None] + np.arange(GRID) * np.array(step)[:, None]
-    # Separate each primitive exp(-a r²) into three 1D factors before slicing.
-    terms = []
-    for (element, _), center in zip(job["atoms"], coords, strict=True):
-        displacements = axes - np.array(center)[:, None]
-        for order, exp, coeff in shells[element]:
-            factors = np.exp(-np.asarray(exp)[:, None, None] * displacements**2)
-            factors[:, 0] *= np.asarray(coeff)[:, None] * math.sqrt((1, 3, 15)[order] / (4 * math.pi))
-            terms.append((order, displacements, factors))
+    # Reuse the three sets of one-dimensional factors for every grid slab.
+    terms = list(_shell_factors(job["atoms"], coords, shells, axes))
     values = np.empty((GRID, GRID, GRID), dtype=float)
     for first in range(0, GRID, 4):
         slab = values[first : first + 4]
@@ -283,25 +316,29 @@ def _reconstruct(job, shells, delta):
                 radial = (
                     radial + fx[first : first + 4, None, None] * fy[None, :, None] * fz[None, None, :]
                 )
-            if order == 0:
-                ao[offset] = radial
-            elif order == 1:
-                ao[offset : offset + 3] = [radial * v for v in (a, b, c)]
-            else:
-                for j, poly in enumerate(
-                    (
-                        a * b,
-                        b * c,
-                        (2 * c * c - a * a - b * b) / math.sqrt(12),
-                        a * c,
-                        (a * a - b * b) / 2,
-                    )
-                ):
-                    ao[offset + j] = radial * poly
-            offset += 2 * order + 1
+            offset = _fill_shell(ao, offset, order, radial, a, b, c)
         require(offset == delta.shape[0])
-        flat = ao.reshape(offset, -1)
-        slab[:] = np.einsum("ij,ij->j", flat, delta @ flat).reshape(slab.shape)
+        slab[:] = _contract(ao, delta)
+    return values
+
+
+def _line_values(job, shells, delta, line):
+    """Evaluate χ(r)ᵀ ΔD χ(r) at the physical coordinates, independent of CUBE spacing."""
+    import numpy as np
+
+    atoms = job["atoms"]
+    start, end = (atoms[i - 1][1] for i in line)
+    xyz = np.linspace(start, end, 201, dtype=np.float64)
+    centers, _, _ = water.geometry(job)
+    ao = np.empty((delta.shape[0], len(xyz)), dtype=np.float64)
+    offset = 0
+    for order, displacements, factors in _shell_factors(atoms, centers, shells, xyz.T / water.BOHR):
+        # The three factors belong to the same point, not a Cartesian product.
+        radial = (factors[:, 0] * factors[:, 1] * factors[:, 2]).sum(axis=0)
+        offset = _fill_shell(ao, offset, order, radial, *displacements)
+    require(offset == delta.shape[0])
+    values = _contract(ao, delta)
+    require(values.shape == (201,) and values.dtype == np.float64 and np.isfinite(values).all())
     return values
 
 
@@ -341,7 +378,7 @@ def _previews(evidence, previews):
         require(evidence["preview_sha256"][key] == sha256(content).hexdigest())
 
 
-def validate(payload, log, raw, cube, previews):
+def validate(payload, log, raw, cube, previews, *, line=None):
     """Validate process output before storage and rebuild the exact canonical result."""
     from . import _run
 
@@ -356,6 +393,13 @@ def validate(payload, log, raw, cube, previews):
         _worker.validate_li_cp(job)
     else:
         water.validate_job(job)
+    if line is not None:
+        require(
+            type(line) is tuple
+            and len(line) == 2
+            and all(type(i) is int and 1 <= i <= len(job["atoms"]) for i in line)
+            and line[0] != line[1]
+        )
     evidence = json.loads(raw)
     require(
         raw == encode(evidence)
@@ -392,18 +436,26 @@ def validate(payload, log, raw, cube, previews):
         output_sha256=sha256(log).hexdigest(),
         job_label=sid + "-pyscf",
     )
-    return result, {
+    field = {
         "values": values,
         "origin_bohr": info["origin_bohr"],
         "step_bohr": info["step_bohr"],
         "bohr_angstrom": info["bohr_angstrom"],
     }
+    if line is not None:
+        field["line_values"] = _line_values(job, evidence["shells"], delta, line)
+    return result, field
 
 
 def verify_density_difference(
-    project: dict, plan: dict, *, system_id: str, files: dict[str, bytes]
+    project: dict,
+    plan: dict,
+    *,
+    system_id: str,
+    files: dict[str, bytes],
+    line: tuple[int, int] | None = None,
 ) -> dict:
-    """Offline verification with no engine access, local file lookup or engine import."""
+    """Verify offline. An optional one-based atom pair adds 201 direct samples, endpoints included."""
     from . import _run
 
     try:
@@ -440,6 +492,7 @@ def verify_density_difference(
             files[stem + "-difference.json"],
             files[stem + "-difference.cube"],
             previews,
+            line=line,
         )
         require(files[stem + "-result.json"] == _run._json(result))
         return field

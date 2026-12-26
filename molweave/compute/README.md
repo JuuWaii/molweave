@@ -13,7 +13,7 @@
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
-- `verify_density_difference(project, plan, *, system_id, files)` 用同次水簇或 Li⁺ 两片段作业的文件名至原始 bytes 映射离线复核，返回 `values`（NumPy float64，X/Y/Z）、`origin_bohr`、`step_bohr`、`bohr_angstrom`。不导入或启动 PySCF。资料缺失、错配或数值不符时抛 ValueError。主程序另核对项目、授权、运行记录和文件归属。
+- `verify_density_difference(project, plan, *, system_id, files, line=None)` 用同次水簇或 Li⁺ 两片段作业的文件名至原始 bytes 映射离线复核，返回 `values`（NumPy float64，X/Y/Z）、`origin_bohr`、`step_bohr`、`bohr_angstrom`。传入原子对 `line=(a, b)` 时额外返回 `line_values`（NumPy float64，形状 `(201,)`，单位 e/bohr³）。不导入或启动 PySCF。资料缺失、错配或数值不符时抛 ValueError。主程序另核对项目、授权、运行记录和文件归属。
 - `li_cp_input(project, plan)` 为单独选定的 `li-cp-pbe0-svp` 重建含两个参考态、原子编号和网格规格的输入 bytes。预览不启动引擎。
 - `li_pbe0_input(project, plan)` 仅为已选的 `li-pbe0-svp` 重建一份规范输入，返回 bytes。预览和归档无需启动 PySCF。
 - `verify_li_pbe0(project, plan, *, job, raw, log)` 用三个原始文件的 bytes 离线复核，返回规范成功记录。主程序另核对项目归属、运行编号、授权与 Cube 字节。复核失败抛 ValueError。
@@ -174,7 +174,17 @@ PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系�
 
 正值表示相对上述参考态局部增加，负值表示局部减少。图像不能确定电子迁移轨迹、成键、强度、能垒或机理。在 VMD 中可加载差分 CUBE，采用同一绝对值和相反符号的 Isosurface，例如 +0.001 和 −0.001 e/bohr³，分别着暖橙色和深蓝色，检查阈值变化。VMD 需要另行安装并由用户主动打开。
 
-**独立复算**。从已核对的项目取得完整输入。以下代码在已设置可信 `MOLWEAVE_PYSCF_PYTHON` 的工作台源码环境中，用同样的引擎隔离设置实际重算水簇或上述 Li⁺ 两片段作业。只在核对片段并明确授权后执行。将 `cp-output` 换为同次运行原始输出所在目录，复算生成的临时文件退出后清除。密度预览的文件头含日期，跨次应比较数值及几何。
+### 沿 A→B 查看差分密度
+
+已保留矩阵的水簇和 Li⁺ 两片段作业可在本机直接读取，无需重新求解 SCF 或安装 PySCF。只接受同一次已核对作业的完整原始文件。输入、日志、电子态、基组、密度与重叠矩阵、预览文件摘要及 65³ 差分场仍按上文逐项复核。缺失原始矩阵的旧结果无法还原这条曲线。
+
+`line=(a, b)` 只接受两个不同的 Python 整数，按原作业原子顺序从 1 编号。可以反向选择，也可以选择同一片段内的两原子。以水二聚体的 `line=(2, 4)` 为例，从第 2 个原子 H 到第 4 个原子 O，在原始 XYZ 上等距取 201 点，含两端。第 i 点至起点的距离为 (i−1) × d(A,B) / 200 Å，i 从 1 到 201。坐标转为 bohr 后按原基函数中心、指数、归一化收缩系数及实球谐顺序求 χ(r)，计算 χ(r)ᵀ ΔD χ(r)。全程保持双精度，不插值。未指定 `line` 时只返回原网格及几何信息。
+
+最近 CUBE 格点用于定位截面。它与线上采样点通常有空间偏移，核附近变化很陡，甚至可能出现不同符号。请结合偏移距离与点坐标阅读，放大中段观察较小变化。曲线只描述选定参考态下沿线的局部密度增减，峰谷不能确定键级、转移电子数或能垒。
+
+### 可选的完整单点复算
+
+读取截面或连线无需这一步。若要独立复算，请从已核对的项目取得完整输入。以下代码在已设置可信 `MOLWEAVE_PYSCF_PYTHON` 的工作台源码环境中，用同样的引擎隔离设置实际重算水簇或上述 Li⁺ 两片段作业。只在核对片段并明确授权后执行。将 `cp-output` 换为同次运行原始输出所在目录，复算生成的临时文件退出后清除。密度预览的文件头含日期，跨次应比较数值及几何。
 
 ```python
 import json

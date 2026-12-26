@@ -415,3 +415,136 @@ def test_live_pipeline(tmp_path, method, count, interleave):
     files[CUBE] = files[CUBE][:-128]
     with pytest.raises(ValueError):
         compute.verify_density_difference(p, plan, system_id="s1", files=files)
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "water-difference/hf-sto3g-2",
+        "water-difference/pbe0-svp-2",
+        "water-difference/pbe0-svp-3",
+        "li-cp-pbe0-svp",
+    ],
+)
+def test_direct_samples_against_independent_pyscf_reference(monkeypatch, folder):
+    """Frozen reference data comes from separate per-state eval_rho calls in line_reference.py."""
+    monkeypatch.setattr(_run, "executable", no_engine)
+    ref = json.loads((ARCHIVE.parent / "line-reference.json").read_bytes())[folder]
+    source = ARCHIVE.parent / folder
+    job = json.loads((source / JOB).read_bytes())
+    raw = (source / RAW).read_bytes().replace(b"\r\n", b"\n")
+    assert ref["evidence_sha256"] == sha256(raw).hexdigest()
+    evidence = json.loads(raw)
+    delta = audit._matrix(job, evidence)
+    before = delta.copy()
+    assert ref["lines"]
+    for line in ref["lines"]:
+        pair = tuple(line["pair"])
+        values = audit._line_values(job, evidence["shells"], delta, pair)
+        backwards = audit._line_values(job, evidence["shells"], delta, pair[::-1])
+        assert values.shape == (201,) and values.dtype == np.float64
+        assert np.isfinite(values).all()
+        assert np.allclose(values, line["values"], rtol=0, atol=1e-11)
+        assert np.allclose(values, backwards[::-1], rtol=0, atol=1e-12)
+    assert np.array_equal(before, delta)
+
+
+def test_direct_line_and_nearest_voxel_are_distinct(monkeypatch, replay):
+    monkeypatch.setattr(_run, "executable", no_engine)
+    p, plan = case()
+    before = deepcopy((p, plan, replay))
+    base = compute.verify_density_difference(p, plan, system_id="s1", files=replay)
+    assert base.keys() == {"values", "origin_bohr", "step_bohr", "bohr_angstrom"}
+    # Even a valid-looking request must fully verify the field, just once per line.
+    calls = []
+    original = audit._matrix
+
+    def record(*args):
+        calls.append(1)
+        return original(*args)
+
+    monkeypatch.setattr(audit, "_matrix", record)
+    field = compute.verify_density_difference(p, plan, system_id="s1", files=replay, line=(2, 4))
+    assert len(calls) == 1
+    values = field.pop("line_values")
+    assert field.keys() == base.keys() and all(np.array_equal(base[k], field[k]) for k in base)
+    assert (p, plan, replay) == before
+    assert values.shape == (201,) and values.dtype == np.float64
+    # Input positions are in Å. The contact midpoint does not sit on a CUBE voxel.
+    xyz = np.array([(0.9572 + 2.9) / 2, 0, 0])
+    step = np.array(base["step_bohr"]) * base["bohr_angstrom"]
+    origin = np.array(base["origin_bohr"]) * base["bohr_angstrom"]
+    index = np.floor((xyz - origin) / step + 0.5).astype(int)
+    assert np.linalg.norm(origin + index * step - xyz) == pytest.approx(0.02046379935346, abs=1e-12)
+    assert base["values"][tuple(index)] == pytest.approx(-0.000996323589537413, abs=1e-12)
+    assert values[[0, 100, 200]] == pytest.approx(
+        [-0.01631979263794303, -0.0010273651182008542, -0.01460602015350787], abs=1e-11
+    )
+    rev = compute.verify_density_difference(p, plan, system_id="s1", files=replay, line=(4, 2))
+    assert np.allclose(rev["line_values"][::-1], values, atol=1e-12, rtol=0)
+    # A same-fragment pair is a valid coordinate selection as well.
+    own = compute.verify_density_difference(p, plan, system_id="s1", files=replay, line=(1, 2))
+    assert own["line_values"][-1] == pytest.approx(values[0], abs=1e-13)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        (),
+        (1,),
+        (2, 4, 5),
+        (1, 1),
+        (0, 4),
+        (2, -1),
+        (7, 4),
+        (1, 10**100),
+        (True, 4),
+        (2, False),
+        (2.0, 4),
+        ("2", 4),
+        (2, np.int64(4)),
+        (None, 4),
+        (2, {}),
+        [2, 4],
+        {"a": 2, "b": 4},
+        "24",
+        24,
+    ],
+)
+def test_direct_line_requires_two_distinct_one_based_integers(monkeypatch, replay, line):
+    monkeypatch.setattr(_run, "executable", no_engine)
+    monkeypatch.setattr(
+        audit, "_matrix", lambda *_: pytest.fail("Invalid atom pair reached matrix evaluation")
+    )
+    with pytest.raises(ValueError):
+        compute.verify_density_difference(*case(), system_id="s1", files=replay, line=line)
+
+
+@pytest.mark.parametrize("fault", ["matrix", "cube", "job", "result", "log", "foreign", "input"])
+def test_direct_line_does_not_bypass_evidence_checks(monkeypatch, replay, fault):
+    monkeypatch.setattr(_run, "executable", no_engine)
+    p, plan = case()
+    files = replay.copy()
+    data = json.loads(files[RAW])
+    if fault == "matrix":
+        data["matrices"][2]["density"] = data["matrices"][0]["density"]
+        reseal(files, data)
+    if fault == "cube":
+        # Change a distant grid point outside the sampled line, then refresh the digests.
+        header = _water.header(json.loads(files[JOB]), data["input_sha256"])
+        files[CUBE] = header + b"1.0 " + files[CUBE][len(header) :].split(b" ", 1)[1]
+        reseal(files, data)
+    if fault == "job":
+        files[JOB] = archive("pbe0-svp")[JOB]
+    if fault == "result":
+        result = json.loads(files[RESULT])
+        result["interaction_cp_kj_mol"] += 1
+        files[RESULT] = _run._json(result)
+    if fault == "log":
+        files[LOG] = archive("pbe0-svp")[LOG]
+    if fault == "foreign":
+        files["other-matrix.json"] = files[RAW]
+    if fault == "input":
+        p["systems"][0]["text"] += "\n"
+    with pytest.raises(ValueError):
+        compute.verify_density_difference(p, plan, system_id="s1", files=files, line=(2, 4))
