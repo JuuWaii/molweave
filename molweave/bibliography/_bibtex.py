@@ -73,8 +73,12 @@ class Reader:
                 chars.append(char)
         self.error()
 
-    def records(self):
+    def blocks(self):
+        # Count each physical newline once, even for a large batch with comments.
+        last_pos, line = 0, 1
         while self.skip():
+            start_pos = self.pos
+            start_line = line + self.text.count("\n", last_pos, start_pos)
             opening = _ENTRY.match(self.text, self.pos)
             if not opening:
                 self.error()
@@ -115,4 +119,6 @@ class Reader:
                     self.error()
                 self.pos += 1
             self.pos += 1
-            yield fields
+            line = start_line + self.text.count("\n", start_pos, self.pos)
+            last_pos = self.pos
+            yield start_line, line, fields

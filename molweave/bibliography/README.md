@@ -17,7 +17,10 @@
    K1 材料;结构
    ```
 
-3. 查看导入提示。在一般文库中勾选并保存普通书目，可下载 RIS、EndNote 标签文件或 CSL-JSON。导入不会自动勾选、核验或授予严格引用资格。未提供的 DOI 保持为空，只有年份时保留年份。
+3. 核对原序号、行号、来源和各字段。按题名、作者、刊名或 DOI 查找。翻页和筛选会保留勾选，“只选筛选结果”会改为选择当前筛选命中的全部可导入项，含其他页。“全选可导入”会选中整批可用条目。
+4. 改动勾选后点“核对所选”，查看预计新增与重复或合并数。重复提示参照整批，实际新增以所选集合为准。确认导入后，再到一般文库勾选并保存普通书目，可下载 RIS、EndNote 标签文件或 CSL-JSON。未提供的 DOI 保持为空，只有年份时保留年份。
+
+题录中的中文姓名如有空格或相邻短片段，会提示核对分隔和次序。不会自行拼接、反转或翻译姓名。页码字段里的单个数字有可能是单页或文章号，按原字段保留，明确标注的文章号另列。没有提示也要以原刊为准。导入不会自动勾选、核验或授予严格引用资格。
 
 ## 期刊引用文本（常见 GB/T 7714 写法）
 
@@ -56,7 +59,7 @@
 ]
 ```
 
-本机预览显示接纳、跳过、去重后预计新增数及前五条题录。请先核对提示并确认，再到一般文库勾选保存。预览中的“可入普通书目”按接纳项统计，含尚未去重的重复项。
+本机预览逐条显示可选项和跳过原因。核对所选时，字段完整数按所选原条目计算，含尚未去重的重复项。能否实际导出还取决于合并结果和普通书目的选择。
 
 - 顶层只接受 1–500 个对象组成的数组，最多 200 万字符。单条也要放在数组内。缺少有效 `id`、`type`、`title`、载体或年份的记录跳过。不接受任意整库备份、项目 JSON、对象包裹或多个数组拼接。有重复键、过深嵌套、非有限数或结构超限时拒收整批。
 - `id` 须为非空字符串或整数，仅在本批识别重复号，导入后不用它关联或覆盖旧记录。`article-journal`、`paper-conference` 和 `document` 用 `container-title`，`book`、`thesis` 用 `publisher`。综述使用 `article-journal` 加 `genre` 值 `Review article`。独立评论 `review`、软件、网页等其他类型跳过。
@@ -95,6 +98,27 @@ assert result["records"][0]["doi"] == ""
 
 `parse(text, *, source="auto", format="auto")` 返回 `records`、`warnings`、`source`、`format`、`total`、`skipped`。来源可选 `auto/cnki/wanfang/vip/import`，格式可选 `auto/refworks/noteexpress/ris/endnote/bibtex/csl-json/gb-journal`。混合来源批次用 `import`，各条保留独立来源。批次保留重复记录，工作台交给 `literature.normalize_references` 与 `merge_references` 统一去重。
 
-无法识别、结构错误或整批超限会抛出中文 `ValueError`。已识别的 `gb-journal` 额外返回 `entries`，按输入次序列出 `number`、`start_line`、`end_line`、`accepted`、`warnings`。行号从 1 开始，未编号时 `number` 为空字符串。接纳项依次对应 `records`。全部跳过时该格式仍可查看原因，不能提交。其他格式无有效题录时抛出 `ValueError`。
+无法识别、结构错误或整批超限会抛出中文 `ValueError`。原 `parse` 接口在 `gb-journal` 格式额外返回 `entries`，其他格式无有效题录时抛出 `ValueError`。
+
+### 逐条预览和选择
+
+```python
+from molweave import bibliography
+
+text = """题名,作者,期刊,年份
+虚构样本甲,甲某,示例刊,1998
+缺年份,乙某,示例刊,
+虚构样本丙,丙某,示例刊,1999"""
+batch = bibliography.parse_items(text)
+assert [e["accepted"] for e in batch["entries"]] == [True, False, True]
+chosen = bibliography.select_items(batch, [3])
+assert chosen["records"][0]["title"] == "虚构样本丙"
+```
+
+`parse_items(text, *, source="auto", format="auto")` 支持上述七种格式。每个 `entry` 有连续原序号 `index`、原文标号 `number`（无则为空）、含首尾的物理行号 `start_line` 与 `end_line`、可用状态 `accepted` 和提示 `warnings`。序号与行号从 1 开始。表头不算条目，带引号的多行表格单元格仍属于同一条。多个 CSL 或 BibTeX 条目可以在同一行。
+
+跳过项占原序号，只有可用项依次对应 `records`。结构合法但全部跳过时仍可查看原因。逐条流程只保留来源平台，清空本地记录号和来源网址。可识别的可疑链接、路径等混入题录字段时会跳过该条。请预先移除私人信息，文本检查不能识别所有敏感内容。
+
+`select_items(batch, indices)` 接收 1 至 500 个互不重复的整数原序号，拒绝布尔值、越界或已跳过的项。返回新的同型字典，按原顺序保留选中项，重算来源、数量和提示。原字典不变。两函数都不读写项目、不去重、不联网。工作台另行核对同 DOI 差异、项目现有条目和合并影响，确认后才保存。
 
 在仓库根目录运行 `python -m pytest tests/bibliography`。测试包含自制格式样本、按[《物理学报》公开页面](https://wulixb.iphy.ac.cn/article/doi/10.7498/aps.74.20250277)转录的题录、异常输入与普通书目导出回读。未通过平台账户下载，未测试商业客户端本身。

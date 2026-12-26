@@ -283,7 +283,7 @@ def _country(raw):
     return value if re.fullmatch("[A-Z]{2}", value) else "unknown"
 
 
-def normalize(raw, kind, source):
+def normalize(raw, kind, source, *, detailed=False):
     notices = set()
     fields = {k: [v for item in items if (v := _clean(item))] for k, items in raw.items()}
     title = _first(fields, "title", "alt_title")
@@ -296,6 +296,15 @@ def normalize(raw, kind, source):
         doc = "journal-article"
     published = _published(fields, notices)
     if not title or not journal or not published:
+        if detailed:
+            problems = []
+            if not title:
+                problems.append("缺少题名")
+            if not journal:
+                problems.append("缺少期刊或其他载体名")
+            if not published:
+                problems.append("缺少有效年份或年份冲突")
+            return None, "，".join(problems)
         return None, "缺少题名、载体名、有效年份，或年份冲突"
     if len(set(fields.get("title", []))) > 1 or len(set(fields.get("journal", []))) > 1:
         return None, "同一条记录的题名或刊名冲突"

@@ -142,6 +142,14 @@ _PLAIN = re.compile(r"^([^:：\t{}]{1,64})\s*[:：\t]\s*(.*)$")
 _BIB = re.compile(r"^@[A-Za-z]+\s*[{(]")
 _START = {"RT": "refworks", "TY": "ris", "%0": "endnote"}
 _MAX_FIELD = 16_384
+_NON_CITATION = re.compile(
+    r"^(?:notes?|abstract|attachments?|file|path|备注|附注|摘要|附件|路径|文件)\s*[:：]",
+    re.IGNORECASE,
+)
+_CITATION = re.compile(
+    r"^[\[［【]\s*[0-9０-９]{1,6}\s*[\]］】].*?[\[［【]\s*[JMCＪＭＣ](?:[/／](?:OL|ＯＬ))?\s*[\]］】]",
+    re.IGNORECASE,
+)
 
 
 def _marker(line):
@@ -186,12 +194,14 @@ def detect(text):
     raise ValueError("未识别题录格式，请使用 RefWorks、NoteExpress、RIS、EndNote 标签或 BibTeX 文本。")
 
 
-def _table(stream, delimiter):
+def _table(stream, delimiter, offset):
     try:
         reader = csv.reader(stream, delimiter=delimiter, strict=True)
         headers = next(row for row in reader if row)
         labels = [label(h) for h in headers]
+        last = reader.line_num + offset
         for row in reader:
+            start, last = last + 1, reader.line_num + offset
             if not row:
                 continue
             if len(row) != len(headers):
@@ -202,25 +212,30 @@ def _table(stream, delimiter):
                     raise ValueError("题录字段过长，请缩短或移除非必要字段。")
                 if key and cell.strip():
                     record[key].append(cell)
-            yield record
+            # csv.reader.line_num includes physical newlines in quoted cells.
+            yield start, last, record
     except csv.Error as exc:
         raise ValueError("题录表格语法有误或单元格过长，请重新导出纯文本。") from exc
 
 
-def tagged(text, kind):
-    stream = io.StringIO(text.lstrip())
+def blocks(text, kind, *, detailed=False):
+    """Yield a physical line range and fields before any semantic validation."""
+    trimmed = text.lstrip()
+    offset = text.count("\n", 0, len(text) - len(trimmed))
+    stream = io.StringIO(trimmed)
     if kind in ("noteexpress", "refworks"):
         separator = table_separator(stream.readline())
         stream.seek(0)
         if separator:
-            yield from _table(stream, separator)
+            yield from _table(stream, separator, offset)
             return
     fields = defaultdict(list)
     previous = None
     blank = False
     first = None
     count = 0
-    for raw in stream:
+    start = last = 0
+    for line_no, raw in enumerate(stream, offset + 1):
         line = raw.strip()
         if not line:
             blank = True
@@ -228,6 +243,8 @@ def tagged(text, kind):
             continue
         if (marker := _marker(line)) and marker != kind:
             raise ValueError("题录标记与选定格式不一致，请将不同格式分别导入。")
+        if detailed and (line.startswith(("[{", '{"')) or line == "[" or _CITATION.match(line)):
+            raise ValueError("疑似混入 JSON 或期刊引用文本，请将不同格式分别导入。")
         match = _PATTERNS[kind].match(line)
         if match:
             code, value = match.groups()
@@ -236,33 +253,48 @@ def tagged(text, kind):
             code, value = match.groups()
             key = label(code)
         else:
+            # Untagged note/attachment labels occasionally follow a title with
+            # indentation. Never join their contents to the public field.
+            if detailed and _NON_CITATION.match(line):
+                previous = None
+                if start:
+                    last = line_no
+                continue
             if previous and raw[0].isspace():
                 if len(fields[previous][-1]) + len(line) >= _MAX_FIELD:
                     raise ValueError("题录续行过长，请检查换行及字段格式。")
                 fields[previous][-1] += " " + line
+                last = line_no
             continue
         if kind == "ris" and code == "ER":
-            if fields:
-                yield fields
+            if fields or (detailed and start):
+                yield start, line_no, fields
             fields = defaultdict(list)
             previous = None
             first = None
             blank = False
             count = 0
+            start = 0
             continue
         has_title = "title" in fields or "alt_title" in fields
         has_date = "year" in fields or "date" in fields
         # Some custom exports omit a type tag and put the author before the title.
-        new_block = blank and key == first and has_title and has_date
-        new_type = key == "type" and ("type" in fields or (has_title and (marker or blank)))
+        new_block = blank and key == first and (detailed or (has_title and has_date))
+        new_type = key == "type" and (
+            "type" in fields or (has_title and (marker or blank)) or (detailed and marker)
+        )
         new_title = key == "title" and "title" in fields and (blank or has_date)
-        if fields and (new_block or new_type or new_title):
-            yield fields
+        if (fields or (detailed and start)) and (new_block or new_type or new_title):
+            yield start, last, fields
             fields = defaultdict(list)
             first = None
             count = 0
+            start = 0
         blank = False
         previous = None
+        if key or start:
+            start = start or line_no
+            last = line_no
         if key and value.strip():
             first = first or key
             count += 1
@@ -270,5 +302,5 @@ def tagged(text, kind):
                 raise ValueError("单条题录字段过多或过长，请检查分隔符或字段内容。")
             fields[key].append(value.strip())
             previous = key
-    if fields:
-        yield fields
+    if fields or (detailed and start):
+        yield start, last, fields

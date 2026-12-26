@@ -59,8 +59,13 @@ def _array(text, limit):
     if not text.lstrip().startswith("["):
         raise ValueError("CSL-JSON 须为顶层数组 [ … ]，请勿使用单个对象或整份项目 JSON。")
     depth = parts = count = 0
+    spans = []
+    line = 1
+    start = 0
     quoted = escaped = False
     for char in text:
+        if char == "\n":
+            line += 1
         if escaped:
             escaped = False
         elif quoted and char == "\\":
@@ -70,9 +75,13 @@ def _array(text, limit):
         elif not quoted and char in "[]{},":
             parts += 1
             if char in "[{":
+                if depth == 1 and char == "{":
+                    start = line
                 depth += 1
             elif char in "]}":
                 depth -= 1
+                if depth == 1 and char == "}":
+                    spans.append((start, line))
             elif depth == 1:
                 count += 1
             if depth > 12 or parts > 160_000:
@@ -89,9 +98,14 @@ def _array(text, limit):
         )
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("CSL-JSON 语法有误，请检查引号、逗号、转义和数组边界。") from exc
-    if not rows or len(rows) > limit or not all(isinstance(obj, dict) for obj in rows):
+    if (
+        not rows
+        or len(rows) > limit
+        or len(rows) != len(spans)
+        or not all(isinstance(obj, dict) for obj in rows)
+    ):
         raise ValueError("CSL-JSON 需为含 1–500 个题录对象的数组。")
-    return rows
+    return rows, spans
 
 
 def _plain(value, *, numeric=False):
@@ -240,33 +254,46 @@ def _record(obj, notices):
     return result
 
 
-def parse(text, limit):
-    rows = _array(text, limit)
-    records, warnings, seen = [], {}, set()
-    for i, obj in enumerate(rows, 1):
+def parse(text, limit, *, detailed=False):
+    rows, spans = _array(text, limit)
+    records, warnings, seen, entries = [], {}, set(), []
+    for i, (obj, (start, end)) in enumerate(zip(rows, spans, strict=True), 1):
         notices = set()
         try:
             record = _record(obj, notices)
         except ValueError as exc:
             warnings.setdefault("已跳过，" + str(exc), []).append(i)
-            continue
-        identifier = str(obj["id"]).strip()
-        if identifier in seen:
-            notices.add("id 重复，按 DOI 或题录内容去重")
-        seen.add(identifier)
-        records.append(record)
-        for notice in sorted(notices):
-            warnings.setdefault(notice, []).append(i)
+            record = None
+            notices = {str(exc)}
+        else:
+            identifier = str(obj["id"]).strip()
+            if identifier in seen:
+                notices.add("id 重复，按 DOI 或题录内容去重")
+            seen.add(identifier)
+            records.append(record)
+            for notice in sorted(notices):
+                warnings.setdefault(notice, []).append(i)
+        if detailed:
+            entries.append(
+                {
+                    "number": "",
+                    "start_line": start,
+                    "end_line": end,
+                    "accepted": bool(record),
+                    "warnings": sorted(notices),
+                }
+            )
     messages = []
     for notice, numbers in warnings.items():
         prefix = "第 " + "、".join(map(str, numbers[:8])) + " 条"
         if len(numbers) > 8:
             prefix += f"等共 {len(numbers)} 条"
         messages.append(prefix + "，" + notice + "。")
-    if not records:
+    if not records and not detailed:
         raise ValueError("没有可导入的 CSL-JSON 题录。" + "".join(messages[:3]))
     return {
         "records": records,
+        **({"entries": entries} if detailed else {}),
         "warnings": messages,
         "format": "csl-json",
         "source": "import",

@@ -9,9 +9,9 @@ import unicodedata
 from . import _csl, _gb_journal
 from ._bibtex import Reader
 from ._normalize import normalize
-from ._tagged import detect, tagged
+from ._tagged import blocks, detect
 
-__all__ = ["decode_text", "parse"]
+__all__ = ["decode_text", "parse", "parse_items", "select_items"]
 
 _MAX_CHARS = 2_000_000
 _MAX_RECORDS = 500
@@ -62,6 +62,24 @@ def decode_text(data: bytes, *, encoding: str = "auto") -> str:
 
 def parse(text: str, *, source: str = "auto", format: str = "auto") -> dict:
     """Parse one local batch and leave all evidence decisions and deduplication to literature."""
+    return _parse(text, source, format, detailed=False)
+
+
+def parse_items(text: str, *, source: str = "auto", format: str = "auto") -> dict:
+    """Keep each original position, including skipped items, for a read-only local review."""
+    from ._review import review
+
+    return review(_parse(text, source, format, detailed=True))
+
+
+def select_items(content: dict, indices: list[int]) -> dict:
+    """Take a nonempty subset of a freshly parsed batch without reordering its records."""
+    from ._review import select
+
+    return select(content, indices, _MAX_RECORDS)
+
+
+def _parse(text, source, format, *, detailed):
     text = _validated(text)
     if source not in _SOURCES or format not in _FORMATS:
         raise ValueError("不支持的题录来源或格式。")
@@ -71,25 +89,35 @@ def parse(text: str, *, source: str = "auto", format: str = "auto") -> dict:
     if format == "csl-json" or (not journal and re.match(r'^\s*(?:\[|\{\s*["}])', text)):
         if source not in {"auto", "import"} or format not in {"auto", "csl-json"}:
             raise ValueError("CSL-JSON 请使用自动识别或本地导入，不可指定其他平台或文件格式。")
-        return _csl.parse(text, _MAX_RECORDS)
+        return _csl.parse(text, _MAX_RECORDS, detailed=detailed)
     if format == "gb-journal" or journal:
         if source not in {"auto", "import"} or format not in {"auto", "gb-journal"} or not journal:
             raise ValueError("期刊引用文本请选本地导入，使用 [序号] 作者. 题名[J]. 刊名, 年 的写法。")
         return _gb_journal.parse(text, _MAX_RECORDS)
     kind = detect(text) if format == "auto" else format
-    items = Reader(text).records() if kind == "bibtex" else tagged(text, kind)
-    records = []
+    items = Reader(text).blocks() if kind == "bibtex" else blocks(text, kind, detailed=detailed)
+    records, entries = [], []
     notices = {}
     total = 0
-    for total, fields in enumerate(items, 1):
+    for total, (start, end, fields) in enumerate(items, 1):
         if total > _MAX_RECORDS:
             raise ValueError("单次最多导入 500 条题录，请拆分后再试。")
-        row, notice = normalize(fields, kind, source)
+        row, notice = normalize(fields, kind, source, detailed=detailed)
         if row:
             records.append(row)
         if notice:
             notices.setdefault((bool(row), notice), []).append(total)
-    if not records:
+        if detailed:
+            entries.append(
+                {
+                    "number": "",
+                    "start_line": start,
+                    "end_line": end,
+                    "accepted": bool(row),
+                    "warnings": [notice] if notice else [],
+                }
+            )
+    if not records and not entries:
         raise ValueError("没有有效题录，请核对导出格式及每条的题名、期刊或其他载体、年份。")
     sources = {r["source"] for r in records}
     warnings = []
@@ -100,6 +128,7 @@ def parse(text: str, *, source: str = "auto", format: str = "auto") -> dict:
         warnings.append(prefix + ("，" if retained else "已跳过，") + notice + "。")
     return {
         "records": records,
+        **({"entries": entries} if detailed else {}),
         "warnings": warnings,
         "format": kind,
         "source": next(iter(sources)) if len(sources) == 1 else "import",
