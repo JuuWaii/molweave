@@ -3,7 +3,7 @@ import { compareTraces } from './trace-compare.js'
 
 const maxBytes=2*1024*1024
 const software=Object.freeze({
-  name:'MolWeave 机理谱',authors:'MolWeave contributors',version:'0.33.0',
+  name:'MolWeave 机理谱',authors:'MolWeave contributors',version:'0.34.0',
   url:'https://github.com/JuuWaii/molweave',license:'LicenseRef-MolWeave-NC-Attribution-1.0'
 })
 const opened=new WeakMap()

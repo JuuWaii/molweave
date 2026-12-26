@@ -1,59 +1,23 @@
 // Only one audited RDKit run. Never submit coordinates, scripts, filenames,
 // model options or energies. The service replays the originals for each step.
 import { $, $$, btn, esc, icon, warnings } from './ui.js'
-import { canDrawGeometry } from './geometry-view.js'
-import { digest, sha } from './precision.js'
+import { plan, count, ordered, token, batchId, positive, finite, text, date, time, sequence, one, limits, eligible,
+  same, matchesSource, caveats, rankControls, markRanks, selectRank, conformerRequest } from './conformer-source.js'
+export { conformerRequest } from './conformer-source.js'
+import { digest } from './precision.js'
 import { Scene, draftXYZ, legend, sceneHTML } from './scene.js'
 
-const plan='rdkit-conformers',route='/conformer-pbe0/'
-const count=r=>r.representative_count??r.values?.find(v=>v.label==='代表构象数')?.value
-const finite=Number.isFinite
-const positive=n=>Number.isInteger(n)&&n>0
-const token=v=>typeof v==='string'&&/^[\w-]{32}$/.test(v)
-const batchId=v=>typeof v==='string'&&/^[a-f0-9]{12}$/.test(v)
-const ordered=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i])
-const text=t=>typeof t==='string'&&t.length>0
-const strings=a=>Array.isArray(a)&&a.every(text)
-const date=s=>text(s)&&finite(Date.parse(s))
-const time=s=>date(s)?new Date(s).toLocaleString('zh-CN',{hour12:false}):'时间待核'
-const sequence=ranks=>ranks.join(' → ')
+const route='/conformer-pbe0/'
 const statuses={success:'成功',failed:'失败',cancelled:'已取消',skipped:'未计算'}
-const one=(rows,f)=>rows.filter(f).length===1
 const history=p=>Array.isArray(p.conformer_batches)?p.conformer_batches:[]
-const limits='仅限中性单重态、全氢、单一连通的常规有机分子。元素限 H、C、N、O、F，至多 24 个原子、12 个重原子和 80 个电子。'
 const context='仅比较本次选择的固定几何。未优化结构，未作热修正。不能据此推断全局最低、平衡布居、能垒或自由能。'
 
-function eligible(p,r) {
-  return p.selected_plan_id===plan&&r?.engine==='rdkit'&&canDrawGeometry(p,r)&&
-    positive(r.representative_count)&&text(r.parameters?.rdkit_version)&&Array.isArray(p.events)&&
-    one(p.events,e=>e.run_id===r.run_id&&e.action==='rdkit'&&sha(e.source_digest))
-}
-export function conformerRequest(p,r,ranks) {
-  if(!eligible(p,r)) throw Error('源记录或构象文件不完整，请检查原运行或重新筛查。')
-  if(!Array.isArray(ranks)||!ranks.length||ranks.length>4||new Set(ranks).size!==ranks.length||
-    ranks.some(n=>!positive(n)||n>count(r))) throw Error('请选择本次运行中 1–4 个不同的代表序号。')
-  return {plan_id:plan,source_run_id:r.run_id,ranks:[...ranks]}
-}
-function same(v,q) {
-  return v?.plan_id===plan&&q.plan_id===plan&&v.source_run_id===q.source_run_id&&ordered(v.ranks,q.ranks)
-}
 function bound(p,r,q,v) {
-  if(!same(v,q)||!same(q,conformerRequest(p,r,q.ranks))||!token(v.preview_id)||v.rdkit_version!==r.parameters.rdkit_version||
-    v.partial!==(r.status==='partial')||v.method!=='PBE0'||v.basis!=='def2-SVP'||!strings(v.warnings)||
-    !text(v.rationale)||!strings(v.references)||!Array.isArray(v.frames)||v.frames.length!==q.ranks.length) return false
-  const atoms=p.structures[0].atoms,charges={H:1,C:6,N:7,O:8,F:9}
-  const heavy=atoms.filter(a=>a.element!=='H').length
-  const electrons=atoms.reduce((n,a)=>n+(charges[a.element]??NaN),0)
-  if(atoms.length>24||heavy>12||atoms.length===heavy||!atoms.some(a=>a.element==='C')||
-    !finite(electrons)||electrons>80||electrons%2||v.atom_count!==atoms.length||v.electrons!==electrons||
-    v.representative_count!==count(r)||v.heavy_atom_count!==heavy||v.charge!==0||v.multiplicity!==1||
-    v.grid_level!==3||v.conv_tol!==1e-10||v.max_cycle!==80||v.seconds_per_frame!==300||
-    v.timeout_seconds!==300*q.ranks.length) return false
+  if(!matchesSource(p,r,q,v)||v.method!=='PBE0'||v.basis!=='def2-SVP'||v.grid_level!==3||v.conv_tol!==1e-10||
+    v.max_cycle!==80||v.seconds_per_frame!==300||v.timeout_seconds!==300*q.ranks.length) return false
   const minimum=r.values?.find(t=>t.label==='最低 MMFF94s 势能')?.value
-  return finite(minimum)&&new Set(v.frames.map(f=>f.rdkit_id)).size===q.ranks.length&&
-    v.frames.every((f,i)=>f.position===i+1&&f.rank===q.ranks[i]&&Number.isInteger(f.rdkit_id)&&f.rdkit_id>=0&&
-      sha(f.xyz_sha256)&&finite(f.mmff_kcal_mol)&&f.mmff_kcal_mol>=minimum&&
-      (f.rank!==1||f.mmff_kcal_mol===minimum))
+  return finite(minimum)&&v.frames.every(f=>finite(f.mmff_kcal_mol)&&f.mmff_kcal_mol>=minimum&&
+    (f.rank!==1||f.mmff_kcal_mol===minimum))
 }
 export async function checkConformerPreview(p,r,q,v) {
   const invalid='预览与原构象、选择顺序或计算条件不符，请检查项目原件后重新预览。'
@@ -117,8 +81,9 @@ export function validConformerResult(p,h,v) {
 export function conformerEntry(p,r,i) {
   if(p.selected_plan_id!==plan||r?.engine!=='rdkit'||r.plan_id!==plan||r.source!=='rdkit'||
     !['success','partial'].includes(r.status)||!positive(count(r))) return ''
-  if(!eligible(p,r)) return '<small>本轮缺少 PBE0 复算所需的来源摘要或完整文件。可在「计算与导入」另行授权 RDKit 重新筛查。</small>'
-  return btn('conformerOpen','PBE0 复算','lab','outline',`data-i="${i}" aria-haspopup="dialog" aria-label="PBE0 复算 · 运行 ${r.run_id}"`)
+  if(!eligible(p,r)) return '<small>本轮缺少 PBE0 复算和 Gaussian 09 交接所需的来源摘要或完整文件。可在「计算与导入」另行授权 RDKit 重新筛查。</small>'
+  return btn('conformerOpen','PBE0 复算','lab','outline',`data-i="${i}" aria-haspopup="dialog" aria-label="PBE0 复算 · 运行 ${r.run_id}"`)+
+    btn('g09Open','Gaussian 09 / VMD','download','outline',`data-i="${i}" aria-haspopup="dialog" aria-label="Gaussian 09 / VMD 文件交接 · 运行 ${r.run_id}"`)
 }
 export function conformerHistory(p) {
   const list=history(p)
@@ -143,15 +108,7 @@ function pickHTML(r) {
       <small>来源 ${r.run_id}</small></div>
       <small>气相 RKS PBE0 / def2-SVP。在本轮已保存的构型上计算单点电子能，不重新采样。</small></div>
     ${r.status==='partial'?warnings(['本轮仅部分样本成功。只能复算通过校验的代表。']):''}
-    <div>
-      <div class="row between wrap"><strong id="cf-pick">依次选 1–4 个代表序号</strong>
-        ${btn('conformerClear','清空','reset','text','disabled')}</div>
-      <div class="cf-ranks" role="group" aria-labelledby="cf-pick">
-        ${Array.from({length:count(r)},(_,i)=>btn('conformerPick',i+1,'','',
-          `data-rank="${i+1}" aria-label="代表序号 ${i+1}" aria-pressed="false"`)).join('')}
-      </div>
-      <small>按点选顺序提交。再次点选可移除。这里的序号来自代表表，与 RDKit 构象 ID 不同。</small>
-    </div>
+    ${rankControls(r,'conformer')}
     <div class="cf-selection row between wrap">
       <div id="cf-order" role="status"></div>
       ${btn('conformerPreview','核对构型与预算','eye','primary','disabled')}
@@ -161,13 +118,6 @@ function pickHTML(r) {
     <div id="cf-error" role="alert" tabindex="-1"></div>
     <div id="cf-preview"></div>
   </div>`
-}
-function caveats(v) {
-  return `<details class="cf-caveats"><summary>方法与基组选择、限制和原始参考</summary>
-    <p>${esc(v.rationale)}</p>
-    ${warnings(v.warnings)}
-    <ul>${v.references.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
-  </details>`
 }
 const qty=(x,digits=8)=>finite(x)?`<span title="原始值 ${x}">${Number(x.toPrecision(digits))}</span>`:'—'
 function frameDetails(f) {
@@ -307,12 +257,7 @@ export function conformerController({state,dialog,busy,api,endpoint,load,toast,d
   function update(c) {
     const n=c.ranks.length
     $('#cf-order').innerHTML=n?`<b>代表 ${sequence(c.ranks)}</b><small>${n} 帧 · 最多 ${5*n} 分钟${n<2?' · 仅原始值':''}</small>`:'请选择本轮代表序号'
-    for(const el of $$('[data-act=conformerPick]',c.root)) {
-      const rank=Number(el.dataset.rank),pos=c.ranks.indexOf(rank)
-      el.setAttribute('aria-pressed',String(pos>=0))
-      el.setAttribute('aria-label','代表序号 '+rank+(pos<0?'':'，批内第 '+(pos+1)+' 帧'))
-      el.disabled=n>=4&&pos<0
-    }
+    markRanks(c)
     $('[data-act=conformerPreview]').disabled=!n||Boolean(c.pending)
     $('[data-act=conformerClear]').disabled=!n
   }
@@ -325,11 +270,7 @@ export function conformerController({state,dialog,busy,api,endpoint,load,toast,d
   }
   function pick(c,button) {
     if(!c.r) return
-    const rank=Number(button.dataset.rank),i=c.ranks.indexOf(rank)
-    if(button.dataset.act==='conformerClear') c.ranks=[]
-    else if(i>=0) c.ranks.splice(i,1)
-    else if(c.ranks.length<4&&positive(rank)&&rank<=count(c.r)) c.ranks.push(rank)
-    else return
+    if(!selectRank(c,button)) return
     const had=!!(c.ticket||c.pending)
     clear(c)
     update(c)

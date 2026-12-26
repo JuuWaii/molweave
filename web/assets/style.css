@@ -2225,3 +2225,25 @@ dialog.cf-modal:not(.wide) {width:min(715px,95vw)}
   .cf-ranks button {padding:6px}
   .cf-log .outline {font-size:13px}
 }
+
+/* Fixed Gaussian inputs and consent-bound external log review. */
+.g09-modal code {display:block;font:12px/1.65 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0}
+.g09-current,.g09-steps {padding-inline:4px}
+.g09-steps p {font-size:13px;color:var(--body)}
+#g09-preview,#g09-import,#g09-review {scroll-margin-top:95px}
+#g09-preview:empty,#g09-error:empty,#g09-issue:empty,#g09-review:empty,#g09-import[hidden] {display:none}
+#g09-import {border-top:1px solid var(--line);margin:22px auto 0;max-width:750px;padding-top:18px}
+#g09-logs {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#g09-error,#g09-issue {color:var(--warning)}
+.g09-verified {font-variant-numeric:tabular-nums}
+.g09-row {border-block-end:1px solid var(--edge);padding:12px 0}
+.g09-energy {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;align-items:center}
+.g09-energy .cf-energy {text-align:right;color:var(--active)}
+.g09-modal .cf-chart>small {margin:6px 0}
+@media (max-width:500px) {
+  .g09-energy {font-size:13px;grid-template-columns:1fr;gap:5px}
+  .g09-energy .cf-energy {text-align:left}
+  .g09-modal header h2 {font-size:16px}
+  .g09-verified .cf-run .row {justify-content:stretch}
+  .g09-verified .cf-run .row button {flex:1 1 150px}
+}
