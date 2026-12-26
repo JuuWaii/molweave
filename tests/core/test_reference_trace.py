@@ -120,9 +120,12 @@ def test_trace_returns_only_public_fields_and_never_changes_a_project(
     assert PARENT.encode() not in b"".join(book.archive().values())
 
 
-@pytest.mark.parametrize("source", ["crossref", "openalex"])
+@pytest.mark.parametrize(
+    "source,kind",
+    [("crossref", "journal-article"), ("crossref", "other"), ("openalex", "article")],
+)
 def test_separate_consent_only_the_selected_child_can_enter_the_usual_library(
-    service, source, monkeypatch
+    service, source, kind, monkeypatch
 ):
     book = Books(service)
     eligible = next(r for r in book.before["literature"] if r["eligible"]["jcr"])
@@ -134,16 +137,25 @@ def test_separate_consent_only_the_selected_child_can_enter_the_usual_library(
         calls.append(("crossref", identifier))
         if identifier == PARENT:
             return record()
+        fields = {
+            "author": [{"family": "Example"}],
+            "published-print": {"date-parts": [[2014, 3]]},
+            "volume": "1",
+        }
+        if kind == "other":
+            fields = {
+                "author": [{"family": name} for name in ("Alpha", "Beta", "Gamma", "Delta")],
+                "issued": {"date-parts": [[2014, 3, 2]]},
+                "ISBN": ["9780000000002"],
+            }
         return {
             "status": "ok",
             "message": {
                 "DOI": identifier,
                 "title": ["Synthetic calculations"],
-                "type": "journal-article",
+                "type": kind,
                 "container-title": ["Test materials"],
-                "author": [{"family": "Example"}],
-                "published-print": {"date-parts": [[2014, 3]]},
-                "volume": "1",
+                **fields,
                 "page": "2-4",
                 "reference": [{"DOI": "10.5555/must-not-follow"}],
             },
@@ -153,7 +165,7 @@ def test_separate_consent_only_the_selected_child_can_enter_the_usual_library(
         calls.append(("openalex", identifier))
         return {
             "title": "Synthetic calculations",
-            "type": "article",
+            "type": kind,
             "doi": "https://doi.org/" + identifier,
             "publication_year": 2014,
             "publication_date": "2014-03-01",
@@ -186,6 +198,18 @@ def test_separate_consent_only_the_selected_child_can_enter_the_usual_library(
     for ext in ("ris", "enw", "csl.json"):
         assert CHILD.encode() in files["bibliography/bibliography." + ext]
         assert CHILD.encode() not in files["references/references." + ext]
+    if kind == "other":
+        assert child["document_type"] == "other" and child["sources"] == ["crossref"]
+        assert child["source_records"][0]["mode"] == "doi" and not child["metadata_verified"]
+        enw = files["bibliography/bibliography.enw"].decode().splitlines()
+        ris = files["bibliography/bibliography.ris"].decode().splitlines()
+        assert {"%0 Generic", "%B Test materials", "%P 2-4"}.issubset(enw)
+        assert {"TY  - GEN", "T2  - Test materials", "SP  - 2", "EP  - 4"}.issubset(ris)
+        (csl,) = json.loads(files["bibliography/bibliography.csl.json"])
+        assert csl["source"] == "Crossref" and csl["type"] == "document"
+        assert csl["container-title"] == "Test materials" and csl["page"] == "2-4"
+        assert csl["issued"] == {"date-parts": [[2014, 3, 2]]}
+        assert [a["literal"] for a in csl["author"]] == ["Alpha", "Beta", "Gamma", "Delta"]
     assert PARENT.encode() not in b"".join(files.values())
 
 

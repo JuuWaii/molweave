@@ -380,6 +380,7 @@ def _parse(item, *, exact=False):
         "monograph": "book",
         "dissertation": "thesis",
         "book-chapter": "other",
+        "other": "other",  # Literal Crossref type, never a fallback for unknown types.
     }.get(typ)
     if (
         not doi

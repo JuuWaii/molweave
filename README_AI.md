@@ -67,6 +67,7 @@
 - `MolWeave-reference-trace.json` 的 `kind=reference-trace`。按 `doi`、`source` 和 `queried_at` 报告这篇论文在查询时列出的参考文献，不能解读为被引数。区分 `declared`、`provided`、`list_status`、`truncated`。`counts` 五类之和应等于 `references` 的长度，也等于 `provided - truncated`。未提供、空或异常均不能推出零引用。
 - 用每项 `index` 对应返回列表的原编号。`duplicate_of` 指向首次出现的位置，`self` 只表示 DOI 指回本篇。题名、年份、刊名是短提示，缺项留空。`selected` 只记录下载时挑出的条目，核对其编号和 DOI 是否与 `unique` 项一致。另行补录须重新预览和授权。清单不随项目 ZIP 保存，不能证明已补录、方法适用、原文核实、SCIE 或分区。
 - 题名和刊名可能经过折行整理或安全省略。遇到旧式 SICI 等不支持的标识，请保留原编号并标明需查原文，不要自行解码或拼接 DOI。
+- Crossref 精确补录的 `other` 只作普通书目候选。核对载体名、页码和出处，不从载体名推断期刊、书籍或分区。ENW、RIS、CSL-JSON 分别使用 `Generic`、`GEN`、`document`。
 
 ## 解读离线交叉核对
 

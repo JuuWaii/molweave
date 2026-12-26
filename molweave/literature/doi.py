@@ -142,6 +142,8 @@ def _one(doi, deadline, source, *, openalex_api_key=None):
             return paper, "partial", "作者或题录字段不完整，保留待核，暂不可导出。"
         if len(paper["date"]) < 10:
             return paper, "ok", "仅年或月精度，可选入普通书目，缺少具体日期不能核准严格引用。"
+        if source == "crossref" and item.get("type") == "other":
+            return paper, "ok", "类型为“其他”，仅作普通书目候选，不作期刊分区核验。"
         return paper, "ok", "已取得题录，原文方法待核对。"
     except online._NotFound:
         return None, "not_found", "此来源未收录该 DOI 或未找到记录。"

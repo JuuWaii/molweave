@@ -255,13 +255,75 @@ def test_same_doi_does_not_certify_new_record_or_replace_builtin(monkeypatch):
 
 @pytest.mark.parametrize(
     ("category", "expected"),
-    [("proceedings-article", "conference"), ("book", "book"), ("dissertation", "thesis")],
+    [
+        ("proceedings-article", "conference"),
+        ("book", "book"),
+        ("dissertation", "thesis"),
+        ("book-chapter", "other"),
+        ("other", "other"),
+    ],
 )
 def test_non_journal_metadata_is_general_only(monkeypatch, category, expected):
     monkeypatch.setattr(doi, "_request_doi", lambda identifier, _: work(identifier, type=category))
     ref = execute(["10.5555/work"])[0]
     assert ref["document_type"] == expected and ref["bibliography_exportable"]
     assert not ref["scie"] and not ref["verified"]
+    assert ref["rankings"] == {"jcr": [], "cas": []} and not any(ref["eligible"].values())
+
+
+def test_crossref_other_is_literal_exact_only_and_preserves_prior_records(monkeypatch):
+    identifier = "10.5555/generic"
+    generic = work(identifier, type="other")
+    assert online._parse(generic["message"]) is None
+    monkeypatch.setattr(online, "_request", lambda _: [generic["message"]])
+    assert not online.crossref(["ion_solvation"], "", "2025-01-01", "2026-12-01", [])
+    monkeypatch.setattr(doi, "_request_doi", lambda *_: generic)
+    refs = execute([identifier, identifier.upper()])
+    assert statuses(refs) == ["ok"] and "其他" in refs.search_info["providers"][0]["message"]
+    assert refs[0]["candidate_exportable"] and not refs[0]["method_verified"]
+    assert refs[0]["domestic"] is None
+    for typ in ("journal-article", "book-chapter"):
+        monkeypatch.setattr(doi, "_request_doi", lambda *_, typ=typ: work(identifier, type=typ))
+        previous = json.loads(json.dumps(execute([identifier])))
+        merged = apply_rankings(merge_references([*previous, *refs]), {}, as_of=DAY)
+        assert len(merged) == 1 and merged[0]["id"] == previous[0]["id"]
+        assert merged[0]["document_type"] == previous[0]["document_type"]
+        assert not merged[0]["verified"] and not merged[0]["method_verified"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"type": "unknown"},
+        {"type": "Other"},
+        {"type": None},
+        {"update-to": [{"type": "correction"}]},
+        {"is-retracted": True},
+        {"subtype": "withdrawal"},
+        {"title": ["Correction: test"]},
+        {"title": ["  "]},
+        {"container-title": [], "publisher": "Not a container"},
+        {"issued": {}},
+        {"issued": {"date-parts": [[2025, 2, 29]]}},
+        {"DOI": "10.5555/unrelated"},
+    ],
+)
+def test_crossref_other_keeps_exact_lookup_guards(monkeypatch, changes):
+    result = work("10.5555/generic", type="other")
+    item = result["message"]
+    del item["published-print"], item["published-online"]
+    item.update({"issued": {"date-parts": [[2025, 2, 1]]}}, **changes)
+    monkeypatch.setattr(doi, "_request_doi", lambda *_: result)
+    rows = execute(["10.5555/generic"])
+    assert not rows and statuses(rows)[0] in {"unsupported", "mismatch", "error"}
+
+
+def test_incomplete_crossref_other_stays_pending(monkeypatch, tmp_path):
+    result = work("10.5555/generic", type="other", author=[{"family": "private@example.invalid"}])
+    monkeypatch.setattr(doi, "_request_doi", lambda *_: result)
+    rows = execute(["10.5555/generic"])
+    assert statuses(rows) == ["partial"] and "private@" not in str(rows)
+    assert not rows[0]["candidate_exportable"] and not export_bibliography(rows, tmp_path)["files"]
 
 
 @pytest.mark.parametrize(
