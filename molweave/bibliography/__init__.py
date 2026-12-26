@@ -1,4 +1,4 @@
-"""Offline import of tagged bibliographies. No paths, network, macros or trust fields."""
+"""Offline citation import. No paths, network, macros or trust fields."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import codecs
 import re
 import unicodedata
 
+from . import _csl
 from ._bibtex import Reader
 from ._normalize import normalize
 from ._tagged import detect, tagged
@@ -14,7 +15,7 @@ __all__ = ["decode_text", "parse"]
 
 _MAX_CHARS = 2_000_000
 _MAX_RECORDS = 500
-_FORMATS = ("auto", "refworks", "noteexpress", "ris", "endnote", "bibtex")
+_FORMATS = ("auto", "refworks", "noteexpress", "ris", "endnote", "bibtex", "csl-json")
 _SOURCES = ("auto", "cnki", "wanfang", "vip", "import")
 _BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffd]")
 
@@ -64,6 +65,11 @@ def parse(text: str, *, source: str = "auto", format: str = "auto") -> dict:
     text = _validated(text)
     if source not in _SOURCES or format not in _FORMATS:
         raise ValueError("不支持的题录来源或格式。")
+    # NoteExpress labels like {Reference Type}: are plain text, not JSON objects.
+    if format == "csl-json" or re.match(r'^\s*(?:\[|\{\s*["}])', text):
+        if source not in {"auto", "import"} or format not in {"auto", "csl-json"}:
+            raise ValueError("CSL-JSON 请使用自动识别或本地导入，不可指定其他平台或文件格式。")
+        return _csl.parse(text, _MAX_RECORDS)
     kind = detect(text) if format == "auto" else format
     items = Reader(text).records() if kind == "bibtex" else tagged(text, kind)
     records = []
