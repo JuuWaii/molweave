@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.15.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.16.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -29,6 +29,12 @@
 4. 对照同目录 `trajectory.xyz` 与 `s1-trajectory-measurements.csv`，按 `frame` 和 `measurement`（均从 1 起）匹配 `results[].measurements`。O1–O4 从 2.90 增至 3.22 Å，H2–O1–H3 约 104.46°，H3–O1–O4–H5 为 0°。这是手工平移的几何变化，没有时间轴，也未运行 PBE0。不能据此断定氢键或报告动力学速率、最低能构型和结合自由能。
 
 未选测量或旧记录可能没有 `measurements`。若有，按 `atoms` 原顺序报告 `unit`、`valid_count` 和 `undefined_count`。`series` 中的 null 对应 CSV 空值及 `defined=0`，不能填零。二面角按第二个原子指向第三个原子的右手方向读，±180° 等价，勿作普通算术平均。
+
+### 核对近邻摘要 ZIP
+
+0.16 起，`manifest.json` 的 `kind="neighbors"` 表示[按距离统计近邻](README.md#按距离统计近邻)的独立下载。先核对清单和 `SHA256SUMS`。从 `source.json` 读取体系与运行编号、参考结构及原始 XYZ 的 SHA-256。仅有摘要时可以核对表间一致性，不能声称复算过原始坐标。若用户同时提供项目包，先匹配 `results/<run_id>/trajectory/trajectory.xyz` 原文摘要，禁止用对齐或代表帧替代。
+
+按 `neighbors.json` 的 `center`、`element`、`cutoffs` 和 `definitions` 读取各表。编号从 1 起，排除中心。用 `members.csv` 中未舍入的 Å 距离与第 k 个截断按 ≤ 核对 `inside_k`，汇总至 `frames.csv`、`atoms.csv` 与 `histogram.csv`。包括零近邻帧和零次出现的原子。最近者可在截断外，完全等距取最小编号。对照相邻两帧的编号集合，`same_count_changes` 只计数量相同但成员不同的次数。请报告不同截断的敏感性和同元素编号的假设，不把帧号当时间，也不据此认定成键、配位寿命或自由能。若要单点复算，由用户选择原帧并另行确认。
 
 ### 轨迹选帧后的单点比较
 
@@ -91,4 +97,4 @@
 .venv/bin/python -m pytest -q tests/core/test_report.py tests/platform/test_bundle.py
 ```
 
-`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`term_helper.py` 校验本机查词输入与建议，`report.py` 生成报告，`li_comparison.py` 核对独立项目并生成一次性对照包。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。
+`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`term_helper.py` 校验本机查词输入与建议，`neighbors.py` 核对轨迹原件并提供分页与独立下载，`report.py` 生成报告，`li_comparison.py` 核对独立项目并生成一次性对照包。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。

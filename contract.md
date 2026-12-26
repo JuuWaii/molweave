@@ -1,6 +1,16 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.15.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.16.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.16.0 · 已存非周期 XYZ 的距离近邻
+
+`/api/projects/{pid}/neighbors` 下三个同源 POST 沿用会话令牌，仅收至多 4 KiB 的 JSON。没有项目写入、网络、引擎、AI、自动选帧或授权继承。独立读取用户指定的成功 `trajectory` 原件、关联体系和结果记录。使用原始坐标，保留原有每帧 2–20000 个原子、2–2000 帧、累计至多 25 万位置、16 MiB 的限制。
+
+- `/preview` 需要 `plan_id,run_id,system_id,trajectory_sha256,center,element,cutoffs`。摘要取该次 `results/{run_id}/trajectory/trajectory.xyz` 的文件清单。中心编号从 1 起。实际存在的元素（区分大小写）排除中心后须有候选。1–3 个递增截断，0 < 值 ≤ 1000000 Å，按双精度距离 ≤ 截断纳入。仅与示例的原始摘要和体系匹配时可手动采用 `xtb_trajectory_example.neighbors`。
+- 返回原选项、`preview_id,center_element,atom_count,candidate_count,frame_count,frames,summaries,warnings`。每个原帧有 `frame,nearest_atom,nearest_distance,counts,changed`。最近者包括截断外的候选，精确等距按最小编号。各截断的 `changed` 比较相邻原帧的成员集合，首帧为 false。每个汇总有 `cutoff,mean_count,min_count,max_count,empty_frames,changes,same_count_changes,histogram`。直方图按出现过的计数列出 `count,frames,fraction`，分母为全部原始帧。
+- `/page` 加传 `preview_id,section,offset`。偏移从 0 起，每页最多 50 行。选择 `atoms` 不传帧，按编号给出 `atom,occurrences,fractions`。选择 `frame` 须加传 1 起原帧号 `frame`，给出 `atom,distance,inside`，按距离再按编号排序。两者都保留全部候选，返回 `run_id,preview_id,section,frame,offset,total,rows`。
+- `/download` 在原统计参数上加传 `preview_id`。返回 `neighbors.zip`，内含 `frames.csv,atoms.csv,members.csv,histogram.csv,neighbors.json,README.txt,source.json,manifest.json,SHA256SUMS`、许可、来源与软件引用。仅包含原件摘要、体系和运行编号、统计与定义，不含原始注释、坐标、项目名称、文献、路径或令牌。清单的 `kind` 为 `neighbors`。
+- 只读句柄与当前项目版本、运行、输入选项和文件摘要绑定。工作台仅保留最近 4 次统计，10 分钟后失效，分页和下载复核文件，跨项目、改参、原件变更或重启后须重新统计。无效选择返回 422，失效或来源冲突返回 409。统计不写入报告。仅已满足 GFN2-xTB 选帧条件的轨迹可由用户把原帧号带入原批次编辑器，仍须按原条件另行预览和同意。
 
 ## 0.15.0 · 本机中英检索词
 
