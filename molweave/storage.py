@@ -100,9 +100,10 @@ def public_project(p):
         **{
             k: v
             for k, v in p.items()
-            if k not in {"rankings", "review_originals", "saved_bibliographies", "grid_runs"}
+            if k
+            not in {"rankings", "review_originals", "saved_bibliographies", "grid_runs", "kpoint_runs"}
         },
-        **({"grid_runs": [_grid_index(row) for row in p["grid_runs"]]} if p.get("grid_runs") else {}),
+        **{k: [_grid_index(row) for row in p[k]] for k in ("grid_runs", "kpoint_runs") if p.get(k)},
         "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
@@ -159,7 +160,7 @@ class Bundle:
 
 def usage(p):
     """Grid bundles share the project quota but never join the primary file catalog."""
-    runs = p.get("grid_runs", ())
+    runs = (*p.get("grid_runs", ()), *p.get("kpoint_runs", ()))
     return (
         sum(f["size"] for f in p["files"]) + sum(r["size"] for r in runs),
         len(p["files"]) + sum(r["count"] for r in runs),
@@ -230,7 +231,8 @@ class Store:
                 bundle = Bundle(p, Path(tmp))
                 yield bundle
                 active = {check_id(f["bundle"]) for f in p["files"]}
-                active.update(check_id(r["bundle"]) for r in p.get("grid_runs", ()))
+                for name in ("grid_runs", "kpoint_runs"):
+                    active.update(check_id(r["bundle"]) for r in p.get(name, ()))
                 if bundle.key in active:
                     dest = base / bundle.key
                     os.replace(tmp, dest)

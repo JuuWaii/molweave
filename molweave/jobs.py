@@ -33,6 +33,7 @@ class Jobs:
                 or not item
                 or item["project_id"] != pid
                 or query.plan_id != batch.query.plan_id
+                or query.scope != batch.query.scope
                 or not batch.cancel()
             ):
                 raise Conflict("未找到此项目可取消的网格任务，或已进入最终核验。")

@@ -1,4 +1,4 @@
-"""Explicit four-point CP2K grid checks. A separate experiment, never a single-point result."""
+"""Isolated CP2K real-space and k-point series. Neither contributes to single-point results."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Literal
 
 import numpy as np
 from fastapi import Request, Response
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__, chemistry, grid_files, grid_import, solid, visual, workflow
@@ -35,11 +35,14 @@ from .storage import (
     usage,
 )
 
-KIND = "cp2k-grid"
-RESULT = "cp2k-grid-result"
-UPLOAD_ROUTES = ("/cp2k/grid/import/preview", "/cp2k/grid/import/save")
+SCOPES = ("grid", "kpoints")
+UPLOADS = {
+    f"/cp2k/{scope}/import/{action}": (scope, action == "save")
+    for scope in SCOPES
+    for action in ("preview", "save")
+}
+UPLOAD_ROUTES = tuple(UPLOADS)
 UPLOAD_LIMIT = grid_files.MAX_SIZE
-IMPORT = "cp2k-grid-import"
 PLANS = ("cp2k-pbe", "cp2k-pbe-d3")
 POINTS = {"a": (500, 60), "b": (650, 60), "c": (500, 80), "d": (650, 80)}
 TIMEOUT = 1200
@@ -61,6 +64,20 @@ BAD_DATA = (
 
 class Choice(PlanChoice):
     plan_id: Literal["cp2k-pbe", "cp2k-pbe-d3"]
+    # Only routes select the experiment. Never accept a body, archive or file path as the selector.
+    _scope: str = PrivateAttr(default="grid")
+
+    @property
+    def scope(self):
+        return self._scope
+
+    @property
+    def kind(self):
+        return "cp2k-" + self.scope
+
+    @property
+    def index(self):
+        return "kpoint_runs" if self.scope == "kpoints" else "grid_runs"
 
 
 class Inputs(Choice):
@@ -106,7 +123,50 @@ def _check_decks(original, decks):
         require(expected == deck)
 
 
-def _source(store, p, plan):
+def _meshes(cell):
+    """Keep the ceil rule tied to the base chemistry renderer, never round before sizing."""
+    norms = np.linalg.norm(2 * math.pi * np.linalg.inv(cell).T, axis=1)
+    points = []
+    for key, target in zip("abc", (0.40, 0.32, 0.24), strict=True):
+        sizes = mesh(cell, target)
+        total = math.prod(sizes)
+        grid = "×".join(map(str, sizes))
+        if total > 512:
+            raise Conflict(
+                f"{target:.2f} Å⁻¹ 需 {grid}，名义 {total} 点超过每档 512 点上限。未降低密度或执行。"
+            )
+        if points and points[-1]["k_mesh"] == sizes:
+            previous = points[-1]["target_spacing_inv_a"]
+            raise Conflict(
+                f"{previous:.2f} 和 {target:.2f} Å⁻¹ 取整后均为 {grid}，不足三个不同网格，未重复计算。"
+            )
+        points.append(
+            {
+                "id": key,
+                "cutoff_ry": 500,
+                "rel_cutoff_ry": 60,
+                "k_mesh": sizes,
+                "target_spacing_inv_a": target,
+                "spacing_inv_a": [round(float(x) / n, 12) for x, n in zip(norms, sizes, strict=True)],
+                "nominal_points": total,
+            }
+        )
+    return points
+
+
+def _check_kpoints(original, decks, points):
+    require(set(decks) == set("abc"))
+    prefix = b"      SCHEME MONKHORST-PACK "
+    default = prefix + b" ".join(str(x).encode() for x in points[1]["k_mesh"]) + b"\n"
+    require(original.count(default) == 1)
+    for row in points:
+        key = row["id"]
+        line = prefix + b" ".join(str(x).encode() for x in row["k_mesh"]) + b"\n"
+        expected, n = re.subn(rb"(?m)^  PROJECT mw_s1_(pbe|d3)$", rb"\g<0>_k_" + key.encode(), original)
+        require(n == 1 and decks[key] == expected.replace(default, line))
+
+
+def _source(store, p, plan, *, kpoints=False):
     if (
         plan["id"] not in PLANS
         or not plan["ready"]
@@ -134,7 +194,7 @@ def _source(store, p, plan):
         raise Conflict("只支持中性单重态、三维周期的体相 POSCAR 或 CIF。表面、金属与磁性体系不适用。")
     count = len(st["atoms"])
     if not 1 <= count <= 32:
-        raise Conflict("四点实验限 1–32 个原子，较大体系请另评估计算资源。")
+        raise Conflict("网格实验限 1–32 个原子，较大体系请另评估计算资源。")
     # Old plans retain their original wording. Recheck current chemistry eligibility as well.
     current = chemistry.propose_plans({**p, "version": __version__})
     if not any(q["id"] == plan["id"] and q["ready"] for q in current):
@@ -142,7 +202,14 @@ def _source(store, p, plan):
     cell = st["cell"]
     volume = float(np.dot(cell[0], np.cross(cell[1], cell[2])))
     k_mesh = mesh(cell)
-    if not 0 < volume <= 1000 or math.prod(k_mesh) > 512:
+    if kpoints:
+        if not 0 < volume <= 1000:
+            raise Conflict("k 点实验限晶胞体积不超过 1000 Å³。")
+        points = _meshes(cell)
+        require(k_mesh == points[1]["k_mesh"])
+        canonical = next(q for q in current if q["id"] == plan["id"] and q["ready"])
+        require(all(plan[k] == canonical[k] for k in ("method", "basis")))
+    elif not 0 < volume <= 1000 or math.prod(k_mesh) > 512:
         raise Conflict("四点实验限晶胞体积不超过 1000 Å³ 且初始 k 网格乘积不超过 512。")
     raw = _original(store, p, "structure", f"structures/s1/s1-original.{s['format']}")
     require(raw == s["text"].encode() == st["original"].encode())
@@ -167,8 +234,13 @@ def _source(store, p, plan):
     # Same renderer as write_periodic_inputs. Neither reading the source nor
     # previewing an external archive should create files in the project.
     require(original == cp2k_text(ctx.systems[0], plan["id"] == "cp2k-pbe-d3").encode("ascii"))
-    decks = solid.grid_inputs(p, plan)
-    _check_decks(original, decks)
+    if kpoints:
+        decks = solid.kpoint_inputs(p, plan)
+        _check_kpoints(original, decks, points)
+    else:
+        decks = solid.grid_inputs(p, plan)
+        _check_decks(original, decks)
+        points = [{"id": k, "cutoff_ry": x, "rel_cutoff_ry": y} for k, (x, y) in POINTS.items()]
     source = {
         "plan_id": plan["id"],
         "system_id": "s1",
@@ -184,8 +256,9 @@ def _source(store, p, plan):
         "multiplicity": 1,
         "max_scf": 120,
         "eps_scf": 1e-7,
-        "points": [{"id": k, "cutoff_ry": x, "rel_cutoff_ry": y} for k, (x, y) in POINTS.items()],
-        "timeout": TIMEOUT,
+        "points": points,
+        **({"experiment": "kpoints"} if kpoints else {}),
+        "timeout": 900 if kpoints else TIMEOUT,
         "point_timeout": 300,
         "source_sha256": digest(raw),
         "base_input_sha256": digest(original),
@@ -197,7 +270,7 @@ def _source(store, p, plan):
 def source_for(store, p, query):
     plan = workflow.same_plan(p, query)
     try:
-        return _source(store, p, plan)
+        return _source(store, p, plan, kpoints=query.scope == "kpoints")
     except BAD_DATA as exc:
         raise Conflict(BAD_SOURCE) from exc
 
@@ -218,6 +291,15 @@ def preview(store, p, query):
             "高对称结构受力可能接近零。仍需独立检查 k 点、轨道基组和目标能差。",
         ],
     }
+    if query.scope == "kpoints":
+        if cap["available"] and space:
+            view["detail"] = "已核对程序和数据文件。确认后才启动 CP2K 三档计算。"
+        view["decks"] = {k: v.decode("ascii") for k, v in decks.items()}
+        view["warnings"] = [
+            "固定晶胞、几何、CUTOFF 500 Ry 与 REL_CUTOFF 60 Ry。仅适用于三维非磁性整数占据体相，金属和开壳层不适用。",
+            "三档串行，每档最多 300 秒，合计 900 秒。失败或取消后停止，整批不提供差值。",
+            "名义点数未约化。奇偶变化可影响是否采到 Γ，能量和受力未必单调。三档不能证明收敛，实空间网格和基组需另查。",
+        ]
     return view, cap["fingerprint"], decks
 
 
@@ -249,40 +331,47 @@ class Experiment:
 
 def authorize(store, p, request, previews):
     if not request.consent:
-        raise Forbidden("请先核对四组参数和开销，再单独确认本次 CP2K 批量计算。")
+        raise Forbidden("请先核对各组参数和开销，再单独确认本次 CP2K 批量计算。")
     view, fingerprint, _ = preview(store, p, request)
     binding = _binding(view, fingerprint)
-    previews.consume(KIND, p, binding, request.preview_id)
+    previews.consume(request.kind, p, binding, request.preview_id)
     if not view["ready"]:
         raise Conflict(view["detail"])
-    return Experiment(Choice(plan_id=request.plan_id), binding)
+    choice = Choice(plan_id=request.plan_id)
+    choice._scope = request.scope
+    return Experiment(choice, binding)
 
 
-def _verify(store, p, data, fingerprint):
+def _verify(store, p, data, fingerprint, source):
+    kpoints = source.get("experiment") == "kpoints"
+    verify = solid.verify_kpoints if kpoints else solid.verify_grid
     # Solid reads only an immutable copy of the bytes that will be archived.
     with TemporaryDirectory(dir=store.project_dir(p["id"])) as temp:
         for name, raw in data.items():
             target = Path(temp) / name
             target.parent.mkdir(exist_ok=True)
             target.write_bytes(raw)
-        summary = solid.verify_grid(p, workflow.selected(p), Path(temp))
-    report = json.loads(data["grid.json"])
-    require(report["timeout_s"] == TIMEOUT and report["fingerprint"] == fingerprint)
+        summary = verify(p, workflow.selected(p), Path(temp))
+    report = json.loads(data["kpoints.json" if kpoints else "grid.json"])
+    require(report["timeout_s"] == source["timeout"] and report["fingerprint"] == fingerprint)
     points = summary["points"]
-    require([r["id"] for r in points] == list(POINTS))
-    require(all((r["cutoff_ry"], r["rel_cutoff_ry"]) == POINTS[r["id"]] for r in points))
+    require(len(points) == len(source["points"]))
+    for point, expected in zip(points, source["points"], strict=True):
+        require(_hash({k: point[k] for k in expected}) == _hash(expected))
     if summary["status"] == "success":
         require(all(r["status"] == "success" and math.isfinite(r["energy_eh"]) for r in points))
         require({"comparisons.csv", "force-deltas.csv"} <= data.keys())
-        require(
-            [(r["from"], r["to"], r["parameter"]) for r in summary["comparisons"]]
-            == [
+        pairs = (
+            [("a", "b", "KPOINTS"), ("b", "c", "KPOINTS"), ("a", "c", "KPOINTS")]
+            if kpoints
+            else [
                 ("a", "b", "CUTOFF"),
                 ("c", "d", "CUTOFF"),
                 ("a", "c", "REL_CUTOFF"),
                 ("b", "d", "REL_CUTOFF"),
             ]
         )
+        require([(r["from"], r["to"], r["parameter"]) for r in summary["comparisons"]] == pairs)
     else:
         require(summary["status"] in ("failed", "cancelled") and summary["comparisons"] == [])
         require(not {"comparisons.csv", "force-deltas.csv"}.intersection(data))
@@ -324,7 +413,9 @@ def _record(store, p, bundle, source, data, summary, fingerprint, *, origin=None
         count=len(data) + 1,
     )
     _check_current(store, p)
-    p.setdefault("grid_runs", []).insert(0, record)
+    p.setdefault("kpoint_runs" if source.get("experiment") == "kpoints" else "grid_runs", []).insert(
+        0, record
+    )
     size, count = usage(p)
     if size > MAX_TOTAL or count > MAX_FILES:
         raise Conflict("项目空间不足，网格实验未保存。")
@@ -338,17 +429,23 @@ def run(store, p, experiment):
     require(all(source[key] == experiment.binding["view"][key] for key in source))
     plan = workflow.selected(p)
     with store.transaction(p) as bundle:
-        folder = bundle.root / "grid"
+        folder = bundle.root / experiment.query.scope
         folder.mkdir()
-        summary = solid.run_grid(
-            p, plan, folder, timeout=TIMEOUT, fingerprint=fingerprint, cancelled=experiment.stop.is_set
+        execute = solid.run_kpoints if experiment.query.scope == "kpoints" else solid.run_grid
+        summary = execute(
+            p,
+            plan,
+            folder,
+            timeout=source["timeout"],
+            fingerprint=fingerprint,
+            cancelled=experiment.stop.is_set,
         )
         experiment.finish(summary["status"])
         try:
             _check_current(store, p)
             require(_hash(source) == _hash(source_for(store, p, experiment.query)[0]))
             data = grid_files.capture(folder, decks)
-            require(_hash(_verify(store, p, data, fingerprint)) == _hash(summary))
+            require(_hash(_verify(store, p, data, fingerprint, source)) == _hash(summary))
             _record(store, p, bundle, source, data, summary, fingerprint)
         except BAD_DATA as exc:
             raise Conflict(DAMAGED) from exc
@@ -358,7 +455,7 @@ def run(store, p, experiment):
 def _read(store, p, query):
     source, decks = source_for(store, p, query)
     try:
-        (record,) = (v for v in p.get("grid_runs", []) if v["id"] == query.run_id)
+        (record,) = (v for v in p.get(query.index, []) if v["id"] == query.run_id)
         bundle = record["bundle"]
         require(record["plan_id"] == query.plan_id and re.fullmatch(IDENTIFIER, bundle))
         root = safe_path(store.project_dir(p["id"]), "files/" + bundle, regular=False)
@@ -373,16 +470,21 @@ def _read(store, p, query):
             require(isinstance(record["origin"], dict))
             expected["origin"] = record["origin"]
         require(meta["record"] == expected)
-        require(meta["version"] in grid_import.VERSIONS)
-        data = grid_files.capture(safe_path(root, "grid", regular=False), decks)
+        require(meta["version"] in grid_import.versions(source))
+        data = grid_files.capture(safe_path(root, query.scope, regular=False), decks)
         require(meta["files"] == grid_files.hashes(data) and record["count"] == len(data) + 1)
         require(record["size"] == sum(map(len, data.values())) + len(raw))
         if "origin" in record:
             summary = grid_import.verify_saved(
-                p, workflow.selected(p), data, record["origin"], meta["engine_fingerprint"]
+                p,
+                workflow.selected(p),
+                data,
+                record["origin"],
+                meta["engine_fingerprint"],
+                source=source,
             )
         else:
-            summary = _verify(store, p, data, meta["engine_fingerprint"])
+            summary = _verify(store, p, data, meta["engine_fingerprint"], source)
         require(meta["summary_sha256"] == _hash(summary) and record["status"] == summary["status"])
         provenance = {
             "version": meta["version"],
@@ -399,11 +501,11 @@ def _read(store, p, query):
         raise Conflict(DAMAGED) from exc
 
 
-def _download(name, data):
+def _download(scope, name, data):
     return Response(
         data,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="MolWeave-grid-{name}.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="MolWeave-{scope}-{name}.zip"'},
     )
 
 
@@ -434,28 +536,31 @@ def register(app, route, store, jobs, previews):
                 view, source, data, provenance, receipt = _read(store, p, query)
                 binding = {"view": view, "receipt": receipt}
                 if isinstance(query, Download):
-                    previews.verify(RESULT, p, binding, query.snapshot_id)
+                    previews.verify(query.kind + "-result", p, binding, query.snapshot_id)
                     name = "review" if "origin" in view else "results"
-                    return _download(name, grid_files.archive(source, data, view, provenance))
-                ticket = previews.issue(RESULT, p, binding)
+                    return _download(
+                        query.scope, name, grid_files.archive(source, data, view, provenance)
+                    )
+                ticket = previews.issue(query.kind + "-result", p, binding)
                 return {**view, "snapshot_id": ticket["preview_id"]}
             view, fingerprint, decks = preview(store, p, query)
             binding = _binding(view, fingerprint)
             if isinstance(query, Inputs):
-                previews.verify(KIND, p, binding, query.preview_id)
+                previews.verify(query.kind, p, binding, query.preview_id)
                 source = {
                     k: v
                     for k, v in view.items()
-                    if k not in ("system_name", "detail", "ready", "warnings")
+                    if k not in ("system_name", "detail", "ready", "warnings", "decks")
                 }
                 data = {f"{k}/input.inp": v for k, v in decks.items()}
-                return _download("inputs", grid_files.archive(source, data))
-            ticket = previews.issue(KIND, p, binding)
+                return _download(query.scope, "inputs", grid_files.archive(source, data))
+            ticket = previews.issue(query.kind, p, binding)
             return {**view, "preview_id": ticket["preview_id"]}
 
-    def endpoint(model):
+    def endpoint(model, scope):
         async def action(pid: str, request: Request):
             query = _parse(model, await request.body())
+            query._scope = scope
             return await run_in_threadpool(respond, pid, query)
 
         return action
@@ -468,20 +573,23 @@ def register(app, route, store, jobs, previews):
         ("result", Result),
         ("download", Download),
     ):
-        app.add_api_route(route + "/cp2k/grid/" + action, endpoint(model), methods=["POST"])
+        for scope in SCOPES:
+            app.add_api_route(
+                route + f"/cp2k/{scope}/" + action, endpoint(model, scope), methods=["POST"]
+            )
 
 
 def _save_external(store, p, query, source, decks, summary, data, origin, fingerprint):
     try:
         with store.transaction(p) as bundle:
-            folder = bundle.root / "grid"
+            folder = bundle.root / query.scope
             folder.mkdir()
-            for label in POINTS:
+            for label in decks:
                 (folder / label).mkdir()
             # Only the exact allowlisted, regenerated files and checked log text
             # can enter the private transaction. The original ZIP is discarded.
             for name, payload in data.items():
-                require(grid_files.MEMBER.fullmatch(name))
+                require(grid_files.member_pattern(source).fullmatch(name))
                 with (folder / name).open("xb") as output:
                     output.write(payload)
             require(grid_files.capture(folder, decks) == data)
@@ -495,10 +603,10 @@ def _save_external(store, p, query, source, decks, summary, data, origin, finger
 def _receive(store, p, query, raw, previews, ticket):
     binding = {"sha256": digest(raw), "project": _hash(p), "plan_id": query.plan_id}
     if ticket:
-        previews.consume(IMPORT, p, binding, ticket)
+        previews.consume(query.kind + "-import", p, binding, ticket)
     source, decks = source_for(store, p, query)
     summary, data, origin, fingerprint = grid_import.verify(p, workflow.selected(p), source, decks, raw)
-    for row in p.get("grid_runs", ()):
+    for row in p.get(query.index, ()):
         parent = row.get("origin", {})
         if not isinstance(parent, dict):
             raise Conflict(DAMAGED)
@@ -513,7 +621,7 @@ def _receive(store, p, query, raw, previews, ticket):
     _check_current(store, p)
     if ticket:
         return _save_external(store, p, query, source, decks, summary, data, origin, fingerprint)
-    preview_id = previews.issue(IMPORT, p, binding)["preview_id"]
+    preview_id = previews.issue(query.kind + "-import", p, binding)["preview_id"]
     return {
         **source,
         **summary,
@@ -538,7 +646,7 @@ def _upload_options(request, save):
         raise ValueError("仅接受当前已选周期方案和原始 ZIP。请勿提交文件路径或其他参数。")
     if save:
         if headers.getlist("x-grid-consent") != ["true"]:
-            raise Forbidden("请核对来源和四点预览，再明确确认保存这份外部记录。")
+            raise Forbidden("请核对来源和各档预览，再明确确认保存这份外部记录。")
         if len(headers.getlist("x-grid-preview")) != 1 or not re.fullmatch(
             TICKET, headers["x-grid-preview"]
         ):
@@ -555,10 +663,13 @@ def _register_uploads(app, route, store, jobs, previews):
             return _receive(store, p, query, raw, previews, ticket)
 
     async def upload(pid: str, request: Request):
-        save = request.url.path.endswith(UPLOAD_ROUTES[1])
+        scope, save = next(
+            pair for suffix, pair in UPLOADS.items() if request.url.path.endswith(suffix)
+        )
         query, ticket = _upload_options(request, save)
+        query._scope = scope
         if not gate.acquire(blocking=False):
-            raise Conflict("已有四点结果包正在核验，请稍后再试。")
+            raise Conflict("已有网格结果包正在核验，请稍后再试。")
         try:
             body = bytearray()
             total = int(request.headers["content-length"])

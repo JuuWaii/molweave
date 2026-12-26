@@ -16,7 +16,8 @@ from .grid_files import MAX_SIZE, MEMBER, digest
 from .storage import Conflict, encode
 
 END = struct.Struct("<4s4H2IH")
-VERSIONS = ("0.19.0", "0.20.0", "0.21.0", "0.22.0", "0.23.0", "0.24.0", "0.26.0", "0.26.0")
+VERSIONS = tuple(f"0.{minor}.0" for minor in range(19, 28))
+KPOINT_VERSIONS = ("0.27.0",)
 HEX = r"[0-9a-f]{64}"
 ATTACHMENTS = frozenset(
     (
@@ -36,11 +37,12 @@ ATTACHMENTS = frozenset(
 )
 INVALID = "无法核对结果包的文件、格式或校验值。请使用执行端直接下载的完整 ZIP，不要改写或重新打包。"
 NATIVE = (
-    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0 或 0.26.0 本机运行成功的四点结果 ZIP。"
+    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0 或 0.27.0 本机运行成功的四点结果 ZIP。"
     "输入包、诊断包和外部复核包不能导入。"
 )
 DIFFERENT = "原包与当前晶胞、原子顺序或计算输入不一致。请用执行端相同结构和方案新建项目后再核验。"
-MISMATCH = "四点输入、原始日志或重算结果不一致。请在执行端复核成功后重新下载结果 ZIP。"
+KPOINT_NATIVE = "只接受 MolWeave 0.27.0 本机运行成功的三档 k 点结果 ZIP。请勿使用输入、诊断或派生包。"
+MISMATCH = "各档输入、原始日志或重算结果不一致。请在执行端复核成功后重新下载结果 ZIP。"
 BAD = (
     ValueError,
     TypeError,
@@ -57,12 +59,16 @@ BAD = (
 )
 
 
+def versions(source):
+    return KPOINT_VERSIONS if source.get("experiment") == "kpoints" else VERSIONS
+
+
 def _check(test):
     if not test:
         raise ValueError
 
 
-def _entries(raw):
+def _entries(raw, member):
     # Bound the central directory *before* handing it to ZipFile. Native exports
     # have no ZIP64 locator, comments, prepended stubs, trailers or split volumes.
     _check(END.size <= len(raw) <= MAX_SIZE)
@@ -79,7 +85,7 @@ def _entries(raw):
     for info in entries:
         name = info.orig_filename
         _check(name == info.filename and name not in names and name.isascii())
-        _check(name in ATTACHMENTS or MEMBER.fullmatch(name))
+        _check(name in ATTACHMENTS or member.fullmatch(name))
         names.add(name)
         _check(
             info.create_system in (0, 3)
@@ -107,10 +113,10 @@ def _entries(raw):
     return entries
 
 
-def _unpack(raw):
+def _unpack(raw, member=MEMBER):
     files = {}
     stream = memoryview(raw)
-    for info in _entries(raw):
+    for info in _entries(raw, member):
         # zipfile.read returns a prefix when an advertised size is too short.
         # Require one complete deflate stream, exact real size, and exact CRC.
         start = info.header_offset + len(info.FileHeader())
@@ -132,10 +138,10 @@ def _time(value):
     )
 
 
-def _origin(meta, scientific, archive_sha):
+def _origin(meta, scientific, archive_sha, allowed):
     run = meta["run"]
     _check(
-        run["version"] in VERSIONS and VERSIONS.index(run["version"]) <= VERSIONS.index(meta["version"])
+        run["version"] in allowed and allowed.index(run["version"]) <= allowed.index(meta["version"])
     )
     _check(re.fullmatch(r"[0-9a-f]{32}", run["run_id"]) and _time(run["created_at"]))
     _check(
@@ -159,6 +165,8 @@ def _origin(meta, scientific, archive_sha):
 
 
 def result_view(summary, source, run_id, created_at):
+    if source.get("experiment") == "kpoints":
+        return {**source, **summary, "run_id": run_id, "created_at": created_at}
     return {
         **summary,
         "run_id": run_id,
@@ -183,7 +191,7 @@ def _match_source(meta, source, decks, files):
     if original.get("plan_id") != source["plan_id"] or original.get("d3") is not source["d3"]:
         raise Conflict("PBE / PBE-D3 方案不一致。请在同方案的独立项目中打开原始结果包。")
     # POSCAR/CIF comments and whitespace are not part of CP2K's physical inputs.
-    # Keep both file hashes. Every byte of the four decks must still match.
+    # Keep both file hashes. Every byte of the canonical decks must still match.
     volume = original["volume_a3"]
     expected = {**source, "source_sha256": original["source_sha256"], "volume_a3": volume}
     if (
@@ -214,32 +222,42 @@ def _match_attachments(files, original, data, summary, meta):
 def verify(project, plan, source, decks, raw):
     """Return only trusted structured values, rebuilt tables, and verified text evidence."""
     try:
-        files = _unpack(raw)
+        member = grid_files.member_pattern(source)
+        kpoints = source.get("experiment") == "kpoints"
+        files = _unpack(raw, member)
         meta = json.loads(files["manifest.json"])
         if (
-            meta.get("kind") != "cp2k-grid-results"
+            meta.get("kind") != ("cp2k-kpoints-results" if kpoints else "cp2k-grid-results")
             or meta.get("status") != "success"
-            or meta.get("version") not in VERSIONS
+            or meta.get("version") not in versions(source)
             or meta.get("schema_version") != 1
         ):
-            raise Conflict(NATIVE)
+            raise Conflict(KPOINT_NATIVE if kpoints else NATIVE)
         original = _match_source(meta, source, decks, files)
-        science = {k: v for k, v in files.items() if MEMBER.fullmatch(k)}
+        science = {k: v for k, v in files.items() if member.fullmatch(k)}
         try:
-            summary, data = solid.replay_grid(project, plan, science)
+            replay = solid.replay_kpoints if kpoints else solid.replay_grid
+            summary, data = replay(project, plan, science)
             _check(data == science and summary["status"] == "success")
         except BAD as exc:
             raise Conflict(MISMATCH) from exc
-        origin = _origin(meta, json.loads(data["grid.json"]), digest(raw))
+        origin = _origin(
+            meta,
+            json.loads(data["kpoints.json" if kpoints else "grid.json"]),
+            digest(raw),
+            versions(source),
+        )
         _match_attachments(files, original, data, summary, meta)
         return summary, data, origin, meta["run"]["engine_fingerprint"]
     except BAD as exc:
         raise Conflict(INVALID) from exc
 
 
-def verify_saved(project, plan, data, origin, fingerprint):
+def verify_saved(project, plan, data, origin, fingerprint, *, source):
     """Re-derive physics from persisted raw text; no uploaded ZIP or graphics are stored."""
-    summary, rebuilt = solid.replay_grid(project, plan, data)
+    kpoints = source.get("experiment") == "kpoints"
+    replay = solid.replay_kpoints if kpoints else solid.replay_grid
+    summary, rebuilt = replay(project, plan, data)
     meta = {
         "version": origin["archive_version"],
         "source": {"source_sha256": origin["source_sha256"]},
@@ -250,7 +268,15 @@ def verify_saved(project, plan, data, origin, fingerprint):
             "engine_fingerprint": fingerprint,
         },
     }
-    _check(meta["version"] in VERSIONS)
-    _check(origin == _origin(meta, json.loads(rebuilt["grid.json"]), origin["archive_sha256"]))
+    _check(meta["version"] in versions(source))
+    _check(
+        origin
+        == _origin(
+            meta,
+            json.loads(rebuilt["kpoints.json" if kpoints else "grid.json"]),
+            origin["archive_sha256"],
+            versions(source),
+        )
+    )
     _check(summary["status"] == "success" and rebuilt == data)
     return summary
