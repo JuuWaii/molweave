@@ -66,6 +66,7 @@ function citationLinks(ref,trace=false) {
   return `<div class="citation-links">
     ${doi?link(doi,'DOI '+ref.doi):`<span>DOI　${esc(ref.doi||'待核查')}</span>`}
     ${pmc?link(pmc,'PMC 原文'):''}
+    ${doi&&trace?btn('citingPaper','谁引用了它','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
     ${doi&&trace?btn('tracePaper','查它引用了谁','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
   </div>`
 }
@@ -239,7 +240,8 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
           <div class="row wrap book-add">
             ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
-            ${btn('traceOpen','追溯参考文献','search','text','aria-haspopup="dialog"')}
+            ${btn('citingOpen','谁引用了它','search','text','aria-haspopup="dialog"')}
+            ${btn('traceOpen','追溯参考文献','book','text','aria-haspopup="dialog"')}
             ${btn('traceReview','离线比对追溯清单','layers','text','aria-haspopup="dialog"')}
             ${btn('doiOpen','按 DOI 补录','plus','text')}
             ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}

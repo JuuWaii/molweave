@@ -414,6 +414,9 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
           ${btn('journalBack','返回导入文本','back','text')}</div>
         <small>仅带入勾选的 DOI。原补录草稿保留，返回时放弃本次编辑。原文可在本项目重新打开「导入题录」时恢复。</small>
         <div id="journal-context"></div></div>`:''}
+      ${origin==='citing'?`<div class="row wrap between" id="doi-from-citing">
+        <small>来自「谁引用了它」。请逐条核对下列 DOI 后再预览。原补录草稿保留，返回时放弃本次编辑。</small>
+        ${btn('citingBack','返回被引查询','back','text')}</div>`:''}
       ${origin==='trace'?`<div class="row wrap between" id="doi-from-trace">
         <small>本次来自参考文献追溯。原补录草稿保留，返回时放弃本次编辑。</small>
         ${btn('traceBack','返回参考列表','back','text')}</div>`:''}
@@ -433,7 +436,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     return busy('正在本机校验 DOI…',async()=>{
       const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source,...alexOption(use)})
       if(!field.isConnected||field.value!==text||$('#doi-source').value!==source||p!==state.project||selected!==p.selected_plan_id) return
-      if(!validDoiPreview(data,source)||$('#doi-from-trace,#doi-from-journal')&&text===field.defaultValue&&data.dois.join('\n')!==text)
+      if(!validDoiPreview(data,source)||$('#doi-from-trace,#doi-from-journal,#doi-from-citing')&&text===field.defaultValue&&data.dois.join('\n')!==text)
         throw Error('DOI 请求目标或内容不完整，请重新核对。')
       const mode=alexMode(data,[source],use)
       ticket={kind:'doi',mode,source,id:data.preview_id,text,dois:data.dois}
@@ -509,7 +512,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   function input(el) {
     if(el.id==='doi-input'||el.id==='doi-source') {
       invalidate()
-      if(!$('#doi-from-trace,#doi-from-journal')) {
+      if(!$('#doi-from-trace,#doi-from-journal,#doi-from-citing')) {
         state.doiDraft=$('#doi-input').value
         state.doiSource=$('#doi-source').value
       }
@@ -628,6 +631,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,invalidate,openTracedDoi:value=>openDoi(value,'crossref','trace'),
+  return {actions,input,invalidate,openCitingDoi:value=>openDoi(value,'crossref','citing'),
+    openTracedDoi:value=>openDoi(value,'crossref','trace'),
     openImportedDoi:value=>openDoi(value,'crossref','journal')}
 }

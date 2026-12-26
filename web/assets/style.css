@@ -2050,3 +2050,50 @@ dialog.questions-modal {width:min(902px,95vw)}
   .geometry-entry,.geometry-saved {padding:10px}
   .geometry-entry .outline {flex:auto}
 }
+
+/* Forward citations use the trace reading layout, with independent authorization. */
+.citation-links [data-act=citingPaper] {font-size:13px;min-height:28px}
+#citing-root .stack,#citing-editor {grid-template-columns:minmax(0,1fr)}
+#citing-editor {border:0;margin:0;padding:0;min-width:0}
+#citing-editor small {line-height:1.55}
+#citing-editor .row {gap:6px 14px}
+#citing-doi {font:14px/1.55 "SFMono-Regular",Consolas,monospace}
+.citing-dates {display:grid;grid-template-columns:1.48fr 1.48fr 1fr .65fr .76fr;gap:10px}
+.citing-dates label {min-width:0;font-size:13px}
+.citing-dates input,.citing-dates select {padding-inline:8px;min-width:0;max-width:100%;text-overflow:ellipsis}
+#citing-panel:not(:empty) {margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.citing-request {font-size:13px}
+.citing-request strong {font-size:15px}
+.citing-request ol {padding-left:20px;margin-block:9px}
+.citing-request li {margin-block:5px}
+.citing-request summary,.citing-notes summary {color:var(--active);font-size:13px;margin-top:8px}
+.citing-request code {font-size:12px;display:block;overflow-wrap:anywhere;margin:6px 0;padding:6px 9px;background:var(--bg);border-radius:7px}
+.citing-nav {padding-top:8px;gap:7px}
+.citing-nav b,#citing-stats,.citing-nav button {font-size:13px}
+.citing-nav button {min-height:32px}
+#citing-change:not(:empty),#citing-list {margin:8px 0}
+#citing-list {list-style:none;padding:0}
+#citing-list li {border-top:1px solid var(--line)}
+#citing-list .dim,.citing-empty {text-align:center;padding:23px 9px}
+#citing-list .trace-row:focus-within {outline:2px solid var(--teal);border-radius:7px}
+#citing-root .trace-actions .row {flex-wrap:wrap}
+#citing-root .trace-summary small {margin-top:4px}
+#doi-from-citing {padding:8px 10px;background:var(--bg);border-radius:9px}
+#doi-from-citing small {flex:1 1 230px}
+@media(max-width:690px){
+  .citing-dates {grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .citing-dates label {grid-column:span 2}
+  .citing-dates label:nth-child(-n+2) {grid-column:span 3}
+  .citing-dates input,.citing-dates select {font-size:13px;padding-inline:5px}
+  #citing-editor .row {gap:4px}
+  #citing-editor .row button {font-size:13px}
+  #citing-scope {margin-top:0}
+  #citing-root .trace-actions .row {width:100%}
+  #citing-root .trace-actions button {font-size:13px}
+}
+@media(max-width:355px){
+  .citing-dates label:nth-child(-n+2) {grid-column:span 6;display:flex;align-items:center;gap:8px}
+  .citing-dates input[type=date] {flex:1;margin:0}
+  .citing-dates label:nth-child(3) {grid-column:span 6}
+  .citing-dates label:nth-child(n+4) {grid-column:span 3}
+}

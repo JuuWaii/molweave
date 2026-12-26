@@ -344,6 +344,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_CITING==='1') {
+      await require('./citing.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_TRACE==='1'||env.MW_WEB_TRACE_REVIEW==='1') {
       const checkTrace=env.MW_WEB_TRACE_REVIEW==='1'?require('./trace-review.cjs'):require('./trace.cjs')
       await checkTrace({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})

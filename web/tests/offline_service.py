@@ -5,7 +5,7 @@ import os
 import runpy
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -132,6 +132,67 @@ def sample_search(params, *, openalex_api_key=None):
     if params.get("search") == '"key-test-only"':
         assert openalex_api_key == "TEST-OPENALEX-ONLY-0001"
     return []
+
+
+def sample_citing_parent(identifier, deadline, *, openalex_api_key=None):
+    simulate_access(openalex_api_key)
+    if identifier == "10.5555/test-limit":
+        raise _openalex.RateLimited("600")
+    if identifier == "10.5555/test-timeout":
+        raise TimeoutError
+    assert identifier in ("10.5555/test-citing", "10.5555/test-conflict", "10.5555/test-key")
+    assert (identifier == "10.5555/test-key") == bool(openalex_api_key)
+    return {
+        "id": "https://openalex.org/W9999999991" if openalex_api_key else "W9999999992",
+        "doi": "10.5555/test-citing" if identifier.endswith("conflict") else identifier,
+        "type": "article",
+        "title": "Synthetic parent work",
+        "is_retracted": False,
+    }
+
+
+def sample_citing_page(source, params, *, openalex_api_key=None):
+    """Synthetic OpenAlex page; the product checks and exports the actual relationships."""
+    simulate_access(openalex_api_key)
+    parent = "W9999999991" if openalex_api_key else "W9999999992"
+    assert source == "openalex"
+    assert params["filter"].startswith(f"cites:{parent},")
+    assert params["sort"] == "publication_date:desc"
+    page, limit = params["page"], params["per_page"]
+    meta = {"page": page, "per_page": limit, "count": 33}
+    if page == 4:
+        raise _openalex.RateLimited("480")
+    if page == 5:
+        return {"meta": {"page": page, "per_page": limit}, "results": []}
+    kind = "review" if "type:review" in params["filter"] else "article"
+    rows = [
+        {
+            "id": f"https://openalex.org/W99800{page}{i:03d}",
+            "doi": "10.5555/mw-test" if i == 1 else f"10.5555/test-citing-{page}-{i}",
+            "title": "水二聚体与氢键 · 仅供测试" if i == 1 else f"Synthetic materials {i}",
+            "type": kind,
+            "publication_date": f"2025-04-{28 - i:02d}",
+            "publication_year": 2025,
+            "primary_location": {"source": {"type": "journal", "display_name": "合成测试刊名"}},
+            "is_retracted": False,
+            "referenced_works": ["https://openalex.org/" + parent],
+            "referenced_works_count": 1,
+            "irrelevant": "TEST-HIDDEN",
+        }
+        for i in range(1, 21)
+    ]
+    rows[1]["doi"] = None
+    rows[2]["is_retracted"] = True
+    rows[3]["referenced_works_count"] = 8
+    rows[4]["referenced_works"] = ["W123456"]
+    rows[5]["title"] = "<script>TEST-HIDDEN</script>"
+    rows[6]["publication_date"] = "1750-02-26"
+    rows[6]["publication_year"] = 1750
+    rows[7] = rows[0].copy()
+    rows[8]["id"] = parent
+    if page == 3:
+        rows = rows[:2]
+    return {"meta": meta, "results": rows[: max(0, min(limit, 33 - (page - 1) * limit))]}
 
 
 def sample_openalex(identifier, deadline, *, openalex_api_key=None):
@@ -316,6 +377,7 @@ def serve():
                 return []
             return [doaj]  # The second page deliberately repeats one test record.
 
+        citing_test = os.getenv("MW_WEB_CITING") == "1"
         date_test = os.getenv("MW_WEB_DATES") == "1"
         with (
             synthetic_grid(),
@@ -329,7 +391,14 @@ def serve():
             if date_test
             else patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),
-            patch.object(doi, "_request_openalex_doi", side_effect=sample_openalex),
+            patch.object(
+                doi,
+                "_request_openalex_doi",
+                side_effect=sample_citing_parent if citing_test else sample_openalex,
+            ),
+            patch.object(online, "_json_request", side_effect=sample_citing_page)
+            if citing_test
+            else nullcontext(),
         ):
             main()
 

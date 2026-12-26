@@ -1,3 +1,4 @@
+import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
 import { differenceController, differenceNotice } from './difference.js'
 import { geometryController } from './geometry-view.js'
@@ -61,6 +62,7 @@ const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pic
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
+const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
@@ -68,11 +70,11 @@ const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadP
 const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
-async function api(url,body,file=false) {
+async function api(url,body,file=false,signal) {
   let response
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
-    response=await fetch(url,{method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
+    response=await fetch(url,{signal,method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
       credentials:url==='/api/terms'||url==='/api/terms/suggest'?'omit':'same-origin',
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
       body:body?JSON.stringify(body):undefined})
@@ -128,12 +130,13 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||traceUI.trigger||differenceUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||traceUI.trigger||differenceUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  citingUI.destroy()
   traceUI.destroy()
   differenceUI.destroy()
   checklistUI.destroy()
@@ -183,7 +186,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -604,6 +607,7 @@ async function act(button) {
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(geometryUI.actions,action)) return geometryUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
