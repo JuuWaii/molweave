@@ -214,6 +214,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await resize(1340)
   await page.emulateMedia({colorScheme:'light'})
   for(const title of ['模拟结构 7','模拟结构 13']) await page.locator('article.ref').filter({hasText:title}).first().locator('[data-book]').check()
+  // No draft IDs are sent with the input. The local preview still protects
+  // a just-ticked record whose year conflicts with another source.
+  await click(open)
+  await page.fill(field,ris(7).replace('PY  - 1999','PY  - 2000'))
+  const risk=await view()
+  assert.deepEqual(risk.unavailable_ids,[saved.literature.find(r=>r.doi==='10.5555/mw-test-2').id])
+  assert.match(await page.innerText('#ref-impact'),/尚未保存的普通书目/)
+  await empty()
+  await close()
+  assert.ok(await page.locator('article.ref').filter({hasText:'模拟结构 7'}).first().locator('[data-book]').isChecked())
   if(await el(act('package')).isVisible()) await click(act('package'))
   const selected=await post(act('saveLibrary'),'/bibliography')
   await downloadList()

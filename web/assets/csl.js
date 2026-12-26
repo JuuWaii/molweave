@@ -235,6 +235,10 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
       if(!active()) return
       if(data?.request_sha256!==hash) throw Error('预览对应的题录文本不符，请重新预览。')
       const next=prepareReview(data,body,kind,count)
+      if(!Array.isArray(data.unavailable_ids)||!data.unavailable_ids.every(id=>typeof id==='string'&&id))
+        throw Error('缺少合并后的勾选检查，请重新预览。')
+      if(!data.blocked&&data.unavailable_ids.some(id=>state.search.library.ids.has(id)))
+        data.blocked='合并会影响尚未保存的普通书目勾选。请取消冲突条目，再核对所选。'
       if(old) {
         if(next.data.format!==old.data.format||next.rows.length!==old.rows.length)
           throw Error('题录格式或条数有变化，请重新预览。')

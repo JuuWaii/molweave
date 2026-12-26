@@ -174,6 +174,7 @@ def prepare(project, plan, request):
     added = exportable = 0
     warnings = []
     blocked = ""
+    unavailable_ids = []
     if indices:
         selection = bibliography.select_items(content, indices)
         indices = [entry["index"] for entry in selection["entries"]]
@@ -181,6 +182,10 @@ def prepare(project, plan, request):
         added = trial["search_history"][-1]["added"]
         exportable = sum(bibliography_exportable(candidates[i]) for i in indices)
         blocked = _blocked(project, trial)
+        # The browser alone knows its unsaved checkboxes. Expose only local
+        # IDs which would disappear, never a draft or an existing citation.
+        available = {r["id"] for r in records.ordinary_rows(trial)}
+        unavailable_ids = [r["id"] for r in records.ordinary_rows(project) if r["id"] not in available]
         warnings = list(dict.fromkeys(trial["warnings"]))
         trial["warnings"] = [*project["warnings"], *warnings]
     return {
@@ -197,6 +202,7 @@ def prepare(project, plan, request):
         "merged": len(indices) - added,
         "warnings": warnings,
         "blocked": blocked,
+        "unavailable_ids": unavailable_ids,
         "selected_indices": indices,
         "items": _items(project, content, candidates, indices),
     }, trial

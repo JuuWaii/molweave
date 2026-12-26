@@ -354,11 +354,11 @@ def test_refuse_silent_pruning_and_allow_recovery(service):
     before = d.read()
     body = batch(d, ris("冲突年份", year="2012") + ris("另一条", "10.5555/second"))
     v = d.send(VIEW, body)
-    assert "勾选" in v["blocked"]
+    assert "勾选" in v["blocked"] and v["unavailable_ids"] == [original["id"]]
     d.send(IMPORT, confirm(body, v), 409)
     assert d.read() == before
     chosen = d.send(VIEW, dict(body, selected_indices=[2]))
-    assert not chosen["blocked"] and chosen["added"] == 1
+    assert not chosen["blocked"] and not chosen["unavailable_ids"] and chosen["added"] == 1
     saved = d.send(IMPORT, confirm(body, chosen))
     assert saved["selected_bibliography_ids"] == [original["id"]]
     assert next(r for r in saved["literature"] if r["id"] == original["id"]) == original
