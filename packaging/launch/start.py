@@ -149,8 +149,16 @@ def check_csl():
     from datetime import date
 
     from molweave import bibliography, checklist, literature
-    from molweave.examples import CSL_EXAMPLE
+    from molweave.examples import CSL_EXAMPLE, JOURNAL_EXAMPLE
 
+    journal = bibliography.parse(JOURNAL_EXAMPLE)
+    if (
+        journal["format"] != "gb-journal"
+        or [r["number"] for r in journal["entries"] if r["accepted"]] != ["2", "5", "8"]
+        or [r["metadata_incomplete"] for r in journal["records"]] != [False, True, False]
+        or journal["skipped"] != 1
+    ):
+        raise RuntimeError("期刊引用文本离线解析自检失败，请核对发行包。")
     entries = bibliography.parse(CSL_EXAMPLE)["records"]
     data = literature.export_csl(entries, kind="bibliography")
     items = json.loads(data)

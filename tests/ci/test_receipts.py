@@ -94,6 +94,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/trajectory.cjs").is_file()
         assert (cwd / "web/tests/trajectory-batch.cjs").is_file()
         assert (cwd / "web/tests/csl.cjs").is_file()
+        assert (cwd / "web/tests/journal.cjs").is_file()
         assert (cwd / "web/tests/domestic-dates.cjs").is_file()
         assert (cwd / "web/tests/lithium.cjs").is_file()
         assert (cwd / "web/tests/li-cp.cjs").is_file()
@@ -121,6 +122,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_TRAJECTORY",
             "MW_WEB_TRAJECTORY_BATCH",
             "MW_WEB_CSL",
+            "MW_WEB_JOURNAL",
             "MW_WEB_DATES",
             "MW_WEB_LITHIUM",
             "MW_WEB_LI_COMPARISON",
@@ -151,6 +153,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_TRAJECTORY": "1"}),
         ("workflows.cjs", {"MW_WEB_TRAJECTORY_BATCH": "1"}),
         ("workflows.cjs", {"MW_WEB_CSL": "1"}),
+        ("workflows.cjs", {"MW_WEB_JOURNAL": "1"}),
         ("workflows.cjs", {"MW_WEB_DATES": "1"}),
         ("workflows.cjs", {"MW_WEB_LITHIUM": "1"}),
         ("workflows.cjs", {"MW_WEB_LI_COMPARISON": "1"}),
@@ -183,6 +186,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/trajectory.cjs",
         "web/tests/trajectory-batch.cjs",
         "web/tests/csl.cjs",
+        "web/tests/journal.cjs",
         "web/tests/domestic-dates.cjs",
         "web/tests/lithium.cjs",
         "web/tests/li-cp.cjs",

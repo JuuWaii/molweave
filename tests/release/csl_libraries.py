@@ -67,6 +67,41 @@ def exercise(client):
     return project, snapshot, saved
 
 
+def journal_text(client):
+    """Exercise the bundled, entirely local journal demo and preserve its snapshot."""
+    request = client.request
+    demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
+    payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+    path = "/api/projects/" + request("/api/projects", payload)["id"]
+    plan = {"plan_id": "binding-wb97xd"}
+    before = request(path + "/select", plan)
+    url = path + "/literature/import"
+    body = dict(plan, source="auto", format="auto", text=client.state["journal_example"])
+    request(url, body, expected=403)
+    view = request(url + "/preview", body)
+    assert view["format"] == "gb-journal"
+    assert [view[k] for k in ("total", "accepted", "skipped", "added", "exportable")] == [4, 3, 1, 3, 2]
+    assert [x["number"] for x in view["items"]] == ["2", "5", "8", "9"]
+    assert request(path) == before
+    command = dict(body, consent=True, preview_id=view["preview_id"])
+    project = request(url, command)
+    request(url, command, expected=409)
+    rows = [r for r in project["literature"] if r.get("import_format") == "gb-journal"]
+    assert len(rows) == 3 and not project["selected_bibliography_ids"]
+    assert not any(r["verified"] or r["method_verified"] or any(r["eligible"].values()) for r in rows)
+    request(path + "/bibliography", dict(plan, ids=[r["id"] for r in rows]), expected=409)
+    ids = [r["id"] for r in rows if not r["metadata_incomplete"]]
+    assert len(ids) == 2
+    project = request(path + "/bibliography", dict(plan, ids=ids))
+    snapshot = request(path + "/export", {})
+    saved = {f["path"]: request(f["url"]) for f in snapshot["csl_files"]}
+    items = json.loads(saved["bibliography/bibliography.csl.json"])
+    assert len(items) == 2 and all("DOI" not in item for item in items)
+    assert {item["title"] for item in items} == {r["title"] for r in rows if r["id"] in ids}
+    print("Local journal text preview, consent, incomplete byline and saved selection OK")
+    return project, snapshot, saved
+
+
 def restored(client, state, archive_for):
     project, snapshot, saved = state
     path = "/api/projects/" + project["id"]

@@ -596,6 +596,10 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             print("Direct density line viewer modules served verbatim from the portable ZIP OK")
+        if series >= (0, 26):
+            script = (root / "MolWeave" / "web" / "assets" / "journal.js").read_bytes()
+            assert script and second.request("/assets/journal.js") == script
+            journal = csl_libraries.journal_text(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -623,6 +627,8 @@ def exercise(root, version, xtb_python):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
             if series >= (0, 11):
                 csl_libraries.restored(third, citations, archive_for)
+            if series >= (0, 26):
+                csl_libraries.restored(third, journal, archive_for)
             if series >= (0, 18):
                 csl_libraries.checklist(third, citations, prior_checklist)
             if series >= (0, 19):

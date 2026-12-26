@@ -1,6 +1,13 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.25.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.26.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.26.0 · 本机期刊引用文本
+
+- `GET /api/bootstrap` 增加 `journal_example`（虚构中英文引用，只作练习）。`POST /api/projects/{pid}/literature/import/preview` 接收 `{plan_id,source,format,text}`。来源 `auto|import`，格式 `auto|gb-journal`，上限 200 万字符、500 条含跳过项。客户端先解码文件。数组及损坏 JSON 留在原 CSL-JSON 严格校验路径，原有标记式格式保持原流程。
+- 仅在本机解析部分明确的 `[J]`、`[J/OL]`。返回 `preview_id,plan_id,source,format,request_sha256,total,accepted,skipped,added,exportable,warnings,items`。`source=import`，`format=gb-journal`。`items` 包含所有条目，各有 `number`（原数字字符串或空串）、`start_line,end_line`（从 1 起，含末行）、`accepted,warnings`，以及 `title,journal,authors,year,volume,issue,pages,article_number,doi,metadata_incomplete`。跳过项仅给行号、编号与原因，元数据留空。无法区分页码或文章号的单个数字保留前导零、只在本条预览给改写示例，未核实不填入任何字段。`exportable` 按合并前的完整接纳项计，`added` 在项目副本上按实际规则去重预演。两者都不授予勾选或核验。
+- `POST /api/projects/{pid}/literature/import` 传相同正文和选项，另加 `preview_id,consent:true`。凭据仅绑定当前项目、方案、版本状态和本次预览，有效期 600 秒，一次使用。零接纳不可提交。与当前方案内置或人工核过的题录重复时保留原记录，其余按原 DOI 和书目信息合并。历史只存来源、条数、汇总提示等，不存粘贴原文和票据。普通书目选集、严格文献和候选继续分开。
+- 预览中可手选至多 8 个不同的明确 DOI，复制或带入原 `/literature/doi/preview` 流程。保留本机原文对照，不传原文、不沿用授权。补录单独确认。原文核验及两套分区标准不变。
 
 ## 0.25.0 · 原子连线上的差分密度
 
@@ -36,7 +43,7 @@
 | `traceSelection(view, ids)` | 仅接受本次核对创建的只读对象和独立的 DOI 集合。按首次出现顺序返回 0–8 个可查 DOI。空集不能补录，转交后必须独立预览和授权 |
 | `traceReport(view, ids)` | 本机生成 `MolWeave-reference-comparison.json`。不携带文件名、题名、刊名、原始提示、项目或凭据。该派生文件不可再当作单篇清单导入 |
 
-- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0 或 0.25.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
+- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0 或 0.26.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
 - 内存 `view.sources` 保持输入顺序，`view.rows` 按规范 DOI 的首次出现顺序合并 `unique` 和 `duplicate`，各 `hits` 指向**从 0 起**的数组位置 `source` 和从 1 起的原编号 `index`。`view.original` 为原选并集，不截断。超过 8 个不同原选时，保留全部供查看，本次选择初始化为空。
 - 导出 `kind=reference-comparison`，`schema_version=1`，含 `software, created_at, example, notes, sources, references, selected`。**导出编号均从 1 起**。`sources[]` 记录 `source, provider, doi, queried_at, software_version, sha256`（合成示例为 null）、原始列表状态与统计、原勾选 `selected:[{index,doi}]` 和不可比对的 `excluded:[{index,status}]`。`references[]` 逐 DOI 列出 `parent_count` 和 `hits:[{source,index,status,duplicate_of}]`，重复原编号仍展示，每个父 DOI 仅计一次。顶层 `selected` 是当前所选 DOI 字符串数组。显示筛选不改变导出范围。
 - 网格结果兼容 0.19.0 至 0.22.0 的四点原生成功包。既有项目、追溯、授权、题录和分区规则保留。
@@ -64,7 +71,7 @@
 | `import/preview` | 不保存。返回当前 `source` 各字段、`system_name`、重建的成功摘要 `status,message,warnings,points,comparisons`、`origin` 与 `preview_id`。无新记录编号，不探测引擎 |
 | `import/save` | 用户确认后再发同一包，补 `X-Grid-Preview` 和 `X-Grid-Consent: true`。10 分钟单次票据绑定当前项目内容、方案和原包摘要。重验后原子保存，返回 `run_id,plan_id,origin`。刷新项目，按新增记录单独复核 |
 
-- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0 或 0.25.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
+- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0 或 0.26.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
 - 重建全部输入、逐点日志证据、数值文件、图和说明，核查文件清单和校验和。仅规范输入、已核验日志、重算表和来源收据进入独立事务，原始 ZIP 不落盘。原包不含 POSCAR/CIF，原始结构文本 SHA-256 不同会提示，四份规范输入仍须逐字节一致。内容一致性不能证明身份和外部执行。用户操作与边界见 [换机复核](README.md#换机复核四点结果)。
 - 仅外部记录的 `grid_runs[]` 和 `result` 增 `origin`，含 `kind=external,archive_sha256,archive_version,run_version,run_id,created_at,cp2k_version,source_sha256`。其中 `origin.run_id,origin.created_at` 属于原批次，顶层两项属于本地记录。拒绝同项目同原包或同原批次重复保存。重启、`result` 和 `download` 均不沿用旧授权。读取和下载都重核原件。派生包 `MolWeave-grid-review.zip` 的 `manifest.json` 标 `kind=cp2k-grid-review`，与 `summary.json` 均保留 `origin`，禁止循环导入。
 - 三维晶格轴仅由 `&SUBSYS / &CELL` 的唯一 A、B、C 行定义。含硼或碳的旧失败批次只保留原有失败证据。

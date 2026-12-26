@@ -273,6 +273,7 @@ def test_article_numbers_are_text_and_pages_stay_separate(service):
 [23] 示例丙. 氧化物测试丙[J]. 示例期刊, 1997, 3(5): 123."""
     bare = d.send(VIEW, payload(d, text))
     assert bare["accepted"] == 3
+    assert not any(token in str(bare["warnings"]) for token in ("010301", "033101"))
     numbered = ("010301", "033101", "123")
     for row, number in zip(bare["items"], numbered, strict=True):
         assert not row["article_number"] and not row["pages"]

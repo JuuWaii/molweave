@@ -195,3 +195,7 @@ python -I -B tests/release/native.py dist/bundles
 `native.py` 核验包内两个曲线模块与回环服务的实际返回。可在上述水簇或单锂簇浏览器实算命令中再设 `MW_WEB_DIFFERENCE_LINE=1`，复核端点、最近格点定位、键盘操作、PNG 与 CSV。`python -m pytest tests/core/test_density_line.py` 在无引擎时回放留存矩阵，核对独立 PySCF 数值、旧记录、导出与失效保护。
 
 八水和 24 原子聚醚锂实算需要额外设置 `MOLWEAVE_TEST_PYSCF_LARGE=1`。同工作树的 pytest 在两个 PySCF 授权开关都开启时独占测试时段，进程退出自动释放。排队发生在运行测试之前，不改变单次任务的墙钟限制。不同工作树或外部服务请另行错开重载。
+
+## 0.26.0 期刊引用文本
+
+使用包内四条虚构引用检查本地解析、逐条定位、单次预览和授权，验证三个接纳项中只有两个作者完整，未补全的条目不能导出。检查普通选集与 CSL-JSON，并在重启后核对项目、ZIP 和 RIS、ENW、CSL-JSON 下载。全程不查询示例，也不要求第三方写作软件。
