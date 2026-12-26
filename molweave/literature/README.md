@@ -1,14 +1,14 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.8.1，兼容 0.1–0.8.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.9.0，兼容 0.1–0.8.1 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.8.1，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.9.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.8.1（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.9.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.8.1 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.9.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 

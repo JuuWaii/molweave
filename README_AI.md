@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.8.1 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.9.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -22,10 +22,12 @@
 ## 离线示例 · 核对水二聚体的几何变化
 
 1. 在空白工作台保留“水二聚体”，点“生成分析方案”。选“PBE0 固定几何与反平衡校正”（def2-SVP），点“选择此方案”。无需安装 PySCF。
-2. 在“计算与导入”的“导入本机文件”中点“多帧 XYZ” → “用示例统计” → “导入并统计”。查看“结果图谱”，进入“文献与导出”，保持文献未勾选，点“导出 ZIP”。
+2. 在“计算与导入”的“导入本机文件”中点“多帧 XYZ” → “用示例统计” → “填入示例测量” → “导入并测量 3 项”。查看“结果图谱”，进入“文献与导出”，保持文献未勾选，点“导出 ZIP”。
 3. 查 `metadata/project.json`。本例的 `selected_plan_id` 为 `pbe0-svp`，唯一结果的 `source` 为 `trajectory`。在 `results/<run_id>/trajectory/s1-trajectory.csv` 核对 4 帧，第 4 帧的 `RMSD_to_frame_1_A` 最大，约 0.15937 Å。第 3 帧的 `nearest_to_mean` 为 1，最接近对齐后的平均构型。
 
-**可报告的结论**是这组手工平移构型相对于首帧的几何变化。没有时间轴，也未运行 PBE0。不能据此报告动力学速率、最低能构型或氢键结合能。
+4. 对照同目录 `trajectory.xyz` 与 `s1-trajectory-measurements.csv`，按 `frame` 和 `measurement`（均从 1 起）匹配 `results[].measurements`。O1–O4 从 2.90 增至 3.22 Å，H2–O1–H3 约 104.46°，H3–O1–O4–H5 为 0°。这是手工平移的几何变化，没有时间轴，也未运行 PBE0。不能据此断定氢键或报告动力学速率、最低能构型和结合自由能。
+
+未选测量或旧记录可能没有 `measurements`。若有，按 `atoms` 原顺序报告 `unit`、`valid_count` 和 `undefined_count`。`series` 中的 null 对应 CSV 空值及 `defined=0`，不能填零。二面角按第二个原子指向第三个原子的右手方向读，±180° 等价，勿作普通算术平均。
 
 ## 复核一个项目 ZIP
 

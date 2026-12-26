@@ -1,6 +1,33 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.8.1 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.9.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.9.0 · 多帧 XYZ 原子测量
+
+`POST /api/projects/{pid}/trajectory` 沿用同源会话和 JSON 正文。先选择有对应结构的分析方案。仅接受非周期普通分子、团簇和非生物聚合物等结构的本地几何统计。不得用作晶胞最小镜像、宏观时间序列或电子结构计算。不向引擎、联网服务或 AI 发送坐标。原有 `xtb-alpb` 方案仍拒绝外部导入。
+
+| 字段 | 含义 |
+| --- | --- |
+| `system_id` | 必需。当前所选方案中的已准备体系，例如 `s1` |
+| `text` | 必需。完整 UTF-8 四列 XYZ 原文，Å，须先展开周期边界，2–2000 帧，不超过 16 MiB 和 25 万个原子位置。逐帧核对原子数与元素顺序 |
+| `plan_id` | 新界面回传当前方案，失配返回 409。旧请求可省略 |
+| `measurements` | 可选，省略或 `[]` 保持 0.8.1 的行为，显式 null 无效。最多 6 个对象，每项只允许 `atoms`，按帧内从 1 起的原子序号给出 2、3 或 4 个严格整数 |
+
+同项不得重复原子，跨项不得重复相同顺序或整组反向的选择。非法输入返回 422，本次不保存部分结果。目录、命令、原子标签、单位、数值及图表均不能由客户端指定。使用已有的 `GET /api/bootstrap` 所返回的 `trajectory_example`，在水二聚体项目选 `pbe0-svp` 后，本地确认界面可按下例组装正文（`example` 指该示例对象）。不自动填入测量或发出请求。
+
+```js
+const body = {
+  system_id: example.system_id,
+  plan_id: "pbe0-svp",
+  text: example.text,
+  measurements: [{atoms: [1, 4]}, {atoms: [2, 1, 3]}, {atoms: [3, 1, 4, 5]}]
+}
+```
+
+- 服务调用 `ensemble.analyze_trajectory(project, plan, out_dir, *, system_id="s1", text, measurements=None)`，保留现有结构统计和原文。非空选择用原始坐标测量，先于 Kabsch 对齐。距离按欧氏范数，夹角 ABC 的顶点为 B。有符号二面角 ABCD 的轴为 B→C，按右手规则从 BA 的垂直投影转至 CD 的垂直投影，范围 −180° 至 +180°，两端等价。退化阈值和图中断线规则见 [Ensemble](molweave/ensemble/README.md)。
+- 成功返回更新后的项目。新增记录 `source` 和 `engine` 均为 `trajectory`。非空选择时多出 `trajectory_sha256`（原文 UTF-8 字节摘要）、`frame_count` 和按选择顺序排列的 `measurements`。每项保留 `atoms, elements, label, kind, unit, series, valid_count, undefined_count, minimum, maximum, mean`。`kind` 为 `distance`（Å）、`angle` 或 `dihedral`（°）。`series[0]` 对应第 1 帧，未定义为 null，始终保留帧位。仅距离与夹角的有效帧有等权范围与均值。二面角或全未定义项的三个汇总字段为 null。步骤完成不保证每项都有有效读数。
+- 每次使用独立的 `results/<run_id>/trajectory/`。原文为 `trajectory.xyz`，新表为 `<system_id>-trajectory-measurements.csv`，列为 `frame,measurement,kind,atoms,elements,value,unit,defined`。先帧后项，二者均从 1 起，编号与元素各用空格分隔。未定义留空且 `defined=0`。每图最多 3 项，PNG 与 SVG 沿用表的文件名主体，第二图追加 `-2`。
+- 导出先检查原始文件摘要，调用 `ensemble.measure_trajectory(project, plan, *, system_id, text, measurements)` 从原始坐标复算，核对摘要统计、所有读数和逐帧 CSV，并检查对应图件是否齐全，不一致返回 409。HTML 和 Markdown 列出所选原子、单位、有效及未定义帧数、读数和图，超过 12 帧时表内摘录首尾各 4 帧，CSV 及 JSON 始终包含全序列。`manifest.json` 的 `trajectory_count` 统计所有多帧导入记录，`trajectory_measurement_count` 汇总所选测量项数。旧记录没有测量字段，重开或导出时不推测历史选择。
 
 ## 0.8.1 · OpenAlex 单次授权
 
