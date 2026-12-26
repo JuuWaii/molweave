@@ -466,12 +466,18 @@ def build_preview(
             "请核对原文是否在同一几何上比较真空与 ALPB 能量。仅有气相 GFN2-xTB、"
             "其他溶剂模型或分别优化的结果不足以验证这一步。"
         )
+    if plan.get("id") == "li-pbe0-svp":
+        warnings.append(
+            "请逐篇核对单锂含氧簇的气相 RKS 单点与基组。相同方法用于其他体系仅可作为阅读候选。"
+        )
     if known_method == "ETKDGv3 + MMFF94s":
         known_method = "ETKDGv3"
     if terms is None:
         suggested = _unique([*systems[:3], *mechanisms[: 1 if systems else 2], known_method])
         if plan.get("id") == "xtb-alpb":
             suggested = _unique([*systems[:3], "ALPB", known_method, solvent, "implicit solvation"])
+        if plan.get("id") == "li-pbe0-svp":
+            suggested = ["lithium ion", "gas phase", "single point energy", "PBE0", "def2-SVP"]
         if known_method == "HSE06" or "defect" in topics:
             focus = [
                 *defect_terms,

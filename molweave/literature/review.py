@@ -144,6 +144,19 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         raise ValueError("请具体说明文中方法、基组及其与所选方案的关联和差异")
     if plan["id"].startswith("clarify-"):
         raise ValueError("请先明确研究目标并选择分析方案")
+    if plan["id"] == "li-pbe0-svp":
+        if "builtin" in reference.get("sources", []):
+            raise ValueError("内置对照方法不支持单锂簇步骤，不能改列为严格证据")
+        if (
+            review.get("li_gas_single_point") is not True
+            or method.upper() != "RKS PBE0"
+            or basis.lower() != "def2-svp"
+        ):
+            raise ValueError(
+                "须另行核实单锂含氧簇的气相整簇固定几何单点，方法填写 RKS PBE0，基组填写 def2-SVP"
+            )
+    elif review.get("li_gas_single_point"):
+        raise ValueError("单锂簇核对声明与当前方案不符")
     if plan["id"] == "xtb-alpb":
         # A manual confirmation of gas-phase GFN2-xTB alone cannot confirm
         # this plan. The user still has to check the actual comparison in situ.
@@ -176,6 +189,9 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         "plan_id": plan["id"],
         "date": today.isoformat(),
     }
+    if plan["id"] == "li-pbe0-svp":
+        updated["user_review"]["li_gas_single_point"] = True
+        relevance = "用户确认单锂含氧簇气相整簇固定几何单点。" + relevance
     updated.update(
         coverage="user_review",
         method_verified=True,

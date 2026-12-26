@@ -183,3 +183,37 @@ def test_never_approve_truncated_metadata(monkeypatch, data):
     assert ref["metadata_incomplete"]
     with pytest.raises(ValueError):
         review_reference(ref, PLAN, evidence(ref), as_of=TODAY)
+
+
+def test_lithium_step_needs_separate_attestation_and_exact_level(monkeypatch):
+    plan = {
+        "id": "li-pbe0-svp",
+        "method": "PBE0",
+        "basis": "def2-SVP",
+        "keywords": ["single point energy"],
+    }
+    builtin = search_literature({}, plan, online=False, as_of=TODAY)
+    assert builtin and all(r["coverage"] == "candidate" and not r["verified"] for r in builtin)
+    ref = dict(candidate(monkeypatch), plan_id=plan["id"])
+    checked = dict(
+        evidence(ref), plan_id=plan["id"], method="RKS PBE0", basis="def2-SVP", li_gas_single_point=True
+    )
+    for changes in ({"li_gas_single_point": False}, {"basis": "def2-SVPD"}, {"method": "PBE0-D3"}):
+        with pytest.raises(ValueError, match="单锂"):
+            review_reference(ref, plan, checked | changes, as_of=TODAY)
+    reviewed = review_reference(ref, plan, checked, as_of=TODAY)
+    assert reviewed["user_review"]["li_gas_single_point"] and not reviewed["verified"]
+    assert not any(reviewed["eligible"].values())
+    item = builtin[0]
+    with pytest.raises(ValueError, match="内置"):
+        review_reference(
+            item,
+            plan,
+            dict(
+                checked,
+                doi=item["doi"],
+                reference_id=item["id"],
+                source_url="https://doi.org/" + item["doi"],
+            ),
+            as_of=TODAY,
+        )

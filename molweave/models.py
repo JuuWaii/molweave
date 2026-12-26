@@ -228,6 +228,11 @@ class StartJob(Payload):
     consent: bool
 
 
+class LithiumRun(PlanChoice):
+    preview_id: str = Field(min_length=1, max_length=128)
+    consent: bool
+
+
 class AlpbPreview(PlanChoice):
     solvent: str = Field(min_length=1, max_length=24, pattern="^[a-z]+$")
 
@@ -434,6 +439,7 @@ class ReuseSave(ReusePreview):
 
 
 class ArticleReview(ReviewKey):
+    li_gas_single_point: bool = False
     doi: str = Field(min_length=1, max_length=256)
     source_url: str = Field(min_length=1, max_length=2048)
     method: str = Field(min_length=1, max_length=500)

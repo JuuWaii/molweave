@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from . import visual
+from . import lithium, visual
 from .storage import Conflict, safe_path
 from .visual.vmd import view_script
 
@@ -63,6 +63,7 @@ def grids(store, p, sid):
     )
     if run is None:
         return {}, None
+    lithium.verify_project(store, p)
     rid = run["run_id"]
     fields = {}
     for f in p["files"]:

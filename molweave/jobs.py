@@ -4,8 +4,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, frequencies, relaxation, solvation, workflow
-from .models import AlpbRun, BatchRun, FrequencyRun, RelaxRun
+from . import batches, frequencies, lithium, relaxation, solvation, workflow
+from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
 
@@ -50,7 +50,9 @@ class Jobs:
         jid = uid()
         try:
             p = self.store.load(pid)
-            if isinstance(request, AlpbRun):
+            if isinstance(request, LithiumRun):
+                request = lithium.authorize(self.store, p, request, previews)
+            elif isinstance(request, AlpbRun):
                 request = solvation.authorize(self.store, p, request, previews)
             elif isinstance(request, BatchRun):
                 request = batches.authorize(self.store, p, request, previews)
@@ -88,6 +90,7 @@ class Jobs:
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
             runner = {
+                lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
                 batches.Batch: batches.run,
                 relaxation.Relaxation: relaxation.run,

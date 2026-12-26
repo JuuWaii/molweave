@@ -14,6 +14,7 @@ from . import (
     compute,
     ensemble,
     literature,
+    lithium,
     measurements,
     records,
     rendering,
@@ -99,6 +100,12 @@ def create(store, data):
         p["structures"].append(structure)
         p["warnings"].extend(structure.get("warnings", []))
     p["plans"] = chemistry.propose_plans(p)
+    # Additional single point only. Preserve the original ranking and legacy plan limits.
+    if len(p["structures"]) == 1 and any(a.get("element") == "Li" for a in p["structures"][0]["atoms"]):
+        try:
+            p["plans"].append(chemistry.li_pbe0_plan(p))
+        except ValueError as exc:
+            p["li_pbe0_reason"] = str(exc)
     if not p["plans"]:
         raise ValueError("无法匹配方案，请进一步说明研究方向")
     with store.transaction(p, new=True) as bundle:
@@ -209,7 +216,11 @@ def select(store, p, request, *, previews=None):
     )
     with store.transaction(p) as bundle:
         if plan["ready"]:
-            if plan["id"] == "xtb-alpb":
+            if plan["id"] == lithium.PLAN:
+                bundle.collect(
+                    f"inputs/{lithium.PLAN}", "plan", lambda out: lithium.write_input(p, plan, out)
+                )
+            elif plan["id"] == "xtb-alpb":
                 bundle.collect(
                     "inputs/xtb-alpb", "plan", lambda out: compute.write_alpb_inputs(p, plan, out)
                 )
@@ -399,6 +410,8 @@ def assistant_preview(p, request, *, store=None):
     current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
     if request.run_id is None:
         return assistant.preview(current, plan, include_system=request.include_system)
+    if plan["id"] == lithium.PLAN:
+        raise Conflict("单锂簇单点尚未开放 AI 结果解读，请核对本机原始记录与报告")
     results = [r for r in p["results"] if r.get("run_id") == request.run_id]
     if len(results) != 1:
         raise Conflict("请重新选择本项目中可核对的单次计算记录")
@@ -578,6 +591,15 @@ def matching_references(p, selection=None):
         ]
         if (
             ref.get("plan_id") != p["selected_plan_id"]
+            or (
+                p["selected_plan_id"] == lithium.PLAN
+                and (
+                    (ref.get("user_review") or {}).get("li_gas_single_point") is not True
+                    or ref.get("cited_method", "").upper() != "RKS PBE0"
+                    or ref.get("cited_basis", "").lower() != "def2-svp"
+                    or "builtin" in ref.get("sources", [])
+                )
+            )
             or ref.get("verified") is not True
             or ref["eligible"][scheme] is not True
             or not matches
@@ -716,6 +738,8 @@ def validate_comparison(p, plan, result):
 
 def _import_plan(p):
     plan = selected(p)
+    if plan["id"] == lithium.PLAN:
+        raise Conflict("单锂簇方案仅接受本机 PySCF 单点，请在其他方案导入外部文件")
     if plan["id"] == "xtb-alpb":
         raise Conflict("溶剂对照只接受本方案的配对单点，请在其他方案下导入外部文件")
     return plan
@@ -852,7 +876,8 @@ def authorize(p, request):
     if request.plan_id is not None and request.plan_id != plan["id"]:
         raise Conflict("当前方案已变更，请刷新并重新确认")
     if not plan["ready"] or (
-        engine not in {"vmd", "pymol"} and (plan["id"] == "xtb-alpb" or engine not in plan["engines"])
+        engine not in {"vmd", "pymol"}
+        and (plan["id"] in {"xtb-alpb", lithium.PLAN} or engine not in plan["engines"])
     ):
         raise Conflict("计划条件尚未满足，或此引擎与所选方案不匹配")
     if not capabilities()[engine]["available"]:

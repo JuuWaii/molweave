@@ -24,6 +24,7 @@ from . import (
     frequencies,
     library,
     literature,
+    lithium,
     records,
     relaxation,
     solvation,
@@ -50,6 +51,7 @@ from .models import (
     ImportLog,
     ImportPreview,
     ImportTable,
+    LithiumRun,
     Lookup,
     NewProject,
     Payload,
@@ -266,12 +268,14 @@ def create_app(home=None):
     @app.get(route)
     def project(pid: str):
         p = store.load(pid)
+        lithium.verify_project(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
         return public_project(p)
 
     def change(pid, op, data):
         with jobs.writing(pid) as p:
+            lithium.verify_project(store, p)
             return public_project(op(store, p, data))
 
     @app.post(route + "/select/preview")
@@ -286,6 +290,8 @@ def create_app(home=None):
     @app.post(route + "/select")
     def select(pid: str, request: Selection):
         with jobs.writing(pid) as p:
+            if p["selected_plan_id"] == lithium.PLAN == request.plan_id:
+                lithium.verify_project(store, p)
             return public_project(workflow.select(store, p, request, previews=previews))
 
     @app.post(route + "/rankings")
@@ -385,6 +391,15 @@ def create_app(home=None):
     @app.post(route + "/trajectory")
     def trajectory(pid: str, request: Trajectory):
         return change(pid, workflow.trajectory, request)
+
+    @app.post(route + "/pyscf/li/preview")
+    def lithium_preview(pid: str, request: PlanChoice):
+        p = store.load(pid)
+        return previews.issue(lithium.PLAN, p, lithium.prepare(store, p, request).view)
+
+    @app.post(route + "/pyscf/li/run")
+    def lithium_run(pid: str, request: LithiumRun):
+        return jobs.submit(pid, request, previews=previews)
 
     @app.post(route + "/xtb/alpb/preview")
     def alpb_preview(pid: str, request: AlpbPreview):

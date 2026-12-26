@@ -17,6 +17,7 @@ from . import (
     batches,
     frequencies,
     literature,
+    lithium,
     measurements,
     records,
     relaxation,
@@ -312,6 +313,38 @@ def history_item(hit):
             elif provider.get("message") and provider["status"] not in ("ok", "partial"):
                 counts += " · " + provider["message"]
     return detail, f"{stamp} · {dates} · {counts}", []
+
+
+def lithium_details(doc, result, files):
+    rid = result["run_id"]
+    if result["status"] == "success":
+        step = result["steps"][0]
+        doc.line(
+            f"PySCF {result['versions']['pyscf']} · 气相 RKS 电子自洽收敛。固定输入构型，未做几何优化。"
+        )
+        doc.table(
+            ["电子数", "Tr[DS]", "基函数数", "积分格点（level 3）", "SCF 轮数"],
+            [
+                [
+                    step["electrons"],
+                    f"{result['electron_integral']:.8g}",
+                    step["basis_functions"],
+                    result["grid_points"],
+                    f"{result['scf_steps']} / 80",
+                ]
+            ],
+        )
+        doc.line(
+            "如来自 xTB 松弛，请比对下列原始 XYZ 与来源项目 relaxed.xyz 的 SHA-256，并核对电荷与自旋。"
+        )
+        doc.line("原始 XYZ · " + result["source_sha256"], "small")
+        doc.line("准备结构 XYZ · " + result["geometry_sha256"], "small")
+    else:
+        doc.line("本次未通过完整性或电子收敛检查，不提供可比较的单点能。", "aside")
+    doc.line("本次输入 SHA-256 · " + result["input_sha256"], "small")
+    doc.links(
+        [(f["path"], f["label"]) for f in files if f["path"].startswith(f"results/{rid}/output/")]
+    )
 
 
 def solvation_details(doc, result, files):
@@ -708,6 +741,18 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
     doc.table(["方法", "基组或表示", "相对成本"], [[plan["method"], plan["basis"], plan["cost"]]])
     doc.line(plan["rationale"])
     doc.items(plan["tradeoffs"])
+    if plan["id"] == lithium.PLAN:
+        doc.line("方法与基组出处 · 不计入近两年严格文献", "h3")
+        doc.entries(
+            [
+                (title, "仅说明方法来源，点击 DOI 将联网。", list(article_links({"doi": doi})))
+                for title, doi in (
+                    ("PBE0 杂化泛函", "10.1063/1.478522"),
+                    ("def2 基组系列", "10.1039/B508541A"),
+                )
+            ]
+        )
+        doc.links([(f"inputs/{lithium.PLAN}/{lithium.JOB}", "PySCF 固定几何任务 JSON")])
     doc.line("操作顺序与核验要点", "h3")
     doc.items(plan["steps"], ordered=True)
     if plan["warnings"] or p["warnings"]:
@@ -779,7 +824,9 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
                 [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
             )
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
-        if result["source"] == "xtb-batch":
+        if plan["id"] == lithium.PLAN:
+            lithium_details(doc, result, p["files"])
+        elif result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
             relaxation_details(doc, result, p["files"])
@@ -906,6 +953,7 @@ def snapshot(p, refs, time):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
+    lithium.verify_project(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
         if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):

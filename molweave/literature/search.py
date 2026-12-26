@@ -67,6 +67,8 @@ def _topics(plan):
     keywords = plan.get("keywords", [])
     if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
         raise ValueError("检索词必须为字符串列表")
+    if plan.get("id") == "li-pbe0-svp":
+        return ["singlepoint"]
     if plan.get("id") == "xtb-alpb":
         return ["alpb", "singlepoint"]
     aliases = {v.casefold(): k for k, v in TOPICS.items()}
@@ -334,6 +336,7 @@ def _match(paper, topics, method, basis, plan):
         s
         for s in paper["support"]
         if (set(topics).intersection(s["topics"]) or (method == "HF" and s["method"] == "HF"))
+        and (plan.get("id") != "li-pbe0-svp" or s["method"] == "PBE0")
         and (s.get("model") == "ALPB") == alpb
         and (not s["method"].startswith("HSE06") or {"defect_states", "vacancy", "zno"} & set(topics))
     ]
@@ -343,7 +346,12 @@ def _match(paper, topics, method, basis, plan):
     direct, exact, same_basis, hits = score(step)
     cited_method = step["method"] + (" / ALPB" if alpb else "")
     level = cited_method + (" / " + step["basis"] if step["basis"] else "")
-    if not direct:
+    if plan.get("id") == "li-pbe0-svp":
+        # The catalogue verifies a PBE0 single point on a different system.
+        # Matching a method and basis alone cannot evidence this charged cluster.
+        direct = False
+        coverage, label = "candidate", "仅供参照单点方法。未核实单锂含氧簇的气相 RKS 步骤"
+    elif not direct:
         coverage, label = "candidate", "待核实，仅有方向或个别步骤相关，不作所选方法的合格证据"
     elif _analysis_step(step["method"], topics, plan):
         coverage, label = "analysis", "部分覆盖，仅支持该分析步骤，不作为所选电子结构方法或基组的证据"
