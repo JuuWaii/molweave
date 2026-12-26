@@ -1963,3 +1963,56 @@ dialog.li-cp-modal {width:min(704px,95vw)}
   .kg-energies thead th:nth-child(2) {width:30%}
   .kg-energies td:last-child {overflow-wrap:anywhere}
 }
+
+/* One set of inputs, separate research questions. */
+.page-top:has([data-act=questionsOpen]) .crumb {max-width:min(48vw,calc(92vw - 465px))}
+.q-return {max-width:1256px;padding:9px 16px;margin:14px auto 0;background:var(--aqua);color:var(--active);border-radius:10px}
+dialog.questions-modal {width:min(902px,95vw)}
+.questions-modal .stack {grid-template-columns:minmax(0,1fr);gap:14px}
+.questions-modal .row.wrap {row-gap:8px}
+.questions-modal .row.wrap>.text {min-height:30px}
+.questions-modal h3:focus {outline:0;color:var(--active)}
+.q-source,.q-method,.q-next {padding:12px 16px;border-radius:10px;background:var(--bg)}
+.q-source>p {white-space:pre-wrap;max-height:8em;overflow:auto}
+.q-source>.row {margin:3px 0;column-gap:20px}
+.q-fields {display:grid;gap:10px}
+.q-field {display:flex;align-items:center;gap:12px}
+.q-field label {flex:none;color:var(--active)}
+.q-field textarea {flex:1;line-height:1.5;padding:8px 10px}
+#questions-error {color:var(--warning)}
+#questions-error:empty {display:none}
+.q-matrix {display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.q-matrix button {display:grid;grid-template-columns:32px 1fr 1.2fr .55fr;align-items:center;gap:12px;padding:12px;text-align:left;border:1px solid var(--line);overflow-wrap:anywhere}
+.q-number {font-variant-numeric:tabular-nums;text-align:center;padding:5px 0;border-radius:8px;color:var(--active);background:var(--aqua);font-weight:600}
+.q-matrix button:is([aria-pressed=true],:hover) {background:var(--aqua);border-color:var(--teal);color:var(--active)}
+.q-matrix button[aria-pressed=true] .q-number {background:var(--active);color:var(--paper)}
+.q-matrix strong {display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.q-matrix b {font-weight:600;color:var(--active)}
+.q-matrix .q-related {color:var(--warning)}
+.q-brief>div {flex:1 1 390px}
+#q-detail h3 {scroll-margin-block-start:12px}
+.q-assumptions {color:var(--dim);font-size:13px}
+#q-detail {padding-top:18px;border-top:1px solid var(--line)}
+#q-detail label {display:block;margin:10px 0 6px;color:var(--dim);font-size:13px}
+#questions-plan {max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.q-method {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:10px 20px}
+.q-next {background:var(--aqua);color:var(--active)}
+#q-detail summary {color:var(--active)}
+#q-detail textarea {margin-top:8px}
+@media(max-width:840px){
+  .page-top:has([data-act=questionsOpen]) .crumb {max-width:85vw}
+  .page-top:has([data-act=questionsOpen]) {align-items:start;flex-direction:column;gap:12px}
+}
+@media(max-width:630px){
+  .page-top:has([data-act=questionsOpen]) .actions {justify-content:flex-start}
+  .q-matrix button {grid-template-columns:30px 1fr;gap:4px 9px;align-items:start}
+  .q-matrix button>span:nth-child(n+3) {grid-column:2}
+  .q-matrix button>span:last-child small {display:inline;margin-left:10px}
+  .q-field {display:grid;grid-template-columns:1fr auto;gap:4px}
+  .q-field textarea {grid-column:1/-1;grid-row:2}
+  .q-field .square {height:28px}
+  .q-source,.q-method,.q-next {padding:10px 12px}
+  .q-method .primary {width:100%}
+  .questions-modal .outline {padding:9px 11px;font-size:13px}
+  #questions-confirm .end {flex-direction:column;align-items:stretch}
+}

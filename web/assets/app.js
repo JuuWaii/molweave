@@ -1,6 +1,7 @@
 import { referenceTrace } from './trace.js'
 import { differenceController, differenceNotice } from './difference.js'
 import { gridController } from './grid.js'
+import { questionController } from './questions.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
@@ -62,6 +63,7 @@ const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishIm
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
+const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
 async function api(url,body,file=false) {
@@ -77,6 +79,8 @@ async function api(url,body,file=false) {
     const mime=file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
     if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==mime)
       throw Error('未返回有效的 '+(file===true?'ZIP':String(file).toUpperCase())+' 文件。')
+    if(url.endsWith('/questions/download')&&response.headers.get('content-disposition')!=='attachment; filename="MolWeave-research-plan.zip"')
+      throw Error('未收到本次研究路线简报。')
     if((file==='csv'||file==='json')&&response.headers.get('content-disposition')!==`attachment; filename="MolWeave-checklist.${file}"`)
       throw Error('未收到可下载的核对清单，请重新打开。')
     return response.blob()
@@ -122,9 +126,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(gridUI.trigger||traceUI.trigger||differenceUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(questionsUI.trigger||gridUI.trigger||traceUI.trigger||differenceUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  questionsUI.destroy()
   gridUI.destroy()
   traceUI.destroy()
   differenceUI.destroy()
@@ -175,7 +180,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -197,7 +202,7 @@ function render(keep=false) {
   scene=null
   closeModal()
   document.title=`${steps[state.step]} · 机理谱 MolWeave`
-  root.innerHTML=header()+views[state.step](state)+(state.step?`<footer class="credits">
+  root.innerHTML=header()+questionsUI.returnBanner()+views[state.step](state)+(state.step?`<footer class="credits">
     ${btn('about','MolWeave 机理谱 · MolWeave contributors · 来源与授权','info','text muted')}
     <small>非商业免费，下载、使用、修改和分发须注明来源，商用须事先另获书面许可。</small>
   </footer>`:'')
@@ -221,6 +226,7 @@ function resetDiscovery() {
   Object.assign(state,{bookDrafts:new Map(),query:null,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null,distanceDraft:null})
 }
 function fresh(example=null,fromResult=false,draftOrigin=null) {
+  questionsUI.forget()
   resetDiscovery()
   Object.assign(state,{project:null,search:null,draftOrigin,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
     example:Boolean(example)&&!fromResult,dirty:fromResult,archive:null,job:null,undo:null})
@@ -249,6 +255,7 @@ function keepSelection(p,merged=false) {
   state.archive=null
 }
 function load(p,step,keep=false,retain=false) {
+  questionsUI.onProject(p.id)
   const pending=retain?state.search:null
   const target=step===1&&state.draftOrigin?.planId
   if(!retain) resetDiscovery()
@@ -596,6 +603,7 @@ async function act(button) {
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
+  if(Object.hasOwn(questionsUI.actions,action)) return questionsUI.actions[action](button)
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)
   if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)

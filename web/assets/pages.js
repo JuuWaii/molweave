@@ -47,7 +47,8 @@ export function page(p,title,action,content) {
 
 export function plansView({project:p,focus,boot}) {
   const plans=p.plans,plan=plans[focus]
-  const structures = btn('structures','检查结构','cube','outline')
+  const structures = btn('questionsOpen','多问题规划','layers','outline','aria-haspopup="dialog"')+
+    btn('structures','检查结构','cube','outline')
   if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${go(0,'返回编辑')}</div>`)
   const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))

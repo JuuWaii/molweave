@@ -3,7 +3,7 @@ import { liCpDirection } from './li-cp.js'
 import { sceneHTML, legend, draftXYZ } from './scene.js'
 
 export const formats = {description:'文字描述',xyz:'XYZ',smiles:'SMILES',pdb:'PDB',cif:'CIF',poscar:'POSCAR'}
-const roles = {primary:'主体',complex:'复合物',fragment:'片段',reactant:'反应物',product:'产物',ts:'过渡态',reference:'参照物',surface:'表面',adsorbate:'吸附物',bulk:'体相',polymer:'聚合物',macromolecule:'大分子'}
+export const roles = {primary:'主体',complex:'复合物',fragment:'片段',reactant:'反应物',product:'产物',ts:'过渡态',reference:'参照物',surface:'表面',adsorbate:'吸附物',bulk:'体相',polymer:'聚合物',macromolecule:'大分子'}
 const examples = {
   description:'可先描述体系、环境或构型，无需坐标即可比较建模路线。',
   xyz:'第一行原子数，第二行注释，随后每行填写元素和 x y z 坐标（Å）',

@@ -126,6 +126,10 @@ test('foreign k-point receipts are isolated from real-space runs, earlier versio
   for(const k of ['run_id','snapshot_id','created_at']) delete view[k]
   const valid=x=>validImportPreview(p,x,origin.archive_sha256,true)
   assert.ok(valid(view))
+  assert.ok(valid({...view,origin:{...origin,archive_version:'0.28.0'}}))
+  assert.ok(valid({...view,origin:{...origin,run_version:'0.28.0',archive_version:'0.28.0'}}))
+  assert.ok(!valid({...view,origin:{...origin,run_version:'0.28.0'}}))
+  assert.ok(!valid({...view,origin:{...origin,archive_version:'0.29.0'}}))
   assert.ok(!validImportPreview(p,view,origin.archive_sha256))
   assert.match(importReviewHTML(view,p.structures[0],true),/三份计算输入完全相同/)
   const earlier={...origin,run_version:'0.26.0'}
