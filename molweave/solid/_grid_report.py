@@ -7,7 +7,9 @@ from decimal import Decimal, localcontext
 from hashlib import sha256
 
 from ._grid_log import UNVERIFIED, check_point
+from ._grid_replay import check_sample
 from ._grid_setup import EDGES, POINTS, fingerprint_of
+from ._kpoints import K_FIELDS, K_FORMAT, PAIRS, TARGETS
 
 # CODATA 2022. The same bohr is used in MolWeave's xTB workers.
 EV_PER_EH = Decimal("27.211386245981")
@@ -30,7 +32,18 @@ def _csv(header, rows):
     return text.getvalue().encode("utf-8")
 
 
-def evaluate(point, payload, log, diag, outcome, previous, *, preserve_cell_failure=False):
+def evaluate(
+    point,
+    payload,
+    log,
+    diag,
+    outcome,
+    previous,
+    *,
+    preserve_cell_failure=False,
+    sample=None,
+    history=None,
+):
     """A failed run stays failed even if the engine printed apparent final values."""
     if (outcome == "skipped") != bool(previous and previous[-1]["status"] != "success"):
         raise ValueError("网格实验运行顺序异常。")
@@ -39,6 +52,11 @@ def evaluate(point, payload, log, diag, outcome, previous, *, preserve_cell_fail
     if outcome == "exited":
         version = previous[0]["version"] if previous else None
         data, reason = check_point(payload, log, diag, version)
+        if data and sample is not None:
+            try:
+                check_sample(data, payload, log, diag, sample, history)
+            except (ValueError, IndexError, KeyError, ArithmeticError):
+                data, reason = None, "k 点采样、电子数、程序来源或串行日志与本批次不符。"
         # v0.19 misread B/C atoms as duplicate lattice axes and stopped at a.
         # Keep that exact *failed* local receipt inspectable. This never upgrades
         # a point, changes a new run, or authorizes an external batch.
@@ -51,11 +69,12 @@ def evaluate(point, payload, log, diag, outcome, previous, *, preserve_cell_fail
     status = "success"
     if reason:
         status = outcome if outcome in ("cancelled", "skipped") else "failed"
-    cut, rel = POINTS[point]
+    cut, rel = (500, 60) if sample is not None else POINTS[point]
     return {
         "id": point,
         "cutoff_ry": cut,
         "rel_cutoff_ry": rel,
+        **(sample or {}),
         "status": status,
         "energy_eh": float(data["energy_eh_printed"]) if data else None,
         "message": reason or "SCF 已收敛，正常结束，原子顺序与力表已核对。",
@@ -73,13 +92,13 @@ def _forces_csv(elements, record):
     return _csv("atom element fx_eh_per_bohr fy_eh_per_bohr fz_eh_per_bohr", rows)
 
 
-def _differences(records, elements):
+def _differences(records, elements, *, sampling):
     # Subtract the decimal digits printed by CP2K before rounding summary fields to JSON floats.
     by_id = {r["id"]: r for r in records}
     comparisons, details = [], []
     with localcontext() as ctx:
         ctx.prec = 60
-        for src, dst in EDGES:
+        for src, dst in PAIRS if sampling else EDGES:
             a, b = by_id[src], by_id[dst]
             delta = Decimal(b["energy_eh_printed"]) - Decimal(a["energy_eh_printed"])
             mev = delta * EV_PER_EH * 1000 / len(elements)
@@ -100,7 +119,9 @@ def _differences(records, elements):
                 {
                     "from": src,
                     "to": dst,
-                    "parameter": "CUTOFF" if a["cutoff_ry"] != b["cutoff_ry"] else "REL_CUTOFF",
+                    "parameter": "KPOINTS"
+                    if sampling
+                    else ("CUTOFF" if a["cutoff_ry"] != b["cutoff_ry"] else "REL_CUTOFF"),
                     "delta_mev_per_atom": float(mev),
                     "max_force_delta_ev_a": float(maximum),
                     "atom": atom,
@@ -110,11 +131,26 @@ def _differences(records, elements):
     return comparisons, details
 
 
-def report(plan, decks, records, hashes, timeout):
+def _sample_row(r):
+    return [
+        r["id"],
+        r["cutoff_ry"],
+        r["rel_cutoff_ry"],
+        *r["k_mesh"],
+        r["target_spacing_inv_a"],
+        *r["spacing_inv_a"],
+        r["nominal_points"],
+        r["status"],
+        r.get("energy_eh_printed"),
+        r.get("scf_steps"),
+    ]
+
+
+def report(plan, decks, records, hashes, timeout, sampling=False):
     """Build derived files from checked inputs, actual process outcomes and reparsed logs."""
-    if [r["id"] for r in records] != list(POINTS):
-        raise ValueError("网格实验须按顺序提供完整的四行记录。")
-    deck = decks["a"].decode().splitlines()
+    if [r["id"] for r in records] != list(TARGETS if sampling else POINTS):
+        raise ValueError("网格实验须按顺序提供全部记录。")
+    deck = decks["b" if sampling else "a"].decode().splitlines()
     elements = [
         s.split()[0] for s in deck[deck.index("      UNIT angstrom") + 1 : deck.index("    &END COORD")]
     ]
@@ -129,28 +165,46 @@ def report(plan, decks, records, hashes, timeout):
         "本实验固定几何、晶胞、基组、赝势、泛函与 k 点。不能据此确认基组或 k 点收敛、结构稳定性与机理。",
         "仅适用于非磁性、非金属和整数占据假设。高对称晶胞的力可能接近零，仍需检查能量及目标性质。",
     ]
+    if sampling:
+        messages = {
+            "success": "三档 k 点采样均通过核验。差值只反映本晶胞在三档取样下的变化。",
+            "failed": "三档 k 点采样未完整通过核验，不计算差值。请检查失败档的日志。",
+            "cancelled": "本批 k 点采样已取消，不计算差值。",
+        }
+        warnings = [
+            "固定几何、晶胞、基组、赝势、泛函与 500/60 Ry 实空间网格。仅适用于非磁性、非金属、整数占据体相。",
+            "名义点数是三方向网格的乘积。程序实际使用的不可约点数可能不同。三方向均为奇数时网格包含 Γ 点。",
+            "变化可能非单调。细档仅作对照，不能据此判定 k 点、实空间网格或基组收敛、相稳定性或机理。",
+        ]
     if any(r["stderr_sha256"] for r in records):
         warnings.append("程序有标准错误输出，请查看对应点的 stderr.txt。")
-    fields = "id cutoff_ry rel_cutoff_ry status energy_eh scf_steps"
-    files["points.csv"] = _csv(
-        fields,
-        (
-            [
-                r["id"],
-                r["cutoff_ry"],
-                r["rel_cutoff_ry"],
-                r["status"],
-                r.get("energy_eh_printed"),
-                r.get("scf_steps"),
-            ]
-            for r in records
-        ),
-    )
+    if sampling:
+        fields = (
+            "id cutoff_ry rel_cutoff_ry k_a k_b k_c target_spacing_inv_a "
+            "spacing_a_inv_a spacing_b_inv_a spacing_c_inv_a nominal_points status energy_eh scf_steps"
+        )
+        files["points.csv"] = _csv(fields, map(_sample_row, records))
+    else:
+        fields = "id cutoff_ry rel_cutoff_ry status energy_eh scf_steps"
+        files["points.csv"] = _csv(
+            fields,
+            (
+                [
+                    r["id"],
+                    r["cutoff_ry"],
+                    r["rel_cutoff_ry"],
+                    r["status"],
+                    r.get("energy_eh_printed"),
+                    r.get("scf_steps"),
+                ]
+                for r in records
+            ),
+        )
     for r in records:
         if r["status"] == "success":
             files[r["id"] + "/forces.csv"] = _forces_csv(elements, r)
     if status == "success":
-        comparisons, details = _differences(records, elements)
+        comparisons, details = _differences(records, elements, sampling=sampling)
         cols = "from to parameter delta_mev_per_atom max_force_delta_ev_a atom element"
         files["comparisons.csv"] = _csv(cols, ([c[k] for k in cols.split()] for c in comparisons))
         files["force-deltas.csv"] = _csv(
@@ -167,6 +221,7 @@ def report(plan, decks, records, hashes, timeout):
                     "id",
                     "cutoff_ry",
                     "rel_cutoff_ry",
+                    *(K_FIELDS if sampling else ()),
                     "status",
                     "energy_eh",
                     "energy_eh_printed",
@@ -190,7 +245,7 @@ def report(plan, decks, records, hashes, timeout):
     document = {
         **summary,
         "points": exported,
-        "format": "molweave-cp2k-grid-v1",
+        "format": K_FORMAT if sampling else "molweave-cp2k-grid-v1",
         "plan_id": plan["id"],
         "system_id": "s1",
         "method": plan["method"],
@@ -219,7 +274,7 @@ def report(plan, decks, records, hashes, timeout):
     document["record_sha256"] = sha256(
         json.dumps(document, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     ).hexdigest()
-    files["grid.json"] = (
+    files["kpoints.json" if sampling else "grid.json"] = (
         json.dumps(document, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True) + "\n"
     ).encode()
     return summary, files

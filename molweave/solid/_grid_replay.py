@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from ._grid_log import _stamp
 from ._grid_setup import fingerprint_of
+from ._kpoints import K_FORMAT, K_TIMEOUT, check_sampling
 from ._log import _real
 
 # Text passed to the parsers must have unambiguous physical lines. In particular,
@@ -29,6 +30,13 @@ _FILES = {
     "GLOBAL| Basis set file name ": "BASIS_MOLOPT",
     "GLOBAL| Potential file name ": "GTH_POTENTIALS",
 }
+_K_CONTROLS = (
+    "BRILLOUIN| K-point scheme ",
+    "BRILLOUIN| K-Point point group symmetrization ",
+    "BRILLOUIN| Accuracy in Symmetry determination ",
+    "BRILLOUIN| Wavefunction type ",
+    "BRILLOUIN| Number Weight X Y Z",
+)
 
 
 def _text(stream):
@@ -39,13 +47,13 @@ def _text(stream):
         raise ValueError
 
 
-def check_external(metadata, decks, files):
+def check_external(metadata, decks, files, *, sampling=False):
     """Fail cheaply on incompatible receipts before reparsing any iteration or force table."""
     points = metadata["points"]
     if (
-        metadata["format"] != "molweave-cp2k-grid-v1"
+        metadata["format"] != (K_FORMAT if sampling else "molweave-cp2k-grid-v1")
         or metadata["status"] != "success"
-        or metadata["timeout_s"] != 1200
+        or metadata["timeout_s"] != (K_TIMEOUT if sampling else 1200)
         or metadata["point_timeout_s"] != 300
         or metadata["fingerprint"] != fingerprint_of(metadata["engine_sha256"])
         or not isinstance(points, list)
@@ -64,11 +72,12 @@ def check_external(metadata, decks, files):
             or saved["stderr_sha256"] != (sha256(diag).hexdigest() if diag else None)
         ):
             raise ValueError
-        _text(log)
-        _text(diag)
+        if not sampling:  # k-point streams are checked on both local and external paths.
+            _text(log)
+            _text(diag)
 
 
-def _signature(lines, record):
+def _signature(lines, record, *, sampling):
     """Compare echoed build, settings and host across points, without returning private fields."""
     signature = sha256()
     endpoints = {}
@@ -76,6 +85,9 @@ def _signature(lines, record):
     pw_levels = []
     for raw in lines:
         line = " ".join(raw.split())
+        if sampling and line.startswith("BRILLOUIN| ") and not line.startswith(_K_CONTROLS):
+            # The per-deck mesh and weighted list vary. Keep comparing the fixed controls.
+            continue
         if line.startswith(_FIXED) and not line.startswith("GLOBAL| Project name "):
             signature.update((line + "\n").encode())
             for key, expected in _FILES.items():
@@ -109,22 +121,34 @@ def _signature(lines, record):
     return signature.digest()
 
 
+def _sequence(record, lines, history, *, sampling):
+    """Compare serial process times and stable metadata without persisting host information."""
+    evidence = record["evidence_lines"]
+    start = _stamp(lines[evidence["start"] - 1], "PROGRAM STARTED AT")
+    end = _stamp(lines[evidence["end"] - 1], "PROGRAM ENDED AT")
+    signature = _signature(lines, record, sampling=sampling)
+    if (
+        (history and (signature != history[0][2] or start < history[-1][1]))
+        or (end - start).total_seconds() > 300
+        or (history and (end - history[0][0]).total_seconds() > (K_TIMEOUT if sampling else 1200))
+        or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", record["version"])
+    ):
+        raise ValueError
+    history.append((start, end, signature))
+
+
 def check_batch(records, files):
     """The four isolated processes must be consistent with one serial, time-limited run."""
-    first = last = signature = None
+    history = []
     for record in records:
         lines = files[record["id"] + "/output.out"].decode().splitlines()
-        evidence = record["evidence_lines"]
-        start = _stamp(lines[evidence["start"] - 1], "PROGRAM STARTED AT")
-        end = _stamp(lines[evidence["end"] - 1], "PROGRAM ENDED AT")
-        first = first or start
-        current = _signature(lines, record)
-        if (
-            (signature is not None and current != signature)
-            or (last is not None and start < last)
-            or (end - start).total_seconds() > 300
-            or (end - first).total_seconds() > 1200
-            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", record["version"])
-        ):
-            raise ValueError
-        signature, last = current, end
+        _sequence(record, lines, history, sampling=False)
+
+
+def check_sample(data, payload, log, diag, sample, history):
+    """Fail before running a denser mesh if the previous log is contradictory."""
+    _text(log)
+    _text(diag)
+    lines = log.decode().splitlines()
+    check_sampling(lines, payload, sample)
+    _sequence({**data, "cutoff_ry": 500}, lines, history, sampling=True)
