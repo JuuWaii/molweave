@@ -738,6 +738,8 @@ pandoc paper.md --citeproc --bibliography=bibliography.csl.json -o paper.docx
 
 ### 三种用途分开保存
 
+三类选集都沿用当前题录的发表日期精度和已知语种，包括人工新建、校补和跨项目复用的普通书目。年份写入 RIS `PY` 和 ENW `%D`。与年份一致的有效年月或年月日另写入 `DA` 和 `%8`，例如 `2022-11` 或 `2022-11-07`。仅有年、日期无效或年份冲突时只保留年。明确的中文或英文写入 `LA` 和 `%G`（`zh` 或 `en`）。CSL-JSON 使用 `issued.date-parts` 和 `language`。这些字段不改变核验资格。
+
 | 用途 | 选择和规则 | 文件 |
 | --- | --- | --- |
 | 正式参考文献 | 近两年、方法证据、SCIE 与所选分区同时满足，且已明确勾选 | RIS、ENW 和 `references/references.csl.json` |
