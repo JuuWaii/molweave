@@ -10,6 +10,8 @@ from decimal import Decimal
 
 from ._log import _ENERGY, _FATAL, _UNCONVERGED, _real, parse_cp2k_log
 
+UNVERIFIED = "日志不完整或与本点的项目、网格、晶胞、原子顺序、方法或力表不符。"
+
 
 def _one(lines, prefix):
     found = [line[len(prefix) :].strip() for line in lines if line.startswith(prefix)]
@@ -24,13 +26,38 @@ def _close(tokens, values, tolerance):
     )
 
 
+def _cell_vectors(deck):
+    import numpy as np
+
+    # Only the canonical three rows inside SUBSYS/CELL describe lattice axes.
+    # In COORD, B and C name atoms and can occur any number of times.
+    sections = ("&SUBSYS", "&CELL", "&END CELL", "&COORD", "&END COORD", "&END SUBSYS")
+    if [s for s in deck if s.startswith(sections)] != list(sections):
+        raise ValueError
+    start = deck.index("&CELL")
+    if (
+        deck[start - 1] != "&SUBSYS"
+        or deck[start + 1] != "PERIODIC XYZ"
+        or deck[start + 5 : start + 8] != ["&END CELL", "&COORD", "UNIT angstrom"]
+    ):
+        raise ValueError
+    vectors = {}
+    for axis, row in zip("abc", deck[start + 2 : start + 5], strict=True):
+        label, x, y, z = row.split()
+        if label != axis.upper():
+            raise ValueError
+        vectors[axis] = list(map(_real, (x, y, z)))
+    if np.dot(vectors["a"], np.cross(vectors["b"], vectors["c"])) <= 0:
+        raise ValueError
+    return vectors
+
+
 def _structure(lines, deck, atoms):
     from molweave.chemistry.context import Z
     from molweave.chemistry.periodic import VALENCE
 
-    for axis in "abc":
+    for axis, target in _cell_vectors(deck).items():
         vector = _one(lines, f"CELL| Vector {axis} [angstrom]:").split()
-        target = [float(v) for v in _one(deck, axis.upper() + " ").split()]
         if (
             len(vector) != 6
             or vector[3:5] != [f"|{axis}|", "="]
@@ -227,4 +254,4 @@ def check_point(payload, log, diag, version):
             "evidence_lines": parsed["evidence_lines"],
         }, ""
     except (ArithmeticError, ValueError, IndexError, KeyError, TypeError, AttributeError):
-        return None, "日志不完整或与本点的项目、网格、晶胞、原子顺序、方法或力表不符。"
+        return None, UNVERIFIED

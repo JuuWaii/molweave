@@ -6,7 +6,7 @@ import json
 from decimal import Decimal, localcontext
 from hashlib import sha256
 
-from ._grid_log import check_point
+from ._grid_log import UNVERIFIED, check_point
 from ._grid_setup import EDGES, POINTS, fingerprint_of
 
 # CODATA 2022. The same bohr is used in MolWeave's xTB workers.
@@ -30,7 +30,7 @@ def _csv(header, rows):
     return text.getvalue().encode("utf-8")
 
 
-def evaluate(point, payload, log, diag, outcome, previous):
+def evaluate(point, payload, log, diag, outcome, previous, *, preserve_cell_failure=False):
     """A failed run stays failed even if the engine printed apparent final values."""
     if (outcome == "skipped") != bool(previous and previous[-1]["status"] != "success"):
         raise ValueError("网格实验运行顺序异常。")
@@ -39,6 +39,13 @@ def evaluate(point, payload, log, diag, outcome, previous):
     if outcome == "exited":
         version = previous[0]["version"] if previous else None
         data, reason = check_point(payload, log, diag, version)
+        # v0.19 misread B/C atoms as duplicate lattice axes and stopped at a.
+        # Keep that exact *failed* local receipt inspectable. This never upgrades
+        # a point, changes a new run, or authorizes an external batch.
+        if preserve_cell_failure and data and point == "a":
+            coords = payload.split(b"UNIT angstrom\n", 1)[1].split(b"&END COORD", 1)[0]
+            if any(row.strip().startswith((b"B ", b"C ")) for row in coords.splitlines()):
+                data, reason = None, UNVERIFIED
     else:
         data, reason = None, FAILURES[outcome]
     status = "success"

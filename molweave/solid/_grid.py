@@ -213,7 +213,15 @@ def _rebuild(project, plan, files, *, external):
         if diag:
             rebuilt[point + "/stderr.txt"] = diag
         outcome = "exited" if external else saved["execution"]
-        record = evaluate(point, deck, log, diag, outcome, records)
+        record = evaluate(
+            point,
+            deck,
+            log,
+            diag,
+            outcome,
+            records,
+            preserve_cell_failure=not external and saved["status"] == "failed",
+        )
         if external and record["status"] != "success":
             raise ValueError
         records.append(record)
