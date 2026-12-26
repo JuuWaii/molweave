@@ -165,3 +165,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.18.0 文献核对清单
 
 `csl_libraries.checklist` 沿用水二聚体方案和两条无 DOI 的中英练习题录。比较服务端两套严格资格、已保存勾选、正式 CSL-JSON、清单 JSON 与 CSV。核对重启后旧清单不可下载、普通选集不串入严格文献、清单不含项目标识和凭据。`MW_WEB_CHECKLIST=1` 独立覆盖清单筛选、原文核对与撤回、未保存改动、分页、下载及窄屏。使用本机示例和合成分区数据，无需联网或启动模拟器。
+
+## 0.19.0 CP2K 网格敏感性
+
+`cp2k_grid.exercise` 和 `restored` 在便携包内用“晶体硅”验证 PBE / PBE-D3 独立输入、固定网格、校验、署名、未配置引擎拦截、重启后旧授权失效与重新下载一致。`MW_WEB_GRID=1` 的浏览器测试使用合成文本覆盖提交、异常、取消、重验和归档。`tests/solid/grid_fixture.py` 仅从源码包核对后放入隔离测试目录，绝不随应用安装。上述测试不提供真实 CP2K 计算精度或平台兼容性证据。

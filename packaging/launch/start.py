@@ -282,6 +282,22 @@ def check_lithium():
         raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
 
 
+def check_grid():
+    """Validate four generated decks, never execute or probe a configured CP2K program."""
+    from copy import deepcopy
+
+    from molweave import solid, workflow
+    from molweave.examples import EXAMPLES
+
+    sample = next(x for x in EXAMPLES if x["name"] == "晶体硅")
+    project = example_project(deepcopy(sample), "cp2k-pbe")
+    decks = solid.grid_inputs(project, workflow.selected(project))
+    for key, cut, rel in (("a", 500, 60), ("b", 650, 60), ("c", 500, 80), ("d", 650, 80)):
+        block = f"      CUTOFF {cut}\n      REL_CUTOFF {rel}\n".encode()
+        if block not in decks[key] or b"RUN_TYPE ENERGY_FORCE" not in decks[key]:
+            raise RuntimeError("CP2K 网格输入自检失败，请核对便携包。")
+
+
 def check():
     from io import BytesIO
 
@@ -367,6 +383,10 @@ def check():
         literature.review_reference,
         literature.search_literature,
         solid.capabilities,
+        solid.grid_inputs,
+        solid.grid_capability,
+        solid.run_grid,
+        solid.verify_grid,
         visual.run_pymol,
     )
     if not all(map(callable, functions)) or not (ROOT / "web/index.html").is_file():
@@ -385,6 +405,7 @@ def check():
     check_terms()
     check_neighbors()
     check_lithium()
+    check_grid()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

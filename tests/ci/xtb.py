@@ -120,9 +120,10 @@ def browser_checks(root, bundles, commit, interpreter):
         "MW_WEB_XTB_PYTHON": str(interpreter),
         "LANG": "C.UTF-8",
     }
-    fixture = Path("tests/solid/crystal-a-pbe.txt")
-    (app / fixture.parent).mkdir(parents=True)
-    shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
+    fixtures = [Path("tests/solid/crystal-a-pbe.txt"), Path("tests/solid/grid_fixture.py")]
+    for fixture in fixtures:
+        (app / fixture.parent).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
     scripts = HERE.parents[1] / "web/tests"
     for name in (
         "offline_service.py",
@@ -142,12 +143,13 @@ def browser_checks(root, bundles, commit, interpreter):
         "neighbors.cjs",
         "neighbor-structure.cjs",
         "checklist.cjs",
+        "grid.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
     ):
         shutil.copyfile(scripts / name, tests / name)
-    check_browser_inputs(app, bundles, commit, target, [app / fixture, *tests.iterdir()])
+    check_browser_inputs(app, bundles, commit, target, [*(app / f for f in fixtures), *tests.iterdir()])
     # Each optional branch returns early. Keep the default and every branch independent.
     for script, options, flags in (
         ("referrer.cjs", ["chromium"], {"MW_WEB_FIXTURE": "1"}),
@@ -169,6 +171,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_NEIGHBORS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_NEIGHBOR_STRUCTURE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CHECKLIST": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_GRID": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

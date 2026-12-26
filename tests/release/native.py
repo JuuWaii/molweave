@@ -570,6 +570,10 @@ def exercise(root, version, xtb_python):
             trajectory.check_neighbor_structure(second, sampled_trajectory)
         if series >= (0, 18):
             prior_checklist = csl_libraries.checklist(second, citations)
+        if series >= (0, 19):
+            import cp2k_grid
+
+            grids = cp2k_grid.exercise(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -599,6 +603,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.restored(third, citations, archive_for)
             if series >= (0, 18):
                 csl_libraries.checklist(third, citations, prior_checklist)
+            if series >= (0, 19):
+                cp2k_grid.restored(third, grids)
             if series >= (0, 14):
                 trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:
