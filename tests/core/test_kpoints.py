@@ -307,8 +307,8 @@ def test_recomputed_checksums_do_not_authorize_altered_records(service, engine, 
     _, dest, p = start(service, "poscar", PLAN)
     before = snapshot(tmp_path / p["id"])
     meta = json.loads(original["manifest.json"])
-    assert grid_import.KPOINT_VERSIONS[0] == "0.27.0"
-    assert grid_import.KPOINT_VERSIONS[-1] == __version__
+    last = int(__version__.split(".")[1])
+    assert grid_import.KPOINT_VERSIONS == tuple(f"0.{minor}.0" for minor in range(27, last + 1))
     for change in (
         {"version": "0.26.0"},
         {"kind": "cp2k-grid-results"},
