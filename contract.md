@@ -1,6 +1,12 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.17.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.18.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.18.0 · 文献核对清单
+
+- 本机同源带会话令牌 `POST /api/projects/{pid}/references/checklist`，严格 JSON `{"plan_id":"binding-wb97xd"}`。只读当前方案及已保存的正式筛选/勾选，返回 `snapshot_id, as_of, window_start, plan, saved_filter, software, summary, notes, rows`。无题录返回空列表。不得传查询参数、密钥、未保存选集或重复 JSON 键，正文最多 4 KiB。
+- 服务器按本机同一日期重算 `workflow.reference_state`，将各行分别提交 `matching_references` 核对 JCR JIF Q1/Q2、中科院大类 1/2 区及已保存档位。`eligible.{jcr,cas,saved}` 为这三项，`selected` 表示存盘的严格勾选，过期仍保留标记。普通独立题录以 `ordinary_only` 标识，均不参与严格筛选。校补副本与原始题录只计原始条目。`summary` 中 `total,jcr,cas,both,saved,selected,selected_valid,selected_invalid` 均按题录计数，`issues` 各缺项可重叠。
+- `POST /api/projects/{pid}/references/checklist/download` 接收同一 `plan_id`、`snapshot_id` 及 `format`（`csv` 或 `json`）。附件 `MolWeave-checklist.csv` 或 `MolWeave-checklist.json` 包含整份清单，按白名单重建，去掉本机内部编号、私人核对自由文本和受信表原始来源。CSV 带 UTF-8 BOM，保护公式前缀。服务仅保留最近 128 个清单的短期摘要，10 分钟内可分别下载。重启、跨日、变更来源或选择后 409，空清单下载 404。无联网、计算或隐式 AI。与单次执行授权、严格和普通勾选、既有报告和文库文件分离。
 
 ## 0.17.0 · 单个原始帧的近邻结构
 

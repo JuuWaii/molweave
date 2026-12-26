@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.17.0 查看原帧近邻结构**　在轨迹上找到近邻数量不变、原子却有更替的帧，旋转查看哪些原子进入或离开范围，按当前视角导出图像。[用聚醚锂三帧试算](#按距离统计近邻)
+**0.18.0 文献核对清单**　想知道哪些论文能引用、哪些只支持部分步骤、其余还缺什么？在本机对照方案与论文的方法、基组和两套分区，下载整份 CSV 或 JSON。[从水二聚体开始](#文献核对清单)
+
+**查看原帧近邻结构**　在轨迹上找到近邻数量不变、原子却有更替的帧，旋转查看哪些原子进入或离开范围，按当前视角导出图像。[用聚醚锂三帧试算](#按距离统计近邻)
 
 **中英检索词助手**　用中文查期刊没有结果时，可以先在本机核对英文表达，保留刊名和日期，改好一行再预览。无需 AI 或密钥。[试改《有机化学》的主题词](#中英检索词助手)
 
@@ -65,11 +67,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.17.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.18.0。
 
-> 本工作使用 MolWeave 机理谱 0.17.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.18.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.17.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.18.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -321,6 +323,23 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - 常规模拟默认上限 300 秒，局部松弛上限 600 秒，VMD 和 PyMOL 每个结构 120 秒。较重的任务可下载输入在适合的计算环境运行。引擎隔离工作目录不能代替操作系统级沙箱。
 
 ## 题录和 EndNote
+
+### 文献核对清单
+
+在示例库选“水二聚体”，生成方案并选“含色散的几何与振动”（`wB97XD / 6-31++G(d,p)`）。进入“文献与导出”，点“文献核对清单”。无需运行模拟或联网。
+
+1. **看实际步骤。** 在清单内搜索 DOI，展开题录查看原文定位、采用的方法和基组、覆盖范围与限制。下表按 2026-12-26 本机日期、内置证据、无外加分区表核对。两篇都可用于讨论指定的方法步骤，仍要核对体系和计算条件。
+
+   | 题录 | 论文与所选方案的关系 | JCR JIF 数据年 2025 | 中科院大类 2025 |
+   | --- | --- | --- | --- |
+   | [Molecules · 10.3390/molecules30234525](https://doi.org/10.3390/molecules30234525) | 所列步骤的方法和基组相同，研究的分子不同 | Chemistry, Multidisciplinary 和 Biochemistry & Molecular Biology 均为 Q2 | 化学 3 区，未达 1/2 区 |
+   | [Nature Communications · 10.1038/s41467-025-58313-4](https://doi.org/10.1038/s41467-025-58313-4) | 同用 wB97XD，论文列出 6-31G(d) / 6-31G(d,p)，基组不同 | Multidisciplinary Sciences Q1 | 综合性期刊 1 区 |
+
+2. **找出缺口。** 点“两者均符合”看同一题录在两套体系下都合格的交集。按“待补项”或“证据类型”查缺日期、方法、SCIE 或分区依据的记录。每条可有多个原因，按原因统计的篇数会重叠。可从明细回到原条目，符合条件的候选可按原流程核对原文。手工录入和跨项目复用的普通副本不参与严格核验。若已有原题录，普通校补副本不另计，也不替换原证据。
+3. **核对勾选。** 两套体系各按 1/2 区独立统计。“符合保存条件”应用已保存的体系和档位，“已保存勾选”只计已保存的严格选择。未保存的页面改动和一般文库勾选不改变清单。跨日后有失效项时，先核对、重新保存再导出严格文库。动态时间窗会改变资格，旧报告保留其生成时的快照。
+4. **下载整份清单。** CSV 为带 BOM 的 UTF-8，JSON 保留逐学科分区和全部待补项。两者都含当前方案全部题录，包括未选项。清单内的搜索和筛选只影响显示。下载时重新核对项目、日期和选择。服务重启、项目修改或超过 10 分钟请重开清单。无题录时不生成空文件。
+
+清单是独立核对记录，不改变原报告 ZIP 或 EndNote 文库。用户原文核对的自由文本、受信表原始出处、项目名称、结构、检索词和授权信息均不随清单分享。文件仍含题名、DOI、学科、方案方法和软件署名，可能透露研究方向，分享前请检查。清单只覆盖本项目当前方案已收集的题录，缺少证据不能推出没有相关研究。
 
 ### 检索与中文导入
 
