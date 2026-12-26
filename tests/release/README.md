@@ -149,3 +149,7 @@ python -I -B tests/release/native.py dist/bundles
 重启并撤去引擎后，`trajectory.check_li_draft` 对无计算的轨迹验证拒绝逻辑。若指定独立 xTB，还会从实算的三帧批次按原始帧 3、1、2 逐一取草稿，比对 SHA-256，并用其中一帧另建 PBE0 项目。检查新项目未继承授权或结果、缺 PySCF 时只能预览、未实算记录不能参与对照，旧项目读取不变。
 
 浏览器入口测试用 `MW_WEB_LI_COMPARISON=1`。同时配置两个本机解释器并授权 `MOLWEAVE_TEST_XTB=1` 和 `MOLWEAVE_TEST_PYSCF=1` 时，`tests/core/test_li_comparison.py` 另以小水合锂簇实算，撤去引擎后检查两帧子集、单次下载与篡改拒绝。标准便携版无需捆绑 PySCF。
+
+## 0.15.0 本机中英检索词
+
+发行件重启后，`project_guards.check_terms` 读取随包词表并核对中英词对、扩展项、刊名、刊号及缩写边界。对国内期刊 Crossref 做两次本机预览，检查只有主题词变化，拒绝旧票据与未授权请求，核对项目未被改写。浏览器回归用 `MW_WEB_TERMS=1`。该检查不联系索引，也不验证实时命中数。

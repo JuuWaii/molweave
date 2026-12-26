@@ -97,6 +97,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/domestic-dates.cjs").is_file()
         assert (cwd / "web/tests/lithium.cjs").is_file()
         assert (cwd / "web/tests/li-comparison.cjs").is_file()
+        assert (cwd / "web/tests/terms.cjs").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
             "MW_WEB_FIXTURE",
@@ -112,6 +113,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_DATES",
             "MW_WEB_LITHIUM",
             "MW_WEB_LI_COMPARISON",
+            "MW_WEB_TERMS",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -133,6 +135,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_DATES": "1"}),
         ("workflows.cjs", {"MW_WEB_LITHIUM": "1"}),
         ("workflows.cjs", {"MW_WEB_LI_COMPARISON": "1"}),
+        ("workflows.cjs", {"MW_WEB_TERMS": "1"}),
     ]
 
 
@@ -156,6 +159,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/domestic-dates.cjs",
         "web/tests/lithium.cjs",
         "web/tests/li-comparison.cjs",
+        "web/tests/terms.cjs",
     ],
 )
 @pytest.mark.parametrize(

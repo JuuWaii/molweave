@@ -562,6 +562,8 @@ def exercise(root, version, xtb_python):
             project_guards.check_domestic_dates(second, reading)
         if series >= (0, 13):
             project_guards.check_lithium(second, archive_for)
+        if series >= (0, 15):
+            project_guards.check_terms(second, reading)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

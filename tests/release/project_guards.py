@@ -282,3 +282,50 @@ def check_lithium(client, archive_for):
         assert "10.1063/1.478522" in archive.read("report.md").decode()
         assert json.loads(archive.read("metadata/evidence.json")) == []
     print("Gas-phase single-Li RKS input, no PySCF, single-use consent and archive OK")
+
+
+def check_terms(client, original):
+    """Use the packaged vocabulary, then verify an ordinary, unexecuted search request."""
+    request = client.request
+    terms = ["有机化学", "羰基 氧化加成"]
+    endpoint = "/api/terms/suggest"
+    catalog = request("/api/terms")
+    assert any(e["en"] == "diglyme" and e["zh"] == "二甘醇二甲醚" for e in catalog["entries"])
+    for extra in ({"online": True}, {"use_openalex_key": True}, {"project_id": original["id"]}):
+        request(endpoint, {"terms": terms, **extra}, expected=422)
+    request(endpoint, {"terms": terms}, origin="null", expected=403)
+    hints = request(endpoint, {"terms": terms + ["CO", "Co", "氢键", "0253-2786"]})
+    assert set(hints) == {"version", "rows", "warnings"} and hints["version"] == catalog["version"]
+    rows = hints["rows"]
+    assert [r["index"] for r in rows] == list(range(6))
+    assert all(not rows[i]["suggestions"] and rows[i]["reason"] for i in (0, 2, 3, 5))
+    assert {x["kind"] for x in rows[4]["suggestions"]} == {"equivalent", "related"}
+    first = next(x["text"] for x in rows[1]["suggestions"] if x["kind"] == "equivalent")
+    assert first == "carbonyl oxidative addition"
+
+    path = "/api/projects/" + original["id"]
+    search = path + "/literature"
+    args = {
+        "plan_id": original["selected_plan_id"],
+        "terms": terms,
+        "sources": ["cn_crossref"],
+        "page": 2,
+        "limit": 6,
+        "date_from": "2025-01-01",
+        "date_to": "2026-12-24",
+        "include_partial_dates": True,
+    }
+    old = request(search + "/preview", args)
+    edited = dict(args, terms=[terms[0], first])
+    fresh = request(search + "/preview", edited)
+    assert fresh["terms"] == edited["terms"]
+    assert old["preview_id"] != fresh["preview_id"] and len(fresh["queries"]) == 1
+    before = old["queries"][0]["params"]
+    params = fresh["queries"][0]["params"]
+    assert params == {**before, "query.title": first}
+    assert "issn:0253-2786" in params["filter"] and int(params["offset"]) == 6
+    payload = dict(edited, online=True, consent=True, preview_id=old["preview_id"])
+    request(search, payload, expected=409)
+    request(search, dict(payload, consent=False, preview_id=fresh["preview_id"]), expected=403)
+    assert request(path) == original
+    print("Local bilingual terms, original journal, no implicit search or inherited consent OK")

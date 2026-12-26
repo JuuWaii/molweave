@@ -182,6 +182,22 @@ def check_domestic_dates():
         raise RuntimeError("国内期刊日期范围自检失败，请核对发行包。")
 
 
+def check_terms():
+    """Exercise the bundled dictionary and both directions without a project or network."""
+    import json
+
+    from molweave import term_helper
+
+    terms = ["羰基 氧化加成", "carbonyl oxidative addition", "有机化学", "Co"]
+    result = term_helper.suggest(json.dumps({"terms": terms}).encode())
+    forward, reverse, journal, ambiguous = result["rows"]
+    for row, expected in ((forward, terms[1]), (reverse, terms[0])):
+        if not any(s["kind"] == "equivalent" and s["text"] == expected for s in row["suggestions"]):
+            raise RuntimeError("本机中英词表自检失败，请核对发行包。")
+    if journal["suggestions"] or ambiguous["suggestions"]:
+        raise RuntimeError("中英词表未保留期刊或歧义缩写，请核对发行包。")
+
+
 def check_lithium():
     """Verify the optional RKS input route without probing or starting PySCF."""
     import json
@@ -308,6 +324,7 @@ def check():
     check_software_citation()
     check_csl()
     check_domestic_dates()
+    check_terms()
     check_lithium()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")

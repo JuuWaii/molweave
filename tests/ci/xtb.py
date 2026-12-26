@@ -138,6 +138,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "domestic-dates.cjs",
         "lithium.cjs",
         "li-comparison.cjs",
+        "terms.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -161,6 +162,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_DATES": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_LITHIUM": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_LI_COMPARISON": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_TERMS": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360
