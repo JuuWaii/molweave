@@ -1,4 +1,4 @@
-"""Local, read-only sections of a verified full-basis counterpoise density difference."""
+"""Local, read-only planes and direct line profiles of a verified full-basis counterpoise density difference."""
 
 from __future__ import annotations
 
@@ -22,6 +22,9 @@ from .visual import prepare_structure
 from .visual.formats import xyz_text
 
 ACTION = "/pyscf/difference"
+LINE_ACTION = ACTION + "/line"
+LINE_INVALID = "请为当前计算指定两个不同的原子编号，编号从 1 开始。"
+LINE_COUNT = 201
 INVALID = "请选择本项目的 PySCF 差分电子密度记录、截面方向 X/Y/Z 和层号 1–65。"
 MISMATCH = "差分电子密度与本次计算的输入、片段、日志或图表不一致。请核对原件并重新计算。"
 ABSENT = "这次计算没有可复核的差分场。请核对方案、分片与电子态后另行授权运行 PySCF。"
@@ -45,9 +48,17 @@ _ERRORS = (
 )
 
 
-class Section(PlanChoice):
+class FieldRecord(PlanChoice):
     run_id: str = Field(pattern="^[0-9a-f]{12}$")
     system_id: Literal["s1"]
+
+
+class Line(FieldRecord):
+    a: int = Field(ge=1, le=24)
+    b: int = Field(ge=1, le=24)
+
+
+class Section(FieldRecord):
     axis: Literal["x", "y", "z"] | None = None
     index: int | None = Field(default=None, ge=1, le=SIZE)
 
@@ -134,8 +145,7 @@ def contact(atoms):
     return next(a for a in oxygens if a["fragment"] == h["fragment"]), h, o
 
 
-def _section(r, st, field, axis=None, index=None):
-    """Z fastest in the CUBE. Each browser row is increasing u, each next row increases v."""
+def _grid_metadata(r, st, field):
     info = r["density_difference"]
     grid = field["values"]
     _require(grid.shape == (SIZE,) * 3 and grid.dtype == np.float64 and np.isfinite(grid).all())
@@ -150,6 +160,31 @@ def _section(r, st, field, axis=None, index=None):
     atoms = _atoms(st)
     xyz = np.array([a["xyz_angstrom"] for a in atoms])
     _require(np.all(xyz >= origin) and np.all(xyz <= origin + (SIZE - 1) * step))
+    return {
+        **({"cp_fragments": r["cp_fragments"]} if r["plan_id"] == lithium.CP else {}),
+        **{k: r[k] for k in ("plan_id", "run_id", "system_id", "method", "basis", "input_sha256")},
+        **{k: info[k] for k in ("grid", "fragment_count", "trace_delta", "unit", "cube_sha256")},
+        "origin_angstrom": origin.tolist(),
+        "step_angstrom": step.tolist(),
+        "atoms": atoms,
+        "software": {
+            "name": NAME,
+            "authors": AUTHOR,
+            "version": __version__,
+            "url": SOURCE,
+            "license": LICENSE,
+        },
+    }
+
+
+def _section(r, st, field, axis=None, index=None):
+    """Z fastest in the CUBE. Each browser row is increasing u, each next row increases v."""
+    metadata = _grid_metadata(r, st, field)
+    atoms = metadata["atoms"]
+    origin = np.array(metadata["origin_angstrom"])
+    step = np.array(metadata["step_angstrom"])
+    xyz = np.array([a["xyz_angstrom"] for a in atoms])
+    grid = field["values"]
     sites = np.array([a["xyz_angstrom"] for a in contact(atoms)])
     if axis is None:
         # Prefer the plane showing all atoms for tied contact spreads.
@@ -171,28 +206,66 @@ def _section(r, st, field, axis=None, index=None):
         }
 
     return {
-        **({"cp_fragments": r["cp_fragments"]} if r["plan_id"] == lithium.CP else {}),
-        **{k: r[k] for k in ("plan_id", "run_id", "system_id", "method", "basis", "input_sha256")},
-        **{k: info[k] for k in ("grid", "fragment_count", "trace_delta", "unit", "cube_sha256")},
+        **metadata,
         "axis": axis,
         "axes": [a for a in AXES if a != axis],
         "index": index,
         "coordinate_angstrom": float(origin[normal] + step[normal] * (index - 1)),
-        "origin_angstrom": origin.tolist(),
-        "step_angstrom": step.tolist(),
-        "atoms": atoms,
         "minimum": extrema(grid.argmin()),
         "maximum": extrema(grid.argmax()),
         "values": plane.tolist(),
         "slice_min": float(plane.min()),
         "slice_max": float(plane.max()),
-        "software": {
-            "name": NAME,
-            "authors": AUTHOR,
-            "version": __version__,
-            "url": SOURCE,
-            "license": LICENSE,
-        },
+    }
+
+
+def _profile(row, st, field, a, b):
+    """Keep direct values and the nearest grid sample separate, even at endpoints."""
+    metadata = _grid_metadata(row, st, field)
+    atoms = metadata["atoms"]
+    start = np.array(atoms[a - 1]["xyz_angstrom"], dtype=np.float64)
+    end = np.array(atoms[b - 1]["xyz_angstrom"], dtype=np.float64)
+    distance = math.dist(start, end)
+    _require(0 < distance < math.inf)
+    values = field["line_values"]
+    _require(
+        isinstance(values, np.ndarray)
+        and values.dtype == np.float64
+        and values.shape == (LINE_COUNT,)
+        and np.isfinite(values).all()
+    )
+    xyz = np.linspace(start, end, LINE_COUNT)
+    along = np.linspace(0.0, distance, LINE_COUNT)
+    origin = np.array(metadata["origin_angstrom"])
+    step = np.array(metadata["step_angstrom"])
+    # This is a diagnostic only. The curve never consumes values from the CUBE.
+    # Round an exact grid-index tie upwards on each orthogonal axis.
+    indices = np.floor((xyz - origin) / step + 0.5).astype(int)
+    _require(indices.min() >= 0 and indices.max() < SIZE)
+    grid_xyz = origin + indices * step
+    nearest = field["values"][tuple(indices.T)]
+    offsets = np.linalg.norm(grid_xyz - xyz, axis=1)
+    _require(offsets.max() <= math.hypot(*step) / 2 + 1e-10)
+    return {
+        **metadata,
+        "a": a,
+        "b": b,
+        "distance_angstrom": distance,
+        "points": [
+            {
+                "index": i + 1,
+                "distance_angstrom": float(along[i]),
+                "xyz_angstrom": xyz[i].tolist(),
+                "value": float(values[i]),
+                "nearest": {
+                    "indices": (indices[i] + 1).tolist(),
+                    "xyz_angstrom": grid_xyz[i].tolist(),
+                    "value": float(nearest[i]),
+                    "offset_angstrom": float(offsets[i]),
+                },
+            }
+            for i in range(LINE_COUNT)
+        ],
     }
 
 
@@ -281,7 +354,7 @@ def _receipt(p, rid, items):
     )
 
 
-def _field(store, p, r, plan, items, *, bundle=None):
+def _field(store, p, r, plan, items, *, bundle=None, line=None):
     outputs = {}
     for name, item in items.items():
         if not name.startswith("output/"):
@@ -310,7 +383,9 @@ def _field(store, p, r, plan, items, *, bundle=None):
         single = lithium._inputs(store, p)
         _require(outputs.pop("snapshot.json") == lithium._snapshot(single, r["run_id"]))
         _require(r["input_sha256"] == single.view["input_sha256"])
-    return compute.verify_density_difference(p, plan, system_id=r["system_id"], files=outputs)
+    return compute.verify_density_difference(
+        p, plan, system_id=r["system_id"], files=outputs, **({"line": line} if line else {})
+    )
 
 
 def save(store, p, bundle, rid):
@@ -342,21 +417,39 @@ def _check(store, p, rid, *, full):
     for name, item in items.items():
         if not full or not name.startswith("output/"):
             store.file(p, item)
-    if full:
-        return r, st, _field(store, p, r, plan, items)
+    return r, st, plan, items
 
 
-def verify(store, p, *, run_id=None, full=False):
-    """Recheck the indexed files on reopen. Rebuild the scientific data on slice and ZIP requests."""
+def _curve(store, p, checked, pair=None):
+    row, st, plan, items = checked
+    if pair is None:
+        start, end = contact(_atoms(st))[-2:]
+        pair = (start["index"], end["index"])
+    field = _field(store, p, row, plan, items, line=pair)
+    return _profile(row, st, field, *pair)
+
+
+def report_lines(store, p):
+    """Verify every original once and derive a representative line without saving it."""
     try:
-        for rid in _owners(p):
-            if run_id is None or rid == run_id:
-                _check(store, p, rid, full=full)
+        return {rid: _curve(store, p, _check(store, p, rid, full=True)) for rid in sorted(_owners(p))}
     except _ERRORS as exc:
         raise Conflict(MISMATCH) from exc
 
 
-def _request(raw):
+def verify(store, p, *, run_id=None, full=False):
+    """Recheck the recorded files on reopen, rebuilding the scientific data for downstream use."""
+    try:
+        for rid in _owners(p):
+            if run_id is None or rid == run_id:
+                row, _, plan, items = _check(store, p, rid, full=full)
+                if full:
+                    _field(store, p, row, plan, items)
+    except _ERRORS as exc:
+        raise Conflict(MISMATCH) from exc
+
+
+def _request(raw, model=Section):
     def unique(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -365,12 +458,15 @@ def _request(raw):
 
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
-        q = Section.model_validate(data)
-        if None in data.values() or (q.index is not None and not q.axis):
+        q = model.model_validate(data)
+        if isinstance(q, Line):
+            if q.a == q.b:
+                raise ValueError
+        elif None in data.values() or (q.index is not None and not q.axis):
             raise ValueError
         return q
     except (ValueError, TypeError, RecursionError, OverflowError) as exc:
-        raise ValueError(INVALID) from exc
+        raise ValueError(LINE_INVALID if model is Line else INVALID) from exc
 
 
 def register(app, route, store, jobs):
@@ -383,12 +479,25 @@ def register(app, route, store, jobs):
             try:
                 if query.plan_id != p["selected_plan_id"] or query.run_id not in _owners(p):
                     raise Conflict(ABSENT)
-                row, st, field = _check(store, p, query.run_id, full=True)
-                return _section(row, st, field, query.axis, query.index)
+                checked = _check(store, p, query.run_id, full=True)
+                row, st, plan, items = checked
+                if isinstance(query, Line):
+                    if max(query.a, query.b) <= len(st["atoms"]):
+                        return _curve(store, p, checked, (query.a, query.b))
+                else:
+                    field = _field(store, p, row, plan, items)
+                    return _section(row, st, field, query.axis, query.index)
             except _ERRORS as exc:
                 raise Conflict(MISMATCH) from exc
+
+            raise ValueError(LINE_INVALID)
 
     @app.post(route + ACTION)
     async def section(pid: str, request: Request):
         query = _request(await request.body())
+        return await run_in_threadpool(read, pid, query)
+
+    @app.post(route + LINE_ACTION)
+    async def line(pid: str, request: Request):
+        query = _request(await request.body(), Line)
         return await run_in_threadpool(read, pid, query)

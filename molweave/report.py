@@ -16,6 +16,7 @@ from . import (
     __version__,
     batches,
     difference,
+    difference_line,
     frequencies,
     literature,
     lithium,
@@ -806,7 +807,9 @@ def frequency_details(doc, result, files):
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
-def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, csl_counts=None):
+def documents(
+    p, plan, refs, time, source_files, endnote, bibliography=(), *, csl_counts=None, lines=None
+):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
             return []
@@ -934,6 +937,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
             if plan["id"] == lithium.CP:
                 lithium_cp_details(doc, result, p["files"])
             difference_details(doc, result)
+            if lines and result.get("run_id") in lines:
+                difference_line.describe(doc, lines[result["run_id"]])
         elif result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
@@ -1064,7 +1069,7 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     lithium.verify_project(store, p)
-    difference.verify(store, p, full=True)
+    lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
         if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):
@@ -1123,8 +1128,13 @@ def make_archive(store, p):
             files["bibliography/records.json"] = encode(reading)
             for path, content in records.bibliography_files(reading, tmp).items():
                 files["bibliography/" + path] = content
+        for result in p["results"]:
+            if "density_difference" in result:
+                files.update(difference_line.files(lines[result["run_id"]], result))
         files.update(
-            documents(data, plan, refs, time, source_links, names, reading, csl_counts=csl_counts)
+            documents(
+                data, plan, refs, time, source_links, names, reading, csl_counts=csl_counts, lines=lines
+            )
         )
         temporary = tmp / "report.zip"
         checks = {}
@@ -1151,6 +1161,7 @@ def make_archive(store, p):
                     "csl_counts": csl_counts,
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
                     "trajectory_measurement_count": sum(

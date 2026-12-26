@@ -174,11 +174,22 @@ def guard(req, token):
                 return error(422, lithium.BAD_REQUEST)
             if int(length) > 4096:
                 return error(413, lithium.BAD_REQUEST)
-        if req.url.path.endswith(difference.ACTION):
-            if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
-                return error(422, difference.INVALID)
+        if req.url.path.endswith((difference.ACTION, difference.LINE_ACTION)):
+            msg = (
+                difference.LINE_INVALID
+                if req.url.path.endswith(difference.LINE_ACTION)
+                else difference.INVALID
+            )
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, msg)
             if int(length) > 4096:
-                return error(413, difference.INVALID)
+                return error(413, msg)
         if req.url.path.endswith(checklist.ACTIONS):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, checklist.INVALID)

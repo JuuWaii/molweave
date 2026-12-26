@@ -266,6 +266,13 @@ def test_live_li_cp_offline_replay_and_tamper(service, tmp_path, monkeypatch):
     grid = np.fromstring(
         b" ".join(files[prefix + "output/s1-pyscf-difference.cube"].splitlines()[10:]), sep=" "
     ).reshape((65,) * 3)
+    line = submit(c, base + difference.LINE_ACTION, **args, a=2, b=1)
+    assert line["cp_fragments"] == preview["cp_fragments"]
+    derived = f"derived/{rid}/density-line/line.json"
+    data = json.loads(files[derived])
+    assert all(line[k] == data[k] for k in line)
+    assert data["selection"] == "nearest Li to O" and b"water" not in files[derived].lower()
+    assert b"Li2" in files["report.html"]
     folder = prefix + "fields/s1-difference/"
     for n, axis in enumerate("xyz"):
         view = submit(c, base + difference.ACTION, **args, axis=axis, index=27)
@@ -299,4 +306,5 @@ def test_live_li_cp_offline_replay_and_tamper(service, tmp_path, monkeypatch):
         store.save(q)
         assert c.get(base).status_code == 409
         assert c.post(base + difference.ACTION, json=args).status_code == 409
+        assert c.post(base + difference.LINE_ACTION, json=dict(args, a=2, b=1)).status_code == 409
         assert c.post(base + "/export", json={}).status_code == 409

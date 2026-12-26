@@ -218,6 +218,7 @@ def test_integrity_fails_closed(recorded, tmp_path):
         data = path.read_bytes()
         path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
         assert c.post(url, json=q).status_code == 409, suffix
+        assert c.post(base + difference.LINE_ACTION, json=dict(q, a=2, b=4)).status_code == 409, suffix
         assert (
             c.get(base).status_code
             == c.get(
