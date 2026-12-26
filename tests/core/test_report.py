@@ -35,7 +35,7 @@ def test_planning_archive(tmp_path, monkeypatch):
         "warnings": [],
         "steps": ["核对结构"],
     }
-    monkeypatch.setattr(workflow.chemistry, "propose_plans", lambda p: [plan], raising=False)
+    monkeypatch.setattr(workflow.chemistry, "project_plans", lambda p: [plan])
     store = Store(tmp_path)
     p = workflow.create(store, NewProject(name="<script>alert()</script>", direction="构象"))
     p["selected_plan_id"] = "x"

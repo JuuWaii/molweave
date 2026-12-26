@@ -51,7 +51,7 @@ def test_authorization_and_lock(client, monkeypatch):
 
     fake(
         workflow.chemistry,
-        "propose_plans",
+        "project_plans",
         lambda p: [{"id": "test", "ready": True, "engines": ["pyscf"]}],
     )
     fake(workflow.chemistry, "write_gaussian_inputs", None)
