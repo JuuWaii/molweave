@@ -1,14 +1,14 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.10.0，兼容 0.1–0.9.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.11.0，兼容 0.1–0.10.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.10.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.11.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.10.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.11.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.10.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.11.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -100,6 +100,31 @@
 
 传入独立的已有目录，禁止覆盖。输出为 UTF-8，空选择不写文件。EndNote 分别选 Reference Manager (RIS) 或 [EndNote Import](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm)，同组任选一份导入。文章号用 C7 和 %]，页码另存，备注用 N1 和 %Z。
 
+## 用 CSL-JSON 离线写作
+
+保存严格引用或普通书目后，下载相应的 `.csl.json` 文件。候选文件单独存放，供查阅原文和补全题录。每组只需导入一种格式。未选文献或没有可导出条目时，该组不生成空文件。
+
+| 文件 | Python 的 `kind` | 适用范围 |
+| --- | --- | --- |
+| `references.csl.json` | `references` | 已保存并通过当前筛选的严格文献，仅支持实际核对过的步骤 |
+| `bibliography.csl.json` | `bibliography` | 独立保存的普通书目，可含无 DOI 的文章、图书和人工校补副本 |
+| `candidates.csl.json` | `candidates` | 当前方案下题录完整的未核候选，建议用临时库 |
+
+**Pandoc** 可直接读取下载的文件。在 Markdown 正文里用方括号包住 `@` 和条目的完整 `id`，例如 `[@mw-0123456789abcdef0123]`（请换成文件里的实际值）。把正文和书目放在同一目录，运行以下命令生成 Word 文档。
+
+```sh
+pandoc paper.md --citeproc --bibliography=bibliography.csl.json -o paper.docx
+```
+
+**Zotero** 可尝试从文件导入 CSL-JSON。导入后请抽查作者的姓名顺序、页码和文章号。不同样式显示的字段可能不同。旧版题录、团体署名和无法确认姓与名的作者按 `literal` 原样输出，部分样式会显示整名。仅在导入时已有明确的 `family`、`given` 且整组署名与当前记录一致时保留拆分。人工校补或复用的副本按显示姓名导出。
+
+**在 MolWeave 中复用**时，选择本地题录导入，打开 `.json` 文件或粘贴整个数组，预览后确认。每批 1–500 条，最多 200 万字符。仅支持[官方 CSL 数据格式](https://resource.citationstyles.org/schema/v1.0/input/json/csl-data.json)的常用子集。导回的题录按本地来源重新核对，文件里的标识、备注、链接、分区或核验声明不能授予严格引用资格。
+
+- `issued.date-parts` 保留已知年、月、日的精度。只知道年份时写成 `[[2024]]`。卷、期、页码和文章号分别写入 `volume`、`issue`、`page` 和 `number`。样式可能只显示页码和文章号之一。未确认的 DOI、ISSN 和语种省略。
+- 期刊文章和科研综述使用 `article-journal`，综述另标 `genre="Review article"`，避免被排版为对特定作品的评论。导入时跳过独立评论类型 `review`。会议论文用 `paper-conference`，其他资料用 `document`，载体均存入 `container-title`。图书和学位论文用 `book`、`thesis`，出版或授予单位存入 `publisher`。
+- `id` 由规范 DOI 或题名、首位作者、载体和年份派生，同一题录跨选集可复用。无 DOI 题录更正上述字段后，引用键可能改变。合并多个文件前请去重。`note` 只标明本次导出用途，`source` 只列已知来源名称。检索词、个人笔记、原文核对内容和项目内部标识均不写入。
+- Python 调用 `export_csl(references, kind="bibliography")` 返回无 BOM 的 UTF-8 数组字节，无合格条目时返回 `b""`。接口不写文件。调用方先按当前方案、日期、分区和已保存选择确定传入集合。三种输出格式沿用相同的资格检查和首条去重顺序。
+
 ## 数据与局限
 
 2026-12-22 核查截面包含 7 刊、106 篇、140 条方法步骤。逐 DOI 对照 Crossref 与 Europe PMC 原文的题名、作者、日期、卷期和文号。链接在各条结果中。`coverage` 的 `method_basis` 限所列步骤的方法与基组一致，`method` 为部分支持，`analysis` 为独立分析步骤，`sampling` 为构象预筛，`candidate` 待核，`user_review` 为人工来源。内置证据随窗口滚动退出，不自动更新。
@@ -142,6 +167,8 @@ Nature Communications,2041-1723,2025,综合性期刊,1,https://ir.kmmu.edu.cn/Do
 各自优先用该刊用户表最新年份的全部分类，未命中回退公开证据。只导入有权使用且核准的表。软件检查格式、ISSN 校验位、已知刊名冲突及部分错误来源，不能鉴别授权或断言用户来源真实。SJR、CiteScore、JCI、小类或新锐分区均不能替代。
 
 ## 验证
+
+0.11.0 以本地 CSL 官方 Schema 核对导出数组，用 Pandoc 3.9 回读三类题录与全部 106 条内置公开书目信息，并以合成数据生成和检查 DOCX。测试工具不随产品分发。未启动 Zotero 或 Word 桌面客户端。
 
 0.8.1 使用离线 HTTPS 传输替身和虚构的测试值，核对七个检索入口、双源 DOI、跨项目隔离、401/403/429、重定向与回显拦截。未用真实密钥验证在线授权或剩余额度。
 

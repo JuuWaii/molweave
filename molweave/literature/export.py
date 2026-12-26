@@ -139,7 +139,8 @@ def export_bibliography(references: list[dict], out_dir: Path) -> dict:
     return _export(references, out_dir, candidate=False, general=True)
 
 
-def _export(references, out_dir, *, candidate, general=False):
+def _selection(references, *, candidate, general=False):
+    """One eligibility check and first-occurrence ordering for all three formats."""
     if not isinstance(references, list) or not all(isinstance(r, dict) for r in references):
         raise ValueError("请提供已确认的文献列表")
     rows, warnings = {}, []
@@ -173,10 +174,16 @@ def _export(references, out_dir, *, candidate, general=False):
         if key in rows:
             warnings.append("重复题录只导出一次。")
             continue
-        rows[key] = _record(r, doi, candidate=candidate, general=general)
+        rows[key] = (r, doi)
+    return rows, warnings
+
+
+def _export(references, out_dir, *, candidate, general=False):
+    rows, warnings = _selection(references, candidate=candidate, general=general)
     if not rows:
         msg = "没有可导出的候选题录。" if candidate else "没有选中已核验的文献，未写入题录。"
         return {"files": [], "warnings": warnings or ["未选择普通书目。" if general else msg]}
+    pairs = [_record(r, doi, candidate=candidate, general=general) for r, doi in rows.values()]
     folder = Path(out_dir)
     stem = "bibliography" if general else "candidates" if candidate else "references"
     label = "普通书目" if general else "待核实候选" if candidate else "EndNote"
@@ -192,7 +199,7 @@ def _export(references, out_dir, *, candidate, general=False):
         for i, path in enumerate(paths):
             with path.open("xb") as out:
                 created.append(path)
-                out.write("".join(pair[i] for pair in rows.values()).encode("utf-8"))
+                out.write("".join(pair[i] for pair in pairs).encode("utf-8"))
     except OSError as exc:
         for path in created:
             path.unlink(missing_ok=True)

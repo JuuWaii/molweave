@@ -65,6 +65,29 @@ def ordinary_only(ref):
     return "curation" in ref or str(ref.get("id", "")).startswith("bib-")
 
 
+def csl_names(names, authors):
+    """Keep explicit CSL name parts only if they still describe the entire displayed byline."""
+    if not isinstance(names, list) or not isinstance(authors, list) or len(names) != len(authors):
+        return []
+    result = []
+    for name, author in zip(names, authors, strict=True):
+        if not isinstance(name, dict) or name.keys() not in (
+            {"literal"},
+            {"family"},
+            {"family", "given"},
+        ):
+            return []
+        if any(not isinstance(v, str) or not v or " ".join(v.split()) != v for v in name.values()):
+            return []
+        display = name.get("literal") or name["family"] + (
+            ", " + name["given"] if "given" in name else ""
+        )
+        if display != author:
+            return []
+        result.append(name.copy())
+    return result
+
+
 def source_snapshot(ref):
     """Copy normalized public fields only. Never backfill a prior version's missing fields."""
     snapshot = {
@@ -79,6 +102,8 @@ def source_snapshot(ref):
     )
     if "journal_languages" in ref:
         snapshot["journal_languages"] = ref["journal_languages"][:]
+    if ref.get("csl_authors"):
+        snapshot["csl_authors"] = deepcopy(ref["csl_authors"])
     return snapshot
 
 
@@ -282,9 +307,12 @@ def normalize_paper(item, source):
         value = _text(value).replace("-", "").upper()
         if re.fullmatch(r"[0-9]{7}[0-9X]", value):
             issns.append(value[:4] + "-" + value[4:])
-    if source in IMPORT_SOURCES and item.get("source") in IMPORT_SOURCES:
+    csl = source in IMPORT_SOURCES and _text(item.get("import_format")) == "csl-json"
+    if csl:
+        source = "import"
+    elif source in IMPORT_SOURCES and item.get("source") in IMPORT_SOURCES:
         source = item["source"]
-    url = _url(item.get("source_url") or item.get("metadata_url"))
+    url = "" if csl else _url(item.get("source_url") or item.get("metadata_url"))
     record = {
         "source": source,
         "issns": list(dict.fromkeys(issns)),
@@ -315,8 +343,13 @@ def normalize_paper(item, source):
                 if isinstance(code, str) and re.fullmatch("[a-zA-Z]{2,3}", code)
             )
         )
-    for key in ("volume", "issue", "article_number", "pages", "source_id", "import_format"):
+    for key in ("volume", "issue", "article_number", "pages", "import_format"):
         record[key] = _text(item.get(key))
+    record["source_id"] = "" if csl else _text(item.get("source_id"))
+    if csl:
+        record.update(country="unknown", domestic=None)
+        if names := csl_names(item.get("csl_authors"), record["authors"]):
+            record["csl_authors"] = names
     for key in (
         "keywords",
         "classifications",
@@ -436,6 +469,10 @@ def _merge_pair(old, new):
             ),
             tuple(row.get("issns", [])),
             tuple(row.get("journal_languages", [])),
+            tuple(
+                tuple(sorted(name.items()))
+                for name in csl_names(row.get("csl_authors"), row.get("authors"))
+            ),
         )
 
     known = {record_id(row) for row in records}
