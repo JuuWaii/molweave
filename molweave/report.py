@@ -15,6 +15,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from . import (
     __version__,
     batches,
+    conformer_records,
+    conformer_report,
     difference,
     difference_line,
     frequencies,
@@ -830,7 +832,17 @@ def frequency_details(doc, result, files):
 
 
 def documents(
-    p, plan, refs, time, source_files, endnote, bibliography=(), *, csl_counts=None, lines=None
+    p,
+    plan,
+    refs,
+    time,
+    source_files,
+    endnote,
+    bibliography=(),
+    *,
+    csl_counts=None,
+    lines=None,
+    conformers=(),
 ):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
@@ -974,6 +986,7 @@ def documents(
                 if fig.get("run_id") == result["run_id"]:
                     doc.figure(fig)
         doc.items(result.get("warnings", []))
+    conformer_report.section(doc, conformers)
     for view in p.get("geometry_views", []):
         g = view["geometry"]
         rid = view["run_id"]
@@ -1110,6 +1123,7 @@ def make_archive(store, p):
     plan = selected(p)
     lithium.verify_project(store, p)
     geometry_views.verify(store, p)
+    conformers = [r for r, _ in conformer_records.verified(store, p)]
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1174,7 +1188,16 @@ def make_archive(store, p):
                 files.update(difference_line.files(lines[result["run_id"]], result))
         files.update(
             documents(
-                data, plan, refs, time, source_links, names, reading, csl_counts=csl_counts, lines=lines
+                data,
+                plan,
+                refs,
+                time,
+                source_links,
+                names,
+                reading,
+                csl_counts=csl_counts,
+                lines=lines,
+                conformers=conformers,
             )
         )
         temporary = tmp / "report.zip"
@@ -1203,6 +1226,7 @@ def make_archive(store, p):
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
                     "geometry_view_count": len(p.get("geometry_views", [])),
+                    "conformer_batch_count": len(conformers),
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),

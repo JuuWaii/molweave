@@ -24,6 +24,8 @@ from . import (
     chemistry,
     citing_works,
     cnjournals,
+    conformer_pbe0,
+    conformer_records,
     difference,
     frequencies,
     geometry,
@@ -217,10 +219,12 @@ def guard(req, token):
                 return error(422, msg)
             if int(length) > 4096:
                 return error(413, msg)
-        if req.url.path.endswith((*questions.ACTIONS, *geometry.ACTIONS, *reading.ACTIONS)):
+        if req.url.path.endswith(
+            (*questions.ACTIONS, *geometry.ACTIONS, *reading.ACTIONS, *conformer_pbe0.ACTIONS)
+        ):
             endpoint = next(
                 module
-                for module in (geometry, questions, reading)
+                for module in (geometry, questions, reading, conformer_pbe0)
                 if req.url.path.endswith(module.ACTIONS)
             )
             if (
@@ -407,6 +411,7 @@ def create_app(home=None):
 
     route = "/api/projects/{pid}"
     geometry.register(app, route, store, jobs, previews)
+    conformer_pbe0.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     reading.register(app, route, store, jobs, previews)
@@ -425,6 +430,7 @@ def create_app(home=None):
         lithium.verify_project(store, p)
         difference.verify(store, p)
         geometry_views.verify(store, p)
+        conformer_records.verified(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
         return public_project(p)
@@ -615,6 +621,12 @@ def create_app(home=None):
     def artifact(pid: str, fid: str):
         p = store.load(pid)
         item = workflow.find(p["files"], check_id(fid))
+        if (
+            item["path"].startswith("conformer-pbe0/")
+            or item["scope"] == "conformer"
+            or "conformer_batch_id" in item
+        ):
+            conformer_records.verified(store, p, item.get("conformer_batch_id"))
         if p["selected_plan_id"] == lithium.CP:
             lithium.verify_project(store, p)
         if match := re.match(r"results/([a-f0-9]{12})/", item["path"]):

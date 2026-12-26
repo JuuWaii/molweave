@@ -4,7 +4,17 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, frequencies, geometry, grid, lithium, relaxation, solvation, workflow
+from . import (
+    batches,
+    conformer_pbe0,
+    frequencies,
+    geometry,
+    grid,
+    lithium,
+    relaxation,
+    solvation,
+    workflow,
+)
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
@@ -16,11 +26,12 @@ class Jobs:
         self.busy = set()
         self.items = {}
         self.grids = {}
+        self.conformers = {}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulation")
 
     def close(self):
         with self.lock:
-            for batch in self.grids.values():
+            for batch in (*self.grids.values(), *self.conformers.values()):
                 batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
 
@@ -38,6 +49,21 @@ class Jobs:
             ):
                 raise Conflict("未找到此项目可取消的网格任务，或已进入最终核验。")
             item["message"] = "正在取消网格实验，等待清理并保存可核验的诊断"
+            return item.copy()
+
+    def cancel_conformer(self, pid, query):
+        with self.lock:
+            batch = self.conformers.get(query.job_id)
+            item = self.items.get(query.job_id)
+            if (
+                not batch
+                or not item
+                or item["project_id"] != pid
+                or batch.query.plan_id != query.plan_id
+                or not batch.cancel()
+            ):
+                raise Conflict("未找到当前项目可取消的构象复算，或任务已进入最终核验。")
+            item["message"] = "正在取消复算，等待清理并保存诊断"
             return item.copy()
 
     def claim(self, pid):
@@ -72,6 +98,8 @@ class Jobs:
             p = self.store.load(pid)
             if isinstance(request, geometry.Run):
                 request = geometry.authorize(self.store, p, request, previews)
+            elif isinstance(request, conformer_pbe0.Run):
+                request = conformer_pbe0.authorize(self.store, p, request, previews)
             elif isinstance(request, grid.Run):
                 request = grid.authorize(self.store, p, request, previews)
             elif isinstance(request, LithiumRun):
@@ -104,11 +132,15 @@ class Jobs:
                     self.items[jid]["geometry_id"] = request.id
                 if isinstance(request, grid.Experiment):
                     self.grids[jid] = request
+                if isinstance(request, conformer_pbe0.Batch):
+                    self.conformers[jid] = request
+                    self.items[jid]["conformer_batch_id"] = request.id
             self.pool.submit(self.execute, jid, p, request)
         except Exception:
             with self.lock:
                 self.items.pop(jid, None)
                 self.grids.pop(jid, None)
+                self.conformers.pop(jid, None)
             self.release(pid)
             raise
         return self.get(jid)
@@ -120,6 +152,7 @@ class Jobs:
         try:
             runner = {
                 geometry.Drawing: geometry.run,
+                conformer_pbe0.Batch: conformer_pbe0.run,
                 grid.Experiment: grid.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
@@ -129,6 +162,9 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, conformer_pbe0.Batch):
+                reason = "已取消" if request.stopped() else "未完整成功"
+                message = f"构象复算{reason}。已保存诊断，不提供相对能或排序。"
             elif isinstance(request, grid.Experiment):
                 reason = "已取消" if request.stop.is_set() else "未完整成功"
                 message = f"网格实验{reason}，请在计算页核对本批次的诊断。"
@@ -146,4 +182,5 @@ class Jobs:
             with self.lock:
                 self.busy.discard(p["id"])
                 self.grids.pop(jid, None)
+                self.conformers.pop(jid, None)
                 self.items[jid].update(status=status, message=message)
