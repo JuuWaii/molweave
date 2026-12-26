@@ -328,7 +328,8 @@ def _execute(exe, work, timeout):
     return version
 
 
-def _plate(path, kind, i, s, job, initial):
+def _ray_image(path):
+    """Decode an actual, uncropped worker frame before adding provenance labels."""
     if not _regular(path) or path.stat().st_size > 24 * 1024**2:
         raise RuntimeError("PyMOL 渲染文件缺失或体积异常。")
     try:
@@ -343,7 +344,11 @@ def _plate(path, kind, i, s, job, initial):
         raise RuntimeError("PyMOL 输出为空白图像。")
     if not min(bounds[0], bounds[1], rgb.width - bounds[2], rgb.height - bounds[3]) > 0:
         raise RuntimeError("PyMOL 视野不足，结构投影被裁切，未采用。")
-    obj = rgb.crop(bounds)
+    return rgb.crop(bounds)
+
+
+def _plate(path, kind, i, s, job, initial):
+    obj = _ray_image(path)
     factor = min(1810 / obj.width, 1040 / obj.height)
     obj = obj.resize((round(obj.width * factor), round(obj.height * factor)), Image.Resampling.LANCZOS)
     plate = Image.new("RGB", (2100, 1440), "white")
@@ -422,15 +427,7 @@ def _notes(kind, job, geometry):
     return title, caption, analysis + warning + "仅供形状判读，不用于精确积分。"
 
 
-def run_pymol(
-    structure: dict,
-    out_dir: Path,
-    *,
-    executable: Path,
-    timeout: int = 120,
-    fields: dict[str, Path] | None = None,
-) -> dict:
-    """Caller verifies per-run consent, file hashes and project/run provenance."""
+def _executable(executable, timeout):
     if type(timeout) is not int or not 1 <= timeout <= 600:
         raise ValueError("PyMOL 渲染时限为 1 到 600 秒。")
     exe = Path(executable or "")
@@ -443,6 +440,19 @@ def run_pymol(
         or not os.access(exe, os.X_OK)
     ):
         raise RuntimeError("未配置有效的本地 MOLWEAVE_PYMOL_PYTHON 绝对路径。")
+    return exe
+
+
+def run_pymol(
+    structure: dict,
+    out_dir: Path,
+    *,
+    executable: Path,
+    timeout: int = 120,
+    fields: dict[str, Path] | None = None,
+) -> dict:
+    """Caller verifies per-run consent, file hashes and project/run provenance."""
+    exe = _executable(executable, timeout)
     if fields is None:
         fields = {}
     if not isinstance(fields, dict) or not fields.keys() <= {"orbital", "density"}:

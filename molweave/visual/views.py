@@ -231,7 +231,8 @@ def describe(s, m):
         )
     if m["distances"]:
         i, j, r = min(m["distances"], key=lambda item: item[2])
-        scope = "最近原子对" if len(s["atoms"]) <= 80 else "所列连接中最短的一对"
+        n = len(s["atoms"])
+        scope = "最近原子对" if len(m["distances"]) == n * (n - 1) // 2 else "所列连接中最短的一对"
         comments.append(f"{scope}为 {tag(i)}–{tag(j)}，间距 {r:.4f} Å。")
     if m["angles"]:
         i, j, k, a = m["angles"][0]

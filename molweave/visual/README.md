@@ -12,6 +12,18 @@ Python 3.11/3.12。使用项目环境，或在项目根目录运行 `python -m p
 - 可选 Python 接口 `render_cube(text, out_dir, *, system_id="s1", quantity, slice_index=None)`。调用者必须显式指定 quantity 为 orbital 或 density，分别代表轨道振幅或总电子密度。单标量、bohr、正向轴对齐网格，最多 200 万体素且 XY ≤ 240×240。z 层号从 1 起，省略时取绝对值峰值所在首层。按原始网格绘制截面并导出 CSV，不猜测轨道编号或单位。v1.3 已接入 POST …/cube，Web 原文上限 16 MiB，由 Lead 保存原件，不计作本机实算。
 - 所有出图函数接收已存在的独立目录，文件以独占方式创建，返回 `{files, figures, warnings}`。调用方汇总 Structure.warnings。校验错误抛 ValueError，不可用能力抛 RuntimeError。
 
+## 从结果选择构型
+
+`render_geometry(xyz, out_dir, *, geometry, renderer="local", executable=None, timeout=120)` 只接收工作台核验过的一帧。服务层按原运行编号回放归档，核实所属项目、方案、体系、收敛状态和所选坐标，逐次预览并授权。绘图层再检查单帧格式、注释、原子数、方法、能量单位、力阈值和 XYZ 的 SHA-256。该函数不读取项目输入几何，也不接受网格、外部脚本或文件引用。返回 `files`、`figures`、`warnings` 和 `analysis`。
+
+- RDKit 按代表序号选取，编号从 1 开始。图中 MMFF94s 相对势能以同轮最低代表为零，单位为 kcal/mol。部分成功的筛查只展示核验通过的代表，图中标明 PARTIAL。不能据此认定全局最低、平衡布居或自由能。
+- GFN2-xTB 使用已收敛的标准或精细松弛末帧。图中给出实际末步序号和气相总能（Eh），图注列出最大原子力和阈值（Eh/bohr）。即使松弛始于 RDKit 代表，出图仍需选择松弛运行号。达到力阈值不能单独确认极小值。
+- 选择内置出图即可保存 `geometry.xyz`、`view.tcl`、`measurements.csv` 和两张带投影标尺的 300 dpi PNG。每张图标出来源、原运行编号和三维测量，PNG 元数据保留图题、解读及坐标摘要。CSV 中 i、j、k、l 对应 XYZ 的原子行号，从 1 开始。距离用 Å，夹角和二面角用度。第一组可定义二面角的四个相邻重原子按编号选取，正负号对应表内顺序。近邻连线只用于几何观察，不表明键级或可自由旋转。
+- 将同一次导出的 `geometry.xyz` 和 `view.tcl` 保存在同一目录，在新的 VMD 会话中执行 `source view.tcl`。脚本按字节核对配套 XYZ，文件换行或坐标精度改变也会拒绝载入。VMD 的 index 从 0 开始。
+- 每次明确选择并授权本机 PyMOL 或 VMD 后，分别增加两张光线追踪图或一张 TachyonInternal 图。外部图没有投影标尺，读数请用三维测量表。程序缺失、超时或返回无效图时，该次任务报错。可另选内置出图，重新预览并确认。原有输入构型和 PySCF 网格入口独立保留。
+
+`python -m pytest tests/visual/test_selected.py` 用丁烷实算核对代表构象与二面角，并回放标准和精细 xTB 归档。仅在明确设置 `MOLWEAVE_TEST_PYMOL=1` 并配置本机 PyMOL 解释器时执行外部光线追踪测试。VMD 使用 Tcl 解释器和替代命令测试配套检查，渲染测试用模拟进程，未实测 VMD 引擎。
+
 ## 选配 PyMOL
 
 管理员可将 `MOLWEAVE_PYMOL_PYTHON` 指向装有开源 PyMOL 和 NumPy 的本地 Python 绝对路径。应用不安装、不自动试跑。Lead 在每次授权后校验当前项目、方案、最近成功的同体系 PySCF 记录及文件哈希，调用 `run_pymol(structure, out_dir, *, executable, timeout=120, fields=None)`。fields 可含 density、orbital 对应的 Path，来源限同一轮的 `s1-pyscf-density.cube` 和 `s1-pyscf-homo.cube` 等。手工导入的场不可转交外部渲染。
