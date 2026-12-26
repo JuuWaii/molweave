@@ -1,4 +1,5 @@
 import { referenceTrace } from './trace.js'
+import { differenceController, differenceNotice } from './difference.js'
 import { gridController } from './grid.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
@@ -58,6 +59,7 @@ const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pic
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
+const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
@@ -119,10 +121,11 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(gridUI.trigger||traceUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(gridUI.trigger||traceUI.trigger||differenceUI.trigger)
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   gridUI.destroy()
   traceUI.destroy()
+  differenceUI.destroy()
   checklistUI.destroy()
   discoveryUI.invalidate()
   pairUI.destroy()
@@ -169,7 +172,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy()}})
+window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -457,7 +460,7 @@ function run(engine) {
     rdkit:'将本体系 SMILES 交给本机 RDKit 执行 ETKDGv3 与 MMFF94s 构象筛查。仅比较力场相对势能，不提供 DFT、自由能或动力学结论。'
   }
   confirmAction(`启动本机 ${engineName(engine)}？`,`<p>${esc(x.title)} · ${esc(x.method)} / ${esc(x.basis)}</p>
-    <p>${scope[engine]}</p>${engine==='xtb'?xtbInputs(p):''}
+    <p>${scope[engine]}</p>${engine==='xtb'?xtbInputs(p):engine==='pyscf'?differenceNotice(p,true):''}
     <p>涉及体系为 ${esc(p.systems.map(s=>s.name).join('、'))}。本次使用本机资源，输出保存至项目目录。请确认已正确安装且有权使用该软件。</p>
     ${warnings(x.warnings)}`,'启动一次',()=>job(engine),'我同意本次调用该软件处理上述数据。')
 }
@@ -572,6 +575,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)

@@ -1,4 +1,5 @@
 import { gridEntry, gridRuns } from './grid.js'
+import { differencePlan, differenceFigure, differenceNotice, differenceEntry } from './difference.js'
 import { canCompareLi } from './li-comparison.js'
 import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
@@ -57,7 +58,7 @@ export function plansView({project:p,focus,boot}) {
     <div class="plans pane">
       <div class="plan-row row-head"><span>研究路线</span><span>方法</span><span>基组</span><span>相对成本</span><span>引擎或状态</span></div>
       ${plans.map((x,i)=>`<button type="button" data-act="focus" data-i="${i}" class="plan-row" aria-pressed="${i===focus}">
-        <span class="name"><i></i><span>${esc(x.title)} ${p.selected_plan_id===x.id?chip('已选'):''}</span></span>
+        <span class="name"><i></i><span>${esc(x.title)} ${differencePlan(p,x)?chip('差分电子密度'):''} ${p.selected_plan_id===x.id?chip('已选'):''}</span></span>
         <span data-label="方法">${esc(x.method||'待定')}</span>
         <span data-label="基组">${esc(x.basis||'待定')}</span>
         <span data-label="相对成本">${esc(x.cost)}</span>
@@ -129,7 +130,7 @@ export function runView({project:p,boot,job,advice}) {
         <label>物理量<select id="quantity"><option value="orbital">轨道振幅</option><option value="density">总电子密度</option></select></label>
         <label>切片序号<input id="slice" type="number" min="1" max="2000000" placeholder="自动选择"></label>
       </div>
-      <small>从第 1 层起算。请确认坐标以 bohr 表示，物理量及单位与来源一致。</small>
+      <small>从第 1 层起算。请确认坐标以 bohr 表示。此入口不接受差分场。</small>
       <div class="row end">${btn('importCube','选择 Cube 文件','upload','outline')}</div>
     </div>
     <div class="stack" data-import hidden>
@@ -144,6 +145,7 @@ export function runView({project:p,boot,job,advice}) {
       ${pair?pairPlan(p,plan):''}
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>可单独运行 CP2K 单点，也可在下方预览网格敏感性实验。运行前请核对周期边界、基组与赝势。</p>':''}
+      ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。保留至少两个代表构象后，可在「计算记录」中选择构象复算 GFN2-xTB。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
@@ -188,6 +190,10 @@ function quantities(values) {
 // Prefer the comparison plot for the newest completed batch over a single geometry.
 export function initialFigure(p) {
   const last=p.results.at(-1)
+  if(last?.engine==='pyscf') {
+    const i=differenceFigure(p,last)
+    if(i>=0) return i
+  }
   if(last?.engine==='trajectory') {
     const i=seriesFigure(p,last)
     if(i>=0) return i
@@ -219,7 +225,10 @@ export function resultView({project:p,figure,resultAdvice}) {
   const batch=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-batch')
   const relaxation=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-relax')
   const vibration=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine===frequencyEngine)
-  const related=vibration||pair?[]:batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
+  const density=fig?.run_id?p.results.findIndex(r=>r.run_id===fig.run_id&&differenceFigure(p,r)===figure):-1
+  const fieldFiles=density<0?[]:p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&
+    (f.path.endsWith('-difference.cube')||f.kind==='csv'&&f.path.startsWith(fig.path.slice(0,fig.path.lastIndexOf('/')+1))))
+  const related=density>=0?fieldFiles:vibration||pair?[]:batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)&&!f.path.endsWith('-difference.cube')&&!f.path.includes('-difference/')):[]
   const eligibleLi=new Set(p.results.filter(r=>canCompareLi(p,r)))
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
@@ -228,6 +237,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${differenceEntry(p,r,p.results.length-i-1)}
     ${lithiumReport(p,r,download)}
     ${trajectoryBatchEntry(p,r,p.results.length-i-1)}
     ${trajectoryReport(p,r,p.results.length-i-1,formatValue,download,figure)}
@@ -257,6 +267,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     <p>请先查看本轮单点记录和失败提示，核对输入与引擎后再预览。</p>${go(2,'检查配对设置')}</div>`:!fig?`<div class="no-results">${icon('cube',40)}<h3>暂无可显示的图像</h3>
     <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
+    ${density>=0?btn('differenceJump','交互查看差分截面','layers','text',`data-i="${density}" aria-haspopup="dialog"`):''}
     ${pair?`<small>GFN2-xTB · ${esc(pair.solvent_zh)} · ${esc(new Date(pair.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${batch?`<small>GFN2-xTB ${batch.batch_source==='distance'?'刚性距离序列':batch.batch_source==='trajectory'?'轨迹选帧单点':'多帧单点'} · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${vibration?`<small>GFN2-xTB 谐振核验 · ${esc(new Date(vibration.recorded_at).toLocaleString('zh-CN'))}</small>`:''}

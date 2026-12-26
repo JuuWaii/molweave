@@ -1947,7 +1947,10 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
   for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0'])
     assert.ok(validOrigin({...o,run_version,archive_version:'0.22.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.22.0',archive_version:'0.21.0'}))
-  assert.ok(!validOrigin({...o,archive_version:'0.23.0'}))
+  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0'])
+    assert.ok(validOrigin({...o,run_version,archive_version:'0.23.0'}))
+  assert.ok(!validOrigin({...o,run_version:'0.23.0',archive_version:'0.22.0'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.24.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}

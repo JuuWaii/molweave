@@ -1,6 +1,6 @@
 // Real workbench requests. A local fake model and synthetic literature providers block internet access.
 // MW_WEB_XTB_PYTHON explicitly opts in to actual tblite and RDKit jobs with built-in examples only.
-// MW_WEB_PYSCF_PYTHON explicitly opts in to local water dimer HF or MW_WEB_LITHIUM's 4-atom RKS job.
+// MW_WEB_PYSCF_PYTHON explicitly opts in to local water-cluster HF/PBE0 or MW_WEB_LITHIUM's 4-atom RKS job.
 const assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
 const {once}=require('node:events')
@@ -326,10 +326,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
   }
   try {
-    console.log(type,browser.version(),calculate?'real local CPU jobs enabled':'no engine')
+    console.log(type,browser.version(),calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_DIFFERENCE==='1') {
+      await require('./difference.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_TRACE==='1'||env.MW_WEB_TRACE_REVIEW==='1') {
       const checkTrace=env.MW_WEB_TRACE_REVIEW==='1'?require('./trace-review.cjs'):require('./trace.cjs')
       await checkTrace({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})

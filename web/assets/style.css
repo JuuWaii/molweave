@@ -1686,3 +1686,85 @@ label.trace-row {cursor:pointer}
   .review-row .trace-code {font-size:12px}
   .review-repeat {padding-left:23px}
 }
+
+/* PySCF water-fragment difference field. The same white plot and signed
+   colour scale are used for both palettes and in standalone PNGs. */
+.diff-intro,.diff-entry {padding:13px 15px;margin-top:12px;background:var(--bg);border-radius:10px}
+.diff-intro p,.diff-intro small {margin-top:5px}
+.diff-entry button {color:var(--active);text-align:left}
+.diff-missing {color:var(--warning)}
+[data-act=differenceJump] {margin-top:9px}
+dialog.diff-modal {width:min(1020px,96vw);height:min(880px,93dvh);max-height:95dvh;scrollbar-gutter:stable}
+.diff-modal .modal-body {padding:14px 24px 20px}
+.diff-top {margin-bottom:11px}
+.diff-controls,.diff-range,.diff-columns {display:grid;gap:18px}
+.diff-controls {align-items:center;grid-template-columns:300px 1fr;padding:10px 13px;border-radius:11px;background:var(--bg)}
+.diff-controls [role=group] {gap:4px}
+.diff-controls [role=group] b {margin-right:4px;font-size:13px}
+.diff-controls [role=group] button {min-width:36px;min-height:34px;background:var(--paper);font-size:14px}
+.diff-controls [role=group] button[aria-pressed=true] {background:var(--teal);color:white}
+.diff-range {grid-template-columns:auto 1fr auto 57px;align-items:center;gap:7px}
+.diff-range input {height:32px;cursor:pointer;padding:0;accent-color:var(--teal)}
+.diff-range input:focus-visible {outline:2px solid var(--teal)}
+.diff-range output {font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+#diff-status:not(:empty) {display:flex;gap:7px;justify-content:center;align-items:center;padding-block:16px}
+.diff-columns {margin-top:14px;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:23px}
+.diff-columns h3 {font-size:15px}
+.diff-modal .check {font-size:13px;display:flex;align-items:center}
+#diff-canvas {width:100%;display:block;background:white;border-radius:9px;box-shadow:0 0 0 1px var(--edge);cursor:crosshair;margin:10px 0}
+#diff-sample {padding:9px 13px;border-radius:9px;background:var(--bg);font-variant-numeric:tabular-nums}
+#diff-sample span {font-size:13px}
+#diff-nav,#diff-omitted:not(:empty) {margin-top:7px}
+.diff-side {padding-left:22px;border-left:1px solid var(--line)}
+.diff-side>h3 {margin-top:17px}
+.diff-side .check {margin:8px 0}
+#diff-limits {font-size:15px;font-weight:600;margin-top:5px;font-variant-numeric:tabular-nums}
+.diff-peaks {display:grid;gap:7px;margin:9px 0}
+.diff-peaks button {display:block;text-align:left;padding:9px 12px}
+.diff-peaks button span {display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.diff-peaks b {font-size:16px;font-variant-numeric:tabular-nums}
+.diff-peaks small {margin-top:2px}
+#diff-max,.diff-orange {color:#a33d0d}
+#diff-min,.diff-blue {color:#14559c}
+.diff-save {gap:7px;margin:17px 0 10px}
+.diff-save button {flex:1 1 auto;padding-inline:9px}
+#diff-files {margin-bottom:7px}
+.diff-note {margin:15px 0 8px;font-size:13px}
+#diff-content details {padding:8px 0;border-top:1px solid var(--line)}
+#diff-content summary {color:var(--teal);font-size:13px}
+#diff-content details p {font-size:13px}
+.diff-table {overflow:auto}
+.diff-table table {border-collapse:collapse;width:100%;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.diff-table th,.diff-table td {padding:4px 9px;white-space:nowrap;border-bottom:1px solid var(--line)}
+#diff-info small,#diff-info .row {margin-top:5px}
+@media (prefers-color-scheme:dark) {
+  #diff-max,.diff-orange {color:#ffb979}
+  #diff-min,.diff-blue {color:#91c7ff}
+  .diff-controls [role=group] button[aria-pressed=true] {color:var(--paper)}
+}
+@media (max-width:790px) {
+  .diff-modal .modal-body {padding:12px 14px}
+  .diff-controls {grid-template-columns:1fr;gap:4px}
+  .diff-columns {grid-template-columns:1fr;gap:12px}
+  .diff-side {border-left:0;border-top:1px solid var(--line);padding:11px 0 0}
+  .diff-top {gap:3px}
+  .diff-peaks {grid-template-columns:1fr 1fr}
+  .diff-peaks button span {display:grid;gap:3px}
+  .diff-peaks button {padding:8px 10px}
+  .diff-plot>.row {gap:5px}
+  .diff-modal>header {padding:10px 14px}
+  .diff-modal h2 {font-size:17px}
+  #diff-sample .row {gap:1px 10px}
+}
+@media (max-width:455px) {
+  .diff-controls {padding:8px}
+  .diff-controls [role=group] button {min-width:32px}
+  .diff-peaks small {font-size:12px}
+  #diff-info .diff-table :is(th,td) {padding-inline:3px;font-size:12px}
+  #diff-info .diff-table tbody th span {display:block}
+  .diff-peaks b {font-size:14px}
+  .diff-peaks button {padding:7px}
+  .diff-side small,#diff-nav,#diff-omitted {font-size:12px}
+  #diff-canvas {margin-block:6px}
+  #diff-sample {padding:7px 9px}
+}
