@@ -22,6 +22,7 @@ from . import (
     chemistry,
     cnjournals,
     frequencies,
+    li_comparison,
     library,
     literature,
     lithium,
@@ -264,6 +265,7 @@ def create_app(home=None):
     route = "/api/projects/{pid}"
     library.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
+    li_comparison.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):
