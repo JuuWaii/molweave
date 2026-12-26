@@ -60,7 +60,7 @@ export function pmcURL(ref) {
      !/^PMC[1-9][0-9]{0,11}$/.test(ref.pmcid)) return ''
   return 'https://pmc.ncbi.nlm.nih.gov/articles/'+ref.pmcid+'/'
 }
-function citationLinks(ref,trace=false) {
+export function citationLinks(ref,trace=false) {
   const doi=doiURL(ref.doi),pmc=pmcURL(ref)
   const link=(url,title)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="在新标签页打开外部网站">${esc(title)}${icon('external',14)}</a>`
   return `<div class="citation-links">
@@ -255,7 +255,8 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         ${historyPanel(p)}
         ${general?`<div class="book-tools">
           <div class="row between wrap">
-            ${btn('filterLibrary','筛选书目','search','outline')}
+            <div class="row wrap">${btn('readingOpen','题名初筛','book','outline','aria-haspopup="dialog"')}
+              ${btn('filterLibrary','筛选书目','search','outline')}</div>
             ${btn('selectedBooks',filter.selected?'返回全部书目':`查看已选 (${s.library.ids.size})`,'eye','text',s.library.ids.size||filter.selected?'':'disabled')}
             ${!filter.selected&&(filter.onlyOverlap||books.some(hasOverlap))?
               btn('overlapBooks',filter.onlyOverlap?'取消日期待核筛选':'仅看日期待核','eye','text',`aria-pressed="${Boolean(filter.onlyOverlap)}"`):''}

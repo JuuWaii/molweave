@@ -112,6 +112,12 @@ test('the offline exercise can be selected and downloaded but never passed as DO
 
 test('0.30 non-demo citing files reopen in 0.31 without rewriting attribution or accepting stale searches',()=>{
   const old=page(),ids=new Set([old.items[0].doi])
+  for(const prior of ['0.30.0','0.31.0']) {
+    const saved={...old,software:{...old.software,version:prior}}
+    assert.ok(validCitingReport(saved,'0.32.0'))
+    assert.ok(!validCitingReport(saved,'0.32.0',false,query))
+    assert.equal(JSON.parse(citingDownload(saved,ids,'0.32.0')).software.version,prior)
+  }
   assert.ok(validCitingReport(old,'0.31.0'))
   assert.ok(!validCitingReport(old,'0.31.0',false,query))
   assert.ok(!validCitingReport({...old,software:{...old.software,version:'0.29.0'}},'0.31.0'))

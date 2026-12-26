@@ -1,3 +1,4 @@
+import { readingController } from './reading.js'
 import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
 import { differenceController, differenceNotice } from './difference.js'
@@ -62,6 +63,7 @@ const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pic
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
+const readingUI=readingController({state,api,endpoint,dialog})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
@@ -130,12 +132,13 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  readingUI.destroy()
   citingUI.destroy()
   traceUI.destroy()
   differenceUI.destroy()
@@ -186,7 +189,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -614,6 +617,7 @@ async function act(button) {
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
   if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(geometryUI.actions,action)) return geometryUI.actions[action](button)
@@ -681,6 +685,7 @@ async function act(button) {
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
       <h3>可选 AI 解读</h3>
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
+      <p>文献页「一般文库 → 题名初筛」可在本机用中英文主题词查找题名。需要 AI 建议阅读顺序时，逐条选 2–6 篇未核的公开原题名，复核原文出处和完整发送内容后单独授权。关闭即清除，文库勾选不变。</p>
       <h3>证据与导出</h3>
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
       ${citationEntry(boot)}
