@@ -20,6 +20,7 @@ from . import (
     __version__,
     assistant,
     batches,
+    checklist,
     chemistry,
     cnjournals,
     frequencies,
@@ -143,6 +144,11 @@ def guard(req, token):
             return error(411, "请求缺少有效的内容长度")
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
+        if req.url.path.endswith(checklist.ACTIONS):
+            if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
+                return error(422, checklist.INVALID)
+            if int(length) > checklist.MAX_BYTES:
+                return error(413, checklist.INVALID)
         if "/neighbors/" in req.url.path:
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, "近邻统计只接受当前轨迹的本机 JSON 选项，无需外部密钥。")
@@ -301,6 +307,7 @@ def create_app(home=None):
     frequencies.register(app, route, store, jobs, previews)
     li_comparison.register(app, route, store, jobs, previews)
     neighbors.register(app, route, store, jobs)
+    checklist.register(app, route, store, jobs)
 
     @app.get(route)
     def project(pid: str):

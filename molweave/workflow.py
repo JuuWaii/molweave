@@ -552,11 +552,12 @@ def unreview(store, p, request):
     return replace_reference(store, p, original, "unreview")
 
 
-def reference_state(p):
+def reference_state(p, *, as_of=None):
     """Use the same current plan, evidence and rolling window for live downloads and new ZIPs."""
     plan = selected(p)
     current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
-    return {**p, "literature": literature.apply_rankings(current, p["rankings"])}
+    options = {} if as_of is None else {"as_of": as_of}
+    return {**p, "literature": literature.apply_rankings(current, p["rankings"], **options)}
 
 
 def current_csl(p, kind):
