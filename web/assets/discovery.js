@@ -402,10 +402,15 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       toast(msg+prompt,issues.length>0&&issues.length===record.providers.length)
     })
   }
-  function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref') {
-    state.doiSource=source
-    state.doiDraft=value
+  function openDoi(value=state.doiDraft||'',source=state.doiSource||'crossref',fromTrace=false) {
+    if(!fromTrace) {
+      state.doiSource=source
+      state.doiDraft=value
+    }
     dialog('按 DOI 精确补录',`<div class="stack">
+      ${fromTrace?`<div class="row wrap between" id="doi-from-trace">
+        <small>本次来自参考文献追溯。原补录草稿保留，返回时放弃本次编辑。</small>
+        ${btn('traceBack','返回参考列表','back','text')}</div>`:''}
       <label>补录来源<select id="doi-source">${Object.keys(doiEndpoints).map(s=>option(s,sourceName(s),source)).join('')}</select></label>
       <small>一次只向所选来源查询输入的 DOI。找不到时不会改搜标题或切换来源。需核对同一 DOI 的差异时，可在一般文库打开候选的「校补题录」。</small>
       <label>DOI 或规范 DOI 链接 <span class="optional">每行一个，最多 8 项</span>
@@ -415,13 +420,15 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   function previewDoi(use=false) {
     invalidate()
-    const text=$('#doi-input').value,source=$('#doi-source').value
+    const field=$('#doi-input'),text=field.value,source=$('#doi-source').value,p=state.project,selected=p.selected_plan_id
     const dois=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
     if(!dois.length||dois.length>8) throw Error('请每行填写一个 DOI，共 1–8 项。')
     $('#doi-preview').innerHTML=doiRefresh()
     return busy('正在本机校验 DOI…',async()=>{
       const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source,...alexOption(use)})
-      if(!validDoiPreview(data,source)) throw Error('DOI 请求目标或内容不完整，请重新核对。')
+      if(!field.isConnected||field.value!==text||$('#doi-source').value!==source||p!==state.project||selected!==p.selected_plan_id) return
+      if(!validDoiPreview(data,source)||$('#doi-from-trace')&&text===field.defaultValue&&data.dois.join('\n')!==text)
+        throw Error('DOI 请求目标或内容不完整，请重新核对。')
       const mode=alexMode(data,[source],use)
       ticket={kind:'doi',mode,source,id:data.preview_id,text,dois:data.dois}
       $('#doi-preview').innerHTML=`<div class="demo request-preview">
@@ -496,8 +503,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   function input(el) {
     if(el.id==='doi-input'||el.id==='doi-source') {
       invalidate()
-      state.doiDraft=$('#doi-input').value
-      state.doiSource=$('#doi-source').value
+      if(!$('#doi-from-trace')) {
+        state.doiDraft=$('#doi-input').value
+        state.doiSource=$('#doi-source').value
+      }
       $('#doi-preview').innerHTML=doiRefresh()
     }
     if(ticket?.kind==='doi') alexConsent(el,ticket.mode,'doi-consent','submitDoi')
@@ -613,5 +622,5 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,invalidate}
+  return {actions,input,invalidate,openTracedDoi:value=>openDoi(value,'crossref',true)}
 }

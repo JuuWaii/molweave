@@ -47,7 +47,56 @@ def block_remote(event, args):
         raise RuntimeError("Unexpected resolver request in offline test")
 
 
+def sample_trace(identifier):
+    work = {"DOI": identifier, "is-referenced-by-count": 56789}
+    if identifier == "10.5555/trace-parent":
+        records = [
+            {
+                "DOI": "10.5555/MW-TEST",
+                "article-title": "合成样例 · 硅的能量与力",
+                "journal-title": "模拟期刊",
+                "year": "2019",
+            },
+            {"DOI": "10.5555/mw-test"},
+            {"journal-title": "测试刊物", "year": 2020},
+            {"DOI": identifier},
+            {"DOI": "invalid", "article-title": "<script>TEST-HIDDEN</script>"},
+            {"unstructured": "TEST-HIDDEN", "author": "TEST-HIDDEN"},
+            {
+                "DOI": "10.5555/openalex-test",
+                "article-title": "Synthetic\r\n    basis",
+                "journal-title": "Journal of\n    Materials",
+                "year": 2022,
+            },
+        ]
+        for i in range(8, 1003):
+            records.append(
+                {
+                    "DOI": f"10.5555/trace-test-{i}",
+                    "article-title": f"Synthetic article {i}",
+                    "journal-title": "Synthetic materials",
+                    "year": 2015 if i == 19 else 2020,
+                }
+            )
+        work.update({"reference-count": 1003, "reference": records})
+    elif identifier == "10.5555/trace-mismatch":
+        work["DOI"] = "10.5555/trace-other"
+    elif identifier == "10.5555/trace-missing":
+        work["references-count"] = 17
+    elif identifier == "10.5555/trace-invalid":
+        work["reference"] = "TEST-HIDDEN"
+    elif identifier == "10.5555/trace-empty":
+        work["reference"] = []
+    elif identifier == "10.5555/trace-limit":
+        raise _openalex.RateLimited("120")
+    else:
+        raise TimeoutError
+    return {"status": "ok", "message-type": "work", "message": work}
+
+
 def sample_doi(identifier, deadline):
+    if os.getenv("MW_WEB_TRACE") == "1" and identifier.startswith("10.5555/trace-"):
+        return sample_trace(identifier)
     if identifier != "10.5555/mw-test":
         raise TimeoutError
     return {

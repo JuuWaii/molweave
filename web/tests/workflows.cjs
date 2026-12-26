@@ -330,6 +330,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_TRACE==='1') {
+      await require('./trace.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_GRID==='1'||env.MW_WEB_GRID_IMPORT==='1') {
       const checkGrid=env.MW_WEB_GRID_IMPORT==='1'?require('./grid-import.cjs'):require('./grid.cjs')
       await checkGrid({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})

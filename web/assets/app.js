@@ -1,3 +1,4 @@
+import { referenceTrace } from './trace.js'
 import { gridController } from './grid.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
@@ -56,6 +57,7 @@ const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fres
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
@@ -117,9 +119,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const gridTrigger=modal.open&&keyboard&&!locked&&gridUI.trigger
+  const returnTrigger=modal.open&&keyboard&&!locked&&(gridUI.trigger||traceUI.trigger)
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   gridUI.destroy()
+  traceUI.destroy()
   checklistUI.destroy()
   discoveryUI.invalidate()
   pairUI.destroy()
@@ -137,7 +140,7 @@ function closeModal() {
   modal.close()
   modal.replaceChildren()
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
-  if(gridTrigger?.isConnected) gridTrigger.focus({preventScroll:true})
+  if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
 window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
 modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
@@ -166,7 +169,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy()}})
+window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();traceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -569,6 +572,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)
   if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)

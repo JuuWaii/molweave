@@ -51,12 +51,13 @@ export function pmcURL(ref) {
      !/^PMC[1-9][0-9]{0,11}$/.test(ref.pmcid)) return ''
   return 'https://pmc.ncbi.nlm.nih.gov/articles/'+ref.pmcid+'/'
 }
-function citationLinks(ref) {
+function citationLinks(ref,trace=false) {
   const doi=doiURL(ref.doi),pmc=pmcURL(ref)
   const link=(url,title)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="在新标签页打开外部网站">${esc(title)}${icon('external',14)}</a>`
   return `<div class="citation-links">
     ${doi?link(doi,'DOI '+ref.doi):`<span>DOI　${esc(ref.doi||'待核查')}</span>`}
     ${pmc?link(pmc,'PMC 原文'):''}
+    ${doi&&trace?btn('tracePaper','查它引用了谁','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
   </div>`
 }
 export function canReview(ref) {
@@ -131,7 +132,7 @@ function reference(ref,s,i,bookIndex) {
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
     ${dateOverlap(ref,sourceName)}
-    ${citationLinks(ref)}
+    ${citationLinks(ref,true)}
     ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
     ${general&&editable(ref)?btn('bookCorrect','校补题录'+(doiURL(ref.doi)?' · 双源对照':''),'edit','text correct-link',`data-i="${i}"`):''}
@@ -226,6 +227,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
           <div class="row wrap book-add">
             ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
+            ${btn('traceOpen','追溯参考文献','search','text','aria-haspopup="dialog"')}
             ${btn('doiOpen','按 DOI 补录','plus','text')}
             ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}
           </div></div>

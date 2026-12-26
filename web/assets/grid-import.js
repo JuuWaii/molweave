@@ -3,7 +3,7 @@
 import { $, btn, esc, warnings } from './ui.js'
 import { digest, sha } from './precision.js'
 
-const versions=['0.19.0','0.20.0']
+const versions=['0.19.0','0.20.0','0.21.0']
 const identifier=s=>typeof s==='string'&&/^[0-9a-f]{32}$/.test(s)
 export function validOrigin(o) {
   return o?.kind==='external'&&sha(o.archive_sha256)&&sha(o.source_sha256)&&identifier(o.run_id)&&
@@ -40,7 +40,7 @@ function pickerHTML(p) {
   const plan=p.plans.find(r=>r.id===p.selected_plan_id)
   return `<div class="stack">
     <div><h3>${esc(p.systems[0].name)} · ${esc(plan.method)}</h3>
-      <p>请选择原机用 MolWeave 0.19.0 或 0.20.0 导出的四点成功结果。须与当前项目的晶胞、原子顺序、几何及方案一致。</p>
+      <p>请选择原机用 MolWeave 0.19.0、0.20.0 或 0.21.0 导出的四点成功结果。须与当前项目的晶胞、原子顺序、几何及方案一致。</p>
       <small>仅在本机核验，无需 CP2K。输入包、诊断包和派生复核包均不可导入。日志可能包含原机路径与环境信息。</small>
     </div>
     <div class="row wrap cg-picker">

@@ -1941,6 +1941,9 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
   assert.ok(validOrigin(o))
   assert.ok(validOrigin({...o,archive_version:'0.19.0'}))
   assert.ok(validOrigin({...o,run_version:'0.20.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.21.0',archive_version:'0.21.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.19.0',archive_version:'0.21.0'}))
+  assert.ok(!validOrigin({...o,run_version:'0.21.0',archive_version:'0.20.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}
@@ -1993,4 +1996,81 @@ test('CP2K record cannot switch between native and reviewed downloads or lose or
   assert.match(gridResultHTML(v),/不可再次导入/)
   assert.match(gridResultHTML(v),/下载复核 ZIP/)
   assert.doesNotMatch(gridResultHTML(v),/下载结果 ZIP/)
+})
+
+import { traceDoi, validTracePreview, validTrace, traceRows, traceSummary, selectedTrace } from '../assets/trace.js'
+
+function traceFixture() {
+  const source='crossref',doi='10.5555/demo(1)',endpoint='https://api.crossref.org/works/10.5555/demo%281%29'
+  const query={source,upstream:source,doi,endpoint,url:endpoint,query:'GET '+endpoint,params:{}}
+  const preview={kind:'trace',doi,source,query,warnings:[],preview_id:'a'.repeat(32)}
+  const software={version:'0.21.0',name:'MolWeave 机理谱',authors:'MolWeave contributors',
+    license:'LicenseRef-MolWeave-NC-Attribution-1.0',url:'https://github.com/JuuWaii/molweave'}
+  const v={kind:'reference-trace',schema_version:1,source,doi,software,queried_at:'2026-12-26T07:04:00.000+00:00',
+    list_status:'provided',declared:11,provided:6,truncated:0,limit:1000,warnings:['TEST'],
+    counts:{unique:2,duplicate:1,self:1,missing:1,invalid:1},
+    references:['unique','duplicate','self','missing','invalid','unique'].map((status,i)=>({
+      status,index:i+1,doi:[ '10.5555/one','10.5555/one',doi,'','','10.5555/two'][i],
+      title:i===0?'Synthetic Carbonyl':'',journal:i===3?'合成期刊':'',year:i===5?'2020':'',duplicate_of:i===1?1:null}))}
+  return {doi,v,preview}
+}
+test('Crossref reference preview binds a single canonical identifier to the exact public work endpoint',()=>{
+  const {doi,preview:v}=traceFixture()
+  for(const value of ['  DOI: 10.5555/DEMO(1)\n','https://dx.doi.org/10.5555/demo%281%29',doi])
+    assert.equal(traceDoi(value),doi)
+  for(const value of [null,12,'10.5555/','https://example.invalid/'+doi,doi+'?a=1',doi+'#abc',doi+'\n'+doi,
+    doi+'/../other',doi+'/./other','10.5555/'+doi,'10.5555/none%ZZ',doi+' '.repeat(4)+'another'])
+    assert.equal(traceDoi(value),'')
+  assert.equal(traceDoi('https://doi.org/10.5555/AB%2BC'),'10.5555/ab+c')
+  assert.ok(validTracePreview(v,doi))
+  assert.ok(!validTracePreview(v,'10.5555/other'))
+  for(const patch of [{doi:'10.5555/other'},{preview_id:'bad'},{source:'openalex'},{api_key:'TEST'},
+    {warnings:['https://example.invalid/']},{queries:[]}])
+    assert.ok(!validTracePreview({...v,...patch},doi))
+  for(const patch of [{params:{query:'hi'}},{url:'https://example.invalid'},{source:'openalex'},
+    {upstream:'openalex'},{query:'POST '+v.query.url},{endpoint:v.query.url+'?doi=x'}])
+    assert.ok(!validTracePreview({...v,query:{...v.query,...patch}},doi))
+})
+test('Reference trace rejects unnumbered or mixed results, bad counts, unsafe fields and mismatched provenance',()=>{
+  const {doi,v}=traceFixture()
+  const good=x=>validTrace(x,doi,v.software.version)
+  assert.ok(good(v))
+  assert.ok(!validTrace(v,doi,'0.20.0'))
+  for(const patch of [{project_id:'other'},{doi:'10.5555/other'},{source:'openalex'},{schema_version:2},{declared:-1},
+    {provided:5},{truncated:1},{limit:1001},{list_status:'unavailable'},{queried_at:'yesterday'},
+    {software:{...v.software,url:'https://example.invalid/'}},{counts:{...v.counts,unique:3}},
+    {references:v.references.toReversed()}]) assert.ok(!good({...v,...patch}))
+  for(const [i,patch] of [[0,{index:0}],[0,{unstructured:'raw'}],[0,{title:'<img>'}],[0,{title:'a'.repeat(181)}],
+    [0,{journal:'TEST@example.invalid'}],[0,{year:'unknown'}],[0,{doi:'10.5555/ONE'}],[0,{doi}],
+    [1,{duplicate_of:3}],[1,{status:'unique'}],[2,{doi:'10.5555/one'}],[3,{doi:'10.5555/other'}],[5,{status:'duplicate'}]]) {
+    const copy=structuredClone(v)
+    Object.assign(copy.references[i],patch)
+    assert.ok(!good(copy))
+  }
+})
+test('Viewing, selecting and exporting trace rows use source order, before filtering and without metadata inference',()=>{
+  const {v}=traceFixture(),original=structuredClone(v),ids=new Set([6,1])
+  const indices=(keyword,scope='',chosen=false)=>traceRows(v,{keyword,ids,scope,chosen}).map(r=>r.index)
+  assert.deepEqual(indices('  carBONYl '),[1])
+  assert.deepEqual(indices('合成'),[4])
+  assert.deepEqual(indices('2020'),[6])
+  assert.deepEqual(indices('10.5555/ONE','duplicate'),[2])
+  assert.deepEqual(indices('','self'),[3])
+  assert.deepEqual(indices('no matches','invalid',true),[1,6])
+  assert.deepEqual(selectedTrace(v,ids),[{index:1,doi:'10.5555/one'},{index:6,doi:'10.5555/two'}])
+  for(const i of [0,2,3,4,5,7]) assert.throws(()=>selectedTrace(v,new Set([i])))
+  const nine=Array.from({length:9},(_,i)=>({index:i+1,doi:'10.5555/test-'+i,status:'unique'}))
+  assert.throws(()=>selectedTrace({references:nine},new Set(nine.map(r=>r.index))))
+  assert.deepEqual(v,original)
+})
+test('Missing, invalid and empty reference lists do not establish an absence of citations',()=>{
+  const {doi,v}=traceFixture(),counts=Object.fromEntries(Object.keys(v.counts).map(k=>[k,0]))
+  for(const list_status of ['unavailable','invalid','empty']){
+    const x={...v,declared:null,provided:0,counts,references:[],list_status,warnings:[]}
+    assert.ok(validTrace(x,doi,x.software.version))
+    assert.match(traceSummary(x),/不能据此/)
+    assert.match(traceSummary(x),/未知/)
+    assert.doesNotMatch(traceSummary(x),/零引用|0 条引用|<a /)
+    assert.deepEqual(selectedTrace(x,new Set()),[])
+  }
 })
