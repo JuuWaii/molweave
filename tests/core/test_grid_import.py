@@ -122,25 +122,19 @@ def store_copy(c, base, raw, plan=PLAN):
     return view, {"plan_id": plan, "run_id": saved["run_id"]}
 
 
+def test_supported_grid_versions():
+    assert grid_import.VERSIONS[-1] == __version__
+    for minor, version in enumerate(grid_import.VERSIONS, start=19):
+        assert version == f"0.{minor}.0"
+
+
 @pytest.mark.parametrize("plan", [PLAN, D3])
 @pytest.mark.parametrize(
     "archive_version,run_version",
     [
-        ("0.19.0", "0.19.0"),
-        ("0.20.0", "0.19.0"),
-        ("0.20.0", "0.20.0"),
-        ("0.21.0", "0.19.0"),
-        ("0.21.0", "0.20.0"),
-        ("0.21.0", "0.21.0"),
-        ("0.22.0", "0.19.0"),
-        ("0.22.0", "0.20.0"),
-        ("0.22.0", "0.21.0"),
-        ("0.22.0", "0.22.0"),
-        (__version__, "0.19.0"),
-        (__version__, "0.20.0"),
-        (__version__, "0.21.0"),
-        (__version__, "0.22.0"),
-        (__version__, __version__),
+        (archive, run)
+        for index, archive in enumerate(grid_import.VERSIONS)
+        for run in grid_import.VERSIONS[: index + 1]
     ],
 )
 def test_external_roundtrip(service, native, tmp_path, plan, archive_version, run_version):
