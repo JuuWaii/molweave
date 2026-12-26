@@ -169,8 +169,10 @@ def _quota(work, out, err):
     return ""
 
 
-def execute(exe: Path, data: Path | None, work: Path, deadline: float):
+def execute(exe: Path, data: Path | None, work: Path, deadline: float, *, cancelled=None):
     """Run the canonical input once. Capture bytes from our own handles, never engine-supplied paths."""
+    if cancelled is not None and cancelled():
+        return b"", b"", "已取消本批 CP2K 计算。"
     if time.monotonic() >= deadline:
         return b"", b"", "批次超时，本项未启动。"
     with (work / "stdout").open("x+b") as out, (work / "stderr").open("x+b") as err:
@@ -192,6 +194,9 @@ def execute(exe: Path, data: Path | None, work: Path, deadline: float):
         try:
             _linux_limits(process.pid)
             while process.poll() is None:
+                if cancelled is not None and cancelled():
+                    failure = "已取消本批 CP2K 计算。"
+                    break
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     failure = "CP2K 运行超时，已中止。"
