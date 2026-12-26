@@ -1,0 +1,21 @@
+{"atom_count": 14, "basis": "def2-SVP", "basis_functions": 106, "charge": 0, "conv_tol": 1e-10, "density_fitting": false, "dispersion": false, "electrons": 34, "grid_level": 3, "heavy_atom_count": 4, "input_sha256": "151337e2224eecdcfd7802d445a43d56cbf6e7c4ba9c92cc64627c694a1461a8", "max_cycle": 80, "max_memory_mb": 512, "max_seconds": 300, "medium": "gas", "method": "PBE0", "multiplicity": 1, "plan_id": "rdkit-conformers", "position": 1, "pyscf_version": "2.15.0", "rank": 2, "rdkit_id": 22, "rdkit_version": "2026.09.3", "reference": "RKS", "schema": "molweave.conformer-pbe0.v1", "source_digest": "f59f0d2005bfddf0505b754cb8545848f2feb7ec350f2dfd9f28e5fa354cc1ab", "source_run_id": "093108a78a65", "source_smiles_sha256": "90b4853e06e722c63b4270463cf558684d7a1e77605d3ad36489d6146e42ab87", "source_status": "success", "system_id": "s1", "task": "conformer-pbe0", "threads": 1, "unit": "Angstrom", "versions": {"libxc": "7.1.2", "numpy": "2.4.6", "pyscf": "2.15.0", "scipy": "1.17.1"}, "xyz_sha256": "8ad99a1a2921c38bbb88ceffb6e0e892a02d8aa07bf35bce2cb2acea70045715"}
+method = RKS
+SCF conv_tol = 1e-10
+SCF max_cycles = 80
+direct_scf = True
+XC library pyscf.dft.libxc version 7.1.2
+XC functionals = PBE0
+init E= -158.165259291323
+cycle= 1 E= -158.101872166998  delta_E= 0.0634  |g|= 0.348  |ddm|= 3.38
+cycle= 2 E= -158.095000562022  delta_E= 0.00687  |g|= 0.396  |ddm|= 0.792
+cycle= 3 E= -158.137366939608  delta_E= -0.0424  |g|= 0.0195  |ddm|= 0.397
+cycle= 4 E= -158.137439436363  delta_E= -7.25e-05  |g|= 0.00863  |ddm|= 0.0286
+cycle= 5 E= -158.137455891805  delta_E= -1.65e-05  |g|= 0.00287  |ddm|= 0.0102
+cycle= 6 E= -158.137457920342  delta_E= -2.03e-06  |g|= 0.000272  |ddm|= 0.00292
+cycle= 7 E= -158.137457940914  delta_E= -2.06e-08  |g|= 3.84e-05  |ddm|= 0.000471
+cycle= 8 E= -158.137457941327  delta_E= -4.14e-10  |g|= 3.38e-06  |ddm|= 5.65e-05
+cycle= 9 E= -158.137457941329  delta_E= -1.42e-12  |g|= 3.61e-07  |ddm|= 4.33e-06
+Extra cycle  E= -158.13745794133  delta_E= -1.31e-12  |g|= 2.21e-07  |ddm|= 6.02e-07
+converged SCF energy = -158.13745794133
+{"converged": true, "cycles": 9, "energy_eh": -158.1374579413301, "grid_points": 154552, "status": "success", "trace_ds": 34.00000000000008}
+result_sha256=af90debbc2c001f201c390efcefe974a7aee589e6f8a5921eadd65804c7f0b7b

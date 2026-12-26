@@ -1,0 +1,508 @@
+{
+  "id": "86b80b6ca30b4c3b8871a4b1b7e8ce38",
+  "name": "丁烷",
+  "direction": "构象热力学与布居",
+  "solvent": "",
+  "systems": [
+    {
+      "name": "丁烷",
+      "role": "primary",
+      "format": "smiles",
+      "text": "CCCC",
+      "charge": 0,
+      "multiplicity": 1,
+      "fragments": [],
+      "id": "s1"
+    }
+  ],
+  "version": "0.33.0",
+  "selected_plan_id": "rdkit-conformers",
+  "structures": [
+    {
+      "id": "s1",
+      "name": "丁烷",
+      "role": "primary",
+      "charge": 0,
+      "multiplicity": 1,
+      "format": "smiles",
+      "source": "ETKDGv3+UFF",
+      "fragments": [],
+      "formula": "C4H10",
+      "atoms": [
+        {
+          "element": "C",
+          "x": -1.938353057693364,
+          "y": 0.04605946012089201,
+          "z": -0.0864567510742578
+        },
+        {
+          "element": "C",
+          "x": -0.5331602659265379,
+          "y": -0.5220399524221613,
+          "z": -0.2622640863545478
+        },
+        {
+          "element": "C",
+          "x": 0.5331602630248321,
+          "y": 0.5220396206725749,
+          "z": 0.08660828404301828
+        },
+        {
+          "element": "C",
+          "x": 1.9383532648356894,
+          "y": -0.04605941508371755,
+          "z": -0.08920025839159788
+        },
+        {
+          "element": "H",
+          "x": -2.6884147998995154,
+          "y": -0.7306029531646225,
+          "z": -0.3456680286219023
+        },
+        {
+          "element": "H",
+          "x": -2.099511077887596,
+          "y": 0.3577012322493451,
+          "z": 0.9675893958881243
+        },
+        {
+          "element": "H",
+          "x": -2.087349058611317,
+          "y": 0.9208113424859102,
+          "z": -0.7548244899356341
+        },
+        {
+          "element": "H",
+          "x": -0.4189737586079239,
+          "y": -1.4096892838356887,
+          "z": 0.39763372267519076
+        },
+        {
+          "element": "H",
+          "x": -0.4068628111650271,
+          "y": -0.8489445716808297,
+          "z": -1.3175400639609325
+        },
+        {
+          "element": "H",
+          "x": 0.4068627003849742,
+          "y": 0.8489438930324668,
+          "z": 1.141884310243125
+        },
+        {
+          "element": "H",
+          "x": 0.41897282413640224,
+          "y": 1.4096894946714316,
+          "z": -0.5732886884801195
+        },
+        {
+          "element": "H",
+          "x": 2.099510887775207,
+          "y": -0.3577002285490132,
+          "z": -1.143246578886937
+        },
+        {
+          "element": "H",
+          "x": 2.688414301828427,
+          "y": 0.7306030161386448,
+          "z": 0.17001113772174448
+        },
+        {
+          "element": "H",
+          "x": 2.0873505878057363,
+          "y": -0.9208116546352438,
+          "z": 0.5791666097775331
+        }
+      ],
+      "bonds": [
+        [
+          1,
+          2,
+          1.0
+        ],
+        [
+          1,
+          5,
+          1.0
+        ],
+        [
+          1,
+          6,
+          1.0
+        ],
+        [
+          1,
+          7,
+          1.0
+        ],
+        [
+          2,
+          3,
+          1.0
+        ],
+        [
+          2,
+          8,
+          1.0
+        ],
+        [
+          2,
+          9,
+          1.0
+        ],
+        [
+          3,
+          4,
+          1.0
+        ],
+        [
+          3,
+          10,
+          1.0
+        ],
+        [
+          3,
+          11,
+          1.0
+        ],
+        [
+          4,
+          12,
+          1.0
+        ],
+        [
+          4,
+          13,
+          1.0
+        ],
+        [
+          4,
+          14,
+          1.0
+        ]
+      ],
+      "cell": [],
+      "pbc": [
+        false,
+        false,
+        false
+      ],
+      "periodic": false,
+      "warnings": [
+        "RDKit 2026.09.3 ETKDGv3+UFF 加氢单构象初猜（种子 1729），未经量化优化或构象筛选。请核对立体化学与质子化。"
+      ],
+      "formal_charge": 0,
+      "sdf": "\n     RDKit          3D\n\n 14 13  0  0  0  0  0  0  0  0999 V2000\n   -1.9384    0.0461   -0.0865 C   0  0  0  0  0  0  0  0  0  0  0  0\n   -0.5332   -0.5220   -0.2623 C   0  0  0  0  0  0  0  0  0  0  0  0\n    0.5332    0.5220    0.0866 C   0  0  0  0  0  0  0  0  0  0  0  0\n    1.9384   -0.0461   -0.0892 C   0  0  0  0  0  0  0  0  0  0  0  0\n   -2.6884   -0.7306   -0.3457 H   0  0  0  0  0  0  0  0  0  0  0  0\n   -2.0995    0.3577    0.9676 H   0  0  0  0  0  0  0  0  0  0  0  0\n   -2.0873    0.9208   -0.7548 H   0  0  0  0  0  0  0  0  0  0  0  0\n   -0.4190   -1.4097    0.3976 H   0  0  0  0  0  0  0  0  0  0  0  0\n   -0.4069   -0.8489   -1.3175 H   0  0  0  0  0  0  0  0  0  0  0  0\n    0.4069    0.8489    1.1419 H   0  0  0  0  0  0  0  0  0  0  0  0\n    0.4190    1.4097   -0.5733 H   0  0  0  0  0  0  0  0  0  0  0  0\n    2.0995   -0.3577   -1.1432 H   0  0  0  0  0  0  0  0  0  0  0  0\n    2.6884    0.7306    0.1700 H   0  0  0  0  0  0  0  0  0  0  0  0\n    2.0874   -0.9208    0.5792 H   0  0  0  0  0  0  0  0  0  0  0  0\n  1  2  1  0\n  2  3  1  0\n  3  4  1  0\n  1  5  1  0\n  1  6  1  0\n  1  7  1  0\n  2  8  1  0\n  2  9  1  0\n  3 10  1  0\n  3 11  1  0\n  4 12  1  0\n  4 13  1  0\n  4 14  1  0\nM  END\n$$$$\n",
+      "xyz": "14\nMolWeave Angstrom\nC -1.938353057693364 0.04605946012089201 -0.0864567510742578\nC -0.5331602659265379 -0.5220399524221613 -0.2622640863545478\nC 0.5331602630248321 0.5220396206725749 0.08660828404301828\nC 1.9383532648356894 -0.04605941508371755 -0.08920025839159788\nH -2.6884147998995154 -0.7306029531646225 -0.3456680286219023\nH -2.099511077887596 0.3577012322493451 0.9675893958881243\nH -2.087349058611317 0.9208113424859102 -0.7548244899356341\nH -0.4189737586079239 -1.4096892838356887 0.39763372267519076\nH -0.4068628111650271 -0.8489445716808297 -1.3175400639609325\nH 0.4068627003849742 0.8489438930324668 1.141884310243125\nH 0.41897282413640224 1.4096894946714316 -0.5732886884801195\nH 2.099510887775207 -0.3577002285490132 -1.143246578886937\nH 2.688414301828427 0.7306030161386448 0.17001113772174448\nH 2.0873505878057363 -0.9208116546352438 0.5791666097775331\n"
+    }
+  ],
+  "results": [
+    {
+      "engine": "rdkit",
+      "system_id": "s1",
+      "status": "success",
+      "representative_count": 3,
+      "method": "ETKDGv3 + MMFF94s",
+      "basis": "分子力场，无轨道基组",
+      "summary": "嵌入 24 个，优化收敛 24 个，校验通过 24 个，归并重复项 21 个，保留 3 个代表构象。本次最低 MMFF94s 势能 -5.07597 kcal/mol。第二个代表高 0.78221 kcal/mol，代表构象的势能跨度为 0.78221 kcal/mol。按势能排序，前 3 个代表的 1-2-3-4 二面角为 180.0°、65.3°、-65.3°。正丁烷中，接近 ±180° 为反式，接近 ±60° 为旁式。",
+      "values": [
+        {
+          "label": "实际嵌入",
+          "value": 24,
+          "unit": "个"
+        },
+        {
+          "label": "优化收敛",
+          "value": 24,
+          "unit": "个"
+        },
+        {
+          "label": "校验通过",
+          "value": 24,
+          "unit": "个"
+        },
+        {
+          "label": "代表构象数",
+          "value": 3,
+          "unit": "个"
+        },
+        {
+          "label": "最低 MMFF94s 势能",
+          "value": -5.07597334131629,
+          "unit": "kcal/mol"
+        },
+        {
+          "label": "第二个代表的相对势能",
+          "value": 0.782209067388429,
+          "unit": "kcal/mol"
+        },
+        {
+          "label": "代表构象势能跨度",
+          "value": 0.7822090676056206,
+          "unit": "kcal/mol"
+        }
+      ],
+      "parameters": {
+        "rdkit_version": "2026.09.3",
+        "seed": 1729,
+        "threads": 1,
+        "requested": 24,
+        "max_embed_attempts_per_conformer": 30,
+        "max_mmff_steps": 500,
+        "heavy_rmsd_A": 0.35,
+        "energy_tolerance_kcal_mol": 0.1
+      },
+      "warnings": [
+        "从原始 SMILES 重新采样，未含溶剂、电子结构或热熵修正。相对势能和采样次数不能给出自由能、平衡布居或动力学。",
+        "有限采样不能保证全局最低。归并使用固定重原子编号，不交换对称原子，可能合并氢取向不同的构象或保留等价构象。"
+      ],
+      "source": "rdkit",
+      "run_id": "093108a78a65",
+      "plan_id": "rdkit-conformers",
+      "recorded_at": "2026-12-26T13:31:50.187+00:00"
+    }
+  ],
+  "plans": [
+    {
+      "recipe_version": 2,
+      "id": "rdkit-conformers",
+      "title": "先筛查代表构象",
+      "direction": "构象筛查与相对势能",
+      "summary": "用多组初始构型寻找不重复的局部低势能构象，供后续量化计算选取。",
+      "method": "ETKDGv3 + MMFF94s",
+      "basis": "分子力场，无轨道基组",
+      "cost": "低",
+      "rationale": "ETKDGv3 结合距离约束与经验扭转偏好，MMFF94s 以参数化力场快速松弛有机分子的局部几何。",
+      "tradeoffs": [
+        "势能差只适合同一力场、同一分子及立体异构体的初筛。未含溶剂、热熵和量子化学修正。",
+        "随机筛选的出现次数不能当平衡布居，也不能保证已找到全局最低点。"
+      ],
+      "steps": [
+        "从已指定立体化学的单分子 SMILES 重新采样，记录种子、实际嵌入数及最小化收敛情况。",
+        "按结构重合度去重，检查关键二面角与最低点的相对势能。独立复核不同局部极小值。",
+        "如需布居，另将代表几何提交同级 DFT 优化和频率计算，以相同温度的自由能及简并度加权。"
+      ],
+      "warnings": [
+        "SMILES 三维结构仅为初猜，请检查立体化学、质子化和构象，重新确认片段相对位置。"
+      ],
+      "keywords": [
+        "conformational analysis",
+        "ETKDGv3",
+        "MMFF94s",
+        "molecular mechanics"
+      ],
+      "system_ids": [
+        "s1"
+      ],
+      "ready": true,
+      "engines": [
+        "rdkit"
+      ],
+      "blockers": [],
+      "task": "conformers",
+      "solvent_model": ""
+    }
+  ],
+  "events": [
+    {
+      "time": "2026-12-26T13:31:50.187+00:00",
+      "action": "rdkit",
+      "plan_id": "rdkit-conformers",
+      "run_id": "093108a78a65",
+      "statuses": [
+        "success"
+      ],
+      "source_digest": "f59f0d2005bfddf0505b754cb8545848f2feb7ec350f2dfd9f28e5fa354cc1ab"
+    }
+  ],
+  "files": [
+    {
+      "path": "structures/s1/s1.xyz",
+      "label": "三维坐标",
+      "kind": "xyz",
+      "system_id": "s1",
+      "id": "0edfa25e6ec94ad98c43bfd5d8bf98b6",
+      "scope": "structure",
+      "size": 869,
+      "sha256": "bd372fa6d2d0dd8744eb127cdf910b17e40fffc7f9bcead6bc612bcb5b6fd5bd"
+    },
+    {
+      "path": "structures/s1/s1.sdf",
+      "label": "含键级的初猜构象",
+      "kind": "sdf",
+      "system_id": "s1",
+      "id": "e4397e21ef524c1e9d92a4b6ea240045",
+      "scope": "structure",
+      "size": 1226,
+      "sha256": "4bd67233441fce6c80c150894839bb6e4e20fdbbde44a9e13923fb374b2e7db6"
+    },
+    {
+      "path": "structures/s1/s1-atoms.csv",
+      "label": "原子序号与坐标",
+      "kind": "csv",
+      "system_id": "s1",
+      "id": "f714dadd76eb45a5a548e8968f22c026",
+      "scope": "structure",
+      "size": 947,
+      "sha256": "f6db4040b774e6ca8e5439822e39dcb9a40cbaff4eec3b69480599c95d6a3040"
+    },
+    {
+      "path": "structures/s1/s1-view.tcl",
+      "label": "VMD 视图脚本",
+      "kind": "tcl",
+      "system_id": "s1",
+      "id": "c76172b6eee14cc3992f9d95434e1a87",
+      "scope": "structure",
+      "size": 669,
+      "sha256": "7dcbdee292f51dca88f067fb17fc545bcb1bedc9fa6422f657955216f9df5ec0"
+    },
+    {
+      "path": "structures/s1/s1-distances.csv",
+      "label": "原子间距离",
+      "kind": "csv",
+      "system_id": "s1",
+      "id": "9c32aa491c5e41568ad942baa10958be",
+      "scope": "structure",
+      "size": 2222,
+      "sha256": "7d27fd8a4d2b600cb447502b1ee8ebfc393456190fd07afca7e093890c3f167d"
+    },
+    {
+      "path": "structures/s1/s1-angles.csv",
+      "label": "连接夹角",
+      "kind": "csv",
+      "system_id": "s1",
+      "id": "8e5ad99477fc4d64beee8594e2b2dd9d",
+      "scope": "structure",
+      "size": 657,
+      "sha256": "d9f38424e49f5f33b5f1e8f70a41c5a60f02c1d64cd5c03279794712cabbd9f5"
+    },
+    {
+      "path": "structures/s1/s1.png",
+      "label": "丁烷 · 结构视图 A · PNG",
+      "kind": "png",
+      "system_id": "s1",
+      "id": "3b60eabd78c249c29a264d084c5327d2",
+      "scope": "structure",
+      "size": 307978,
+      "sha256": "f2d3a8f45c45a90f06e3c8e945d2621ef2b4397aa859f258fdc9c21571be37db"
+    },
+    {
+      "path": "structures/s1/s1.svg",
+      "label": "丁烷 · 结构视图 A · SVG",
+      "kind": "svg",
+      "system_id": "s1",
+      "id": "2521794b9e5a4327ac92a368645d7a09",
+      "scope": "structure",
+      "size": 7433,
+      "sha256": "d2afc6d3a4b53c93c9b08a25771224a2cde1bd75c38c4726cc9e008db33b70ff"
+    },
+    {
+      "path": "structures/s1/s1-b.png",
+      "label": "丁烷 · 结构视图 B · PNG",
+      "kind": "png",
+      "system_id": "s1",
+      "id": "97eaedd9acb54a99b88feabe556b67be",
+      "scope": "structure",
+      "size": 259926,
+      "sha256": "ef55a6570115d2a23d02353304e24516cfed0ccbfc968ab94380649d09b33cc9"
+    },
+    {
+      "path": "structures/s1/s1-b.svg",
+      "label": "丁烷 · 结构视图 B · SVG",
+      "kind": "svg",
+      "system_id": "s1",
+      "id": "a8099b32de73471c9b225fa31e86e489",
+      "scope": "structure",
+      "size": 7433,
+      "sha256": "0f056d0f1f3f5480376b1c3a94027693a5ce138012de31d0c28bfbe2dd02da7c"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers.sdf",
+      "label": "代表构象、键表及 MMFF94s 势能",
+      "kind": "sdf",
+      "system_id": "s1",
+      "id": "bdaf7f72a6504a669963c08deda81807",
+      "scope": "result",
+      "size": 4393,
+      "sha256": "7624d483b2877efdd956a356dc6f089a36e54c242bcce91999f1f02206fb6ec4",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers.xyz",
+      "label": "按相对势能排序的代表构象",
+      "kind": "xyz",
+      "system_id": "s1",
+      "id": "658c7e330ec84d1f96baff903a099a75",
+      "scope": "result",
+      "size": 1956,
+      "sha256": "59be3baf52959e827868eac46f73bafea320ff1185d51b933281f7afce97c509",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers-lowest.xyz",
+      "label": "本次最低势能构象",
+      "kind": "xyz",
+      "system_id": "s1",
+      "id": "b651dc2af63342fa8506f41a181a5608",
+      "scope": "result",
+      "size": 652,
+      "sha256": "9b7838ea81e65aa1607c82b9d81ce0d8ae3fc75ab4f799d518a3dc413019ca2a",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers-view.tcl",
+      "label": "VMD 代表构象浏览",
+      "kind": "tcl",
+      "system_id": "s1",
+      "id": "593d054df22d430ab534c1d72bf7f0f7",
+      "scope": "result",
+      "size": 685,
+      "sha256": "b006aff8cbc4b9a308f8142fea4724d4fa08406b0bbba6a516dc3d232e8c808c",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers.csv",
+      "label": "代表构象与相对势能",
+      "kind": "csv",
+      "system_id": "s1",
+      "id": "5731e92077c446cf97cda3c29d160d06",
+      "scope": "result",
+      "size": 304,
+      "sha256": "ba414e42c1f26fb52c4a620bd8340193e718de171c5de815a7f5b604877ff531",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers-audit.csv",
+      "label": "各嵌入构象的收敛与归并记录",
+      "kind": "csv",
+      "system_id": "s1",
+      "id": "d347a5b5c9cf4f0c98d8478375d08d4f",
+      "scope": "result",
+      "size": 1909,
+      "sha256": "0721a42231e2ce84a7005f502ef89a2fb183d6c496ebd3d78ad171ce20160582",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers.png",
+      "label": "代表构象的相对势能 · PNG",
+      "kind": "png",
+      "system_id": "s1",
+      "id": "b019aeaec4344225bc4d6b361fb23feb",
+      "scope": "result",
+      "size": 93168,
+      "sha256": "157ae3c4cd6eb55f676335c684b886279199cf6d91fbdeecae39c0033c56fd29",
+      "run_id": "093108a78a65"
+    },
+    {
+      "path": "results/093108a78a65/output/s1-conformers.svg",
+      "label": "代表构象的相对势能 · SVG",
+      "kind": "svg",
+      "system_id": "s1",
+      "id": "d9b02caaf1ac45f5aeb2fa5b10923301",
+      "scope": "result",
+      "size": 5629,
+      "sha256": "2c01fe1edfd232a609e7a834cb8568a5920c5268f4361f0830fc42100b8786d0",
+      "run_id": "093108a78a65"
+    }
+  ]
+}

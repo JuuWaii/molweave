@@ -15,6 +15,7 @@ _KEYS = {
 }
 _WORKERS = {
     "pyscf": "_worker.py",
+    "pyscf-conformer": "_conformer_worker.py",
     "xtb": "_xtb_worker.py",
     "xtb-alpb": "_alpb_worker.py",
     "xtb-relax": "_opt_worker.py",
@@ -127,8 +128,10 @@ def _capture(path, limit):
         return fp.read(limit + 1)
 
 
-def execute(engine, exe, work, deadline):
+def execute(engine, exe, work, deadline, *, cancelled=None):
     """Return bounded raw output, diagnostics and a nonempty message on failure."""
+    if cancelled is not None and cancelled():
+        return b"", b"", "任务已取消，未启动本项。"
     if time.monotonic() >= deadline:
         return b"", b"", "本批次超过时限，未启动本项。"
     stdout = work / "stdout.txt"
@@ -162,6 +165,9 @@ def execute(engine, exe, work, deadline):
             raise RuntimeError("本地程序启动失败，请检查可执行文件和运行环境。") from exc
         try:
             while process.poll() is None:
+                if cancelled is not None and cancelled():
+                    failure = "任务已取消，已中止本项。"
+                    break
                 if time.monotonic() >= deadline:
                     failure = "任务运行超时，已中止。"
                     break
@@ -192,6 +198,8 @@ def execute(engine, exe, work, deadline):
             failure = messages.get(diag.strip(), failure)
         elif b"SCF_NOT_CONVERGED" in diag:
             failure = "SCF 未收敛，未采纳数值。"
+        elif b"CONFORMER_PYSCF_VERSION" in diag:
+            failure = "代表构象复算需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"CP_PYSCF_VERSION_MISMATCH" in diag:
             failure = "差分电子密度需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"No module named 'pyscf'" in diag:

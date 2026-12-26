@@ -3,6 +3,7 @@
 from types import MappingProxyType
 
 from ._alpb import run_xtb_alpb, verify_xtb_alpb, write_alpb_inputs
+from ._conformer import conformer_pbe0_input, run_conformer_pbe0, verify_conformer_pbe0
 from ._difference import verify_density_difference
 from ._distance import verify_xtb_distance
 from ._frequencies import run_xtb_frequencies, verify_xtb_frequencies
@@ -18,14 +19,17 @@ XTB_MASSES_AMU = MappingProxyType(MASS)
 __all__ = [
     "XTB_MASSES_AMU",
     "capabilities",
+    "conformer_pbe0_input",
     "li_cp_input",
     "li_pbe0_input",
     "parse_gaussian_log",
     "run_calculation",
+    "run_conformer_pbe0",
     "run_xtb_alpb",
     "run_xtb_batch",
     "run_xtb_frequencies",
     "run_xtb_relaxation",
+    "verify_conformer_pbe0",
     "verify_density_difference",
     "verify_li_pbe0",
     "verify_xtb_alpb",

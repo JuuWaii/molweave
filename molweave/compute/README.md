@@ -13,6 +13,9 @@
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
+- `conformer_pbe0_input(project, plan, frame)` 从已核对的 RDKit 代表重建单帧固定输入，返回 JSON 的 UTF-8 bytes。预览无需 PySCF。
+- `run_conformer_pbe0(project, plan, frame, *, timeout=300, cancelled=None)` 每次只算一帧。成功返回 `result.json` 和 `output.log` 两项 bytes，执行异常、未收敛、取消或超时抛 RuntimeError，无可采纳的能量。
+- `verify_conformer_pbe0(project, plan, frame, files)` 用同一帧的两项原始 bytes 离线复核，返回 status、energy_eh、cycles、pyscf_version、message。输入或记录不符抛 ValueError。该步骤不启动引擎。
 - `verify_density_difference(project, plan, *, system_id, files, line=None)` 用同次水簇或 Li⁺ 两片段作业的文件名至原始 bytes 映射离线复核，返回 `values`（NumPy float64，X/Y/Z）、`origin_bohr`、`step_bohr`、`bohr_angstrom`。传入原子对 `line=(a, b)` 时额外返回 `line_values`（NumPy float64，形状 `(201,)`，单位 e/bohr³）。不导入或启动 PySCF。资料缺失、错配或数值不符时抛 ValueError。主程序另核对项目、授权、运行记录和文件归属。
 - `li_cp_input(project, plan)` 为单独选定的 `li-cp-pbe0-svp` 重建含两个参考态、原子编号和网格规格的输入 bytes。预览不启动引擎。
 - `li_pbe0_input(project, plan)` 仅为已选的 `li-pbe0-svp` 重建一份规范输入，返回 bytes。预览和归档无需启动 PySCF。
@@ -140,7 +143,17 @@ PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10�
 
 `hf-sto3g` 与 `pbe0-svp` 仅对完整、不重叠、按组成和 O–H 距离核对的中性单重态水分子做 CP，PBE0 支持 2 至 8 组。总能和每步能量为 Eh。`interaction_kj_mol`、`interaction_cp_kj_mol`、`bsse_kj_mol` 分别为未校正、CP 校正相互作用能和两者之差，均为 kJ/mol。不含形变、零点、热力学和溶剂贡献。
 
-PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。总密度（quantity=density）和闭壳层 HOMO 振幅（quantity=orbital）均为 49³ 网格，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+上表方案的 PySCF 计算输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。总密度（quantity=density）和闭壳层 HOMO 振幅（quantity=orbital）均为 49³ 网格，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+
+### RDKit 代表构象的固定几何复算
+
+在已选择 `rdkit-conformers` 的项目里，从同一轮有 `source_digest` 的历史筛查选择 1–4 个不同的代表序号。工作台核对同次 XYZ、SDF、势能表和审计记录，再按用户选择次序逐帧调用上述专用接口。原筛查为 partial 时只允许通过校验的代表。缺少来源证据的旧项目仍可使用原功能，另行授权一次 RDKit 筛查后可选新来源。
+
+每个 `frame` 由工作台提供，仅含批内位置 `position`、原代表序号 `rank`（两者均从 1 起）、`rdkit_id`、`source_run_id`、`xyz` 和 `xyz_sha256`。保留原 XYZ 的元素顺序、十位小数 Å 坐标与行尾换行。计算层重算项目来源摘要，检查原采样参数、立体化学、显氢连通图、整数键价和原子间距，不重新采样。限单一气相非周期分子，显式电荷 0、多重度 1，含 C 和 H，可另含 N、O、F。2–24 原子，至多 12 个重原子、80 个偶数电子，无分片、同位素、形式电荷或自由基。异常距离可能导致保守拒绝。
+
+另行授权后，工作台以每帧最多 300 秒、N 帧合计最多 300×N 秒串行调用。取消检测为无参布尔回调。独立进程单线程运行 PySCF 2.15.0 的 RKS PBE0/def2-SVP，三级格点，SCF 阈值 10⁻¹⁰，最多 80 轮。核对坐标、基函数数目、双占据、Tr(DS) 和 DSD ≈ 2D。JSON 记录能量（Eh）、迭代历史、版本、来源和设置。日志仅保留引擎原始设置与 SCF 数值行，附身份、摘要与结果校验值，离线复核逐轮能量及收敛记录。此路径不生成 Cube。
+
+PBE0 含 25% 精确交换，搭配含极化函数的双 ζ 基组，适用于在有限预算下对照 MMFF94s。无额外色散修正或弥散函数，折叠构象和近简并次序需复核基组、网格及构型。仅全批成功且至少两帧时，工作台对每种方法分别减去本次选集内的最低值。MMFF94s 的 kcal/mol 差值乘 4.184，PBE0 的 Eh 差值乘 2625.49964，得到各自的 kJ/mol 差值。禁止跨方法相减。单点未优化几何，无热修正，不能据此判定全局最低、热布居、自由能或能垒。
 
 ### Li⁺ 与含氧配体的固定几何相互作用
 
