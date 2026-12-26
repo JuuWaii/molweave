@@ -19,9 +19,26 @@
 
 3. 查看导入提示。在一般文库中勾选并保存普通书目，可下载 RIS、EndNote 标签文件或 CSL-JSON。导入不会自动勾选、核验或授予严格引用资格。未提供的 DOI 保持为空，只有年份时保留年份。
 
+## 期刊引用文本（常见 GB/T 7714 写法）
+
+选择自动识别或 `gb-journal`，来源选择自动或本地导入。每批仅粘贴一种格式，去掉“参考文献”等标题。先在本机预览，按原序号和行号逐条核对。确认合并后，接纳项才进入项目。以下为**虚构示例，请勿引用**。
+
+```text
+[2] 示例甲, 示例乙. 水二聚体的几何测量（虚构）[J].
+示例学刊, 1997, 2(1): 4-9.
+[5] 示例丙，等．锂离子与醚的相互作用（虚构）［J］．示例学刊，1998，3（2）：10-15．
+[8] EXAMPLE A. A model of CO₂ (fiction)[J/OL]. Synthetic Examples, 1999, 4(3): e102.
+[9] 示例丁. 虚构手册[M]. 示例出版社, 2000.
+```
+
+- 只识别部分常见写法。每条须有 `[J]` 或 `[J/OL]`、题名、刊名和逗号后的四位年份。可使用全角标点。带方括号数字编号的条目可续行，编号可不连续。无编号时每条占一个完整行。第 2 条跨两行，第 9 条专著会跳过。单条最多 16,384 字符，过多续行请先整理为一行。此功能不校验整套国标。
+- 作者与题名以句点分隔，保留姓名顺序。多名西文作者可用分号隔开。第 5 条只保留已列的姓名，`等` 和 `et al.` 表示作者省略。省略或缺作者时请先核对补全。缩写、同一行多篇和 PDF 排版换行可能干扰边界，请对照原文，必要时调整分隔后重新预览。
+- 如能区分，使用 `卷(期)`、`(期)`、`4-9`、`p. 4`、`文章号 010301` 或 `e102`。不明确的卷期或定位符留空待核。裸数字如 `: 010301` 只在本机逐条预览中提示原值和两种改写，按原刊核实后可明确标为 `: 文章号 010301` 或 `: 页码 123` 再预览。只保留发表年份，不从访问日期推定月日。
+- 末尾可带单个明确的 DOI、`DOI:` 标记或 doi.org 链接。不跟随链接，不保留附加参数。无 DOI 仍可导入，核对 DOI 需要另行预览和同意。文本中的出版平台、收录、分区和方法声明不作为证据。
+
 ## CSL-JSON 子集
 
-在“导入题录”窗口可点“填入中英示例 · CSL-JSON”，或选择 UTF-8 的 `.json` 文件（可带开头 BOM）。也可粘贴完整数组，例如以下**虚构题录，请勿引用**。
+在“导入题录”窗口可点“CSL-JSON 示例”，或选择 UTF-8 的 `.json` 文件（可带开头 BOM）。也可粘贴完整数组，例如以下**虚构题录，请勿引用**。
 
 ```json
 [
@@ -58,7 +75,7 @@
 | RIS 和 [EndNote Tagged](https://docs.endnote.com/docs/endnote/2025/v1/windows/en/content/08import/creating_a_taggedenimprtfl.htm) | RIS 每条以 `TY  -` 开始、`ER  -` 结束。EndNote 标签从 `%0` 开始，多位作者可逐行用 `%A`。 |
 | BibTeX 子集 | 仅解析花括号、双引号、数字字面量，保留普通文本。请先去除宏、拼接表达式、前导定义与 `@comment`。不运行 TeX。 |
 
-- 每批至多 500 条、200 万字符。二进制文献库、PDF、排版后的普通参考文献列表和表格工作簿请先导出为上表中的纯文本。未知字段会忽略。不同平台或版本的自定义模板须先用少量条目核对。
+- 每批至多 500 条、200 万字符。二进制文献库、PDF、其他排版格式和表格工作簿请先导出为支持的纯文本。未知字段会忽略。不同平台或版本的自定义模板须先用少量条目核对。
 - 缺题名、载体或有效年份的条目跳过并提示。缺作者或作者列表疑似截断的记录留待补充。一般字段最多 600 字符，作者最多 500 人，关键词和分类各最多 100 项。不确定的中英文混排姓名请在文本中用分号分开。
 - 来源按用户选择或明确的平台标记记录。来源冲突会提示。中文题名和数据库来源均不推定出版国、语种或分区。分类原文可来自中图分类号、学科等字段。分区、收录和核查状态由独立流程处理。
 - 只保留必要的结构化字段。平台地址仅允许部分不含查询和片段的 HTTPS 地址作为纯文本。请勿粘贴账号信息、私人备注或含凭据的链接。
@@ -76,6 +93,8 @@ assert result["records"][0]["doi"] == ""
 
 `decode_text(data, *, encoding="auto")` 最多接收 800 万字节。自动识别 UTF-8、UTF-8 BOM、GB18030 和带 BOM 的 UTF-16，也可指定编码。工作台由浏览器解码后提交文本。
 
-`parse(text, *, source="auto", format="auto")` 返回 `records`、`warnings`、`source`、`format`、`total`、`skipped`。无有效题录、结构错误或超限时抛出中文 `ValueError`。来源可选 `auto/cnki/wanfang/vip/import`，格式可选 `auto/refworks/noteexpress/ris/endnote/bibtex/csl-json`。混合来源批次用 `import`，各条保留独立来源。批次保留重复记录，工作台交给 `literature.normalize_references` 与 `merge_references` 统一去重。
+`parse(text, *, source="auto", format="auto")` 返回 `records`、`warnings`、`source`、`format`、`total`、`skipped`。来源可选 `auto/cnki/wanfang/vip/import`，格式可选 `auto/refworks/noteexpress/ris/endnote/bibtex/csl-json/gb-journal`。混合来源批次用 `import`，各条保留独立来源。批次保留重复记录，工作台交给 `literature.normalize_references` 与 `merge_references` 统一去重。
+
+无法识别、结构错误或整批超限会抛出中文 `ValueError`。已识别的 `gb-journal` 额外返回 `entries`，按输入次序列出 `number`、`start_line`、`end_line`、`accepted`、`warnings`。行号从 1 开始，未编号时 `number` 为空字符串。接纳项依次对应 `records`。全部跳过时该格式仍可查看原因，不能提交。其他格式无有效题录时抛出 `ValueError`。
 
 在仓库根目录运行 `python -m pytest tests/bibliography`。测试包含自制格式样本、按[《物理学报》公开页面](https://wulixb.iphy.ac.cn/article/doi/10.7498/aps.74.20250277)转录的题录、异常输入与普通书目导出回读。未通过平台账户下载，未测试商业客户端本身。
