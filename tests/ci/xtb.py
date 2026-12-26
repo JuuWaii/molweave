@@ -149,6 +149,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "trace.cjs",
         "trace-review.cjs",
         "difference.cjs",
+        "difference-line.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",

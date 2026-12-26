@@ -329,8 +329,11 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/trace.js",
         "web/assets/trace-compare.js",
         "web/assets/difference.js",
+        "web/assets/difference-line.js",
+        "web/assets/difference-line-plot.js",
         "web/assets/difference-plot.js",
         "molweave/difference.py",
+        "molweave/difference_line.py",
         "molweave/difference_plot.py",
         "molweave/compute/_worker.py",
         "molweave/compute/_water.py",
@@ -733,6 +736,11 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "web/tests/refinement.cjs": b"// test",
         "web/tests/distance.cjs": b"// test",
         "web/tests/alpb.cjs": b"// test",
+        "web/tests/difference-line.cjs": b"// test",
+        "web/tests/difference-line.test.mjs": b"// test",
+        "tests/compute/evidence/line-reference.json": b"{}",
+        "tests/compute/line_reference.py": b"# test",
+        "tests/core/test_density_line.py": b"# test",
         "tests/compute/evidence/xtb-gfn2/batch/test.out": b"fixture",
         **{
             f"tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f{frame}{suffix}": b"fixture"

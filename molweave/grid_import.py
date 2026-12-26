@@ -16,7 +16,7 @@ from .grid_files import MAX_SIZE, MEMBER, digest
 from .storage import Conflict, encode
 
 END = struct.Struct("<4s4H2IH")
-VERSIONS = ("0.19.0", "0.20.0", "0.21.0", "0.22.0", "0.23.0", "0.24.0")
+VERSIONS = ("0.19.0", "0.20.0", "0.21.0", "0.22.0", "0.23.0", "0.24.0", "0.25.0")
 HEX = r"[0-9a-f]{64}"
 ATTACHMENTS = frozenset(
     (
@@ -36,7 +36,7 @@ ATTACHMENTS = frozenset(
 )
 INVALID = "无法核对结果包的文件、格式或校验值。请使用执行端直接下载的完整 ZIP，不要改写或重新打包。"
 NATIVE = (
-    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0 或 0.24.0 本机运行成功的四点结果 ZIP。"
+    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0 或 0.25.0 本机运行成功的四点结果 ZIP。"
     "输入包、诊断包和外部复核包不能导入。"
 )
 DIFFERENT = "原包与当前晶胞、原子顺序或计算输入不一致。请用执行端相同结构和方案新建项目后再核验。"

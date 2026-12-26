@@ -184,8 +184,14 @@ python -I -B tests/release/native.py dist/bundles
 
 ## 0.23.0 水片段差分电子密度
 
-便携版不内置 PySCF。`native.py` 比对该包内交互切片模块与回环服务实际返回的脚本。离线运行 `MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit` 可检查缺引擎提示。配置独立的 `MW_WEB_PYSCF_PYTHON` 后同一指令会实际计算水簇，验证用户确认、交互切片与下载。源码测试 `tests/core/test_density_sections.py` 和 `tests/compute/test_difference.py` 默认按留存矩阵回放。须另行明确设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON` 才运行引擎测试，含 8 水 PBE0，留足 300 秒预算及测试开销。各平台原生实算需逐项记录。
+便携版不内置 PySCF。`native.py` 比对该包内交互切片模块与回环服务实际返回的脚本。离线运行 `MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit` 可检查缺引擎提示。配置独立的 `MW_WEB_PYSCF_PYTHON` 后同一指令会实际计算水簇，验证用户确认、交互切片与下载。源码测试 `tests/core/test_density_sections.py` 和 `tests/compute/test_difference.py` 默认按留存矩阵回放。须另行明确设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON` 才运行引擎测试。8 水 PBE0 还需启用下述大例开关，留足 300 秒预算及测试开销。各平台原生实算需逐项记录。
 
 ## 0.24.0 单锂簇反平衡与差分电子密度
 
 `native.py` 检查便携包的两片段入口、聚醚锂原始坐标和分片、五次单点预算与未授权时的拦截。便携包不含 PySCF。`MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit` 检查无引擎流程。配置独立 `MW_WEB_PYSCF_PYTHON` 后用同一命令在浏览器实算单水合锂。如需内置 24 原子长算例，另设 `MW_WEB_LI_CP_FULL=1` 并只选 chromium。未执行独立引擎时不能把输入预览记为实算。
+
+## 0.25.0 原子间差分密度曲线
+
+`native.py` 核验包内两个曲线模块与回环服务的实际返回。可在上述水簇或单锂簇浏览器实算命令中再设 `MW_WEB_DIFFERENCE_LINE=1`，复核端点、最近格点定位、键盘操作、PNG 与 CSV。`python -m pytest tests/core/test_density_line.py` 在无引擎时回放留存矩阵，核对独立 PySCF 数值、旧记录、导出与失效保护。
+
+八水和 24 原子聚醚锂实算需要额外设置 `MOLWEAVE_TEST_PYSCF_LARGE=1`。同工作树的 pytest 在两个 PySCF 授权开关都开启时独占测试时段，进程退出自动释放。排队发生在运行测试之前，不改变单次任务的墙钟限制。不同工作树或外部服务请另行错开重载。

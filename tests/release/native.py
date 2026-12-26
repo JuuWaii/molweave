@@ -591,6 +591,11 @@ def exercise(root, version, xtb_python):
         if series >= (0, 24):
             script = (root / "MolWeave" / "web" / "assets" / "li-cp.js").read_bytes()
             assert script and second.request("/assets/li-cp.js") == script
+        if series >= (0, 25):
+            for asset in ("difference-line.js", "difference-line-plot.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            print("Direct density line viewer modules served verbatim from the portable ZIP OK")
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

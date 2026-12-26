@@ -107,6 +107,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/trace.cjs").is_file()
         assert (cwd / "web/tests/trace-review.cjs").is_file()
         assert (cwd / "web/tests/difference.cjs").is_file()
+        assert (cwd / "web/tests/difference-line.cjs").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
@@ -195,6 +196,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/trace.cjs",
         "web/tests/trace-review.cjs",
         "web/tests/difference.cjs",
+        "web/tests/difference-line.cjs",
         "tests/solid/grid_fixture.py",
     ],
 )
