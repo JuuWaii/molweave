@@ -104,6 +104,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/grid.cjs").is_file()
         assert (cwd / "web/tests/grid-import.cjs").is_file()
         assert (cwd / "web/tests/trace.cjs").is_file()
+        assert (cwd / "web/tests/trace-review.cjs").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
@@ -127,6 +128,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_GRID",
             "MW_WEB_GRID_IMPORT",
             "MW_WEB_TRACE",
+            "MW_WEB_TRACE_REVIEW",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -155,6 +157,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", {"MW_WEB_GRID_IMPORT": "1"}),
         ("workflows.cjs", {"MW_WEB_TRACE": "1"}),
+        ("workflows.cjs", {"MW_WEB_TRACE_REVIEW": "1"}),
     ]
 
 
@@ -185,6 +188,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/grid.cjs",
         "web/tests/grid-import.cjs",
         "web/tests/trace.cjs",
+        "web/tests/trace-review.cjs",
         "tests/solid/grid_fixture.py",
     ],
 )

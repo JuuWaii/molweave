@@ -576,6 +576,13 @@ def exercise(root, version, xtb_python):
             grids = cp2k_grid.exercise(second)
         if series >= (0, 21):
             parent = csl_libraries.trace_preview(second, citations)
+        if series >= (0, 22):
+            # The original files never go through the API. Verify that the browser
+            # receives the local parser, reader and view from this exact package.
+            for asset in ("trace-compare.js", "trace-files.js", "trace-review.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            print("Offline comparison scripts served verbatim from the portable ZIP OK")
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
