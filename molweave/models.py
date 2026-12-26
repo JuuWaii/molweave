@@ -145,10 +145,15 @@ class DoiLookup(DoiPreview, SearchConfirmation):
     preview_id: str = Field(min_length=1, max_length=128)
 
 
-class ImportBibliography(PlanChoice):
+class ImportPreview(PlanChoice):
     text: str = Field(min_length=1, max_length=2_000_000)
     source: Literal["auto", "cnki", "wanfang", "vip", "import"] = "auto"
-    format: Literal["auto", "ris", "endnote", "noteexpress", "refworks", "bibtex"] = "auto"
+    format: Literal["auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json"] = "auto"
+
+
+class ImportBibliography(ImportPreview):
+    preview_id: str | None = Field(default=None, min_length=1, max_length=128)
+    consent: bool = False
 
 
 class BibliographyChoice(PlanChoice):

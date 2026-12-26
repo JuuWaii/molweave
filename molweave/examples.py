@@ -2,6 +2,31 @@
 
 from .chemistry import xtb_alpb_example, xtb_distance_example, xtb_frequency_example, xtb_relax_example
 
+CSL_EXAMPLE = """[
+  {
+    "id": "example-zh",
+    "type": "article-journal",
+    "title": "配位结构的测量练习（虚构示例，请勿引用）",
+    "author": [{"literal": "示例甲"}, {"literal": "示例测量小组"}],
+    "container-title": "示例学刊",
+    "issued": {"date-parts": [[1998, 5]]},
+    "volume": "2",
+    "issue": "1",
+    "page": "4-9",
+    "language": "zh"
+  },
+  {
+    "id": "example-en",
+    "type": "article-journal",
+    "title": "Comparing molecular shapes (synthetic example, do not cite)",
+    "author": [{"family": "Example", "given": "Alex"}],
+    "container-title": "Synthetic Examples",
+    "issued": {"date-parts": [[1999]]},
+    "number": "e001",
+    "language": "en"
+  }
+]"""
+
 WATER_DIMER = """6
 Water dimer, illustrative initial coordinates in angstrom
 O    0.0000  0.0000  0.0000

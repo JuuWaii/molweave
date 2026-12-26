@@ -10,6 +10,19 @@ from tempfile import TemporaryDirectory
 from . import literature
 from .storage import Conflict, Missing, safe_path, timestamp
 
+CSL_LIBRARIES = {
+    "references": "严格文献",
+    "bibliography": "普通书目",
+    "candidates": "待核实候选",
+}
+
+
+def csl_path(kind):
+    if kind not in CSL_LIBRARIES:
+        raise Missing("无此 CSL-JSON 文库")
+    return f"{kind}/{kind}.csl.json"
+
+
 PROVIDERS = {
     "builtin": "内置文献",
     "crossref": "Crossref",

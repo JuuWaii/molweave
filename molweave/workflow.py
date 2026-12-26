@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from copy import deepcopy
+from hashlib import sha256
 
 from . import (
     __version__,
@@ -22,7 +23,7 @@ from . import (
     visual,
 )
 from .models import Molecule, NewProject, References
-from .storage import Conflict, Forbidden, Missing, safe_path, timestamp, uid
+from .storage import Conflict, Forbidden, Missing, encode, safe_path, timestamp, uid
 
 
 def capabilities():
@@ -284,7 +285,7 @@ def lookup(store, p, request, previews):
     return p
 
 
-def import_bibliography(store, p, request):
+def _parse_bibliography(p, request):
     plan = same_plan(p, request)
     content = bibliography.parse(request.text, source=request.source, format=request.format)
     source = content["source"] if content["source"] not in {"auto", ""} else "import"
@@ -294,14 +295,58 @@ def import_bibliography(store, p, request):
     refs = literature.normalize_references(items, plan, source=source, rankings=p["rankings"])
     if not refs:
         raise ValueError("没有可加入当前项目的有效题录，请核对格式、题名、刊名与年份")
+    return content, source, refs
+
+
+def _import_view(p, request, content, refs):
+    if content["format"] != "csl-json":
+        raise ValueError("此预览仅接受 CSL-JSON 数组，请检查题录格式")
+    # Run the same merge without touching the saved project, including user review history.
+    trial = {**p, "warnings": [], "review_originals": deepcopy(p.get("review_originals", {}))}
+    added = records.merge(trial, refs)
+    items = content["records"]
+    return {
+        "plan_id": request.plan_id,
+        "source": "import",
+        "format": "csl-json",
+        "request_sha256": sha256(encode([request.source, request.format, request.text])).hexdigest(),
+        "total": content["total"],
+        "accepted": len(items),
+        "exportable": sum(not item["metadata_incomplete"] for item in items),
+        "skipped": content["skipped"],
+        "added": added,
+        "warnings": list(
+            dict.fromkeys([*content["warnings"], *getattr(refs, "warnings", ()), *trial["warnings"]])
+        ),
+        "items": [
+            {k: item[k] for k in ("title", "journal", "year", "authors", "doi")} for item in items[:5]
+        ],
+    }
+
+
+def preview_import(p, request):
+    content, _, refs = _parse_bibliography(p, request)
+    return _import_view(p, request, content, refs)
+
+
+def import_bibliography(store, p, request, previews=None):
+    content, source, refs = _parse_bibliography(p, request)
+    if content["format"] == "csl-json":
+        if not previews or not request.consent or not request.preview_id:
+            raise Forbidden("请先在本机预览 CSL-JSON，并单独确认本次导入")
+        previews.consume("csl", p, _import_view(p, request, content, refs), request.preview_id)
+    elif request.model_fields_set.intersection({"preview_id", "consent"}):
+        raise Conflict("题录格式已变化，请重新选择导入方式")
     result = records.add_search(
         p,
         refs,
         {"sources": [source], "terms": [], "queries": [], "format": content["format"]},
-        imported=len(items),
+        imported=len(content["records"]),
         warnings=content["warnings"],
     )
-    event(p, "search", plan_id=plan["id"], online=False, sources=[source], added=result["added"])
+    if content["format"] == "csl-json":
+        result.update(received=content["total"], skipped=content["skipped"])
+    event(p, "search", plan_id=request.plan_id, online=False, sources=[source], added=result["added"])
     store.save(p)
     return p
 
@@ -489,6 +534,25 @@ def unreview(store, p, request):
     if original is None:
         raise Conflict("此条没有可撤回的手工核对记录")
     return replace_reference(store, p, original, "unreview")
+
+
+def reference_state(p):
+    """Use the same current plan, evidence and rolling window for live downloads and new ZIPs."""
+    plan = selected(p)
+    current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
+    return {**p, "literature": literature.apply_rankings(current, p["rankings"])}
+
+
+def current_csl(p, kind):
+    select_rows = {
+        "references": matching_references,
+        "bibliography": records.selected_bibliography,
+        "candidates": records.unverified,
+    }
+    if kind not in select_rows:
+        raise Missing("无此 CSL-JSON 文库")
+    rows = select_rows[kind](reference_state(p))
+    return literature.export_csl(rows, kind=kind)
 
 
 def matching_references(p, selection=None):

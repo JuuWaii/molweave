@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from html import escape
@@ -35,7 +36,7 @@ from .attribution import (
 from .models import RelaxStructure
 from .rendering import COMPARISON
 from .storage import encode, public_project, safe_path, timestamp, uid
-from .workflow import matching_references, selected
+from .workflow import matching_references, reference_state, selected
 
 STYLE = """
 :root {color-scheme:light;--ink:#142f39;--soft:#536a72;--teal:#056961;--line:#d6e4e4}
@@ -262,7 +263,11 @@ def reading_item(ref):
 def history_item(hit):
     sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
     if hit.get("kind") == "import":
-        detail = f"本地导入 · {sources} · {hit['format']}"
+        detail = (
+            "本地导入 · CSL-JSON"
+            if hit["format"] == "csl-json"
+            else f"本地导入 · {sources} · {hit['format']}"
+        )
         dates = "按导入题录"
     elif hit.get("kind") == "doi":
         detail = f"{sources} · DOI 精确补录 · " + " / ".join(hit["dois"])
@@ -281,6 +286,8 @@ def history_item(hit):
             dates = f"{start} 至 {hit['date_to']}" if start else "近两年"
     stamp = hit["time"][:19].replace("T", " ") + " UTC"
     counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
+    if hit.get("kind") == "import" and "skipped" in hit:
+        counts = f"接纳 {hit['returned']} 条 · 跳过 {hit['skipped']} 条 · {counts}"
     if hit.get("kind") == "online" and hit.get("providers") and "returned" in hit:
         counts = f"返回 {hit['returned']} 条 · {counts}"
         if not hit["added"]:
@@ -658,7 +665,13 @@ def frequency_details(doc, result, files):
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
-def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
+def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, csl_counts=None):
+    def csl_link(kind):
+        if not csl_counts or kind not in csl_counts:
+            return []
+        label = f"{records.CSL_LIBRARIES[kind]} · CSL-JSON（{csl_counts[kind]} 条）"
+        return [(records.csl_path(kind), label)]
+
     doc = Document(p["name"])
     doc.line(p["direction"])
     doc.line(f"导出于 {time} · 项目 {p['id']} · 溶剂 {p['solvent'] or '未指定'}", "small")
@@ -777,7 +790,7 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
     for n, ref in enumerate(refs, 1):
         doc.line(f"{n:02}　{ref['title']}", "h3")
         doc.citation(ref, scope)
-    doc.links([(path, "EndNote · " + path) for path in endnote])
+    doc.links([(path, "EndNote · " + path) for path in endnote] + csl_link("references"))
     if bibliography:
         doc.line(f"普通书目 · {len(bibliography)} 条", "h3")
         doc.line(
@@ -791,6 +804,7 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             [
                 ("bibliography/bibliography.ris", "普通书目 · RIS"),
                 ("bibliography/bibliography.enw", "普通书目 · ENW"),
+                *csl_link("bibliography"),
                 ("bibliography/records.json", "题录详情与来源"),
             ]
         )
@@ -807,10 +821,13 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             f"共 {p['candidate_count']} 条未满足正式引用条件的候选。可与普通书目重叠，未写入正式题录。",
             "aside",
         )
+        if csl_counts and "candidates" in csl_counts:
+            doc.line("CSL-JSON 仅含题录完整的候选。完整清单另见 CSV 和来源 JSON。", "small")
         doc.links(
             [
                 ("candidates/candidates.csv", "候选清单（CSV）"),
                 ("candidates/candidates.json", "候选来源及核查状态（JSON）"),
+                *csl_link("candidates"),
             ]
         )
     doc.line("05　输入输出与追溯", "h2")
@@ -877,8 +894,7 @@ def make_archive(store, p):
         elif row["source"] == "xtb-relax" and row["status"] == "success":
             relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
     time = timestamp()
-    current = [r for r in literature.reference_view(p) if r.get("plan_id") == plan["id"]]
-    p = {**p, "literature": literature.apply_rankings(current, p["rankings"])}
+    p = reference_state(p)
     refs = matching_references(p)
     reading = records.selected_bibliography(p)
     data = snapshot(p, refs, time)
@@ -894,6 +910,11 @@ def make_archive(store, p):
     if pending := records.unverified(p):
         files["candidates/candidates.csv"] = records.candidate_csv(pending)
         files["candidates/candidates.json"] = encode(pending)
+    csl_counts = {}
+    for kind, rows in (("references", refs), ("bibliography", reading), ("candidates", pending)):
+        if rows and (content := literature.export_csl(rows, kind=kind)):
+            files[records.csl_path(kind)] = content
+            csl_counts[kind] = len(json.loads(content))
     if searches := p.get("search_history"):
         files["metadata/searches.json"] = encode(searches)
     source_links = []
@@ -920,7 +941,9 @@ def make_archive(store, p):
             files["bibliography/records.json"] = encode(reading)
             for path, content in records.bibliography_files(reading, tmp).items():
                 files["bibliography/" + path] = content
-        files.update(documents(data, plan, refs, time, source_links, names, reading))
+        files.update(
+            documents(data, plan, refs, time, source_links, names, reading, csl_counts=csl_counts)
+        )
         temporary = tmp / "report.zip"
         checks = {}
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=5) as z:
@@ -943,6 +966,7 @@ def make_archive(store, p):
                     "reference_count": len(refs),
                     "bibliography_count": len(reading),
                     "candidate_count": data["candidate_count"],
+                    "csl_counts": csl_counts,
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),

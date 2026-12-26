@@ -31,7 +31,7 @@ from . import (
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
-from .examples import EXAMPLES, TRAJECTORY, glyme_trajectory
+from .examples import CSL_EXAMPLE, EXAMPLES, TRAJECTORY, glyme_trajectory
 from .instance import data_home
 from .jobs import Jobs
 from .models import (
@@ -48,6 +48,7 @@ from .models import (
     ImportBibliography,
     ImportCube,
     ImportLog,
+    ImportPreview,
     ImportTable,
     Lookup,
     NewProject,
@@ -82,6 +83,16 @@ POLICY = (
 
 def error(code, message):
     return JSONResponse({"error": message}, status_code=code)
+
+
+def csl_response(kind, data):
+    if not data:
+        raise Missing("没有可下载的 CSL-JSON 题录，请核对选集及题录完整性")
+    return Response(
+        data,
+        media_type="application/vnd.citationstyles.csl+json",
+        headers={"Content-Disposition": f'attachment; filename="{kind}.csl.json"'},
+    )
 
 
 def guard(req, token):
@@ -233,6 +244,7 @@ def create_app(home=None):
             "software_citation": software_citation(),
             "token": token,
             "examples": EXAMPLES,
+            "csl_example": CSL_EXAMPLE,
             "alpb_solvents": chemistry.alpb_solvents(),
             "xtb_batch_example": batch_example,
             "xtb_trajectory_example": glyme_trajectory(batch_example),
@@ -312,13 +324,23 @@ def create_app(home=None):
         with jobs.writing(pid) as p:
             return public_project(workflow.lookup_dois(store, p, request, previews))
 
+    @app.post(route + "/literature/import/preview")
+    def preview_import(pid: str, request: ImportPreview):
+        project = store.load(pid)
+        return previews.issue("csl", project, workflow.preview_import(project, request))
+
     @app.post(route + "/literature/import")
     def import_bibliography(pid: str, request: ImportBibliography):
-        return change(pid, workflow.import_bibliography, request)
+        with jobs.writing(pid) as p:
+            return public_project(workflow.import_bibliography(store, p, request, previews))
 
     @app.post(route + "/bibliography")
     def select_bibliography(pid: str, request: BibliographyChoice):
         return change(pid, workflow.select_bibliography, request)
+
+    @app.get(route + "/{kind}.csl.json")
+    def csl(pid: str, kind: str):
+        return csl_response(kind, workflow.current_csl(store.load(pid), kind))
 
     @app.get(route + "/bibliography.{ext}")
     def bibliography(pid: str, ext: str):
@@ -429,7 +451,19 @@ def create_app(home=None):
                 }
                 for ext in ("ris", "enw")
             ]
-        return {"url": url, "filename": archive_name(pid, key), "files": files}
+        with ZipFile(archive_path(pid, key)) as z:
+            available = {f.filename for f in z.infolist() if 0 < f.file_size <= 16 * 1024**2}
+            csl_files = [
+                {
+                    "url": f"{url}/{kind}.csl.json",
+                    "label": label + " · CSL-JSON",
+                    "kind": kind,
+                    "path": records.csl_path(kind),
+                }
+                for kind, label in records.CSL_LIBRARIES.items()
+                if records.csl_path(kind) in available
+            ]
+        return {"url": url, "filename": archive_name(pid, key), "files": files, "csl_files": csl_files}
 
     def archive_name(pid, key):
         return f"MolWeave-{pid[:8]}-{key[:8]}.zip"
@@ -447,7 +481,15 @@ def create_app(home=None):
         )
 
     @app.get(route + "/exports/{key}/{ext}")
-    def endnote(pid: str, key: str, ext: str):
+    def snapshot_citation(pid: str, key: str, ext: str):
+        if ext.endswith(".csl.json"):
+            kind = ext.removesuffix(".csl.json")
+            member = records.csl_path(kind)
+            with ZipFile(archive_path(pid, key)) as z:
+                entries = [entry for entry in z.infolist() if entry.filename == member]
+                if len(entries) == 1 and 0 < entries[0].file_size <= 16 * 1024**2:
+                    return csl_response(kind, z.read(entries[0]))
+            raise Missing("此报告未包含相应的 CSL-JSON，请核对选集或下载完整报告")
         if ext not in {"ris", "enw"}:
             raise Missing("无此格式")
         with ZipFile(archive_path(pid, key)) as z:
