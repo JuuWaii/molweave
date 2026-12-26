@@ -109,3 +109,12 @@ test('the offline exercise can be selected and downloaded but never passed as DO
   assert.throws(()=>citingTransfer(file,ids,version))
   assert.throws(()=>citingTransfer({...file,demo:false},ids,version))
 })
+
+test('0.30 non-demo citing files reopen in 0.31 without rewriting attribution or accepting stale searches',()=>{
+  const old=page(),ids=new Set([old.items[0].doi])
+  assert.ok(validCitingReport(old,'0.31.0'))
+  assert.ok(!validCitingReport(old,'0.31.0',false,query))
+  assert.ok(!validCitingReport({...old,software:{...old.software,version:'0.29.0'}},'0.31.0'))
+  assert.equal(citingTransfer(old,ids,'0.31.0'),old.items[0].doi)
+  assert.deepEqual(JSON.parse(citingDownload(old,ids,'0.31.0')),{...old,selected_dois:[...ids]})
+})

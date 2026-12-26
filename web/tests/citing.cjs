@@ -1,6 +1,7 @@
 // All OpenAlex and DOI calls stop at the loopback service's synthetic adapters.
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
+const {createHash}=require('node:crypto')
 const path=require('node:path')
 
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})=>{
@@ -210,6 +211,21 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     await shown(alert)
   }
   assert.equal(writes.length,past)
+  // Same synthetic single-page schema and canonical public checksum as the 0.30 exporter.
+  const legacyFile=JSON.parse(saved)
+  legacyFile.software.version='0.30.0'
+  const canonical={...legacyFile}
+  delete canonical.snapshot_sha256
+  delete canonical.selected_dois
+  const sorted=(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+    Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v
+  legacyFile.snapshot_sha256=createHash('sha256').update(JSON.stringify(canonical,sorted)).digest('hex')
+  await loadFile(Buffer.from(JSON.stringify(legacyFile)))
+  assert.ok(await el(box(1)).isChecked())
+  assert.deepEqual(JSON.parse(await download('legacy')),legacyFile)
+  await close()
+  await click(open)
+  console.log('PASS synthetic 0.30 offline citing file retains attribution, checksum and selections')
   await loadFile(saved)
   assert.ok(await el(box(1)).isChecked())
   assert.match(await body(),/本机重开/)

@@ -120,7 +120,10 @@ function reviewInfo(ref,i) {
 const origin=ref=>ref.sources||[]
 function reference(ref,s,i,bookIndex) {
   const general=s.view==='library'
-  const recent=s.library.recent?.has(ref.id)
+  const recent=s.library.recent?.has(ref.id),hasNewSource=s.library.newSources?.has(ref.id)
+  const hasStored=doiURL(ref.doi)&&ref.source_records?.length&&!ref.metadata_verified
+  const correct=general||s.view==='pending'&&bookIndex>=0&&hasStored
+  const editLabel=general?'校补题录'+(hasStored?' · 查看已存来源':doiURL(ref.doi)?' · 双源对照':''):'查看已存来源 · 校补普通书目'
   const enabled=ref.bibliography_exportable===true&&ref.plan_id===s.planId
   const bookCheck=enabled?`<input type="checkbox" data-book="${bookIndex}" ${s.library.ids.has(ref.id)?'checked':''}>`:''
   const badge=general?(ref.curation?'普通副本':ref.verified?'有核验记录':'待核实'):matches(ref,s)?'符合筛选':ref.verified?'不符本筛选':'待核查'
@@ -132,7 +135,7 @@ function reference(ref,s,i,bookIndex) {
       <span class="badge ${(general?ref.verified:ok)?'':'amber'}">${badge}</span>
     </div>
     <small>${esc(ref.authors?.join('、')||'作者待补')} · ${esc(ref.journal)} · ${esc(ref.date||ref.year)}</small>
-    <div class="ref-meta chips">${general&&s.library.restored===ref.id?'<span class="badge">已恢复原题录</span>':recent?'<span class="badge">本次新增</span>':''}${origin(ref).map(id=>`<span class="badge neutral">${esc(sourceName(id))}</span>`).join('')}
+    <div class="ref-meta chips">${general&&s.library.restored===ref.id?'<span class="badge">已恢复原题录</span>':recent?'<span class="badge">本次新增</span>':hasNewSource?'<span class="badge">本次新增来源</span>':''}${origin(ref).map(id=>`<span class="badge neutral">${esc(sourceName(id))}</span>`).join('')}
       ${general?Object.entries(schemes).map(([scheme,name])=>{
         const rows=rankingRows(ref,scheme)
         const labels=[...new Set(rows.map(r=>r.year+' '+label(scheme,r.rank)))]
@@ -148,7 +151,7 @@ function reference(ref,s,i,bookIndex) {
     ${citationLinks(ref,true)}
     ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
-    ${general&&editable(ref)?btn('bookCorrect','校补题录'+(doiURL(ref.doi)?' · 双源对照':''),'edit','text correct-link',`data-i="${i}"`):''}
+    ${correct&&editable(ref)?btn('bookCorrect',editLabel,'edit','text correct-link',`data-i="${i}"`):''}
     ${general?'<details class="book-details"><summary>方法、依据与核对记录</summary>':''}
     <p>${esc(ref.relevance)}</p>
     <div class="rankings">${Object.entries(schemes).map(([scheme,title])=>{
@@ -192,10 +195,13 @@ export function candidatePanel(p) {
 }
 function referencePool(s,books,good,other) {
   const general=s.view==='library',tab=s.view==='verified'
-  const {filter,recent,restored}=s.library
+  const {filter,recent,restored,newSources}=s.library
   const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
   if(general&&restored) pool.sort((a,b)=>Number(restored===b.id)-Number(restored===a.id))
-  else if(recent?.size&&!tab) pool.sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id)))
+  else if((recent?.size||newSources?.size)&&!tab) {
+    const priority=r=>recent?.has(r.id)?2:newSources?.has(r.id)?1:0
+    pool.sort((a,b)=>priority(b)-priority(a))
+  }
   return pool
 }
 // Follow the same order and source filter as the existing cards, including recent imports.

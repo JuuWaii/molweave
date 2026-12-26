@@ -98,6 +98,21 @@ def sample_doi(identifier, deadline):
     tracing = os.getenv("MW_WEB_TRACE") == "1" or os.getenv("MW_WEB_TRACE_REVIEW") == "1"
     if tracing and identifier.startswith("10.5555/trace-"):
         return sample_trace(identifier)
+    if identifier == "10.5555/test-stored":
+        return {
+            "status": "ok",
+            "message-type": "work",
+            "message": {
+                "DOI": identifier,
+                "type": "journal-article",
+                "title": ["合成材料题录甲（虚构，作者缺失）"],
+                "container-title": ["仅供测试刊名"],
+                "language": "zh",
+                "published-online": {"date-parts": [[2019, 10]]},
+                "volume": "7",
+                "article-number": "A11",
+            },
+        }
     if identifier != "10.5555/mw-test":
         raise TimeoutError
     return {
@@ -197,6 +212,18 @@ def sample_citing_page(source, params, *, openalex_api_key=None):
 
 def sample_openalex(identifier, deadline, *, openalex_api_key=None):
     simulate_access(openalex_api_key)
+    if identifier == "10.5555/test-stored":
+        return {
+            "doi": "https://doi.org/" + identifier,
+            "type": "article",
+            "id": "https://openalex.org/W9955500000000001",
+            "title": "Synthetic materials record (fictional)",
+            "primary_location": {"source": {"type": "journal", "display_name": "仅供测试刊名"}},
+            "authorships": [{"raw_author_name": "测试丙"}, {"raw_author_name": "测试乙"}],
+            "publication_year": 2019,
+            "publication_date": "2019-01-01",
+            "biblio": {"volume": "7", "issue": "3", "first_page": "10", "last_page": "12"},
+        }
     if identifier not in {"10.5555/mw-test", "10.5555/openalex-test"}:
         raise TimeoutError
     return {

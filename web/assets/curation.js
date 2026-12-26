@@ -1,17 +1,11 @@
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, compareIssue } from './openalex.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
 import { sourceName, matchesDoiQuery } from './discovery.js'
-import { languages, types, ordinaryRecords } from './library.js'
-
-const fields={title:'题名',authors:'作者',journal:'刊名或出版源',date:'出版时间',doi:'DOI',
-  volume:'卷',issue:'期',pages:'页码',article_number:'文章号',issn:'ISSN',
-  document_type:'文献类型',language:'全文语种',keywords:'关键词',classifications:'主题分类'}
-const lists=new Set(['authors','keywords','classifications'])
+import { languages, ordinaryRecords } from './library.js'
+import { fields, lists, choices, itemText, shown, fieldRequest, storedOrigin, storedEditor, matchesSource } from './stored.js'
+export {fieldRequest}
 const required=new Set(['title','authors','journal','date'])
 const names={manual:'手工录入',corrected:'人工校补',reused:'本机复用'}
-const choices={document_type:types,language:languages}
-const itemText=(k,v)=>Array.isArray(v)?v.join('\n'):choices[k]?.[v]||String(v??'')
-const shown=(k,v)=>esc(itemText(k,v)||'未提供')
 const providers=['crossref','openalex']
 const sourceStates={ok:'已取回',partial:'题录不完整',unavailable:'未取得题录'}
 function sourceStatus(c,k) {
@@ -37,12 +31,6 @@ export function bookFields(r={}) {
     out.document_type:r.title?'other':'journal-article'
   return out
 }
-export function fieldRequest(raw) {
-  return Object.fromEntries(Object.keys(fields).map(k=>{
-    const text=String(raw[k]??'').trim()
-    return [k,lists.has(k)?text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):text]
-  }))
-}
 function brief(r) {
   return `<strong>${esc(r.title||'题名待补')}</strong>
     <small>${esc([r.authors?.join('、'),r.journal,r.date||r.year,r.doi].filter(Boolean).join(' · '))}</small>`
@@ -57,6 +45,7 @@ export function curatedCard(r,i) {
     <details class="book-details"><summary>${esc(names[c.kind])} · 来源与依据</summary>
       <small>仅供一般文库，不作为方法核实或分区证明。${c.recorded_at?esc(new Date(c.recorded_at).toLocaleString('zh-CN')):''}</small>
       ${c.basis?`<p>核对依据　${esc(c.basis)}</p>`:''}${details(r)}
+      ${storedOrigin(c,details)}
       ${c.original?`<details><summary>校补前的原始题录</summary>${details(c.original)}</details>`:''}
       ${c.compared_at?`<small>对照时间　${esc(new Date(c.compared_at).toLocaleString('zh-CN'))}</small>`:''}
       ${(c.options||[]).map(o=>`<details><summary>${esc(sourceName(o.source))}${sourceStatus(c,o.source)} · 对照时的题录</summary>
@@ -106,6 +95,7 @@ function editor(r,d,online) {
       <small>${r?'另存普通书目副本，原候选和核验信息保留。':'录入你有权使用的公开书目信息。'}关闭后在当前页面保留编辑，预览后需另行确认。</small>
     </div>
     ${r?`<details><summary>查看校补前的原题录</summary>${details(bookFields(r))}</details>`:''}
+    ${online&&!r.metadata_verified?'<div id="stored-root" class="demo"></div>':''}
     ${online?`<details id="dual-source" class="demo">
       <summary>同 DOI 双源对照 · 可选联网</summary><div class="stack" id="compare-panel"></div>
     </details>`:''}
@@ -156,9 +146,10 @@ function reuseRows(rows) {
 }
 const confirmations={'book-confirmed':'bookSave','reuse-confirmed':'reuseSave','remove-confirmed':'removeSave'}
 export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
-  let ref,comparison,ticket,undo,projects,rows,source
+  let ref,comparison,ticket,undo,projects,rows,source,stored,trigger
   function destroy() {
-    ref=comparison=ticket=undo=projects=rows=source=null
+    stored?.destroy()
+    ref=comparison=ticket=undo=projects=rows=source=stored=trigger=null
   }
   const plan=()=>({plan_id:state.project.selected_plan_id})
   const call=(path,body)=>api(endpoint('/curation/'+path),{...plan(),...body})
@@ -176,9 +167,17 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     if(Number.isInteger(index)&&(!editable(r)||r.plan_id!==plan().plan_id)) throw Error('请核对题录范围。')
     const d=state.bookDrafts.get(editKey(r))||{values:bookFields(r||{}),basis:''}
     const online=Boolean(r?.doi&&/^10\.\d{4,9}\/[-._;()/:a-z0-9+]+$/i.test(r.doi))
+    if(d.stored&&(!online||r.metadata_verified||d.stored.reference!==r.id||d.stored.project!==state.project.id||
+      d.stored.plan!==r.plan_id||d.stored.item.fields.doi!==r.doi.toLowerCase()))
+      throw Error('这条草稿与原题录已不匹配。请重新打开项目再核对。')
     dialog(r?'校补题录':'手工录入书目',editor(r,d,online),'discovery curation-modal')
     ref=r
+    trigger=r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]')
     comparison=d.comparison||null
+    if($('#stored-root')) stored=storedEditor({
+      state,ref,initial:d.stored,raw,remember,hasComparison:()=>!!comparison,busy,call,
+      resetUndo:()=>{undo=null;$('#book-undo').replaceChildren()}
+    })
     if(online) {
       $('#compare-panel').innerHTML=comparison?comparisonTable(comparison):compareStart()
       $('#dual-source').ontoggle=e=>{
@@ -190,7 +189,9 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
   }
   function remember() {
     const {basis,...values}=raw()
-    state.bookDrafts.set(editKey(ref),{basis,values,comparison})
+    const pristine=ref&&!basis&&!comparison&&!stored?.draft&&JSON.stringify(values)===JSON.stringify(bookFields(ref))
+    if(pristine) state.bookDrafts.delete(editKey(ref))
+    else state.bookDrafts.set(editKey(ref),{basis,values,comparison,stored:stored?.draft})
     if(ticket?.kind==='compare') {
       clearAlex()
       $('#compare-panel').innerHTML=compareStart()
@@ -206,7 +207,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     toPreview()
   }
   function comparePreview(use=false) {
-    if(!editable(ref)||!ref.doi) return
+    if(!editable(ref)||!ref.doi||stored&&!stored.online()) return
     remember()
     return busy('本机正在准备同 DOI 对照…',async()=>{
       const view=await call('compare/preview',{reference_id:ref.id,...alexOption(use)})
@@ -251,30 +252,52 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
   function request() {
     const {basis,...values}=raw()
     return {fields:fieldRequest(values),basis:basis.trim(),...(ref?{reference_id:ref.id}:{}),
-      ...(comparison?{comparison_id:comparison.comparison_id}:{})}
+      ...(comparison?{comparison_id:comparison.comparison_id}:{}),...stored?.request()}
   }
-  function preview() {
+  function selectionNote(id,removing=false) {
+    if(!id) return ''
+    const saved=state.project.selected_bibliography_ids?.includes(id),chosen=state.search.library.ids.has(id)
+    if(!chosen&&!saved) return ''
+    return warnings([`${removing?'撤回后这份副本':'保存后原题录'}将从${saved?'已保存的':'当前未保存的'}一般文库选集中移除。${removing?'原题录恢复后不会自动勾选。':'请另行勾选所需副本。'}`])
+  }
+  async function checkedCall(path,body) {
+    try {return await call(path,body)} catch(error) {
+      if(body.snapshot_id&&stored?.draft?.snapshot_id===body.snapshot_id&&[404,409,410].includes(error.httpStatus)) stored.conflict()
+      throw error
+    }
+  }
+  async function preview() {
     remember()
-    const body=request()
-    return busy('正在本机校验书目…',async()=>{
-      const v=await call('preview',body)
-      if(!v.preview_id||!v.record?.curation||v.record.verified||v.record.curation.reference_id!==(ref?.id||null))
-        throw Error('预览未能确认为独立普通书目。')
+    stored?.editing()
+    const body=request(),form=$('#book-editor'),project=state.project
+    await busy('正在本机校验书目…',async()=>{
+      const v=await checkedCall('preview',body)
+      if(!form.isConnected||project!==state.project) return
+      if(!v.preview_id||!v.record?.curation||v.record.verified||v.record.curation.reference_id!==(ref?.id||null)||
+        !matchesSource(v.record,stored?.draft)||JSON.stringify(body)!==JSON.stringify(request()))
+        throw Error('书目或来源无法对应，请核对后重新预览。')
       ticket={kind:'book',id:v.preview_id,body}
       $('#book-preview').innerHTML=`<div class="demo"><strong>将另存为普通书目</strong>
         ${details(v.record)}<p>核对依据　${esc(v.record.curation.basis)}</p>
+        ${storedOrigin(v.record.curation,details)}${selectionNote(ref?.id)}
         <small>${ref?'一般文库将显示校补副本，保留原记录，可随时撤回。':''}另行勾选后才加入导出书目，ZIP 与报告会保留核对依据和对照字段。</small>
       </div>${warnings(v.warnings)}${confirmPanel('book-confirmed','bookSave','保存书目副本','我已核对题名、作者姓名、署名顺序及出版信息，了解此记录不获得严格引用资格。')}`
       toPreview()
     })
+    if(form.isConnected&&ticket?.kind==='book') $('#book-confirmed')?.focus({preventScroll:true})
   }
   function save() {
     if(ticket?.kind!=='book'||!$('#book-confirmed')?.checked) return
     const data=ticket
     remember()
     if(JSON.stringify(data.body)!==JSON.stringify(request())) throw Error('内容已变化，请重新预览。')
+    const form=$('#book-editor'),project=state.project
     return busy('正在保存普通书目…',async()=>{
-      const p=await call('save',{...data.body,preview_id:data.id,confirmed:true})
+      const p=await checkedCall('save',{...data.body,preview_id:data.id,confirmed:true})
+      if(!form.isConnected||project!==state.project) return
+      if(data.body.snapshot_id&&(p.id!==project.id||p.selected_plan_id!==project.selected_plan_id||
+        !p.curated?.some(r=>r.curation?.reference_id===ref.id&&matchesSource(r,stored?.draft))))
+        throw Error('保存响应无法对应当前来源，请重新打开项目查看。')
       state.bookDrafts.delete(editKey(ref))
       updated(p,'已保存普通书目。需要导出时请勾选副本。')
     })
@@ -284,6 +307,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     if(!r?.curation) return
     dialog('撤回普通书目副本',`<div class="stack"><div>${brief(r)}</div>
       <p>仅删除当前项目中的这条副本和对应勾选，原题录与严格筛选不受影响。撤回后需重新录入或复用。</p>
+      ${selectionNote(r.id,true)}
       ${confirmPanel('remove-confirmed','removeSave','撤回副本','确认撤回这条普通书目副本。')}</div>`)
     ref=r
   }
@@ -348,8 +372,13 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     })
   }
   function input(el) {
+    if(el.id==='stored-source') {
+      remember()
+      stored?.choose()
+    }
     if(el.form?.id==='book-editor') {
       remember()
+      stored?.editing()
       undo=null
       $('#book-undo').replaceChildren()
     }
@@ -391,5 +420,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       $('#book-undo').replaceChildren()
     }
   }
-  return {actions,input,destroy,preview}
+  for(const key of ['storedOpen','storedClose','storedReview','storedBack','storedApply','storedUndo','storedRevert','storedKeep','storedRefresh'])
+    actions[key]=()=>stored?.actions[key]()
+  return {actions,input,destroy,preview,get trigger(){return trigger}}
 }

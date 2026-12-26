@@ -344,6 +344,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_STORED==='1') {
+      const result=await require('./stored.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
+    }
     if(env.MW_WEB_CITING==='1') {
       await require('./citing.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,work})
       assert.deepEqual(failures,[])
@@ -640,7 +646,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_GEOMETRY==='1')&&replay) {
+    if((env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if(env.MW_WEB_KPOINTS==='1'&&received?.foreign) await run(received)
     }

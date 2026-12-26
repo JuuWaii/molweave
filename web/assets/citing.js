@@ -80,7 +80,8 @@ export function validCitingReport(v,version,demo=false,wanted=null) {
     !Array.isArray(v.items)||v.items.length!==v.provided||!exact(v.counts,Object.keys(labels))||
     !Array.isArray(v.selected_dois)||v.selected_dois.length>8||new Set(v.selected_dois).size!==v.selected_dois.length) return false
   const s=v.software
-  if(!version||!exact(s,['name','authors','version','url','license'])||s.version!==version||s.name!=='MolWeave 机理谱'||
+  const legacy=!wanted&&!demo&&version==='0.31.0'&&s?.version==='0.30.0'
+  if(!version||!exact(s,['name','authors','version','url','license'])||(!legacy&&s.version!==version)||s.name!=='MolWeave 机理谱'||
     s.authors!=='MolWeave contributors'||s.url!=='https://github.com/JuuWaii/molweave'||
     s.license!=='LicenseRef-MolWeave-NC-Attribution-1.0') return false
   if(demo?v.doi!=='DEMO-SOURCE'||v.work_id!=='SAMPLE-SOURCE':!validDoi(v.doi)||!validWork(v.work_id)) return false
@@ -134,7 +135,7 @@ function editor(v) {
       ${btn('citingPreview','本机预览请求','eye','primary')}
     </div>
     <input type="file" id="citing-file" accept=".json,application/json" hidden autocomplete="off">
-    <small>可重开本版下载的单页 JSON（≤128 KiB）。仅交本机服务校验，无法认证出处。关闭后不保存到项目。</small>
+    <small>可重开 0.30.0 或 0.31.0 下载的单页 JSON（≤128 KiB）。仅交本机服务校验，无法认证出处。关闭后不保存到项目。</small>
   </fieldset><div id="citing-panel"></div>`
 }
 function previewHTML(v) {

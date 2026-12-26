@@ -130,7 +130,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||traceUI.trigger||differenceUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   geometryUI.destroy()
@@ -244,7 +244,14 @@ function keepSelection(p,merged=false) {
     // Never undo server-side invalidations when refreshing the union of sources.
     const old=new Map([...previous.literature,...previous.curated||[]].map(r=>[r.id,r]))
     search.library.restored=null
-    search.library.recent=new Set(ordinaryRecords(p).filter(r=>!old.has(r.id)).map(r=>r.id))
+    const books=ordinaryRecords(p)
+    search.library.recent=new Set(books.filter(r=>!old.has(r.id)).map(r=>r.id))
+    // A new version of an existing DOI can leave the original citation incomplete.
+    // Surface the change without counting it as a new paper or selecting it.
+    search.library.newSources=new Set(books.filter(r=>{
+      const before=old.get(r.id)
+      return r.doi&&before?.doi===r.doi&&r.source_records?.length>(before.source_records?.length||0)
+    }).map(r=>r.id))
     for(const id of previous.selected_literature_ids) if(!p.selected_literature_ids.includes(id)) search.ids.delete(id)
     for(const id of previous.selected_bibliography_ids||[]) {
       if(!p.selected_bibliography_ids?.includes(id)) search.library.ids.delete(id)
