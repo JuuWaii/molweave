@@ -173,3 +173,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.20.0 CP2K 结果跨机复核
 
 `cp2k_grid.exercise` 在无引擎实包中验证只接收原生结果、拒绝输入包与损坏包、隔离运行票据和导入票据。`MW_WEB_GRID_IMPORT=1` 通过独立的合成批次覆盖用户选包、核验、保存与派生档下载，测试数据不作为 CP2K 实测。源码回归 `tests/core/test_grid_import.py` 检查版本、同一结构、授权、只读预览、重启、归档和异常回滚。`tests/solid/test_grid_replay.py` 和 `tests/solid/test_grid_cell.py` 覆盖科学记录重建和含 B/C 原子的晶格校验。跨机实测请另用本机成功运行的四点结果，按 [换机复核步骤](../../README.md#换机复核四点结果) 比较来源、各点总能和同序力向量。
+
+## 0.21.0 单篇参考文献追溯
+
+`native.py` 用已有本机演示项目，检查单个合成 DOI 规范化、Crossref 固定目标、非法来源、未同意和重启后旧票据拒绝。全过程不发出有效的联网授权，不修改既有勾选和项目。`MW_WEB_TRACE=1` 浏览器回归仅接合成上游响应，验证主动查询、保留原编号、筛选勾选、独立 JSON 与另行确认 DOI 补录。测试不代表上游当前可用或某篇论文实际的参考条数。

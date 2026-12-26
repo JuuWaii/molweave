@@ -136,3 +136,23 @@ def checklist(client, state, expired=None):
     assert request(path) == project
     print("Read-only evidence checklist, JCR/CAS, dated choices and both downloads OK")
     return q
+
+
+def trace_preview(client, state, expired=None):
+    """0.21+. Offline previews only. Never submit a valid confirmed request to any source."""
+    project, _, _ = state
+    request = client.request
+    path = "/api/projects/" + project["id"]
+    route = path + "/literature/trace"
+    query = {"plan_id": project["selected_plan_id"], "doi": "10.5555/local-only"}
+    if expired:
+        request(route, dict(query, consent=True, preview_id=expired), expected=409)
+    view = request(route + "/preview", dict(query, doi="https://doi.org/10.5555/LOCAL-ONLY"))
+    assert view["kind"] == "trace" and view["source"] == "crossref" and view["doi"] == query["doi"]
+    assert view["query"]["url"] == "https://api.crossref.org/works/10.5555/local-only"
+    assert not view["query"]["params"] and project["name"] not in json.dumps(view)
+    request(route + "/preview", dict(query, source="openalex"), expected=422)
+    request(route, dict(query, preview_id=view["preview_id"], consent=False), expected=403)
+    assert request(path) == project
+    print("Offline outbound reference preview, no implicit fetch or project update OK")
+    return view["preview_id"]

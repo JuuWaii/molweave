@@ -282,6 +282,19 @@ def check_lithium():
         raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
 
 
+def check_reference_trace():
+    """No credentials or network access. Only check the single-work preview."""
+    from molweave import reference_trace
+
+    view = reference_trace.preview("https://doi.org/10.5555/LOCAL-ONLY")
+    if (
+        view["doi"] != "10.5555/local-only"
+        or view["query"]["url"] != "https://api.crossref.org/works/10.5555/local-only"
+        or view["query"]["params"]
+    ):
+        raise RuntimeError("参考文献追溯目标自检失败，请核对便携包。")
+
+
 def check_grid():
     """Validate four generated decks, never execute or probe a configured CP2K program."""
     from copy import deepcopy
@@ -407,6 +420,7 @@ def check():
     check_neighbors()
     check_lithium()
     check_grid()
+    check_reference_trace()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

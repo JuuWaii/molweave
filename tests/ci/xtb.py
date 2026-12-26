@@ -145,6 +145,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "checklist.cjs",
         "grid.cjs",
         "grid-import.cjs",
+        "trace.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -174,6 +175,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_CHECKLIST": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID_IMPORT": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

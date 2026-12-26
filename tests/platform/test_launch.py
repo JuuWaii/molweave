@@ -98,7 +98,23 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_solvent_preview()
     launcher.check_software_citation()
     launcher.check_csl()
+    launcher.check_reference_trace()
     assert not list(tmp_path.iterdir())
+
+
+def test_trace_preview_must_have_a_fixed_destination(launcher, monkeypatch):
+    from molweave.literature import trace
+
+    original = trace.preview_trace
+
+    def modified(doi):
+        view = original(doi)
+        view["query"]["url"] = "https://example.invalid/"
+        return view
+
+    monkeypatch.setattr(trace, "preview_trace", modified)
+    with pytest.raises(RuntimeError, match="追溯"):
+        launcher.check_reference_trace()
 
 
 @pytest.mark.parametrize(

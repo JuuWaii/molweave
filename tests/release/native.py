@@ -574,6 +574,8 @@ def exercise(root, version, xtb_python):
             import cp2k_grid
 
             grids = cp2k_grid.exercise(second)
+        if series >= (0, 21):
+            parent = csl_libraries.trace_preview(second, citations)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -605,6 +607,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.checklist(third, citations, prior_checklist)
             if series >= (0, 19):
                 cp2k_grid.restored(third, grids)
+            if series >= (0, 21):
+                csl_libraries.trace_preview(third, citations, parent)
             if series >= (0, 14):
                 trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:
