@@ -24,7 +24,6 @@ from . import (
     trajectory_batch,
     visual,
 )
-from .chemistry import li_cp
 from .literature.rankings import confirms_li_cp
 from .models import Molecule, NewProject, References
 from .storage import Conflict, Forbidden, Missing, encode, safe_path, timestamp, uid
@@ -67,7 +66,8 @@ def event(p, action, **fields):
             p["warnings"].append(gap)
 
 
-def create(store, data):
+def prepare(data):
+    """Rebuild only the original inputs. No files or plan history are read or written."""
     p = data.model_dump()
     p.update(
         id=uid(),
@@ -102,24 +102,17 @@ def create(store, data):
             continue
         p["structures"].append(structure)
         p["warnings"].extend(structure.get("warnings", []))
-    p["plans"] = chemistry.propose_plans(p)
-    # Preserve the ordinary ranking unless a two-fragment goal was explicitly requested.
-    if len(p["structures"]) == 1 and any(a.get("element") == "Li" for a in p["structures"][0]["atoms"]):
-        try:
-            cp = chemistry.li_cp_plan(p)
-        except ValueError as exc:
-            p["li_cp_reason"] = str(exc)
-        else:
-            if li_cp.requested(p["direction"]):
-                p["plans"].insert(0, cp)
-            else:
-                p["plans"].append(cp)
-        try:
-            p["plans"].append(chemistry.li_pbe0_plan(p))
-        except ValueError as exc:
-            p["li_pbe0_reason"] = str(exc)
-    if not p["plans"]:
-        raise ValueError("无法匹配方案，请进一步说明研究方向")
+    return p
+
+
+def create(store, data):
+    p = prepare(data)
+    p["plans"] = chemistry.project_plans(p)
+    return save_new(store, p)
+
+
+def save_new(store, p):
+    """Render the structures of a freshly prepared project and save its initial state."""
     with store.transaction(p, new=True) as bundle:
         for st in p["structures"]:
             bundle.collect(
@@ -179,12 +172,11 @@ def selection_preview(p, request):
     }
 
 
-def fork_draft(p, request):
-    """Only the original experiment inputs can be copied into the new-project editor."""
-    target = find(p["plans"], request.plan_id)
-    draft = NewProject.model_validate(
+def original_input(p, name):
+    """Allow only the fields of a fresh project, also for older saved inputs."""
+    return NewProject.model_validate(
         {
-            "name": p["name"][:116] + " · 新方案",
+            "name": name,
             "direction": p["direction"],
             "solvent": p.get("solvent", ""),
             "systems": [
@@ -193,6 +185,12 @@ def fork_draft(p, request):
             ],
         }
     )
+
+
+def fork_draft(p, request):
+    """Only the original experiment inputs can be copied into the new-project editor."""
+    target = find(p["plans"], request.plan_id)
+    draft = original_input(p, p["name"][:116] + " · 新方案")
     return {
         "plan_id": target["id"],
         "project": draft.model_dump(),

@@ -7,6 +7,7 @@ from .frequencies import frequency_xtb_plan, xtb_frequency_example
 from .li_cp import li_cp_plan
 from .lithium import li_pbe0_plan
 from .planning import propose_plans, xtb_ready
+from .questions import plan_questions, project_plans
 from .relaxation import relax_xtb_plan, xtb_relax_example
 from .writers import write_gaussian_inputs, write_periodic_inputs
 
@@ -18,6 +19,8 @@ __all__ = [
     "frequency_xtb_plan",
     "li_cp_plan",
     "li_pbe0_plan",
+    "plan_questions",
+    "project_plans",
     "propose_plans",
     "relax_xtb_plan",
     "write_gaussian_inputs",
