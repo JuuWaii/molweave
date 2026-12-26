@@ -173,7 +173,9 @@ function tag(ctx,text,x,y,bg,fg,pad=9) {
 }
 
 export class Scene {
-  constructor(root) {
+  constructor(root,onAtomPick=null) {
+    this.onAtomPick=onAtomPick
+    this.marked=[]
     this.root=root
     const get = sel=>root.querySelector(sel)
     this.canvas=get('canvas')
@@ -236,7 +238,7 @@ export class Scene {
     this.canvas.oncontextmenu=e=>e.preventDefault()
     this.canvas.onpointerup=e=>{
       if(!e.isPrimary) return
-      if(last && last.moved<5 && this.measuring) this.pick(e.offsetX,e.offsetY)
+      if(last && last.moved<5 && (this.measuring||this.onAtomPick)) this.pick(e.offsetX,e.offsetY)
       last=null
       this.request()
     }
@@ -288,7 +290,12 @@ export class Scene {
     const length=n===2?pairLength(this.data.atoms,this.pair).toFixed(3)+' Å':''
     this.root.querySelector('.scene-help').textContent=this.measuring?
       (n===2?'已测量直线距离 '+length+note:n===1?'再点击一个原子':'依次点击两个原子测量间距'):'拖动旋转 · 滚轮缩放 · Shift 拖动平移'
-    this.canvas.classList.toggle('measure',this.measuring)
+    if(this.onAtomPick) this.root.querySelector('.scene-help').textContent='点击选取或取消 · 拖动旋转'
+    this.canvas.classList.toggle('measure',this.measuring||Boolean(this.onAtomPick))
+  }
+  highlight(indices) {
+    this.marked=indices
+    this.request()
   }
   pick(x,y) {
     let index=-1, nearest=-Infinity
@@ -297,6 +304,7 @@ export class Scene {
       if(d<=Math.max(9,p.r)&&p.z>nearest) {index=i;nearest=p.z}
     })
     if(index<0) return
+    if(this.onAtomPick) return this.onAtomPick(index+1)
     if(this.pair.length===2) this.pair=[]
     if(!this.pair.includes(index)) this.pair.push(index)
     this.hint()
@@ -417,11 +425,19 @@ export class Scene {
         tag(ctx,atoms[index].element+(index+1),p.x,p.y,i?'#6055a5ed':'#006e68ed','#fff',5)
       })
     }
-    if(this.labels || this.measuring) {
+    if(this.labels || this.measuring || this.onAtomPick) {
       ctx.font='600 12px system-ui'
       for(const [index,p] of this.points.entries()){
-        if(!this.pair.includes(index) && (!this.labels || index>=300)) continue
-        tag(ctx,atoms[index].element+(index+1),p.x,p.y,'#183b49de','#fff',5)
+        const marked=this.marked.includes(index)
+        if(!marked&&!this.pair.includes(index)&&(!this.labels||index>=300)) continue
+        if(marked) {
+          ctx.beginPath()
+          ctx.arc(p.x,p.y,p.r+4,0,2*Math.PI)
+          ctx.strokeStyle='#009985'
+          ctx.lineWidth=3
+          ctx.stroke()
+        }
+        tag(ctx,atoms[index].element+(index+1),p.x,p.y,marked?'#00685e':'#183b49de','#fff',5)
       }
       if(this.labels && atoms.length>300) this.root.querySelector('.scene-help').textContent='仅标注前 300 个原子'
     } else if(!this.measuring) this.hint()

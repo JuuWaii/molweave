@@ -1,3 +1,5 @@
+import { trajectoryReport, seriesFigure } from './geometry-series.js'
+import { trajectoryEntry } from './trajectory.js'
 import { completePair, pairEngine, pairPlan, pairPanels, pairReport } from './alpb.js'
 import { validRelaxation, relaxationLabel } from './precision.js'
 import { frequencyEngine, frequencyEntry, frequencyReport, completeFrequencies } from './vibrations.js'
@@ -104,10 +106,6 @@ export function runView({project:p,boot,job,advice}) {
   const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
   const drawTools=renderers.filter(e=>boot.capabilities[e])
   const choices=p.systems.map(s=>option(s.id,s.name)).join('')
-  const xyzSystems=p.structures.filter(s=>!s.periodic&&s.role!=='macromolecule')
-  const example=boot.trajectory_example
-  const isWater=example?.text&&xyzSystems.some(s=>s.id===example.system_id)&&
-    p.systems.find(s=>s.id===example.system_id)?.text===boot.examples[0]?.systems[0]?.text
   const logs=`<section class="pane imports">
     <h2>导入本机文件</h2>
     <div class="tabs">
@@ -130,16 +128,7 @@ export function runView({project:p,boot,job,advice}) {
       <div class="row end">${btn('importCube','选择 Cube 文件','upload','outline')}</div>
     </div>
     <div class="stack" data-import hidden>
-      <p>统计已有多帧 XYZ 的结构变化，不启动动力学模拟。仅限非生物体系，最大 16 MiB。请先展开周期边界，逐帧核对原子顺序与元素。</p>
-      ${xyzSystems.length?`<label>对应非周期体系<select id="trajectory-system">${xyzSystems.map(s=>option(s.id,s.name)).join('')}</select></label>
-        <div class="row end">${btn('trajectory','导入多帧 XYZ','upload','outline')}</div>`:
-        '<p class="dim">此项目缺少可匹配的非周期几何，请先补充参考结构。</p>'}
-      ${isWater?`<div class="demo">
-        <strong>水二聚体 · 多帧示例</strong>
-        <p>${esc(example.description)}</p>
-        <small>仅含手工几何变化，不是动力学模拟数据。</small>
-        <div class="row between">${btn('trajectoryFile','下载 XYZ','download','text')}${btn('trajectoryDemo','用示例统计','layers','text')}</div>
-      </div>`:''}
+      ${trajectoryEntry(p,boot)}
     </div>
   </section>`
   return page(p,'计算与导入',aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
@@ -193,6 +182,10 @@ function quantities(values) {
 // Prefer the comparison plot for the newest completed batch over a single geometry.
 export function initialFigure(p) {
   const last=p.results.at(-1)
+  if(last?.engine==='trajectory') {
+    const i=seriesFigure(p,last)
+    if(i>=0) return i
+  }
   if(last?.engine===pairEngine) return completePair(p,last)?p.figures.findIndex(x=>x.run_id===last.run_id):-1
   if((completeBatch(last)||last?.engine==='xtb-relax'||last?.engine===frequencyEngine)&&last.run_id) {
     const idx=p.figures.findIndex(x=>x.run_id===last.run_id)
@@ -227,6 +220,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${trajectoryReport(p,r,p.results.length-i-1,formatValue,download,figure)}
     ${pairReport(p,r,formatValue,download,figure)}
     ${comparisonHTML(r,formatValue,r.batch_source==='distance'&&canRelax(p,r)?p.results.length-i-1:null)}
     ${batchFigures(p,r,figure)}
@@ -234,13 +228,15 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${relaxReport(p,r,p.results.length-i-1,formatValue,download,figure)}
     ${r.engine==='xtb-relax'?frequencyEntry(p,r,p.results.length-i-1):''}
     ${frequencyReport(p,r,p.results.length-i-1,download,figure)}
-    ${r.engine===pairEngine?'':r.engine===frequencyEngine?(r.values?.length&&completeFrequencies(p,r)?`<details class="batch-more"><summary>核验汇总与原始数值</summary><p>${esc(r.summary)}</p>${quantities(r.values)}</details>`:''):
+    ${r.engine==='trajectory'&&r.measurements?.length?`<details class="batch-more"><summary>整体结构统计与原始读数</summary>${quantities(r.values||[])}</details>`:
+      r.engine===pairEngine?'':r.engine===frequencyEngine?(r.values?.length&&completeFrequencies(p,r)?`<details class="batch-more"><summary>核验汇总与原始数值</summary><p>${esc(r.summary)}</p>${quantities(r.values)}</details>`:''):
       r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
       ${validRelaxation(p,r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r)?
       `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
     ${rerunEntry(p,r,p.results.length-i-1)}
     ${atomicResults(r,p,p.results.length-i-1)}
-    ${r.engine===pairEngine?'':r.engine===frequencyEngine&&completeFrequencies(p,r)&&r.warnings?.length?
+    ${r.engine==='trajectory'&&r.measurements?.length&&r.warnings?.length?`<details class="batch-more"><summary>几何定义与限制（${r.warnings.length}）</summary>${warnings(r.warnings)}</details>`:
+      r.engine===pairEngine?'':r.engine===frequencyEngine&&completeFrequencies(p,r)&&r.warnings?.length?
       `<details class="batch-more"><summary>复核提示与方法限制（${r.warnings.length}）</summary>${warnings(r.warnings)}</details>`:warnings(r.warnings)}
     ${resultAction(p,r,p.results.length-i-1,resultAdvice)}
   </article>`).join('')

@@ -911,3 +911,75 @@ test('rate limit hints follow the local offset at the exact UTC instant and do n
   assert.match(compareIssue(['OpenAlex · 10.5555/test-only · OpenAlex 拒绝访问（403）。']),/拒绝访问（403）/)
   assert.ok(compareIssue(['OpenAlex · 上游限流。请等待约 732 分钟，最早于 2026-12-22 22:13:00 UTC 重新预览并确认。']).includes(local))
 })
+
+import { parseSelection, measurementList, trajectorySystems, trajectoryEntry } from '../assets/trajectory.js'
+import { checkedSeries, frameRows, plotSeries, trajectoryReport } from '../assets/geometry-series.js'
+
+const demoGeometry={id:'s1',name:'离线测试',atoms:['O','H','H','O','H','H'].map(element=>({element}))}
+const distanceMeasure={atoms:[1,4],elements:['O','O'],label:'O1–O4',kind:'distance',unit:'Å',series:[2.9,3.1,3,3],
+  valid_count:4,undefined_count:0,minimum:2.9,maximum:3.1,mean:3}
+const torsionMeasure={atoms:[3,1,4,5],elements:['H','O','O','H'],kind:'dihedral',label:'H3–O1–O4–H5',unit:'°',
+  series:[179,-179,null,0],valid_count:3,undefined_count:1,minimum:null,maximum:null,mean:null}
+const trajectoryResult={engine:'trajectory',source:'trajectory',plan_id:'demo',system_id:'s1',status:'success',run_id:'test-run',
+  measurements:[distanceMeasure,torsionMeasure],frame_count:4}
+const motion={...p,systems:[{...system,id:'s1'}],structures:[demoGeometry],results:[trajectoryResult],
+  figures:[{run_id:'other',system_id:'s1',path:'s1-trajectory-measurements.png'},
+    {run_id:'test-run',system_id:'s1',path:'s1-trajectory-measurements.png'},{run_id:'other'}],files:[]}
+
+test('trajectory input normalizes only atom numbers and preserves the exact order',()=>{
+  assert.deepEqual(parseSelection(' 3，1 4, 5 '),[3,1,4,5])
+  assert.deepEqual(parseSelection(' '),[])
+  for(const input of ['1-4','2.5 3','-1 2','O1 H2','1,,3','2e2 3']) assert.equal(parseSelection(input),null)
+  const rows=[{atoms:[1,4]},{atoms:[3,1,4,5]},{atoms:[1,3,4,5]},{atoms:[3,1,2]}]
+  assert.deepEqual(measurementList(rows.map(row=>({...row,unit:'x',path:'untrusted'})),demoGeometry),rows)
+  assert.deepEqual(measurementList([],demoGeometry),[])
+  for(const atoms of [[],[1],[2,2],[1,0],[1,7],[-1,2],[2.5,1],[1,'2'],[true,1],[1,2,3,4,5],
+    [1,4],[4,1],[5,4,1,3],[2,1,3]]) assert.throws(()=>measurementList([...rows,{atoms}],demoGeometry))
+  assert.throws(()=>measurementList([...rows,{atoms:[2,3]},{atoms:[4,5]},{atoms:[5,6]}],demoGeometry))
+})
+test('trajectory picker excludes unavailable, periodic, unrelated and macromolecular geometries',()=>{
+  assert.equal(trajectorySystems(motion).length,1)
+  assert.equal(trajectorySystems({...motion,plans:[{...plan,system_ids:['s2']}]}).length,0)
+  for(const invalid of [{periodic:true},{role:'macromolecule'},{role:'bulk'},{role:'surface'},{cell:[[1,2,3]]},{pbc:[true,false,false]}]){
+    assert.equal(trajectorySystems({...motion,structures:[{...demoGeometry,...invalid}]}).length,0)
+    assert.equal(trajectorySystems({...motion,systems:[{...motion.systems[0],...invalid}]}).length,0)
+  }
+  assert.doesNotMatch(trajectoryEntry(p,{}),/trajectory-system/)
+  assert.doesNotMatch(trajectoryEntry(motion,{examples:[]}),/trajectoryDemo/)
+})
+test('trajectory report binds atom identity, result and exact run, rejecting malformed series',()=>{
+  assert.ok(checkedSeries(motion,trajectoryResult))
+  assert.equal(initialFigure(motion),1)
+  const render=r=>trajectoryReport(motion,r,0,formatValue,()=>'',1)
+  assert.match(render(trajectoryResult),/未定义 1 帧/)
+  assert.equal(render({...trajectoryResult,measurements:undefined}),'')
+  for(const invalid of [{source:'import'},{system_id:'s2'},{plan_id:'other'},{frame_count:3},{status:'failed'}])
+    assert.ok(!checkedSeries(motion,{...trajectoryResult,...invalid}))
+  for(const invalid of [{atoms:[1,2]},{elements:['H','O']},{kind:'angle'},{unit:'°'},{label:'O2–O4'},{minimum:null},
+    {series:[null,3,3,3]},{series:[0,1,2,NaN]},{valid_count:2},{undefined_count:1},{mean:1},{series:[2,3,4]}])
+    assert.ok(!checkedSeries(motion,{...trajectoryResult,measurements:[{...distanceMeasure,...invalid}]}))
+  assert.ok(!checkedSeries(motion,{...trajectoryResult,measurements:[{...torsionMeasure,mean:0}]}))
+  assert.doesNotMatch(render({...trajectoryResult,measurements:[{...torsionMeasure,label:'<span>fake</span>'}]}),/fake|trajectoryDetail/)
+})
+test('signed geometry plots break at the seam and at gaps, retaining zero and all undefined frames',()=>{
+  const first=plotSeries(torsionMeasure)
+  assert.equal((first.line.match(/M/g)||[]).length,3)
+  assert.doesNotMatch(first.line,/L/)
+  assert.equal(first.points[2].y,null)
+  assert.equal(first.points[3].y,80)
+  assert.match(first.missing,/^M/)
+  const empty={...torsionMeasure,series:Array(4).fill(null),valid_count:0,undefined_count:4}
+  assert.ok(checkedSeries(motion,{...trajectoryResult,measurements:[empty]}))
+  assert.equal(plotSeries(empty).line,'')
+  assert.equal((frameRows(empty,4,formatValue).match(/未定义/g)||[]).length,4)
+  const long={...torsionMeasure,series:Array(2000).fill(0)}
+  const page=plotSeries(long,1991,10)
+  assert.equal(page.start,1991)
+  assert.equal(page.end,2000)
+  assert.equal((page.line.match(/L/g)||[]).length,9)
+  const one=plotSeries(long,2000,10)
+  assert.equal(one.points[0].x,500)
+  const visible=frameRows(long,2000,formatValue)
+  assert.equal((visible.match(/<tr/g)||[]).length,10)
+  assert.match(visible,/aria-current="true"[\s\S]*2000/)
+})

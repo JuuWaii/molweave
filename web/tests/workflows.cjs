@@ -10,8 +10,9 @@ const root=path.resolve(__dirname,'../..')
 const local=path.join(root,'.local','web')
 const playwright=require(require.resolve('playwright',{paths:[local,__dirname]}))
 const python=process.env.MW_WEB_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
-fs.mkdirSync(local,{recursive:true})
-const work=fs.mkdtempSync(path.join(local,'flows-'))
+const output=process.env.MW_WEB_OUTPUT||local
+fs.mkdirSync(output,{recursive:true})
+const work=fs.mkdtempSync(path.join(output,'flows-'))
 console.log('Artifacts',work)
 const env={...process.env,PYTHONDONTWRITEBYTECODE:'1',TMPDIR:work,TEMP:work,TMP:work}
 for(const k of Object.keys(env)) if(k.startsWith('MOLWEAVE_')) delete env[k]
@@ -327,6 +328,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_TRAJECTORY==='1') {
+      await require('./trajectory.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,boot,type,work,python,env})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_OPENALEX==='1') {
       await require('./openalex.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,work,type,base})
       assert.deepEqual(failures,[])

@@ -1,3 +1,5 @@
+import { showSeries } from './geometry-series.js'
+import { trajectoryImporter } from './trajectory.js'
 import { solvation } from './alpb.js'
 import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
@@ -10,7 +12,7 @@ import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './u
 import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
-import { plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
+import { formatValue, download, plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
 import { evidenceView, referencePageSize, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
 
 const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
@@ -37,6 +39,7 @@ document.addEventListener('keydown',()=>{keyboard=true},true)
 document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) focusKey=focusSelector(e.target)})
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
+const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
@@ -99,6 +102,7 @@ function closeModal() {
   relaxUI.destroy()
   frequencyUI.destroy()
   booksUI.destroy()
+  trajectoryUI.destroy()
   dialogScene?.destroy()
   dialogScene=null
   afterConfirm=null
@@ -382,20 +386,6 @@ function importCube() {
         await api(endpoint('/cube'),{system_id,quantity,slice_index,text}),3,false,true)))
   })
 }
-function importTrajectory(sample) {
-  const p=state.project,system_id=sample?.system_id||$('#trajectory-system').value
-  const ask=(filename,text)=>{
-    if(state.project!==p||state.step!==2) return
-    const name=p.systems.find(s=>s.id===system_id)?.name
-    confirmAction('导入多帧 XYZ',
-      `<p>将 ${esc(filename)} 关联到「${esc(name)}」。${sample?'示例为手工几何变化，仅供演示。':'请确认文件以 Å 为单位，原子顺序一致，周期边界已展开。'}</p>
-      <p>原始数据保存在本机并随 ZIP 导出。本次只做结构统计，不运行分子动力学。</p>`,
-      '导入并统计',()=>busy('正在分析多帧 XYZ…',async()=>load(
-        await api(endpoint('/trajectory'),{system_id,text}),3,false,true)))
-  }
-  if(sample) ask(sample.name,sample.text)
-  else pickFile('.xyz,.txt',async file=>ask(file.name,await readFile(file,16*1024**2)))
-}
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
     const route={'xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
@@ -554,6 +544,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
@@ -578,6 +569,7 @@ async function act(button) {
       return
     case 'close': closeModal();return
     case 'confirm': {
+      if($('#trajectory-confirm',modal)) return trajectoryUI.submit()
       if($('#consent')&&!$('#consent').checked) return
       const fn=afterConfirm
       closeModal()
@@ -603,6 +595,7 @@ async function act(button) {
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
+      <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
       <h3>可选 AI 解读</h3>
@@ -691,6 +684,7 @@ async function act(button) {
     case 'forkPlan':return forkPlan()
     case 'run':return run(button.dataset.engine)
     case 'fileTab':
+      trajectoryUI.destroy()
       $$('[data-act=fileTab]').forEach((tab,j)=>{
         tab.classList.toggle('active',j===index)
         tab.setAttribute('aria-pressed',String(j===index))
@@ -700,8 +694,6 @@ async function act(button) {
     case 'files':$('.records').scrollIntoView({block:'start'});return
     case 'importLog':return importLog()
     case 'importCube':return importCube()
-    case 'trajectory':return importTrajectory()
-    case 'trajectoryDemo':return importTrajectory(boot.trajectory_example)
     case 'trajectoryFile': {
       const url=URL.createObjectURL(new Blob([boot.trajectory_example.text],{type:'text/plain;charset=utf-8'}))
       downloadPath(url,'MolWeave-water-geometry-demo.xyz')
@@ -798,6 +790,8 @@ async function act(button) {
     case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
     case 'export':return exportZip()
     case 'endnote':return exportZip(true)
+    case 'trajectoryDetail':return showSeries(dialog,p,p.results[index],Number(button.dataset.measure),formatValue,download)
+    case 'trajectoryPackage':
     case 'pairPackage':
       state.step=4
       render()
@@ -869,6 +863,12 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
   const el=e.target
+  if(el.id==='trajectory-system') {
+    const demo=$('#trajectory-demo')
+    if(demo) demo.hidden=el.value!==state.boot.trajectory_example.system_id
+    if($('#trajectory-confirm')) closeModal()
+    else trajectoryUI.destroy()
+  }
   if(el.id==='ref-file') {
     const file=el.files[0],form=el.form
     if(file) busy('正在本机解码…',()=>readRefs(file,form)).catch(report)
