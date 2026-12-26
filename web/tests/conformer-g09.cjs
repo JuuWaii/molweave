@@ -75,8 +75,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.setInputFiles(chooser,files)
     assert.equal(await count(consent),0)
   }
-  const read=async(v,files)=>{
-    await choose(files)
+  const read=async(v,files,selection=files)=>{
+    await choose(selection)
     const before=writesOf(save)
     const c=await post(a('Check'),check)
     await page.waitForFunction(()=>document.querySelector('#g09-consent')||document.querySelector('#g09-issue')?.textContent)
@@ -230,8 +230,23 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await close()
   const single=await preview(p,0,[1])
   await click(a('Import'))
-  const one=await read(single,logs(single))
+  const singleFiles=logs(single),samePath=path.join(work,type+'-SYNTHETIC-chooser.log')
+  fs.writeFileSync(samePath,singleFiles[0].buffer)
+  const one=await read(single,singleFiles,[samePath])
   assert.equal(one.frames[0].relative_kj_mol,null)
+  await page.check(consent)
+  const checked=writesOf(check)
+  // The file chooser bubbles cancel without changing the FileList. The dialog's
+  // own cancel is reserved for Escape. Re-select the very same file in Chromium.
+  await el(chooser).dispatchEvent('cancel',{bubbles:true,cancelable:false})
+  assert.equal(await count('dialog[open] '+chooser),1)
+  if(type==='chromium') await page.setInputFiles(chooser,[samePath])
+  assert.equal(await count('dialog[open] '+consent+':checked'),1)
+  assert.equal(await el(chooser).evaluate(e=>e.files[0].name),path.basename(samePath))
+  assert.ok(await el(a('Save')).isEnabled())
+  assert.equal(writesOf(check),checked)
+  assert.equal(writesOf(save),0)
+  console.log('PASS file chooser cancel retains the dialog, selected file and checked approval')
   await click(a('Cancel'))
   assert.equal(await count(consent),0)
   assert.equal(await el(chooser).evaluate(e=>e.files.length),0)

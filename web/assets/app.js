@@ -171,7 +171,11 @@ function closeModal() {
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
 window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
-modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
+modal.oncancel=e=>{
+  if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
+  e.preventDefault()
+  if(!locked) closeModal()
+}
 function dialog(title,html,type='') {
   closeModal()
   notice.replaceChildren()
