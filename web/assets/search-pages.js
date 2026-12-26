@@ -1,22 +1,20 @@
+import { dateOption, validDate, validDateOption } from './domestic-dates.js'
 import { issnError, normalizeISSN } from './issn.js'
 import { btn, esc, option, tool } from './ui.js'
 
 export const lastPage=10
 export const validPage=n=>Number.isInteger(n)&&n>=1&&n<=lastPage
 export const pmcBlocked=d=>Number(d.page)>1&&d.sources.includes('europe_pmc')
-const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&
-  new Date(s).toISOString().slice(0,10)===s
-
 // Never replay saved URLs, identifiers, tokens, or provider-specific request payloads.
 export function savedSearch(row,plan,providers) {
-  if(row?.kind!=='online'||!plan||row.plan_id!==undefined&&row.plan_id!==plan||
+  if(row?.kind!=='online'||!validDateOption(row)||!plan||row.plan_id!==undefined&&row.plan_id!==plan||
     !validPage(row.page===undefined?1:row.page)||!Number.isInteger(row.limit)||row.limit<1||row.limit>50||
     !validDate(row.date_from)||!validDate(row.date_to)||row.date_from>row.date_to||
     !Array.isArray(row.sources)||!row.sources.length||row.sources.some(id=>typeof id!=='string'||!Object.hasOwn(providers,id))||
     row.sources.length!==new Set(row.sources).size||pmcBlocked(row)||!Array.isArray(row.terms)||
     !row.terms.length||row.terms.length>12||row.terms.some(s=>typeof s!=='string'||!s.trim()||/[\r\n]/.test(s)||[...s].length>96)) return null
   if(row.journal_issn!==undefined&&(!normalizeISSN(row.journal_issn)||issnError(row))) return null
-  return {...(row.journal_issn?{journal_issn:normalizeISSN(row.journal_issn)}:{}),terms:[...row.terms],sources:[...row.sources],date_from:row.date_from,date_to:row.date_to,limit:row.limit,page:row.page??1}
+  return {...dateOption(row),...(row.journal_issn?{journal_issn:normalizeISSN(row.journal_issn)}:{}),terms:[...row.terms],sources:[...row.sources],date_from:row.date_from,date_to:row.date_to,limit:row.limit,page:row.page??1}
 }
 export function pageControls(d) {
   return `<div class="online-pager row between wrap">
@@ -36,6 +34,7 @@ export function pageHint(d,records=[]) {
     <div class="row wrap">${btn('queryFirst','回到第 1 页','back','text')}
       ${d.sources.length>1?btn('removePMC','移除 Europe PMC','','outline'):''}</div></div>`
   const same=records.some(r=>r.kind==='online'&&(r.page??1)===d.page&&r.date_from===d.date_from&&r.date_to===d.date_to&&
+    validDateOption(r)&&(r.include_partial_dates??false)===(d.include_partial_dates??false)&&
     (r.journal_issn||null)===normalizeISSN(d.journal_issn)&&r.limit===Number(d.limit)&&Array.isArray(r.sources)&&r.sources.length===d.sources.length&&d.sources.every(s=>r.sources.includes(s))&&
     Array.isArray(r.terms)&&r.terms.join('\n')===d.text.trim())
   const note=d.sources.includes('europe_pmc')?'本工作台的 Europe PMC 仅支持第 1 页。':

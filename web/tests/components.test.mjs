@@ -1204,3 +1204,113 @@ test('direct CSL download preserves valid bytes and rejects empty, mismatched, m
   for(const data of [[],{},[null],[item,item],[{...item,title:' '}],[{...item,id:{}}]])
     await assert.rejects(cslFile(response(JSON.stringify(data)),data.length),/不符/)
 })
+
+import { dateOption, validDateOption, datePolicy, dateReport, dateOverlap, dateEditor } from '../assets/domestic-dates.js'
+
+const dateQuery={...lookup,sources:['cn_crossref'],terms:['测试主题'],date_from:'2025-01-01',date_to:'2026-12-24'}
+const include={include_partial_dates:true}
+test('partial dates require an explicit opt-in and at least one domestic provider',()=>{
+  for(const source of ['cnjournals','cn_crossref','cn_doaj']){
+    const row={...dateQuery,sources:[source]}
+    assert.deepEqual(dateOption(row),{})
+    assert.ok(!Object.hasOwn(searchOptions(queryDraft(row)),'include_partial_dates'))
+    assert.doesNotMatch(dateEditor(row),/checked|disabled|hidden/)
+    assert.match(datePolicy(row),/完全落在/)
+    const draft=queryDraft({...row,...include})
+    assert.ok(searchOptions(draft).include_partial_dates)
+    assert.match(dateEditor(draft),/checked/)
+    assert.match(datePolicy(draft,true),/本机筛选/)
+    assert.doesNotMatch(datePolicy(draft,true),/通用来源/)
+    assert.match(datePolicy({...draft,sources:[source,'crossref']},true),/通用来源规则不变/)
+  }
+  for(const source of ['doaj','crossref','openalex','europe_pmc']) {
+    const row={...dateQuery,...include,sources:[source]}
+    assert.equal(validDateOption(row),false)
+    assert.deepEqual(dateOption(row),{})
+    assert.match(dateEditor(row),/hidden/)
+    assert.ok(!Object.hasOwn(searchOptions(queryDraft(row)),'include_partial_dates'))
+    assert.equal(datePolicy(row),'')
+  }
+  assert.deepEqual(dateOption({...dateQuery,...include,journal_issn:'0253-2786'}),{})
+})
+
+test('restoring history and identifying repeated pages preserves only valid explicit date choices',()=>{
+  const enabled={...dateQuery,...include}
+  for(const row of [dateQuery,{...dateQuery,include_partial_dates:false},enabled]){
+    const settings=savedSearch({...row,consent:true,preview_id:'old'},'demo',providers)
+    const draft=queryDraft(settings)
+    assert.equal(Boolean(searchOptions(draft).include_partial_dates),Boolean(row.include_partial_dates))
+    assert.ok(!('consent' in settings)&&!('preview_id' in settings))
+    assert.match(pageHint(draft,[row]),/已有检索记录/)
+    assert.doesNotMatch(pageHint(draft,[row.include_partial_dates?dateQuery:enabled]),/已有检索记录/)
+  }
+  for(const flag of [null,1,'true',{},[]]){
+    const row={...dateQuery,include_partial_dates:flag}
+    assert.equal(validDateOption(row),false)
+    assert.equal(savedSearch(row,'demo',providers),null)
+    assert.ok(!searchOptions(queryDraft(row)).include_partial_dates)
+  }
+  assert.equal(savedSearch({...lookup,...include},'demo',providers),null)
+})
+
+test('domestic date history reports actual per-source counts, not guessed numbers or overall totals',()=>{
+  const cross={source:'cn_crossref',status:'partial',date_stats:{checked:7,excluded:1,partial:3}}
+  const row={...dateQuery,...include,sources:['crossref','cn_crossref','cn_doaj'],
+    providers:[{...cross,source:'crossref',date_stats:{checked:99,excluded:0,partial:12}},cross,{source:'cn_doaj',status:'timeout'}]}
+  const html=dateReport(row,k=>providers[k])
+  assert.match(html,/核对 7 条 · 日期筛除 1 条 · 边界保留 3 条/)
+  assert.match(html,/国内 · DOAJ.*来源超时/)
+  assert.match(html,/去重前/)
+  assert.doesNotMatch(html,/99|12 条|未命中/)
+  assert.equal(dateReport({...row,kind:'doi'},String),'')
+  assert.equal(dateReport(lookup,String),'')
+  for(const date_stats of [null,{checked:3,excluded:-1,partial:1},{checked:3,excluded:2,partial:2},{checked:3,excluded:0,partial:'<img>'}]) {
+    const unknown=dateReport({...row,providers:[{...cross,date_stats}]},String)
+    assert.match(unknown,/未提供日期统计/)
+    assert.doesNotMatch(unknown,/<img|核对 \d|边界保留 \d/)
+  }
+  const partial=historyPanel({...p,search_history:[row]})
+  assert.match(partial,/date-report/)
+  assert.match(partial,/部分重叠/)
+})
+test('Chinese title guidance only follows an empty domestic Crossref result, never an outage or date exclusion',()=>{
+  const result=(query,excluded=0,status='empty')=>dateReport({...dateQuery,queries:[{source:'cn_crossref',topics:[query]}],
+    providers:[{source:'cn_crossref',status,date_stats:{checked:excluded,excluded,partial:0}}]},String)
+  assert.match(result('测试词'),/英文主题词.*DOI.*不会自动翻译/)
+  assert.match(result('测试词',4),/日期筛除 4 条/)
+  for(const html of [result('test'),result('测试词',4),result('测试词',0,'timeout')]) assert.doesNotMatch(html,/英文主题词/)
+})
+
+test('partial matches are scoped to the specific source, precision and true calendar overlap',()=>{
+  const source={source:'cn_crossref',date:'2024-02',date_match:{start:'2024-02-01',end:'2024-02-29',
+    date_from:'2024-02-29',date_to:'2024-03-15',precision:'month',partial:true}}
+  const view=r=>dateOverlap({date:'2024-03-01',verified:true,source_records:[{source:'crossref',date:'2024-03-01'},r]},k=>providers[k])
+  assert.match(view(source),/国内 · Crossref · 仅到月 2024-02/)
+  assert.match(view(source),/2024-02-01 至 2024-02-29/)
+  assert.doesNotMatch(view(source),/2024-03-01/)
+  const annual={...source,date:'2024',date_match:{...source.date_match,precision:'year',start:'2024-01-01',end:'2024-12-31'}}
+  assert.match(view(annual),/仅到年 2024/)
+  for(const patch of [{partial:false},{partial:1},{end:'2024-02-28'},{end:'2024-02-30'},{date_from:'2024-03-01'},
+    {date_from:'2024-02-01'},{start:'<img>'},{date_to:'2024-02-28'},{precision:'day'}])
+    assert.equal(view({...source,date_match:{...source.date_match,...patch}}),'')
+  for(const row of [{...source,source:'crossref'},{...source,date:'2024-01'},null,{}]) assert.equal(view(row),'')
+  assert.equal(dateOverlap({},String),'')
+})
+
+test('the local date-pending filter is conditional, composable and checks source history only',()=>{
+  const match={precision:'year',start:'2026-01-01',end:'2026-12-31',date_from:'2025-01-01',date_to:'2026-12-24',partial:true}
+  const row={...paper,plan_id:'demo',date:'2026-01-01',title:'Example',source_records:[{source:'cn_doaj',date:'2026',date_match:match}]}
+  const sample={...p,literature:[row],selected_bibliography_ids:[]}
+  const data=new FormData()
+  data.set('onlyOverlap','on')
+  data.set('keyword','example')
+  const criteria=readLibraryFilter(data)
+  assert.match(filterTitle(criteria),/日期待核/)
+  assert.ok(libraryMatches(row,criteria))
+  assert.ok(!libraryMatches({...row,title:'Other'},criteria))
+  assert.ok(!libraryMatches({...row,date:'2026',source_records:[]},criteria))
+  assert.match(libraryForm(sample,criteria),/name="onlyOverlap"\s+checked/)
+  assert.doesNotMatch(libraryForm(p,{}),/onlyOverlap/)
+  assert.match(evidenceView({project:sample,search:resetSearch(sample)}),/data-act="overlapBooks"/)
+  assert.ok(matches(row,resetSearch(sample)))
+})

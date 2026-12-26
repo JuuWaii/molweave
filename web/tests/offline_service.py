@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from molweave import cnjournals, literature
 from molweave.__main__ import main
+from molweave.cnjournals import _online as domestic
 from molweave.literature import _openalex, doi, online
 
 
@@ -96,6 +97,35 @@ def sample_openalex(identifier, deadline, *, openalex_api_key=None):
     }
 
 
+def sample_dates(params):
+    """Replace only the upstream page, leaving domestic date and title checks intact."""
+    topic = params.get("query.title", "")
+    if params.get("offset"):
+        return []
+    dates = [[2025], [2025, 4], [2026, 12, 24], [2026], [2026, 12], [2026, 12, 25], [2025, 2, 29]]
+    if topic == "leap boundary":
+        dates = [[2024, 2], [2024, 2, 29], [2023, 2, 29], [2024, 2, 30], [2024, 3]]
+    if topic == "outside only":
+        dates = [[2018], [2026, 12, 25]]
+    items = []
+    for parts in dates[: params["rows"]]:
+        key = "-".join(f"{n:02d}" for n in parts)
+        items.append(
+            {
+                "type": "journal-article",
+                "DOI": "10.5555/mw-test-date-" + key,
+                "published": {"date-parts": [parts]},
+                "title": ["Synthetic calendar example " + key + " (not a paper)"],
+                "author": [{"family": "Sample", "given": "Only"}],
+                "container-title": ["Chinese Journal of Organic Chemistry"],
+                "ISSN": ["0253-2786"],
+                "volume": "1",
+                "page": "2-3",
+            }
+        )
+    return items
+
+
 def serve():
     sys.addaudithook(block_remote)
     if os.getenv("MW_WEB_CSL") == "1":
@@ -133,7 +163,9 @@ def serve():
             },
         }
 
-        def sample_domestic(terms, start, end, limit, *, page=1, openalex_api_key=None):
+        def sample_domestic(
+            terms, start, end, limit, *, page=1, openalex_api_key=None, include_partial_dates=False
+        ):
             simulate_access(openalex_api_key)
             if "key-test-only" in terms:
                 assert openalex_api_key == "TEST-OPENALEX-ONLY-0001"
@@ -144,6 +176,7 @@ def serve():
                 return []
             return [doaj]  # The second page deliberately repeats one test record.
 
+        date_test = os.getenv("MW_WEB_DATES") == "1"
         with (
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
@@ -151,7 +184,9 @@ def serve():
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_request_openalex", side_effect=sample_search),
             patch.object(cnjournals, "search", side_effect=sample_domestic),
-            patch.object(cnjournals, "search_crossref", return_value=[]),
+            patch.object(domestic, "_request_crossref", side_effect=sample_dates)
+            if date_test
+            else patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),
             patch.object(doi, "_request_openalex_doi", side_effect=sample_openalex),
         ):

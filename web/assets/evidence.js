@@ -1,3 +1,4 @@
+import { dateOverlap, hasOverlap } from './domestic-dates.js'
 import { cslArchive } from './csl.js'
 import { citationEntry } from './citation.js'
 import { doajInfo } from './catalog.js'
@@ -127,6 +128,7 @@ function reference(ref,s,i,bookIndex) {
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
+    ${dateOverlap(ref,sourceName)}
     ${citationLinks(ref)}
     ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
@@ -213,6 +215,8 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <div class="row between wrap">
             ${btn('filterLibrary','筛选书目','search','outline')}
             ${btn('selectedBooks',filter.selected?'返回全部书目':`查看已选 (${s.library.ids.size})`,'eye','text',s.library.ids.size||filter.selected?'':'disabled')}
+            ${!filter.selected&&(filter.onlyOverlap||books.some(hasOverlap))?
+              btn('overlapBooks',filter.onlyOverlap?'取消日期待核筛选':'仅看日期待核','eye','text',`aria-pressed="${Boolean(filter.onlyOverlap)}"`):''}
             ${btn('pageLibrary',allChecked?'取消本页选择':'选择本页可导出项','check','text',visible.length?'':'disabled')}
           </div>
           <small>${items.length} 条 · ${filter.selected?'仅看已选书目':esc(filterTitle(filter))}</small>

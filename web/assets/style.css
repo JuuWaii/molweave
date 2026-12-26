@@ -1133,3 +1133,17 @@ dialog.track-modal:has(.scene.empty) {width:min(615px,95vw)}
   .ref-summary dl div {padding:6px 9px}
   .ref-summary dd {font-size:16px}
 }
+
+/* Date precision is scoped to the domestic sources in the current search. */
+.domestic-dates {border-inline-start:3px solid var(--line);padding-inline-start:12px}
+.domestic-dates:has(:checked) {border-color:var(--active)}
+.domestic-dates .check {font-size:14px;line-height:1.6}
+.domestic-dates small,.date-report small+small {margin-top:4px}
+.request-preview .date-policy {margin-top:6px}
+.date-policy.inclusive {color:var(--active)}
+.last-query>.date-report {flex-basis:100%;border-top:1px solid var(--line);padding-top:8px}
+.last-query:has(~.search-history[open]) .date-report {display:none}
+.date-report b {color:var(--ink);font-weight:550}
+.ref .date-overlap {margin-top:10px;border-inline-start:3px solid var(--warning);padding-inline-start:10px}
+.ref .date-overlap summary {color:var(--warning);font-size:13px;font-weight:550}
+.ref .date-overlap p,.ref .date-overlap small {margin-block:6px 0;font-size:13px}

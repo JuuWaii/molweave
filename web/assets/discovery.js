@@ -1,3 +1,4 @@
+import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, datePolicy, dateReport } from './domestic-dates.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
 import { chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
 import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
@@ -28,7 +29,7 @@ export function queryDraft(data={}) {
     const r=dateRange(key)
     return r.date_from===data.date_from&&r.date_to===data.date_to
   })||'custom'
-  return {journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
+  return {...dateOption(data),journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
     date_from:data.date_from||dateRange('2y').date_from,date_to:data.date_to||localDate(),limit:String(data.limit??15)}
 }
 export function searchOptions(draft) {
@@ -44,9 +45,8 @@ export function searchOptions(draft) {
   if(date_from&&date_to&&date_from>date_to) throw Error('起始日期不能晚于结束日期。')
   const limit=Number(draft.limit)
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
-  return {terms,sources,...(draft.journal_issn?{journal_issn:normalizeISSN(draft.journal_issn)}:{}),...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
+  return {terms,sources,...dateOption(draft),...(draft.journal_issn?{journal_issn:normalizeISSN(draft.journal_issn)}:{}),...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
-const domesticSources=['cnjournals','cn_crossref','cn_doaj']
 const sharedHint='国内专查按目录 ISSN 限定，分别与通用 OpenAlex、Crossref 或 DOAJ 共用上游。共用数据不构成独立证据，失败时不自动切源。'
 export function journalTerms(text,item) {
   const values=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
@@ -73,13 +73,15 @@ function queryEditor(d,undo,catalog=[]) {
       <label>开始日期<input id="date-from" type="date" value="${esc(d.date_from)}"></label>
       <label>结束日期<input id="date-to" type="date" value="${esc(d.date_to)}"></label>
     </div>
+    ${dateEditor(d)}
     ${pageControls(d)}
     <small>请删除敏感词。检索期不限制一般文库导出，严格筛选仍按近两年核验。</small>
   </div>`
 }
 function readDraft() {
-  return {journal_issn:$('#journal-issn').value.trim(),page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
+  const draft={journal_issn:$('#journal-issn').value.trim(),page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
     date_from:$('#date-from').value,date_to:$('#date-to').value,limit:$('#limit').value}
+  return {...draft,...dateOption({...draft,include_partial_dates:$('#include-partial-dates').checked})}
 }
 const noPreview=()=>`<div class="row between wrap"><small>编辑后需重新预览，此步仅在本机处理。</small>${btn('previewQuery','预览查询','eye','primary')}</div>`
 const publicEndpoints={
@@ -122,6 +124,7 @@ export function queryPreview(data,catalog=[],mode=null) {
     <small>${dateSummary(data)} · 第 ${esc(data.page??1)} 页 · 每来源最多 ${esc(data.limit)} 条</small>
     <div class="destinations">${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b> <code>${esc(new URL(q.endpoint||publicEndpoints[q.source]).hostname)}</code></div>`).join('')}</div>
     ${scopes}
+    ${datePolicy(data,true)}
     <details class="full-query"><summary>展开全部请求与参数</summary>
       ${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b>
         <code>GET ${esc(q.url||q.endpoint||publicEndpoints[q.source])}</code><code>${esc(q.query)}</code>
@@ -170,7 +173,8 @@ export function historyPanel(p) {
   const latest=saved(last),issue=alexIssue(last)
   return `${latest?`<div class="row between wrap last-query">
     <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
-    ${issue&&!last.returned?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}</div>`:''}
+    ${issue&&!last.returned?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}
+    ${dateReport(last,sourceName)}</div>`:''}
     ${issue}<details class="search-history">
     <summary>检索与导入记录（${records.length}）${latest?' · 恢复条件与来源提示':' · 最近一次新增 '+esc(last.added??'—')+' 篇'}</summary>
     ${records.map((r,i)=>{
@@ -183,7 +187,7 @@ export function historyPanel(p) {
         <small>${esc(historyTime(r))} · ${r.kind==='online'?pageStats(r):`新增 ${esc(r.added??'—')} 篇`}</small>
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
-        ${i===records.length-1?'':alexIssue(r)}${historyStatus(r)}</article>`
+        ${i===records.length-1?'':alexIssue(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
     }).reverse().join('')}
   </details>${latest||issue?'':warnings(last.warnings)}`
 }
@@ -277,6 +281,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     $('[data-act=queryPrev]').disabled=d.page<=1
     $('[data-act=queryNext]').disabled=d.page>=10
     syncISSN(d)
+    syncDates(d)
     const blocked=pmcBlocked(d)||Boolean(issnError(d))
     $('[data-act=defaultQuery]').disabled=blocked
     const preview=$('[data-act=previewQuery]')
@@ -317,6 +322,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const data=await api(endpoint('/literature/preview'),{...plan(),...options,...alexOption(use)})
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
         !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
+        !validDateOption(data)||(data.include_partial_dates??false)!==(options.include_partial_dates??false)||
         data.journal_issn!==options.journal_issn||options.limit&&data.limit!==options.limit||
         options.date_from&&data.date_from!==options.date_from||options.date_to&&data.date_to!==options.date_to||
         options.sources&&(data.sources.length!==options.sources.length||
@@ -331,7 +337,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       editQuery()
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals,mode)
       ticket={kind:'search',mode,id:data.preview_id,values:JSON.stringify(readDraft()),
-        options:{terms:data.terms,sources:data.sources,date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
+        options:{terms:data.terms,sources:data.sources,...dateOption(data),date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
     })
   }
   function openQuery() {

@@ -1,3 +1,4 @@
+import { hasOverlap } from './domestic-dates.js'
 import { journalLanguages, doajRows, issns } from './catalog.js'
 import { btn, esc, option, icon } from './ui.js'
 import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
@@ -35,6 +36,7 @@ export function libraryMatches(ref,f={},today) {
       /^[0-9x]+$/.test(code)&&issns(row).some(id=>id&&id.toLowerCase().replaceAll('-','').includes(code)))
     if(!match) return false
   }
+  if(f.onlyOverlap&&!hasOverlap(ref)) return false
   if(f.titleHan&&!hanInTitle.test(ref.title||'')) return false
   const keyword=f.keyword?.trim().toLowerCase()
   if(keyword&&![ref.title,ref.doi,...(ref.authors||[])].some(value=>value?.toLowerCase().includes(keyword))) return false
@@ -52,7 +54,7 @@ export function libraryMatches(ref,f={},today) {
 }
 export function filterTitle(f={}) {
   return [f.period==='custom'?`${f.date_from} 至 ${f.date_to}`:periods[f.period||'all'],
-    f.keyword?.trim()&&`关键词「${f.keyword.trim()}」`,f.titleHan&&'题名含汉字',
+    f.keyword?.trim()&&`关键词「${f.keyword.trim()}」`,f.titleHan&&'题名含汉字',f.onlyOverlap&&'历次国内检索有日期待核来源',
     languageLabel(f.language),domestic[f.domestic],types[f.type],f.journal&&`刊名或 ISSN「${f.journal}」`,f.journalLanguage&&`DOAJ 期刊语种 · ${languages[f.journalLanguage]||f.journalLanguage}`,
     ...(f.sources||[]).map(sourceTitle),
     f.scheme?schemes[f.scheme]+' '+f.ranks.map(id=>zoneLabel(f.scheme,id)).join(' / '):'分区不限'
@@ -78,6 +80,8 @@ export function libraryForm(p,f) {
       <label class="check"><input type="checkbox" name="titleHan" ${f.titleHan?'checked':''}>题名含汉字</label>
       <small>仅检查题名，不推断全文语种或期刊归属。</small>
     </div>
+    ${f.onlyOverlap||records.some(hasOverlap)?`<label class="check"><input type="checkbox" name="onlyOverlap"
+      ${f.onlyOverlap?'checked':''}>仅看历次国内检索中有日期待核来源的题录</label>`:''}
     <div class="line">${periodPicker(f.period||'all','name="period"')}${select('文章类型','type',types,f.type)}</div>
     <div class="line" id="custom-dates" ${f.period==='custom'?'':'hidden'}>
       <label>开始日期<input type="date" name="date_from" value="${esc(f.date_from)}"></label>
@@ -107,7 +111,7 @@ export function readLibraryFilter(data) {
   const period=get('period'),date_from=get('date_from'),date_to=get('date_to')
   if(scheme&&!ranks.length) throw Error('请至少选择一个区间，或将分区切换为不限。')
   if(period==='custom'&&(!date_from||!date_to||date_from>date_to)) throw Error('请确认自定义日期已填完，开始日期不晚于结束日期。')
-  return {keyword:get('keyword'),titleHan:data.has('titleHan'),
+  return {...(data.has('onlyOverlap')?{onlyOverlap:true}:{}),keyword:get('keyword'),titleHan:data.has('titleHan'),
     scheme,ranks,period,date_from,date_to,language:get('language'),type:get('type'),
     domestic:get('domestic'),journal:get('journal'),journalLanguage:get('journalLanguage'),sources:data.getAll('sources')}
 }

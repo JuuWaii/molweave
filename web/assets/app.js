@@ -710,6 +710,9 @@ async function act(button) {
     }
     case 'filterLibrary':dialog('筛选一般文库',libraryForm(p,s.library.filter),'discovery');return
     case 'resetLibrary':filterBooks({});return
+    case 'overlapBooks':
+      filterBooks({...s.library.filter,onlyOverlap:!s.library.filter.onlyOverlap})
+      return
     case 'selectedBooks':
       s.library.filter=s.library.filter.selected?{}:{selected:true}
       filterBooks(s.library.filter)
