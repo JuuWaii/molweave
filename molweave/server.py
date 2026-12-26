@@ -22,6 +22,7 @@ from . import (
     batches,
     checklist,
     chemistry,
+    citing_works,
     cnjournals,
     difference,
     frequencies,
@@ -173,6 +174,19 @@ def guard(req, token):
             return error(411, "请求缺少有效的内容长度")
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
+        if req.url.path.endswith(citing_works.ACTIONS):
+            restore = req.url.path.endswith(citing_works.RESTORE)
+            msg = citing_works.BAD_FILE if restore else citing_works.INVALID
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, msg)
+            if int(length) > (citing_works.RESTORE_BYTES if restore else citing_works.MAX_BYTES):
+                return error(413, msg)
         if trace and int(length) > reference_trace.MAX_BYTES:
             return error(413, reference_trace.INVALID)
         if req.url.path.endswith(lithium.CP_ROUTES):
@@ -395,6 +409,7 @@ def create_app(home=None):
     neighbors.register(app, route, store, jobs)
     checklist.register(app, route, store, jobs)
     reference_trace.register(app, route, store, jobs, previews)
+    citing_works.register(app, route, store, jobs, previews)
     difference.register(app, route, store, jobs)
     grid.register(app, route, store, jobs, previews)
 

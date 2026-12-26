@@ -1,0 +1,152 @@
+"""A portable single-page citation trail. No project data, credentials or outgoing lookups."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from hashlib import sha256
+
+from . import __version__
+from .attribution import AUTHOR, LICENSE, NAME, SOURCE
+from .literature import citing
+
+KIND = "citing-works"
+FILE_LIMIT = 128 * 1024
+BAD_FILE = (
+    "请打开本版“谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
+    "请勿混用合成示例、参考文献追溯、题录文件或经改写的清单。"
+)
+# The page is immutable. Only the reader's selection may change after the query.
+CONDITIONS = ("doi", "date_from", "date_to", "page", "limit", "work_type")
+_FIELDS = set(CONDITIONS) | {"work_id", "total", "provided", "counts", "items", "warnings"}
+_HEADER = {
+    "kind": KIND,
+    "source": "openalex",
+    "schema_version": 1,
+    "software": {
+        "name": NAME,
+        "authors": AUTHOR,
+        "version": __version__,
+        "license": LICENSE,
+        "url": SOURCE,
+    },
+}
+
+
+def _digest(page):
+    # Detect accidental edits. This public checksum is not a signature or proof of origin.
+    data = json.dumps(page, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    return sha256(data.encode("utf-8")).hexdigest()
+
+
+def _report(data, when, *, demo=False, selected=()):
+    page = {**_HEADER, "demo": demo, "queried_at": when, **data}
+    return {**page, "snapshot_sha256": _digest(page), "selected_dois": list(selected)}
+
+
+def checked(data, when, *, expected=None, selected=()):
+    if type(data) is not dict or set(data) != _FIELDS:
+        raise ValueError
+    if expected is not None and any(data[k] != expected[k] for k in CONDITIONS):
+        raise ValueError
+    # Both fresh and reopened reports use exactly the same relationship and metadata checks.
+    verified = citing.validate_result(data)
+    transferable = {row["doi"] for row in verified["items"] if row["status"] == "verified"}
+    if (
+        len(selected) > 8
+        or not all(isinstance(item, str) and item in transferable for item in selected)
+        or len(set(selected)) != len(selected)
+    ):
+        raise ValueError
+    return _report(verified, when, selected=selected)
+
+
+def unique(pairs):
+    """Discard ambiguous JSON objects before any model, selection or checksum checks."""
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+def restore(text):
+    try:
+        if len(text.encode("utf-8")) > FILE_LIMIT:
+            raise ValueError
+        data = json.loads(text, object_pairs_hook=unique)
+        if (
+            not isinstance(data, dict)
+            or set(data)
+            != _FIELDS | _HEADER.keys() | {"demo", "queried_at", "snapshot_sha256", "selected_dois"}
+            or type(data["schema_version"]) is not int
+            or any(data[k] != value for k, value in _HEADER.items())
+            or data["demo"] is not False
+        ):
+            raise ValueError
+        selected = data.pop("selected_dois")
+        checksum = data.pop("snapshot_sha256")
+        when = data["queried_at"]
+        if (
+            not isinstance(selected, list)
+            or not isinstance(when, str)
+            or len(when) != 29
+            or not when.endswith("+00:00")
+            or datetime.fromisoformat(when).isoformat(timespec="milliseconds") != when
+            or checksum != _digest(data)
+        ):
+            raise ValueError
+        return checked({k: v for k, v in data.items() if k in _FIELDS}, when, selected=selected)
+    except (ValueError, TypeError, OverflowError, RecursionError, KeyError):
+        raise ValueError(BAD_FILE) from None
+
+
+def example(when):
+    """Intentionally invalid identifiers cannot enter the real DOI or pagination routes."""
+    rows = [
+        ("A", "2025-09-12", "水二聚体的结构分析练习", "verified", "合成索引列有示例源，练习选择。"),
+        (
+            "B",
+            "2025-08-16",
+            "Sample crystal calculations",
+            "verified",
+            "合成索引列有示例源，练习选择。",
+        ),
+        ("C", "2025-05-07", "醚分子构象练习", "pending", "合成索引列有示例源，但未提供 DOI。"),
+        ("D", "2025-04-23", "Model geometry exercise", "pending", "合成参考列表缺项，关系待核。"),
+        ("E", "2024-10-11", "示例撤稿记录", "skipped", "合成撤稿记录，不采用。"),
+    ]
+    items = [
+        {
+            "index": i,
+            "work_id": "SAMPLE-" + tag,
+            "doi": "" if tag == "C" else "DEMO-" + tag,
+            "date": day,
+            "title": title,
+            "journal": "示例学刊",
+            "work_type": "article",
+            "status": status,
+            "reason": reason,
+        }
+        for i, (tag, day, title, status, reason) in enumerate(rows, 1)
+    ]
+    return _report(
+        {
+            "doi": "DEMO-SOURCE",
+            "work_id": "SAMPLE-SOURCE",
+            "date_from": "2024-01-01",
+            "date_to": "2025-12-31",
+            "page": 1,
+            "limit": 5,
+            "work_type": "article",
+            "total": 5,
+            "provided": len(items),
+            "items": items,
+            "counts": {"verified": 2, "pending": 2, "skipped": 1},
+            "warnings": [
+                "离线合成演示。题名、编号和数量均为虚构，时间是演示生成时刻，未查询 OpenAlex。",
+                "可练习选取和下载。示例不能补录、作为真实清单重开或用于引用。",
+            ],
+        },
+        when,
+        demo=True,
+    )

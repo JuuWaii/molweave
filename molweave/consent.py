@@ -45,14 +45,20 @@ class Previews:
         message = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)
         return hashlib.sha256(message.encode()).digest()
 
-    def issue(self, kind, project, data):
+    def issue(self, kind, project, data, *, scope=None):
         key = secrets.token_urlsafe(24)
         digest = self._digest(kind, project, data)
         with self._lock:
             while len(self._tickets) >= self.CAPACITY:
                 self._tickets.popitem(last=False)
-            self._tickets[key] = (time.monotonic() + self.TTL, digest)
+            self._tickets[key] = (time.monotonic() + self.TTL, digest, scope)
         return {**data, "preview_id": key}
+
+    def discard_scope(self, scope):
+        """An editor may replace a preview without cancelling unrelated operations."""
+        with self._lock:
+            for key in [k for k, entry in self._tickets.items() if entry[2] == scope]:
+                del self._tickets[key]
 
     def _check(self, kind, project, data, key, *, consume):
         with self._lock:
