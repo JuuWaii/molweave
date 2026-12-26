@@ -40,7 +40,7 @@ from . import (
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
-from .examples import CSL_EXAMPLE, EXAMPLES, TRAJECTORY, glyme_trajectory
+from .examples import CSL_EXAMPLE, EXAMPLES, JOURNAL_EXAMPLE, TRAJECTORY, glyme_trajectory
 from .instance import data_home
 from .jobs import Jobs
 from .models import (
@@ -80,6 +80,7 @@ from .storage import Conflict, Forbidden, Missing, Store, check_id, public_proje
 WEB = Path(__file__).resolve().parent.parent / "web"
 HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
 MAX_REQUEST = 24 * 1024**2
+IMPORT_ROUTES = ("/literature/import", "/literature/import/preview")
 SEARCH_ROUTES = tuple(
     action + suffix
     for action in ("/literature", "/literature/doi", "/curation/compare")
@@ -144,6 +145,14 @@ def guard(req, token):
             or len(headers.getlist("x-molweave-token")) != 1
         ):
             return error(422, reference_trace.INVALID)
+        if req.url.path.endswith(IMPORT_ROUTES) and (
+            req.scope["query_string"]
+            or "authorization" in headers
+            or "x-api-key" in headers
+            or len(headers.getlist("content-type")) != 1
+            or len(headers.getlist("x-molweave-token")) != 1
+        ):
+            return error(422, "本地题录导入只接受 JSON 正文，请勿提交密钥或网址参数。")
         if req.url.path.endswith(SEARCH_ROUTES) and (
             req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers
         ):
@@ -267,6 +276,10 @@ def create_app(home=None):
             )
         if req.url.path.endswith("/assistant"):
             return error(422, "请检查解释请求、密钥格式和预览编号")
+        if req.url.path.endswith(IMPORT_ROUTES):
+            return error(
+                422, "请检查题录格式、预览编号和文本长度（最多 200 万字符）。请勿提交额外字段。"
+            )
         if req.url.path.endswith(SEARCH_ROUTES):
             # Validation locations can contain client-provided field names.
             return error(422, "请检查检索参数、预览编号和密钥格式。预览时请勿提交密钥。")
@@ -343,6 +356,7 @@ def create_app(home=None):
             "token": token,
             "examples": EXAMPLES,
             "csl_example": CSL_EXAMPLE,
+            "journal_example": JOURNAL_EXAMPLE,
             "alpb_solvents": chemistry.alpb_solvents(),
             "xtb_batch_example": batch_example,
             "xtb_trajectory_example": glyme_trajectory(batch_example),
@@ -436,7 +450,7 @@ def create_app(home=None):
     @app.post(route + "/literature/import/preview")
     def preview_import(pid: str, request: ImportPreview):
         project = store.load(pid)
-        return previews.issue("csl", project, workflow.preview_import(project, request))
+        return previews.issue("bibliography", project, workflow.preview_import(project, request))
 
     @app.post(route + "/literature/import")
     def import_bibliography(pid: str, request: ImportBibliography):

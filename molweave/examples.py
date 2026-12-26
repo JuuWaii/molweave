@@ -4,6 +4,12 @@ from hashlib import sha256
 
 from .chemistry import xtb_alpb_example, xtb_distance_example, xtb_frequency_example, xtb_relax_example
 
+JOURNAL_EXAMPLE = """[2] 示例甲, 示例乙. 水二聚体的几何测量（虚构示例，请勿引用）[J].
+示例学刊, 1997, 2(1): 4-9.
+[5] 示例丙，等．锂离子与醚的相互作用（虚构示例，请勿引用）［J］．示例学刊，1998，3（2）：10-15．
+[8] EXAMPLE A. Reading molecular geometries (synthetic example, do not cite)[J]. Synthetic Examples, 1999, 4(3): 21-25.
+[9] 示例丁. 材料练习手册（虚构示例，请勿引用）[M]. 示例出版社, 2000."""
+
 CSL_EXAMPLE = """[
   {
     "id": "example-zh",

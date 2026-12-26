@@ -269,11 +269,8 @@ def reading_item(ref):
 def history_item(hit):
     sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
     if hit.get("kind") == "import":
-        detail = (
-            "本地导入 · CSL-JSON"
-            if hit["format"] == "csl-json"
-            else f"本地导入 · {sources} · {hit['format']}"
-        )
+        label = {"csl-json": "CSL-JSON", "gb-journal": "期刊引用文本（常见 GB/T 7714 写法）"}
+        detail = "本地导入 · " + label.get(hit["format"], f"{sources} · {hit['format']}")
         dates = "按导入题录"
     elif hit.get("kind") == "doi":
         detail = f"{sources} · DOI 精确补录 · " + " / ".join(hit["dois"])

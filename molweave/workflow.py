@@ -318,10 +318,17 @@ def lookup(store, p, request, previews):
     return p
 
 
+_PREVIEW_IMPORTS = {"csl-json": "CSL-JSON", "gb-journal": "期刊引用文本"}
+
+
 def _parse_bibliography(p, request):
     plan = same_plan(p, request)
     content = bibliography.parse(request.text, source=request.source, format=request.format)
     source = content["source"] if content["source"] not in {"auto", ""} else "import"
+    if content["format"] == "gb-journal":
+        records.prepare_journal_import(p, content)
+        if not content["records"]:
+            return content, source, []
     items = content["records"]
     if not 1 <= len(items) <= 500:
         raise ValueError("每次请导入 1 至 500 条书目")
@@ -332,16 +339,16 @@ def _parse_bibliography(p, request):
 
 
 def _import_view(p, request, content, refs):
-    if content["format"] != "csl-json":
-        raise ValueError("此预览仅接受 CSL-JSON 数组，请检查题录格式")
+    if content["format"] not in _PREVIEW_IMPORTS:
+        raise ValueError("此预览仅接受 CSL-JSON 数组或期刊引用文本，请检查题录格式")
     # Run the same merge without touching the saved project, including user review history.
     trial = {**p, "warnings": [], "review_originals": deepcopy(p.get("review_originals", {}))}
-    added = records.merge(trial, refs)
+    added = records.merge(trial, refs) if refs else 0
     items = content["records"]
     return {
         "plan_id": request.plan_id,
         "source": "import",
-        "format": "csl-json",
+        "format": content["format"],
         "request_sha256": sha256(encode([request.source, request.format, request.text])).hexdigest(),
         "total": content["total"],
         "accepted": len(items),
@@ -351,7 +358,9 @@ def _import_view(p, request, content, refs):
         "warnings": list(
             dict.fromkeys([*content["warnings"], *getattr(refs, "warnings", ()), *trial["warnings"]])
         ),
-        "items": [
+        "items": records.journal_items(content)
+        if content["format"] == "gb-journal"
+        else [
             {k: item[k] for k in ("title", "journal", "year", "authors", "doi")} for item in items[:5]
         ],
     }
@@ -363,12 +372,21 @@ def preview_import(p, request):
 
 
 def import_bibliography(store, p, request, previews=None):
-    content, source, refs = _parse_bibliography(p, request)
-    if content["format"] == "csl-json":
+    try:
+        content, source, refs = _parse_bibliography(p, request)
+    except (ValueError, Conflict):
+        if previews and request.preview_id:
+            previews.discard(request.preview_id)
+        raise
+    if label := _PREVIEW_IMPORTS.get(content["format"]):
         if not previews or not request.consent or not request.preview_id:
-            raise Forbidden("请先在本机预览 CSL-JSON，并单独确认本次导入")
-        previews.consume("csl", p, _import_view(p, request, content, refs), request.preview_id)
+            raise Forbidden(f"请先在本机预览{label}，并单独确认本次导入")
+        previews.consume("bibliography", p, _import_view(p, request, content, refs), request.preview_id)
+        if not refs:
+            raise ValueError("没有可合并的题录，请逐条核对预览中的跳过原因")
     elif request.model_fields_set.intersection({"preview_id", "consent"}):
+        if previews and request.preview_id:
+            previews.discard(request.preview_id)
         raise Conflict("题录格式已变化，请重新选择导入方式")
     result = records.add_search(
         p,
@@ -377,7 +395,7 @@ def import_bibliography(store, p, request, previews=None):
         imported=len(content["records"]),
         warnings=content["warnings"],
     )
-    if content["format"] == "csl-json":
+    if content["format"] in _PREVIEW_IMPORTS:
         result.update(received=content["total"], skipped=content["skipped"])
     event(p, "search", plan_id=request.plan_id, online=False, sources=[source], added=result["added"])
     store.save(p)

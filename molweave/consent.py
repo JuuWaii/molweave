@@ -64,6 +64,11 @@ class Previews:
         ):
             raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
 
+    def discard(self, key):
+        """Revoke a presented ticket if a changed payload cannot be previewed."""
+        with self._lock:
+            self._tickets.pop(key, None)
+
     def verify(self, kind, project, data, key):
         """Check an attachment against its preview without authorizing execution."""
         self._check(kind, project, data, key, consume=False)

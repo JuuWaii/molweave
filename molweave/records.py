@@ -41,6 +41,85 @@ PROVIDERS = {
 }
 
 
+def prepare_journal_import(project, content):
+    """Align accepted records to their original lines before deduplication.
+
+    A pasted citation is too weak to change, or revoke, a trusted record.
+    Use the same bibliographic identity as merge_references when one side
+    lacks a DOI. Distinct DOIs remain distinct even for identical titles.
+    """
+    protected_dois = set()
+    protected_titles = set()
+    protected_without_doi = set()
+    for ref in project["literature"]:
+        if ref["plan_id"] != project["selected_plan_id"]:
+            continue
+        if not (
+            ref.get("user_review")
+            or ref.get("method_verified")
+            or ref.get("metadata_verified")
+            or "builtin" in ref.get("sources", ())
+        ):
+            continue
+        if ref.get("doi"):
+            protected_dois.add(literature.reference_key(ref))
+        if ref.get("authors"):
+            title_key = literature.reference_key({**ref, "doi": ""})
+            protected_titles.add(title_key)
+            if not ref.get("doi"):
+                protected_without_doi.add(title_key)
+
+    rows = iter(content["records"])
+    accepted = []
+    excluded = 0
+    seen = {}
+    for entry in content["entries"]:
+        if not entry["accepted"]:
+            continue
+        row = next(rows)
+        key = literature.reference_key(row)
+        if (
+            key in protected_dois
+            or key in protected_titles
+            or literature.reference_key({**row, "doi": ""}) in protected_without_doi
+        ):
+            entry.update(accepted=False, warnings=["与内置或已核对的题录重复，保留项目原记录"])
+            excluded += 1
+            continue
+        if key in seen:
+            entry["warnings"].append(f"与第 {seen[key]} 行题录重复，合并后请核对字段差异")
+        else:
+            seen[key] = entry["start_line"]
+        accepted.append(row)
+    if excluded:
+        content["warnings"].append(
+            f"另跳过 {excluded} 条与内置或已核对题录重复的引用，保留项目原记录。"
+        )
+        content["skipped"] += excluded
+        content["records"] = accepted
+
+
+def journal_items(content):
+    """Return only citation metadata and local line references, never the source block."""
+    rows = iter(content["records"])
+    items = []
+    for entry in content["entries"]:
+        row = next(rows) if entry["accepted"] else {}
+        items.append(
+            {
+                **entry,
+                **{
+                    key: row.get(key, "")
+                    for key in ("title", "journal", "doi", "volume", "issue", "pages", "article_number")
+                },
+                "year": row.get("year"),
+                "authors": row.get("authors", []),
+                "metadata_incomplete": bool(row.get("metadata_incomplete")),
+            }
+        )
+    return items
+
+
 def merge(project, refs):
     """Merge sources before rechecking eligibility. Never silently transfer a prior review."""
     before = len(project["literature"])

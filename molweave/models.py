@@ -151,7 +151,9 @@ class DoiLookup(DoiPreview, SearchConfirmation):
 class ImportPreview(PlanChoice):
     text: str = Field(min_length=1, max_length=2_000_000)
     source: Literal["auto", "cnki", "wanfang", "vip", "import"] = "auto"
-    format: Literal["auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json"] = "auto"
+    format: Literal[
+        "auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json", "gb-journal"
+    ] = "auto"
 
 
 class ImportBibliography(ImportPreview):
