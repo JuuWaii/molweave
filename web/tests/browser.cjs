@@ -571,13 +571,14 @@ async function main(){
 {Country}: 中国
 `
   await page.fill('#import-refs textarea','invalid testing text')
-  await page.check('[name=authorized]')
-  await click('#import-refs button[type=submit]')
+  await click(act('cslPreview'))
   await page.waitForSelector('.modal-notice.error')
   assert.equal(await page.inputValue('#import-refs textarea'),'invalid testing text')
   assert.ok(!await page.isChecked('[name=authorized]'))
   await page.setInputFiles('#ref-file',{name:'sample.net',buffer:Buffer.from(synthetic),mimeType:'text/plain'})
   await page.waitForFunction(()=>document.querySelector('#import-refs textarea').value.includes('非论文'))
+  const samplePreview=await actionResponse(act('cslPreview'),'/literature/import/preview')
+  assert.deepEqual(samplePreview.selected_indices,[1])
   await page.check('[name=authorized]')
   const importedCN=await actionResponse('#import-refs button[type=submit]','/literature/import')
   const sample=importedCN.literature.find(r=>r.title.includes('非论文'))

@@ -574,8 +574,8 @@ function finishImport(next) {
   Object.assign(state.search,{view:'library',page:0,source:''})
   const record=next.search_history?.at(-1)
   render()
-  const reviewed=['csl-json','gb-journal'].includes(record?.format),hasNotes=Boolean(record?.warnings?.length)
-  toast(`导入完成，新增 ${record?.added??'—'} 篇。${hasNotes?'请查看记录中的提示。':''}${reviewed?'在「交付资料」保存勾选后可下载。':''}`,hasNotes&&!reviewed)
+  const hasNotes=Boolean(record?.warnings?.length)
+  toast(`导入完成，新增 ${record?.added??'—'} 篇。${hasNotes?'请查看记录中的提示。':''}请在一般文库勾选，保存后下载。`)
 }
 function filterBooks(filter) {
   state.search.library.filter=filter

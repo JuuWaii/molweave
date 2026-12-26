@@ -6,8 +6,8 @@ import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
 export const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'语种未知'}
 const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
 export const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
-const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
-const formats={auto:'自动识别','gb-journal':'期刊引用文本（常见 GB/T 7714 写法）','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
+export const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
+export const formats={auto:'自动识别','gb-journal':'期刊引用文本（常见 GB/T 7714 写法）','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
 const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
 const schemes={jcr:'JCR JIF',cas:'中科院大类'}
 export const portals={cnki:'https://www.cnki.net/',wanfang:'https://www.wanfangdata.com.cn/',vip:'https://qikan.cqvip.com/',opaj:'https://opaj.napstic.cn/periodicals'}
@@ -150,7 +150,7 @@ export function importForm(example=false,journal=false) {
         </div></div>
       <textarea id="ref-text" name="text" required maxlength="2000000" spellcheck="false" rows="6" aria-describedby="ref-file-note"
         placeholder="可粘贴期刊引用文本、CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
-      <small id="ref-file-note">最多 500 条、200 万字符。CSL-JSON 用 UTF-8，旧格式也支持 GB18030 或带 BOM 的 UTF-16。</small>
+      <small id="ref-file-note">预览默认选中全部可导入项，可逐条调整。最多 500 条、200 万字符。CSL-JSON 用 UTF-8，旧格式也支持 GB18030 或带 BOM 的 UTF-16。</small>
       <small id="ref-decoded" role="status"></small>
     </div>
     <div class="ref-format">
@@ -175,9 +175,9 @@ export function importForm(example=false,journal=false) {
     </details>
     <small id="csl-status" role="status"></small>
     <div id="csl-preview" tabindex="-1"></div>
-    <label class="check" id="ref-permission"><input name="authorized" type="checkbox" required><span></span></label>
+    <label class="check" id="ref-permission"><input name="authorized" type="checkbox" disabled required><span></span></label>
     <div class="row end wrap">${btn('close','取消','','outline')}${btn('cslPreview','本机预览','eye','primary','hidden')}
-      <button class="primary" type="submit" disabled>导入并合并</button></div>
+      <button class="primary" type="submit" disabled hidden>导入所选</button></div>
   </form>`
 }
 export function decodeBibliography(raw) {

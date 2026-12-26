@@ -1,14 +1,13 @@
 import {
-  journal, journalText, prepareJournal, journalHTML, journalList, journalInput,
-  clearJournal, copyJournal, locateJournal, selectedDOIs, journalContext
+  journal, journalText, journalInput, syncJournal, copyJournal, locateJournal, selectedDOIs, journalContext
 } from './journal.js'
-import { $, $$, esc, icon, warnings } from './ui.js'
+import { prepareReview, reviewHTML, reviewList, reviewCount, matches, indices, sameIndices } from './import-review.js'
+import { $, $$, icon } from './ui.js'
 import { digest } from './precision.js'
 import { collectionTitles, decodeBibliography, importForm } from './library.js'
 
 const csl='csl-json'
-const note='CSL-JSON 统一记为本机导入。预览不会合并或勾选题录。'
-const permission='我有权使用这些题录，同意在本机合并到当前方案。导入不会自动勾选或核实文献。'
+const note='CSL-JSON 统一记为本机导入。预览不会改动项目。'
 const isFile=file=>/\.json$/i.test(file?.name||'')
 
 // NoteExpress starts with tags like {Reference Type}:, not a quoted JSON property.
@@ -25,33 +24,13 @@ export function cslCount(text) {
   if(items.some(x=>!x||typeof x!=='object'||Array.isArray(x))) throw Error('数组中每一项都需要是题录对象。')
   return items.length
 }
-export function cslPreviewHTML(v,plan,count) {
-  const validString=x=>typeof x==='string'&&Boolean(x.trim())
-  const size=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max
-  if(!validString(v?.preview_id)||v.plan_id!==plan||v.format!==csl||v.source!=='import'||v.total!==count||
-     !size(count,500)||!size(v.accepted,count)||!v.accepted||!size(v.skipped,count)||v.accepted+v.skipped!==count||
-     !size(v.added,v.accepted)||!size(v.exportable,v.accepted)||!Array.isArray(v.items)||v.items.length!==Math.min(v.accepted,5)||
-     v.items.some(x=>!validString(x?.title)||!validString(x.journal)||!/^\d{4}$/.test(String(x.year))||
-       !Array.isArray(x.authors)||!x.authors.every(validString)||x.doi!=null&&typeof x.doi!=='string')||
-     !Array.isArray(v.warnings)||!v.warnings.every(x=>typeof x==='string'))
-    throw Error('返回的题录来源、数量或样例与本次预览不符，请重新核对。')
-  return `<section class="ref-summary">
-    <div class="row between wrap"><strong>本机导入 · CSL-JSON</strong><span class="badge neutral">共 ${count} 条</span></div>
-    <dl>${[['接纳',v.accepted],['跳过',v.skipped],['预计新增',v.added],['可入普通书目',v.exportable]]
-      .map(([name,n])=>`<div><dt>${name}</dt><dd>${n}</dd></div>`).join('')}</dl>
-    <small>可入普通书目的数量按接纳项统计。合并时会去重，已有题录可能更新。${v.accepted>5?'下方仅列前 5 条。':''}</small>
-    <ol aria-label="接纳的题录预览">${v.items.map(x=>`<li>
-      <b>${esc(x.title)}</b><small>${esc(x.authors.join('、')||'作者待补')} · ${esc(x.journal)} · ${esc(x.year)}</small>
-      <small>${x.doi?'DOI '+esc(x.doi):'无 DOI'}</small></li>`).join('')}</ol>
-    <small>不保留原 ID、外部链接、审核或分区结论。预览仅列年份，请核对作者顺序，合并后可在一般文库查看已保存的日期与卷期。</small>
-  </section>${warnings(v.warnings)}`
-}
-
 export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi}) {
-  let form,project,plan,ticket,beforeFile,timer,view,parked
+  let form,project,plan,ticket,beforeFile,timer,view,parked,restore
+  let revision=0
   function destroy() {
+    revision++
     clearTimeout(timer)
-    form=project=plan=ticket=beforeFile=view=null
+    form=project=plan=ticket=beforeFile=view=restore=null
   }
   function forget() {parked=null}
   const current=()=>form?.isConnected&&state.project===project&&project.selected_plan_id===plan
@@ -68,17 +47,18 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     submit().disabled=true
   }
   function reset() {
+    revision++
     clearTimeout(timer)
-    ticket=view=null
+    ticket=view=restore=null
     const {authorized,format,source,text}=fields()
     const active=mode(),empty=!text.value.trim()
     revoke()
-    const pending=Boolean(active)||empty&&format.value==='auto'
-    authorized.disabled=pending
-    $('#ref-permission').hidden=pending
-    $('#ref-permission span').textContent=permission
-    submit().hidden=pending
-    preview().hidden=!pending
+    authorized.disabled=true
+    $('#ref-permission').hidden=true
+    $('#ref-permission span').textContent=''
+    submit().hidden=true
+    preview().hidden=false
+    preview().textContent='本机预览'
     preview().disabled=empty
     $('#csl-preview').replaceChildren()
     if(active&&!source.disabled) {
@@ -87,7 +67,7 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     }
     if(!active&&source.disabled) source.value=source.dataset.previous||'auto'
     source.disabled=Boolean(active)
-    $('#csl-status').textContent=active===csl?note:active===journal?'期刊引用文本 · 仅在本机解析。预览不会导入或访问链接。':''
+    $('#csl-status').textContent=active===csl?note:active===journal?'期刊引用文本 · 仅在本机解析。预览不会导入或访问链接。':'可在本机预览后逐条选择，确认后才合并。'
     $('#journal-guide').hidden=active===csl||!active&&(!empty||format.value!=='auto')
     $('#csl-guide').hidden=active===journal||!active&&(!empty||format.value!=='auto')
     $('.ref-format',form).hidden=$('#journal-guide').hidden&&$('#csl-guide').hidden
@@ -97,15 +77,51 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
       $('#csl-status').textContent='当前文本像 JSON，请将题录格式切换到 CSL-JSON 或自动识别。'
     }
   }
+  function invalidate(message='已改选。条目标记仍按上次预览显示，请核对所选。') {
+    revision++
+    clearTimeout(timer)
+    view.checked=false
+    ticket=null
+    revoke()
+    fields().authorized.disabled=true
+    $('#ref-permission').hidden=true
+    $('#ref-permission span').textContent=''
+    submit().hidden=true
+    preview().textContent='核对所选'
+    preview().hidden=!view.picks.size
+    $('#ref-impact').textContent=view.picks.size?message:'请先选择要导入的题录。'
+    reviewCount(view,false)
+  }
+  function list(focus=false) {
+    reviewList(view,view.checked,focus)
+  }
   function input(el) {
     if(!current()||el.form!==form) return
     if(el.name==='authorized') {
-      submit().disabled=!el.checked||Boolean(mode())&&!ticket
+      submit().disabled=!el.checked||!ticket
       return
     }
-    if(view&&el.closest('#journal-preview')) {
-      if(el.dataset.journalDoi!==undefined) revoke()
-      journalInput(view,el)
+    if(view&&el.closest('#csl-preview')) {
+      if(el.id==='ref-find'||el.id==='jr-mode') {
+        view.query=$('#ref-find').value
+        view.mode=$('#jr-mode').value
+        view.page=0
+        list()
+      } else if(el.id==='ref-page') {
+        view.page=Number(el.value)
+        list(true)
+      } else if(el.dataset.refIndex!==undefined) {
+        const i=Number(el.dataset.refIndex)
+        if(!view.rows[i-1]?.accepted) return
+        if(el.checked) view.picks.add(i)
+        else view.picks.delete(i)
+        invalidate()
+        if(['included','excluded'].includes(view.mode)) list(true)
+      } else if(view.gb&&el.dataset.journalDoi!==undefined) {
+        revoke()
+        journalInput(view.gb,el)
+        if(view.mode==='chosen') list(true)
+      }
       return
     }
     if(el.name==='format') beforeFile=null
@@ -124,19 +140,31 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
       const field=event.currentTarget,content=event.clipboardData?.getData('text/plain')
       if(!current()||!content) return
       const length=field.value.length-field.selectionEnd+field.selectionStart
-      if(length+content.replace(/\r\n/g,'\n').length<=field.maxLength) return
-      event.preventDefault()
-      reset()
-      $('#ref-decoded').textContent='粘贴会超出 200 万字符，已保留原文。请分批粘贴。'
+      const normalized=content.replace(/\r\n?/g,'\n')
+      if(length+normalized.length>field.maxLength) {
+        event.preventDefault()
+        reset()
+        $('#ref-decoded').textContent='粘贴会超出 200 万字符，已保留原文。请分批粘贴。'
+      } else if(!field.value&&normalized.length>=32768&&normalized.includes('\n')&&event.cancelable) {
+        // Bulk native insertion into an empty textarea can take many seconds
+        // for thousands of lines. Assign once, preserving native edits otherwise.
+        event.preventDefault()
+        field.value=normalized
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+        field.scrollTop=0
+        $('#ref-decoded').textContent=`已粘贴 ${normalized.length} 字符。请在本机预览并选择。`
+      }
     }
-    if(parked?.pid===project.id&&parked.body.plan_id===plan) {
-      fields().format.value=parked.body.format
-      fields().source.value=parked.source
-      fields().text.value=parked.body.text
+    const draft=parked?.pid===project.id&&parked.body.plan_id===plan?parked:null
+    if(draft) {
+      fields().format.value=draft.body.format
+      fields().source.value=draft.source
+      fields().text.value=draft.body.text
       $('#ref-decoded').textContent='已恢复带入 DOI 前的文本。原授权已清除，合并前请重新预览。'
     }
     forget()
     reset()
+    restore=draft?.indices
   }
   function example(kind) {
     if(!current()||fields().text.value.trim()) return
@@ -179,89 +207,138 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
   }
   function request() {
     const {source,format,text}=fields()
-    return {plan_id:plan,source:source.value,format:mode()===csl?csl:format.value,text:text.value}
+    return {plan_id:plan,review_items:true,source:source.value,format:mode()===csl?csl:format.value,text:text.value}
+  }
+  function unchanged() {
+    if(!sameRequest(view.body,request())) {
+      reset()
+      throw Error('题录内容已改变，请重新预览并确认。')
+    }
   }
   async function look() {
-    if(!current()||!mode()||preview().disabled) return
-    reset()
-    const target=form,body=request(),kind=mode(),count=kind===csl?cslCount(body.text):0
+    if(!current()||preview().disabled) return
+    const target=form,body=request(),kind=mode(),old=view
+    if(old) {
+      unchanged()
+      if(!old.picks.size||ticket) return
+      body.selected_indices=indices(old)
+      invalidate()
+    }
+    const turn=++revision
+    const count=kind===csl?cslCount(body.text):0
     if(body.text.length>2_000_000) throw Error('超过 200 万字符，请分批导入。')
-    await busy('正在本机预览题录…',async()=>{
+    const active=()=>current()&&target===form&&turn===revision&&sameRequest(body,request())&&mode()===kind
+    await busy('正在本机核对题录…',async()=>{
       const data=await api(endpoint('/literature/import/preview'),body)
-      if((kind===journal||data?.request_sha256!==undefined)&&data?.request_sha256!==await digest(JSON.stringify([body.source,body.format,body.text],null,2)))
-        throw Error('预览对应的题录文本不符，请重新预览。')
-      if(!current()||target!==form||!sameRequest(body,request())||mode()!==kind) return
+      if(!active()) return
+      const hash=await digest(JSON.stringify([body.source,body.format,body.text],null,2))
+      if(!active()) return
+      if(data?.request_sha256!==hash) throw Error('预览对应的题录文本不符，请重新预览。')
+      const next=prepareReview(data,body,kind,count)
+      if(old) {
+        if(next.data.format!==old.data.format||next.rows.length!==old.rows.length)
+          throw Error('题录格式或条数有变化，请重新预览。')
+        Object.assign(next,{mode:old.mode,page:old.page,query:old.query})
+        if(next.gb) next.gb.ids=new Set([...old.gb.ids].filter(key=>next.gb.unique.has(key)))
+      }
+      view=next
       const box=$('#csl-preview')
-      if(kind===journal) {
-        view=prepareJournal(data,plan,body.text)
-        box.innerHTML=journalHTML(data,view)
-        journalList(view)
-      } else box.innerHTML=cslPreviewHTML(data,plan,count)
+      box.innerHTML=reviewHTML(view)
+      $('#ref-find').value=view.query
+      // The search box is local. Enter must never submit this form.
+      $('#ref-find').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing) e.preventDefault()}
       $('#csl-status').textContent=''
-      const warning=$('.warning',box)
-      if(warning&&warning.scrollHeight>warning.clientHeight) warning.tabIndex=0
+      for(const warning of $$('.warning',box)) warning.tabIndex=0
       preview().hidden=true
-      if(!data.accepted) return
-      ticket={body,preview_id:data.preview_id}
+      // Returning from DOI lookup may have changed the project's duplicates.
+      // Never turn an earlier subset into an implicit all-items selection.
+      const saved=restore
+      restore=null
+      if(saved&&!sameIndices(saved,data.selected_indices)) {
+        view.picks=new Set(saved.filter(i=>view.rows[i-1]?.accepted))
+        invalidate('已恢复此前仍可导入的选择，请核对所选。')
+        list()
+        return
+      }
+      view.checked=true
+      list()
+      if(!data.accepted||data.blocked) return
+      ticket=data.preview_id
       $('#ref-permission').hidden=false
-      $('#ref-permission span').textContent=kind===journal?
-        `我有权使用这些题录，已核对预览，同意合并全部 ${data.accepted} 条接纳项。导入后另行勾选并保存普通书目。`:
-        '我有权使用这些题录，已核对预览和限制，同意在本机合并到当前方案。'
+      $('#ref-permission span').textContent=`我有权使用这些题录，已核对所选 ${data.accepted} 条（预计新增 ${data.added} 条，重复或合并 ${data.merged} 条），同意在本机合并到当前方案。`
       fields().authorized.disabled=false
       submit().hidden=false
-      const live=ticket
       timer=setTimeout(()=>{
-        if(!current()||ticket!==live) return
-        reset()
-        $('#csl-status').textContent='本次预览已过期，原文已保留。请重新预览。'
+        if(active()&&ticket===data.preview_id) invalidate('本次预览已过期。原文与选择已保留，请重新核对所选。')
       },600000)
     })
-    if(current()&&target===form&&(ticket||view)) {
+    if(active()&&view) {
       $('#csl-preview').focus({preventScroll:true})
       $('#csl-preview').scrollIntoView({block:'start'})
     }
   }
   async function save(target) {
-    if(!current()||target!==form||!form.reportValidity()||!fields().authorized.checked) return
-    const body=request()
-    if(mode()||ticket) {
-      if(!ticket||!mode()||!sameRequest(ticket.body,body)) {
-        reset()
-        throw Error('题录内容已改变，请重新预览并确认。')
-      }
-      Object.assign(body,{preview_id:ticket.preview_id,consent:true})
+    if(!current()||target!==form||!form.reportValidity()||!fields().authorized.checked||!view||!ticket) return
+    unchanged()
+    const selected_indices=indices(view)
+    if(!sameIndices(view.data.selected_indices,selected_indices)||view.data.blocked) {
+      invalidate()
+      throw Error('选集已改变，请重新核对。')
     }
-    reset()
-    await busy('正在本机解析并合并题录…',async()=>{
+    const body={...request(),preview_id:ticket,selected_indices,consent:true}
+    invalidate('确认仅本次有效。如需重试，请核对所选。')
+    await busy('正在本机合并所选题录…',async()=>{
       const next=await api(endpoint('/literature/import'),body)
       if(current()&&target===form) finish(next)
     })
   }
   const action=fn=>button=>{
-    if(!current()||!view||!$('#journal-preview',form)?.contains(button)) return
-    if(ticket&&!sameRequest(ticket.body,request())) {
-      reset()
-      throw Error('题录已更改，请重新预览。')
-    }
+    if(!current()||!view||!$('#csl-preview',form)?.contains(button)) return
+    unchanged()
     return fn(view,button)
   }
+  const gbAction=fn=>action((v,b)=>{if(v.gb) return fn(v.gb,b)})
   function transfer(v) {
     const selected=selectedDOIs(v)
-    if(!selected.length||!ticket||selected.length!==v.ids.size) return
-    // Only the selected DOI strings go into the existing local query editor.
-    // The in-memory text is scoped to this project/plan. No old ticket, file,
-    // checked state or credential crosses the modal boundary.
-    parked={pid:project.id,body:ticket.body,source:fields().source.dataset.previous||'auto'}
+    if(!selected.length||selected.length!==v.ids.size) return
+    // No import ticket, file, import choices or credentials enter DOI lookup.
+    parked={pid:project.id,body:request(),indices:indices(view),source:fields().source.dataset.previous||'auto'}
     openDoi(selected.map(r=>r.key).join('\n'))
     $('#journal-context').innerHTML=journalContext(selected,v.rows)
     $('#doi-input').focus()
   }
-  const turn=delta=>action(v=>{v.page+=delta;journalList(v,true)})
+  const turn=delta=>action(v=>{v.page+=delta;list(true)})
+  const bulk=mode=>action(v=>{
+    const rows=mode==='only'?matches(v):mode==='all'?v.rows:[]
+    const chosen=rows.filter(r=>r.accepted).map(r=>r.index)
+    if(sameIndices(chosen,indices(v))) return
+    v.picks=new Set(chosen)
+    if(mode==='only'&&v.mode==='excluded') v.mode=$('#jr-mode').value='included'
+    invalidate()
+    list()
+  })
   return {destroy,forget,input,read,readError,save,actions:{
     importRefs:open,cslExample:()=>example(csl),journalExample:()=>example(journal),cslPreview:look,
-    journalPrev:turn(-1),journalNext:turn(1),journalCopy:action(copyJournal),journalTransfer:action(transfer),
-    journalClear:action(v=>{revoke();clearJournal(v)}),
-    journalLocate:action((v,b)=>locateJournal(v,fields().text,Number(b.dataset.row))),
+    reviewOnly:bulk('only'),reviewAll:bulk('all'),reviewNone:bulk('none'),reviewCheck:action(look),
+    reviewEnd:action(()=>{if(ticket) fields().authorized.focus()}),
+    reviewReset:action(v=>{
+      v.mode=$('#jr-mode').value='all'
+      v.query=$('#ref-find').value=''
+      v.page=0
+      list()
+      $('#ref-find').focus()
+    }),
+    journalPrev:turn(-1),journalNext:turn(1),journalCopy:gbAction(copyJournal),journalTransfer:gbAction(transfer),
+    journalClear:gbAction(v=>{
+      revoke()
+      v.ids.clear()
+      if(view.mode==='chosen') {
+        view.mode=$('#jr-mode').value='doi'
+        view.page=0
+        list()
+      } else syncJournal(v)
+    }),
+    journalLocate:gbAction((v,b)=>locateJournal(v,fields().text,Number(b.dataset.row))),
     journalBack:()=>{if(parked&&$('#doi-from-journal')) open()}
   }}
 }

@@ -1115,7 +1115,7 @@ test('trajectory mapping gates ranking, relaxation, AI and incomplete results wi
   assert.throws(()=>verify({},{evidence:['test']}))
 })
 
-import {isCSL,cslCount,cslPreviewHTML,cslArchive,cslFile} from '../assets/csl.js'
+import {isCSL,cslCount,cslArchive,cslFile} from '../assets/csl.js'
 import {libraryPanel} from '../assets/library.js'
 
 test('CSL-JSON detection preserves legacy tagged imports and keeps the sample optional',()=>{
@@ -1138,23 +1138,6 @@ test('CSL-JSON paste rejects generic JSON, non-object items and more than 500 re
   assert.throws(()=>cslCount('not JSON'),/无法解析/)
   assert.throws(()=>cslCount(' '.repeat(2_000_001)),/200 万/)
   for(const text of ['[]','[[{}]]','[0]','[null]','["test"]',JSON.stringify(Array(501).fill({}))]) assert.throws(()=>cslCount(text))
-})
-
-test('CSL preview verifies counts and provenance, limits details and escapes titles, DOI and warnings',()=>{
-  const unsafe='<img src=x onerror=alert(1)>'
-  const item={title:unsafe,authors:[unsafe],journal:'synthetic',doi:unsafe,year:2000}
-  const preview={preview_id:'test',plan_id:'demo',format:'csl-json',source:'import',total:7,accepted:6,
-    skipped:1,added:2,exportable:4,warnings:[unsafe],items:[{...item,authors:[],doi:''},...Array(4).fill(item)]}
-  const html=cslPreviewHTML(preview,'demo',7)
-  assert.match(html,/仅列前 5 条/)
-  assert.match(html,/作者待补/)
-  assert.match(html,/无 DOI/)
-  assert.match(html,/&lt;img/)
-  assert.doesNotMatch(html,/<img|<a /)
-  for(const change of [{preview_id:''},{plan_id:'other'},{source:'cnki'},{format:'ris'},{accepted:5},{accepted:0},
-    {skipped:-1},{added:7},{added:2.5},{exportable:7},{warnings:[{}]},{items:[item]},{items:Array(5).fill({...item,authors:'unknown'})}])
-    assert.throws(()=>cslPreviewHTML({...preview,...change},'demo',7),/不符/)
-  assert.throws(()=>cslPreviewHTML(preview,'demo',6),/不符/)
 })
 
 test('strict and ordinary CSL files require valid saved choices, candidate files require complete unverified records',()=>{
@@ -1954,11 +1937,11 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
   assert.ok(!validOrigin({...o,run_version:'0.23.0',archive_version:'0.22.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.24.0',archive_version:'0.23.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.25.0',archive_version:'0.24.0'}))
-  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0','0.36.0'])
-    assert.ok(validOrigin({...o,run_version,archive_version:'0.36.0'}))
+  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0','0.36.0','0.37.0'])
+    assert.ok(validOrigin({...o,run_version,archive_version:'0.37.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.26.0',archive_version:'0.25.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.27.0',archive_version:'0.26.0'}))
-  assert.ok(!validOrigin({...o,archive_version:'0.37.0'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.38.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}

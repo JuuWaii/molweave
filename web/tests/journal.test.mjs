@@ -3,8 +3,16 @@ import assert from 'node:assert/strict'
 import { isCSL } from '../assets/csl.js'
 import { importForm } from '../assets/library.js'
 import {
-  journal, journalText, prepareJournal, journalHTML, journalRows, selectedDOIs, journalContext
+  journal, journalText, prepareJournal, selectedDOIs, journalContext
 } from '../assets/journal.js'
+
+import { reviewRows, reviewHTML } from '../assets/import-review.js'
+
+// GB line and DOI checks run independently of the surrounding import choices.
+const review=(data,v)=>({data,mode:v.mode,page:v.page,query:'',gb:v,picks:new Set(),
+  rows:v.rows.map((r,i)=>({...r,index:i+1,source:'import',status:r.accepted?'add':'skip'}))})
+const journalRows=v=>reviewRows(review({format:journal},v))
+const journalHTML=(data,v)=>reviewHTML(review(data,v))
 
 const plan='test-plan'
 const entry={

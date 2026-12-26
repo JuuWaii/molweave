@@ -1164,9 +1164,6 @@ dialog.track-modal:has(.scene.empty) {width:min(615px,95vw)}
 .ref-summary dl div {background:var(--paper);border-radius:7px;padding:8px 10px}
 .ref-summary dt {font-size:12px;color:var(--dim)}
 .ref-summary dd {font-size:18px;color:var(--active);font-weight:600}
-.ref-summary ol {padding-left:21px;margin:9px 0}
-.ref-summary li {margin-block:6px}
-.ref-summary li b {font-weight:600}
 .package .library-download,.candidate-panel .row {gap:9px 16px}
 .package .strict-file {display:flex;width:fit-content}
 .package .writing-guide {border-block:1px solid var(--line);padding-block:12px;margin-top:15px}
@@ -1944,13 +1941,13 @@ dialog.li-cp-modal {width:min(704px,95vw)}
 #import-refs textarea.jr-measure {height:1px;line-height:inherit;visibility:hidden;min-height:0;padding-block:0;border-block:0;margin:0}
 #import-refs #journal-guide[hidden]+details {margin:0}
 #import-refs .ref-format {padding-block:11px}
-#journal-preview {font-size:13px;line-height:1.55}
-#journal-preview :is(.ref-summary small,.journal-hint),#doi-from-journal small {line-height:1.65}
-#journal-preview .ref-summary dl {margin:9px 0}
-#journal-preview .ref-summary dl div {padding-block:5px}
-#journal-preview .ref-summary dd {font-size:17px}
-#journal-preview details,#doi-from-journal details {margin-top:6px}
-#journal-preview pre,#journal-context pre {direction:ltr;unicode-bidi:plaintext;border-radius:8px;background:var(--bg);color:var(--body);
+.ref-review {font-size:13px;line-height:1.55}
+.ref-review :is(.ref-summary small,.journal-hint),#doi-from-journal small {line-height:1.65}
+.ref-review .ref-summary dl {margin:9px 0}
+.ref-review .ref-summary dl div {padding-block:5px}
+.ref-review .ref-summary dd {font-size:17px}
+.ref-review details,#doi-from-journal details {margin-top:6px}
+.ref-review pre,#journal-context pre {direction:ltr;unicode-bidi:plaintext;border-radius:8px;background:var(--bg);color:var(--body);
   padding:9px 11px;margin:6px 0 0;max-height:155px;overflow:auto;font-size:12px;white-space:pre-wrap}
 #journal-context p {margin-top:7px;font-size:13px}
 .jr-transfer {border:1px solid var(--edge);border-radius:10px;margin-top:10px;padding:10px 13px}
@@ -1959,9 +1956,24 @@ dialog.li-cp-modal {width:min(704px,95vw)}
 .jr-transfer>.row {margin-top:6px}
 .jr-transfer :is(.outline,.text),.jr-pages button {padding:6px 9px;font-size:13px;min-height:31px}
 #jr-message,#jr-count {font-weight:500;color:var(--active)}
-.jr-filter {margin-top:10px}
-.jr-filter label {display:flex;gap:7px;align-items:center;white-space:nowrap;font-size:13px}
-.jr-filter select {width:auto;height:34px;padding-inline:8px}
+/* Item selection and exact totals are independent of the local filters. */
+.ref-review {min-width:0;overflow-wrap:anywhere}
+.ref-review .jr-filter {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,145px) auto;gap:8px;align-items:center;margin-top:12px}
+.ref-review :is(.jr-filter input,.jr-filter select,#ref-page) {height:36px;min-width:0;font-size:13px;padding:4px 9px}
+.ref-review .ref-bulk {color:var(--dim);margin:4px 0}
+.ref-review .ref-bulk .row {gap:4px 13px}
+.ref-review .text {min-height:31px;padding:3px 0}
+.ref-review .ref-picked {position:sticky;top:70px;z-index:1;border-block:1px solid var(--edge);background:var(--paper);padding:5px 1px;color:var(--active)}
+.ref-review .ref-picked .outline {min-height:31px;padding:4px 9px;font-size:13px}
+.ref-review #jr-rows {border-top:0;margin-top:1px}
+.ref-review #jr-rows :is(li,input,button,summary) {scroll-margin-top:55px}
+.ref-review #jr-rows b {overflow-wrap:anywhere}
+.ref-review .ref-pick {font-size:13px;color:var(--active);padding:5px 0;cursor:pointer}
+.ref-review .ref-pick input {flex:none}
+.ref-review #ref-page {width:auto}
+.ref-review #ref-impact {margin-top:6px}
+#ref-permission {scroll-margin-top:65px}
+#ref-find::-webkit-search-cancel-button {cursor:pointer}
 #jr-rows {list-style:none;padding:0;margin:8px 0 11px;border-block:1px solid var(--edge)}
 #jr-rows li {padding:8px 0 10px}
 #jr-rows li+li {border-top:1px solid var(--line)}
@@ -1980,7 +1992,14 @@ dialog.li-cp-modal {width:min(704px,95vw)}
   .jr-transfer>.row>.row {gap:2px 6px}
   .jr-transfer .outline,.jr-transfer .text {padding-inline:5px}
   .jr-transfer .outline svg {display:none}
-  #journal-preview .jr-filter select {font-size:14px}
+  .ref-review .jr-filter {grid-template-columns:minmax(0,1fr) auto}
+  .ref-review #ref-find {grid-column:1/-1;font-size:16px}
+  .ref-review .jr-filter select {font-size:14px}
+  .ref-review .ref-bulk .row {justify-content:space-between;width:100%;gap:4px 9px}
+  .ref-review .jr-pages button {padding:6px}
+  .ref-review .jr-pages svg {display:none}
+  .ref-review .ref-picked {top:68px}
+  .ref-review #jr-rows :is(li,input,button,summary) {scroll-margin-top:85px}
 }
 
 /* CP2K k-point sampling. Use one row per mesh, including on narrow screens. */
