@@ -7,6 +7,8 @@ def exercise(client):
     request = client.request
     demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
     payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+    # The public article descriptions themselves can legitimately mention water dimers.
+    payload["name"] = "QA-PRIVATE-CHECKLIST-NAME"
     path = "/api/projects/" + request("/api/projects", payload)["id"]
     plan = {"plan_id": "binding-wb97xd"}
     before = request(path + "/select", plan)
@@ -81,3 +83,56 @@ def restored(client, state, archive_for):
             name = "bibliography." + ext
             assert archive.read("bibliography/" + name) == client.request(path + "/" + name)
     print("Local CSL import, selection, snapshots, replay and restart OK", counts)
+
+
+def checklist(client, state, expired=None):
+    """0.18+. Compare both downloads to the actual saved selection on the same CSL fixture."""
+    import csv
+    import io
+
+    project, _, saved = state
+    path = "/api/projects/" + project["id"]
+    route = path + "/references/checklist"
+    ask = {"plan_id": project["selected_plan_id"]}
+    request = client.request
+    if expired:
+        request(route + "/download", expired, expected=409)
+    request(route, dict(ask, ids=[]), expected=422)
+    view = request(route, ask)
+    where = view["saved_filter"]
+    assert where == project["reference_filter"]
+    saved_ids = set(project["selected_literature_ids"])
+    summary = view["summary"]
+    assert summary["total"] == len(project["literature"]) == len(view["rows"])
+    assert {r["id"] for r in view["rows"] if r["selected"]} == saved_ids
+    assert summary["selected"] == summary["selected_valid"] == len(saved_ids)
+    assert not summary["selected_invalid"]
+    for scheme in ("jcr", "cas"):
+        assert summary[scheme] == sum(r["eligible"][scheme] for r in project["literature"])
+    assert summary["both"] == sum(all(r["eligible"].values()) for r in project["literature"])
+    assert summary["saved"] == summary["jcr"]
+    ordinary = [r for r in view["rows"] if "import" in r["sources"]]
+    assert len(ordinary) == 2 and {r["date_precision"] for r in ordinary} == {"year", "month"}
+    for r in ordinary:
+        assert not r["selected"] and not any(r["eligible"].values())
+        assert {"missing_doi", "date_incomplete", "method_unverified"} <= {
+            issue["code"] for issue in r["issues"]
+        }
+    q = dict(ask, snapshot_id=view["snapshot_id"], format="json")
+    data = request(route + "/download", q, filename="MolWeave-checklist.json")
+    raw = request(route + "/download", dict(q, format="csv"), filename="MolWeave-checklist.csv")
+    assert raw.startswith(b"\xef\xbb\xbf")
+    table = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    assert len(table) == len(data["rows"]) == summary["total"]
+    assert data["summary"] == summary and data["saved_filter"] == where
+    assert data["software"]["version"] == client.state["version"] and data["as_of"] == view["as_of"]
+    assert all("id" not in r for r in data["rows"])
+    csl = json.loads(saved.get("references/references.csl.json", b"[]"))
+    expected = {r["DOI"] for r in csl}
+    assert expected == {r["doi"] for r in data["rows"] if r["selected"]}
+    assert expected == {r["DOI"] for r in table if r["严格已勾选"] == "是"}
+    for hidden in (project["id"], project["name"], q["snapshot_id"], client.state["token"]):
+        assert hidden not in json.dumps(data, ensure_ascii=False) and hidden.encode() not in raw
+    assert request(path) == project
+    print("Read-only evidence checklist, JCR/CAS, dated choices and both downloads OK")
+    return q

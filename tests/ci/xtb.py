@@ -141,6 +141,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "terms.cjs",
         "neighbors.cjs",
         "neighbor-structure.cjs",
+        "checklist.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -167,6 +168,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_TERMS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_NEIGHBORS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_NEIGHBOR_STRUCTURE": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_CHECKLIST": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

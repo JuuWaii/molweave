@@ -97,6 +97,7 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_distance_and_journal()
     launcher.check_solvent_preview()
     launcher.check_software_citation()
+    launcher.check_csl()
     assert not list(tmp_path.iterdir())
 
 

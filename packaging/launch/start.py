@@ -146,8 +146,9 @@ def check_software_citation():
 def check_csl():
     """Exercise the bundled parser and writer without registering a project."""
     import json
+    from datetime import date
 
-    from molweave import bibliography, literature
+    from molweave import bibliography, checklist, literature
     from molweave.examples import CSL_EXAMPLE
 
     entries = bibliography.parse(CSL_EXAMPLE)["records"]
@@ -158,6 +159,23 @@ def check_csl():
         for item, ref in zip(items, json.loads(CSL_EXAMPLE), strict=True)
     ):
         raise RuntimeError("CSL-JSON 离线读写自检失败，请核对发行包。")
+    plan = {"id": "binding-wb97xd", "method": "wB97XD", "basis": "6-31++G(d,p)"}
+    project = {
+        "plans": [plan],
+        "selected_plan_id": plan["id"],
+        "literature": literature.normalize_references(entries, plan, source="import"),
+        "selected_literature_ids": [],
+        "reference_filter": {"scheme": "jcr", "ranks": ["Q1", "Q2"]},
+        "rankings": {},
+    }
+    view = checklist.build(project, date.today())
+    report = json.loads(literature.export_checklist(view, format="json"))
+    if (
+        report["summary"]["total"] != len(entries)
+        or any(any(r["eligible"].values()) or r["selected"] for r in report["rows"])
+        or not literature.export_checklist(view, format="csv").startswith(b"\xef\xbb\xbf")
+    ):
+        raise RuntimeError("文献核对清单未正确隔离普通示例，请核对发行包。")
 
 
 def check_domestic_dates():

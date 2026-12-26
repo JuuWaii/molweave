@@ -568,6 +568,8 @@ def exercise(root, version, xtb_python):
             trajectory.check_neighbors(second, sampled_trajectory)
         if series >= (0, 17):
             trajectory.check_neighbor_structure(second, sampled_trajectory)
+        if series >= (0, 18):
+            prior_checklist = csl_libraries.checklist(second, citations)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -595,6 +597,8 @@ def exercise(root, version, xtb_python):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
             if series >= (0, 11):
                 csl_libraries.restored(third, citations, archive_for)
+            if series >= (0, 18):
+                csl_libraries.checklist(third, citations, prior_checklist)
             if series >= (0, 14):
                 trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:
