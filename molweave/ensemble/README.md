@@ -151,6 +151,22 @@
 - `neighbor_page(stats, *, section, offset, frame=None)` 每页最多 50 条，`offset` 从 0 开始。`section="atoms"` 按原子号列出现次数及比例，保留从未进入者。`section="frame"` 传入指定原始帧号，按距离、编号升序返回全部候选的分页明细。服务只向前端发送公开字段，内部 `_details` 用于本次分页与导出。
 - `neighbor_files(stats)` 返回六份 UTF-8 文件的字节内容。逐帧统计见 `frames.csv`，候选原子的占帧比例见 `atoms.csv`，分布见 `histogram.csv`。可在 `members.csv` 按原始帧号和原子号复核每个距离与各截断内外标记。列后缀对应从 1 起的截断编号。`neighbors.json` 和 `README.txt` 提供定义与解读。服务另核对来源、添加校验清单和软件引用后打包。统计与导出不写回项目，不触发计算或授权。
 
+### 查看原帧近邻结构
+
+在上述聚醚锂示例中，选原始第 2 帧和第一个截断值 2.1 Å。O2 保持在内，O5 进入，O8 离开。O8 在图上仍按**第 2 帧的实际位置**绘制。第 3 帧的范围内计数为零，此时仍能查看离开的 O2、O5。图上投影长度会随视角变化，距离请以三维坐标的计算值为准。
+
+`neighbor_structure(project, plan, *, system_id, text, stats, frame, cutoff_index, focus_atom=None)` 由上层核对当前项目、预览和原文件后按需调用。传入原始 UTF-8 XYZ 文本和完整的 `neighbor_statistics` 返回值。原帧号和截断序号均从 1 开始，可指定任一候选原子为焦点。函数复核来源摘要、元素顺序、距离和统计，返回当前帧中心及可见候选的绝对坐标（Å），不对齐或重排坐标原件。统计缓存和统计 ZIP 不保存原始坐标。
+
+| 标记 | 含义 |
+| --- | --- |
+| `initial` | 首帧范围内 |
+| `entered` | 前一原始帧在外，当前帧在内 |
+| `retained` | 两帧均在内 |
+| `left` | 前一原始帧在内，当前帧在外 |
+| `outside` | 首帧范围外或两帧均在外 |
+
+首帧没有前帧，前帧号、前帧计数与距离、进入数、离开数和保持数均为 `null`。比较始终取前一原始帧，跳帧查看不改变参照。最多返回中心外的 48 个候选。优先保留指定焦点和最近者，其余依次选进出者、仍在内或首帧在内者、其余范围外原子。组内和最终列表按当前距离、原子号升序。计数涵盖全部候选，`omitted` 单列未显示的数量，完整距离见逐帧明细和 `members.csv`。
+
 ## 验证
 
 运行 `python -m pytest tests/ensemble tests/core/test_workbench.py::test_rdkit_then_multiframe_analysis`。macOS arm64、Python 3.11、RDKit 2026.09.3 下通过丁烷实算和 SDF 复算、手性与双键回读、刚体运动及镜像、手工位移水二聚体、失败与上限、API 授权及 ZIP 集成测试。未在该岗位实测原生 Windows、Linux 或真实 VMD。
@@ -158,6 +174,8 @@
 逐帧测量测试见 `tests/ensemble/test_measurements.py`。用 RDKit 独立几何函数核对 64 组四点坐标，另测镜像、刚体运动、退化阈值、正负角跨界、空值、CSV 顺序、图中断线、2000 帧和旧调用兼容。测试坐标只用于几何核对。
 
 近邻统计测试见 `tests/ensemble/test_neighbors.py`。覆盖同元素中心、等距、紧贴截断的浮点值、极小非零距离、零近邻帧、集合变化、分页、输入校验和导出复核。以整数格点的距离平方独立核对 12 帧各 101 个候选，另用 2000 帧 × 125 个原子的合成序列验证上限。
+
+原帧结构测试见 `tests/ensemble/test_neighbor_structure.py`。覆盖首帧空值、同数替换、零近邻、密集筛选、远端焦点、第二体系、非对齐绝对坐标、原始第 2000 帧和来源失配。另用合成水合锂 12 帧、6 个候选氧、3 个截断值核对 216 条原子记录。
 
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
 

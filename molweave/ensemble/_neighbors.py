@@ -10,6 +10,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
+from hashlib import sha256
 from itertools import pairwise
 
 from . import _trajectory
@@ -35,6 +36,7 @@ class _Details:
     distances: tuple[tuple[float, ...], ...]
     occurrences: tuple[tuple[int, ...], ...]
     preview: str
+    source_digest: str
 
 
 def _selection(elements, center, element, cutoffs):
@@ -100,6 +102,12 @@ def neighbor_statistics(
     cutoffs: list[float],
 ) -> dict:
     """The host verifies the stored original. No alignment, rounding, bond guesses or periodic images."""
+    report, _ = _statistics_and_frames(project, plan, system_id, text, center, element, cutoffs)
+    return report
+
+
+def _statistics_and_frames(project, plan, system_id, text, center, element, cutoffs):
+    """Expose the parsed frames only during this call, never in the retained report."""
     try:
         _, _, elements = selected_structure(project, plan, system_id)
     except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
@@ -150,14 +158,20 @@ def neighbor_statistics(
         "summaries": [_summary(rows, k, c) for k, c in enumerate(limits)],
         "warnings": list(_WARNINGS),
     }
+    # Equal distances would also match a different translated or rotated XYZ.
+    # Bind the ephemeral table to the exact UTF-8 source and its project context.
+    identity = json.dumps([project.get("id"), plan["id"], system_id]).encode()
+    source = sha256(identity)
+    source.update(text.encode("utf-8"))
     report["_details"] = _Details(
         candidates,
         limits,
         tuple(distances),
         tuple(zip(*totals, strict=True)),
         json.dumps(report, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        source.hexdigest(),
     )
-    return report
+    return report, frames
 
 
 def _details(stats):
