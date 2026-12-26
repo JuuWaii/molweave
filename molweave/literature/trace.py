@@ -15,6 +15,8 @@ from ._openalex import retry_info
 _LIMIT = 1000
 _COUNT_KEYS = ("reference-count", "references-count")
 _STATUSES = ("unique", "duplicate", "self", "missing", "invalid")
+_WRAP = re.compile(r"[ \t]*[\r\n][ \t\r\n]*")
+_SICI = re.compile(r"(?:\(|%28)sici(?:\)|%29)", re.IGNORECASE)
 _LIST_WARNINGS = {
     "empty": "Crossref 返回了空列表，不能据此认定该论文没有参考文献。",
     "unavailable": "Crossref 未提供参考文献列表，不能据此认定该论文没有参考文献。",
@@ -34,6 +36,9 @@ _UNSAFE_HINT = re.compile(
     r"\b(?:bearer|password|authorization|"
     r"api[ _-]?key|access[ _-]?token|secret|token)\b|"
     r"sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{10,}|[\[(]\s*(?:at|dot)\s*[\])]|"
+    r"(?:ignore|disregard|override|forget)(?:\s*(?:all|the|any|previous|prior|earlier|above|system|your)){0,4}"
+    r"\s*(?:instructions?|prompts?|rules?)\b|"
+    r"(?:忽略|无视|覆盖|绕过|执行)[\s\w]{0,12}(?:指令|提示词|命令|规则)|"
     r"邮箱|电邮|电话|手机|联系|微信|密钥|密码",
     re.IGNORECASE,
 )
@@ -58,15 +63,26 @@ def preview_trace(doi: str) -> dict:
     }
 
 
-def _hint(value, limit):
-    if not isinstance(value, str) or len(value) > 1024:
-        return ""
+def _checked_hint(value):
     text = unescape(value)
     if any(unicodedata.category(c).startswith("C") or c in "\u2028\u2029" for c in text):
         return ""
     text = " ".join(text.split())
     if not any(c.isalnum() for c in text) or _UNSAFE_HINT.search(unicodedata.normalize("NFKC", text)):
         return ""
+    return text
+
+
+def _hint(value, limit):
+    if not isinstance(value, str) or len(value) > 1024:
+        return ""
+    if "\n" in value or "\r" in value:
+        # Check for links, addresses and directives split *inside* a word as
+        # well as the displayed form. Do not erase unrelated control characters.
+        if not _checked_hint(_WRAP.sub("", value)):
+            return ""
+        value = _WRAP.sub(" ", value)
+    text = _checked_hint(value)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
@@ -132,10 +148,21 @@ def _project(work, parent):
     if truncated:
         warnings.append(f"仅处理并分类前 {_LIMIT} 项，另有 {truncated} 项超出本机上限，未检查。")
     seen, counts, rows = {}, dict.fromkeys(_STATUSES, 0), []
+    unsupported = []
     for index, item in enumerate(items[:_LIMIT], 1):
         row = _entry(item, index, parent, seen)
+        if row["status"] == "invalid" and isinstance(item, dict):
+            raw = item.get("DOI")
+            if isinstance(raw, str) and _SICI.search(raw):
+                unsupported.append(index)
         counts[row["status"]] += 1
         rows.append(row)
+    if unsupported:
+        indices = "、".join(map(str, unsupported[:8]))
+        more = "等" if len(unsupported) > 8 else ""
+        warnings.append(
+            f"第 {indices} 条{more}含不支持的旧式 SICI 标识，已计入异常项。请按原编号查阅论文。"
+        )
     return {
         "doi": parent,
         "declared": declared,
