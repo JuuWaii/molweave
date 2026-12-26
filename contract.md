@@ -2,6 +2,22 @@
 
 沿用 schema_version=1。以下按版本从新到旧排列，0.35.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
 
+## 0.35.0 · 按刊名找 ISSN 与期刊检索
+
+同源本机 `POST /api/projects/{pid}/journals/`，使用工作台会话令牌，严格 JSON 对象最多 4096 字节。只读，要求当前 `plan_id`，禁止额外字段。手填 `name` 最多 120 字，去掉外侧空白，不得是链接、联系方式、密钥或控制串。
+
+| 路径后缀 | 请求与约束 | 响应 |
+|---|---|---|
+| `local` | `{plan_id,name}`，空串列全部本机 64 刊，也接受中英文刊名、别名、一个 ISSN | 目录候选 |
+| `preview` | `{plan_id,name,use_openalex_key?}`，只允许公开短刊名，布尔开关默认 false，不收密钥 | `kind="journals"`、刊名、来源、固定请求预览、访问方式、提示、`preview_id` 和 `expires_in=600` |
+| `lookup` | 原预览请求另加 `preview_id,consent:true`。仅显式启用密钥时还须提供 `openalex_api_key` | 一次性查刊，返回目录候选或安全错误 |
+
+调用 `local` 或重新预览会撤销本项目旧查刊票据。授权绑定项目快照、方案、名字、锁定请求和访问方式。只访问 `GET https://api.openalex.org/sources`，参数固定为 `filter=type:journal`、`search=<name>`、`per_page=10` 和 `select=id,display_name,alternate_titles,abbreviated_title,type,issn,issn_l,host_organization_name,country_code,is_oa`。禁止重试、切换来源与跟随重定向。取消等待后丢弃返回，已发出的请求无法撤回。目录不参加文章去重、证据或项目历史。
+
+目录结果含 `kind,source,name,total,received,skipped,rows,warnings`。`source` 为 `local` 或 `openalex`，总数未知时为 null。每行提供 `id,display_name,aliases,matched_alias,issns,issn_l,publisher,country_code,is_oa,warnings`。只能手动取 `issns` 中一个校验合格的号码。ISSN-L、别名和首项均不能自动决定检索条件。
+
+文章仍走 `/literature/preview` 与 `/literature`。`journal_issn` 仅支持 `crossref,doaj,openalex` 的非空子集。布尔 `openalex_journals_only` 默认 false，显式 true 时须选通用 `openalex`，对其他来源无效。任一限定启用时，通用 OpenAlex 的 `filter` 追加 `primary_location.source.type:journal,type:article|review`，指定刊号另追加 `primary_location.source.issn:XXXX-XXXX`。响应需按原始类型、主来源和所列具体号码再次核对，不以其他位置、ISSN-L 或用户条件补值。`providers` 按顺序统计 `rejected_journal_type` 和 `rejected_issn`，同一条不重复归因。选项随文章检索凭证、历史、来源与报告保留。旧记录缺少开关视为 false。查文章、恢复条件及翻页均不继承任何查刊授权。
+
 ## 0.34.0 · RDKit 代表构象的 Gaussian 09 交接与回读
 
 仅同源本机 `POST /api/projects/{pid}/conformer-g09/`，需会话令牌和严格 JSON，无执行入口。Q 与 0.33 的记录选择相同，字段为 `{plan_id:"rdkit-conformers",source_run_id,ranks:[2,1]}`，1–4 个已核互异代表，保留顺序。H 为 `{plan_id,run_id}`，指独立外部核对记录。拒绝重复键、额外选项、路径、文件名、脚本和外部凭据。
@@ -423,7 +439,7 @@ const body = {
 
 ### 可选单刊 ISSN
 
-`/literature/preview` 与 `/literature` 的可选字段 `journal_issn` 为一个刊号，接受 ASCII 8 位或带短横的 4-4 格式，末位可用 X 或 x。校验位必须正确，拒绝全零和空字符串。仅可显式选择 `crossref`、`doaj` 或二者并用。预览如 `{"plan_id":"xtb-gfn2","sources":["crossref","doaj"],"terms":["hydrogen bond"],"journal_issn":"24701343","page":2,"limit":5}`。服务规范化为 `2470-1343`，不改写关键词。不兼容来源须用户重选，不能自动删除、切源或降级为全文检索。
+`/literature/preview` 与 `/literature` 的可选字段 `journal_issn` 为一个刊号，接受 ASCII 8 位或带短横的 4-4 格式，末位可用 X 或 x。校验位必须正确，拒绝全零和空字符串。0.7 的 `crossref`、`doaj` 从 0.35 起也可与通用 `openalex` 组合。预览如 `{"plan_id":"xtb-gfn2","sources":["crossref","doaj"],"terms":["hydrogen bond"],"journal_issn":"24701343","page":2,"limit":5}`。服务规范化为 `2470-1343`，不改写关键词。不兼容来源须用户重选，不能自动删除、切源或降级为全文检索。
 
 - 规范号进入预览、各项 `queries` 及一次凭证。Crossref 在原 `filter` 增加 `issn:2470-1343`，DOAJ 在原查询前增加 `bibjson.journal.issns:"2470-1343" AND `。日期、上限和页码沿用 0.6。发送预览中核对过的词和条件，附 `preview_id,online:true,consent:true`。不自动续页。
 - 只接受原始题录真实列出该号的结果，不从查询条件回填文章 ISSN。保留各版本刊号及来源。缺失、冲突、无效或未命中时计入 `providers[].rejected_issn`。限定查询在 `search_history`、来源记录、普通书目和报告中保留检索出处，恢复条件不恢复授权。无此字段的历史记录按未限定处理。文章来源、国内归属、SCIE、JCR 和中科院分区分别核对。

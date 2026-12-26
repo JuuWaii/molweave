@@ -182,7 +182,25 @@ def check_issn(client, original):
     path = "/api/projects/" + original["id"]
     endpoint = path + "/literature"
     request = client.request
-    sources = ["crossref", "doaj"]
+    name = {"plan_id": original["selected_plan_id"], "name": "Acta Physica Sinica"}
+    local = request(path + "/journals/local", name)
+    assert local["source"] == "local"
+    assert any(
+        row["display_name"] == "物理学报" and "1000-3290" in row["issns"] for row in local["rows"]
+    )
+    find = request(path + "/journals/preview", name)
+    (outbound,) = find["queries"]
+    assert not find["use_openalex_key"] and find["sources"] == ["openalex"]
+    assert outbound["endpoint"] == "https://api.openalex.org/sources"
+    assert set(outbound["params"]) == {"filter", "search", "per_page", "select"}
+    assert outbound["params"]["search"] == name["name"]
+    assert outbound["params"]["filter"] == "type:journal"
+    request(
+        path + "/journals/lookup",
+        dict(name, preview_id=find["preview_id"], consent=False),
+        expected=403,
+    )
+    sources = ["crossref", "doaj", "openalex"]
     args = {
         "plan_id": original["selected_plan_id"],
         "sources": sources,
@@ -196,10 +214,18 @@ def check_issn(client, original):
     preview = endpoint + "/preview"
     for number in ("", "0000-0000", "2041-1724", "2041-1723,0253-3820"):
         request(preview, dict(args, journal_issn=number), expected=422)
-    for mixed in ("cn_crossref", "cn_doaj", "openalex"):
+    for mixed in ("cn_crossref", "cn_doaj", "cnjournals"):
         request(preview, dict(args, journal_issn=domestic, sources=["crossref", mixed]), expected=422)
     unfiltered = request(preview, args)
     assert not unfiltered.get("journal_issn")
+    assert "primary_location.source." not in unfiltered["queries"][-1]["params"]["filter"]
+    only = request(preview, dict(args, openalex_journals_only=True))
+    alex = only["queries"][-1]
+    assert alex["source"] == "openalex" and alex["openalex_journals_only"]
+    assert alex["params"]["filter"].endswith(
+        ",primary_location.source.type:journal,type:article|review"
+    )
+    assert all("openalex_journals_only" not in q for q in only["queries"][:-1])
     tickets = {unfiltered["preview_id"]}
     for number in (domestic, "2041-1723", "1000-324X"):
         entered = number.replace("-", "").lower()
@@ -227,14 +253,23 @@ def check_issn(client, original):
         )
     assert request(path) == original
     print(
-        f"Exact ISSN {domestic}, 2041-1723 and X normalization: local filters and no-consent gates OK"
+        f"Offline journal names, OpenAlex /sources, /works and exact ISSN {domestic}, 2041-1723 and X normalization: local filters and no-consent gates OK"
     )
 
 
 def check_journal_url(query, number):
     url = urlsplit(query["url"])
     assert url.scheme == "https"
-    if query["source"] == "crossref":
+    if query["source"] == "openalex":
+        assert url.netloc == "api.openalex.org" and url.path == "/works"
+        filters = query["params"]["filter"]
+        assert parse_qs(url.query)["filter"] == [filters]
+        assert filters.endswith(
+            ",primary_location.source.type:journal,type:article|review,primary_location.source.issn:"
+            + number
+        )
+        assert filters.count("source.issn") == 1
+    elif query["source"] == "crossref":
         assert url.netloc == "api.crossref.org"
         filters = query["params"]["filter"]
         assert parse_qs(url.query)["filter"] == [filters]

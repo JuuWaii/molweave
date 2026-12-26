@@ -74,6 +74,12 @@
 - 用 `xtb.source_run_id` 核对原轨迹，`xtb.run_id` 核对批次。逐行核对 `source_index` 和 `frame_index`。JSON 行内 `project_id`、`run_id` 对应 CSV 的 `pbe0_project_id`、`pbe0_run_id`。有权读取原件时，按两侧摘要核对计算任务、原始输出和日志。仅限同一气相、同组成、电子态与原子顺序，实际输入坐标逐分量最大差 ≤ `5.01e-9 Å`。不要用对齐或松弛构型替换。
 - 报告 `matched_count/frame_count`。对 `rows` 中同一组选定构型，分别用 `xtb_energy_eh` 和 `pbe0_energy_eh` 减各列最小值再乘 2625.49964，复核 `*_relative_kj_mol` 和 `*_zero_source_index`。子集要重新归零，不能照抄全批相对能。禁止跨方法相减总能，不能据排序推断自由能、构型稳定性或方法准确性。
 
+## 从中英文刊名找到单刊论文
+
+先在“文献与导出 → 检索文献 → 按刊名找 ISSN”查本机目录。试用 `物理学报` 和 `Acta Physica Sinica`，对照别名、版本和 `1000-3290`。不要替用户选第一条。目录外期刊可让用户手填公开刊名，单独预览并确认一次 OpenAlex 查刊。此步至多列出 10 项，不产生论文检索记录。未授权时不要外发项目文字或尝试访问平台，勿索取密钥。
+
+用户明确点选具体 ISSN 后，核对主题词、日期、页码和来源。仅通用 Crossref、DOAJ、OpenAlex 支持单刊组合。查文章须重新预览授权。查看报告和 `search_history` 时，`journal_issn` 是条件，不能当作上游刊号证据。通用 OpenAlex 遇到单刊或 `openalex_journals_only=true` 仅接收主来源为期刊的论文与综述。单刊必须由主来源实际列出该号，ISSN-L 不能代替。对照 `providers` 的 `rejected_journal_type`、`rejected_issn` 和来源状态，区分排除、无结果、限流与失败。旧的无限定检索保留原范围。一般书目与严格核验分开，不能依据查刊结果推断国别、语种、方法或分区。
+
 ## 帮研究者换用英文检索词
 
 中文检索为零时，先核对索引、日期、页码和刊号。可指导用户在“检索文献”的[中英检索词助手](README.md#中英检索词助手)核对公开词。例如保留《有机化学》，将整行 `羰基 氧化加成` 对照 `carbonyl oxidative addition`。不要拆换未知片段、猜缩写或用相关扩展替代原意。只由用户选择改词，另行预览和授权查询。助手在本机查词，不需要模型、项目正文或密钥。

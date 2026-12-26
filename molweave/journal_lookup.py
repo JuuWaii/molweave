@@ -174,7 +174,9 @@ def register(app, route, store, jobs, previews):
                 try:
                     items = journals.local_journals(query.name)
                 except ValueError:
-                    if re.fullmatch(r"(?:[ep]?issn[ :]*)?[0-9X -]+", query.name, re.I | re.ASCII):
+                    if re.fullmatch(
+                        r"(?:[ep]?issn[ :]*)?[0-9X -]+", query.name, re.IGNORECASE | re.ASCII
+                    ):
                         raise ValueError(
                             "请核对单个 ISSN 的 8 位字符和校验位，末位可以是 X。"
                         ) from None

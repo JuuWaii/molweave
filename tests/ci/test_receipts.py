@@ -111,6 +111,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/trace.cjs").is_file()
         assert (cwd / "web/tests/trace-review.cjs").is_file()
         assert (cwd / "web/tests/citing.cjs").is_file()
+        assert (cwd / "web/tests/journals.cjs").is_file()
         assert (cwd / "web/tests/stored.cjs").is_file()
         assert (cwd / "web/tests/reading.cjs").is_file()
         assert (cwd / "web/tests/conformer-pbe0.cjs").is_file()
@@ -148,6 +149,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_TRACE",
             "MW_WEB_TRACE_REVIEW",
             "MW_WEB_CITING",
+            "MW_WEB_JOURNALS",
             "MW_WEB_STORED",
             "MW_WEB_READING",
             "MW_WEB_CONFORMER",
@@ -187,6 +189,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_TRACE": "1"}),
         ("workflows.cjs", {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", {"MW_WEB_CITING": "1"}),
+        ("workflows.cjs", {"MW_WEB_JOURNALS": "1"}),
         ("workflows.cjs", {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", {"MW_WEB_READING": "1"}),
         ("workflows.cjs", {"MW_WEB_CONFORMER": "1"}),
@@ -229,6 +232,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/trace.cjs",
         "web/tests/trace-review.cjs",
         "web/tests/citing.cjs",
+        "web/tests/journals.cjs",
         "web/tests/stored.cjs",
         "web/tests/reading.cjs",
         "web/tests/conformer-pbe0.cjs",

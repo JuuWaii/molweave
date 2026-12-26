@@ -93,13 +93,38 @@ def check_distance_and_journal():
     ):
         raise RuntimeError("水二聚体距离序列自检失败，请核对程序版本。")
 
+    from molweave import journal_lookup
+    from molweave.literature import journals
+
+    sources = ["crossref", "doaj", "openalex"]
     view = literature.preview_search(
-        project, plan, terms=["water dimer"], sources=["crossref", "doaj"], journal_issn="2434561x"
+        project,
+        plan,
+        terms=["water dimer"],
+        sources=sources,
+        journal_issn="2434561x",
+        openalex_journals_only=True,
     )
     code = "2434-561X"
     filters = {q["source"]: q.get("journal_issn") for q in view["queries"]}
-    if view.get("journal_issn") != code or filters != {"crossref": code, "doaj": code}:
-        raise RuntimeError("单刊 ISSN 预览自检失败，请核对程序版本。")
+    alex = view["queries"][-1]
+    catalog = journals.local_journals("Acta Physica Sinica")
+    peek = journal_lookup.preview(journal_lookup.Query(plan_id=plan["id"], name="物理学报"))
+    if (
+        view.get("journal_issn") != code
+        or filters != dict.fromkeys(sources, code)
+        or not alex.get("openalex_journals_only")
+        or not alex["params"]["filter"].endswith(
+            ",primary_location.source.type:journal,type:article|review,primary_location.source.issn:"
+            + code
+        )
+        or not any(
+            r["display_name"] == "物理学报" and "1000-3290" in r["issns"] for r in catalog["rows"]
+        )
+        or peek["queries"][0]["endpoint"] != "https://api.openalex.org/sources"
+        or peek["use_openalex_key"]
+    ):
+        raise RuntimeError("刊名和单刊 ISSN 预览自检失败，请核对程序版本。")
 
 
 def check_solvent_preview():

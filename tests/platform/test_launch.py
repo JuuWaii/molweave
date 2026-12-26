@@ -214,7 +214,7 @@ def test_citation_files_must_match_running_software(launcher, monkeypatch, name)
         launcher.check_software_citation()
 
 
-@pytest.mark.parametrize("error", ["frame", "distance", "issn", "provider"])
+@pytest.mark.parametrize("error", ["frame", "distance", "issn", "provider", "linking", "article_type"])
 def test_reject_inconsistent_distance_and_journal_previews(launcher, monkeypatch, error):
     from molweave import ensemble, literature
 
@@ -235,6 +235,14 @@ def test_reject_inconsistent_distance_and_journal_previews(launcher, monkeypatch
             view.pop("journal_issn")
         elif error == "provider":
             view["queries"][-1].pop("journal_issn")
+        elif error in ("linking", "article_type"):
+            target = view["queries"][-1]["params"]
+            old, new = (
+                ("source.issn:", "source.issn_l:")
+                if error == "linking"
+                else ("article|review", "article")
+            )
+            target["filter"] = target["filter"].replace(old, new)
         return view
 
     monkeypatch.setattr(ensemble, "prepare_distance_frames", frames)

@@ -103,3 +103,26 @@ def test_issn_is_a_filter():
                     check(query, number)
             else:
                 check(query, number)
+
+
+@pytest.mark.parametrize("changed", ["source.issn_l", "locations.source.issn", "search"])
+def test_openalex_uses_the_primary_journal_issn(changed):
+    check = runpy.run_path(str(HERE / "project_guards.py"))["check_journal_url"]
+    number = "2041-1723"
+    for field in ("primary_location.source.issn", changed):
+        params = {
+            "filter": "is_retracted:false,primary_location.source.type:journal,type:article|review,"
+            + field
+            + ":"
+            + number
+        }
+        query = {
+            "source": "openalex",
+            "params": params,
+            "url": "https://api.openalex.org/works?" + urlencode(params),
+        }
+        if field == changed:
+            with pytest.raises(AssertionError):
+                check(query, number)
+        else:
+            check(query, number)
