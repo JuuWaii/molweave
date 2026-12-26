@@ -387,6 +387,7 @@ def check():
         solid.grid_capability,
         solid.run_grid,
         solid.verify_grid,
+        solid.replay_grid,
         visual.run_pymol,
     )
     if not all(map(callable, functions)) or not (ROOT / "web/index.html").is_file():

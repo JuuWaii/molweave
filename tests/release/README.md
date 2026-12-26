@@ -169,3 +169,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.19.0 CP2K 网格敏感性
 
 `cp2k_grid.exercise` 和 `restored` 在便携包内用“晶体硅”验证 PBE / PBE-D3 独立输入、固定网格、校验、署名、未配置引擎拦截、重启后旧授权失效与重新下载一致。`MW_WEB_GRID=1` 的浏览器测试使用合成文本覆盖提交、异常、取消、重验和归档。`tests/solid/grid_fixture.py` 仅从源码包核对后放入隔离测试目录，绝不随应用安装。上述测试不提供真实 CP2K 计算精度或平台兼容性证据。
+
+## 0.20.0 CP2K 结果跨机复核
+
+`cp2k_grid.exercise` 在无引擎实包中验证只接收原生结果、拒绝输入包与损坏包、隔离运行票据和导入票据。`MW_WEB_GRID_IMPORT=1` 通过独立的合成批次覆盖用户选包、核验、保存与派生档下载，测试数据不作为 CP2K 实测。源码回归 `tests/core/test_grid_import.py` 检查版本、同一结构、授权、只读预览、重启、归档和异常回滚。`tests/solid/test_grid_replay.py` 和 `tests/solid/test_grid_cell.py` 覆盖科学记录重建和含 B/C 原子的晶格校验。跨机实测请另用本机成功运行的四点结果，按 [换机复核步骤](../../README.md#换机复核四点结果) 比较来源、各点总能和同序力向量。

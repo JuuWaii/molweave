@@ -37,6 +37,12 @@ def exercise(client):
                 assert f"      CUTOFF {cut}\n      REL_CUTOFF {rel}\n".encode() in text
                 assert sha256(text).hexdigest() == view["inputs_sha256"][k]
         assert request(path) == project and not project.get("grid_runs")
+        if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 20):
+            message = send_zip(client, root, plan, raw, expected=409)
+            assert "输入包" in message["error"]
+            send_zip(client, root, plan, b"damaged synthetic archive", expected=409)
+            send_zip(client, root, plan, raw, ticket=args["preview_id"], expected=409)
+            assert request(path) == project
         snapshots.append((root, args, raw))
     print("Independent CP2K PBE and PBE-D3 grid inputs and checksums OK (no engine)")
     return snapshots
@@ -50,3 +56,27 @@ def restored(client, snapshots):
         assert client.request(root + "inputs", fresh, filename="MolWeave-grid-inputs.zip") == raw
         client.request(root + "run", dict(fresh, consent=True), expected=409)
     print("Grid restart rejected old tickets and reproduced both input archives")
+
+
+def send_zip(client, root, plan_id, data, *, ticket=None, expected=200):
+    """Use the local binary upload path. Do not send a filename, URL or executable."""
+    from http.client import HTTPConnection
+
+    headers = {
+        "Origin": client.origin,
+        "Content-Type": "application/zip",
+        "X-MolWeave-Token": client.state["token"],
+        "X-Grid-Plan": plan_id,
+    }
+    if ticket:
+        headers.update({"X-Grid-Preview": ticket, "X-Grid-Consent": "true"})
+    conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
+    try:
+        conn.request("POST", root + "import/" + ("save" if ticket else "preview"), data, headers)
+        response = conn.getresponse()
+        body = response.read()
+        assert response.status == expected, (response.status, body[:200])
+        assert response.getheader("Cache-Control") == "no-store"
+        return json.loads(body)
+    finally:
+        conn.close()
