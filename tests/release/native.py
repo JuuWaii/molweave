@@ -558,6 +558,8 @@ def exercise(root, version, xtb_python):
             import csl_libraries
 
             citations = csl_libraries.exercise(second)
+        if series >= (0, 12):
+            project_guards.check_domestic_dates(second, reading)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

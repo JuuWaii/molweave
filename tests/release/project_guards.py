@@ -134,6 +134,36 @@ def check_pages(client, original):
     print("Literature pages: default, explicit page, offsets, limits, Europe PMC and no consent OK")
 
 
+def check_domestic_dates(client, original):
+    """Keep local date policy bound to the preview, even on a shared upstream."""
+    path = "/api/projects/" + original["id"]
+    endpoint = path + "/literature"
+    preview = endpoint + "/preview"
+    args = {
+        "plan_id": original["selected_plan_id"],
+        "terms": ["氢键", "物理化学学报"],
+        "date_from": "2024-02-29",
+        "date_to": "2024-03-15",
+        "sources": ["crossref", "cn_crossref", "cnjournals", "cn_doaj"],
+        "page": 2,
+    }
+    request = client.request
+    normal = request(preview, args)
+    wide = dict(args, include_partial_dates=True)
+    view = request(preview, wide)
+    assert normal["include_partial_dates"] is False and view["include_partial_dates"] is True
+    assert normal["queries"] == view["queries"] and len(view["queries"]) == len(args["sources"])
+    request(preview, dict(wide, sources=["crossref"]), expected=422)
+    request(preview, dict(wide, include_partial_dates=1), expected=422)
+    request(preview, dict(wide, date_from="2023-02-29"), expected=422)
+    payload = dict(wide, preview_id=view["preview_id"], online=True)
+    request(endpoint, dict(payload, consent=False), expected=403)
+    request(endpoint, dict(payload, consent=True, include_partial_dates=False), expected=409)
+    request(endpoint, dict(payload, consent=True), expected=409)
+    assert request(path) == original
+    print("Domestic date previews, unchanged queries, strict booleans and replay guard OK")
+
+
 def check_page_url(query, page, limit):
     url = urlsplit(query["url"])
     params = parse_qs(url.query)

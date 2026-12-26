@@ -135,6 +135,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "trajectory.cjs",
         "trajectory-batch.cjs",
         "csl.cjs",
+        "domestic-dates.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -155,6 +156,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRAJECTORY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRAJECTORY_BATCH": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CSL": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_DATES": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

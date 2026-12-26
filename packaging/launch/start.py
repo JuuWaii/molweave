@@ -160,6 +160,28 @@ def check_csl():
         raise RuntimeError("CSL-JSON 离线读写自检失败，请核对发行包。")
 
 
+def check_domestic_dates():
+    """The optional local filter must leave every outbound request unchanged."""
+    from molweave import literature
+    from molweave.cnjournals._dates import date_bounds
+
+    options = {
+        "terms": ["氢键", "物理化学学报"],
+        "sources": ["cnjournals", "cn_crossref", "cn_doaj"],
+        "date_from": "2024-02-29",
+        "date_to": "2024-02-29",
+    }
+    default = literature.preview_search({}, {}, **options)
+    expanded = literature.preview_search({}, {}, **options, include_partial_dates=True)
+    if (
+        date_bounds("2024-02") != ("2024-02-01", "2024-02-29")
+        or default.get("include_partial_dates") is not False
+        or expanded.get("include_partial_dates") is not True
+        or default["queries"] != expanded["queries"]
+    ):
+        raise RuntimeError("国内期刊日期范围自检失败，请核对发行包。")
+
+
 def check():
     from io import BytesIO
 
@@ -255,6 +277,7 @@ def check():
     check_solvent_preview()
     check_software_citation()
     check_csl()
+    check_domestic_dates()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

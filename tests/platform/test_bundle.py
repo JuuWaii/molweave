@@ -314,6 +314,8 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/trajectory.js",
         "web/assets/trajectory-batch.js",
         "web/assets/csl.js",
+        "web/assets/domestic-dates.js",
+        "molweave/cnjournals/_dates.py",
         "molweave/literature/csl.py",
         "molweave/bibliography/_csl.py",
         "molweave/ensemble/README.md",
