@@ -358,6 +358,24 @@ def check_stored():
         raise RuntimeError("本机已存题录对照或完整性检查失败，请核对便携包。")
 
 
+def check_reading():
+    """Local screening needs neither an AI configuration nor a public source."""
+    from molweave.literature.reading import screen_titles
+
+    refs = [
+        {"id": "sample-A", "title": "二维 MoS₂ 的吸附", "sources": ["import"]},
+        {"id": "sample-B", "title": "CO adsorption"},
+        {"id": "sample-C", "title": "Co complexes"},
+    ]
+    rows = screen_titles({"method": "PBE"}, refs, ["MoS2", "CO"])["rows"]
+    if (
+        [row["status"] for row in rows] != ["matched", "review", "missed"]
+        or rows[0]["hits"] != ["MoS2"]
+        or any(row["ai_eligible"] for row in rows)
+    ):
+        raise RuntimeError("本机题名初筛或候选来源检查失败，请核对便携包。")
+
+
 def check_geometry():
     """No rendering or engine launch is needed to validate the installed entry point."""
     from molweave import geometry, visual
@@ -525,6 +543,7 @@ def check():
     check_reference_trace()
     check_citing()
     check_stored()
+    check_reading()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

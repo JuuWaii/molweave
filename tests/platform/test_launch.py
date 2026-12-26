@@ -101,7 +101,23 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_reference_trace()
     launcher.check_citing()
     launcher.check_stored()
+    launcher.check_reading()
     assert not list(tmp_path.iterdir())
+
+
+def test_reading_check_rejects_ai_for_imported_titles(launcher, monkeypatch):
+    from molweave.literature import reading
+
+    screen = reading.screen_titles
+
+    def promoted(*args):
+        result = screen(*args)
+        result["rows"][0]["ai_eligible"] = True
+        return result
+
+    monkeypatch.setattr(reading, "screen_titles", promoted)
+    with pytest.raises(RuntimeError, match="题名初筛"):
+        launcher.check_reading()
 
 
 def test_stored_check_rejects_automatic_promotion(launcher, monkeypatch):

@@ -612,6 +612,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "stored.js").read_bytes()
             assert script and second.request("/assets/stored.js") == script
             stored = csl_libraries.stored_preview(second)
+        if series >= (0, 32):
+            script = (root / "MolWeave" / "web" / "assets" / "reading.js").read_bytes()
+            assert script and second.request("/assets/reading.js") == script
+            title_screen = csl_libraries.reading_screen(second, stored[0])
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -656,6 +660,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.citing_preview(third, citations, incoming)
             if series >= (0, 31):
                 csl_libraries.stored_preview(third, stored)
+            if series >= (0, 32):
+                csl_libraries.reading_screen(third, stored[0], title_screen)
             if series >= (0, 14):
                 trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:

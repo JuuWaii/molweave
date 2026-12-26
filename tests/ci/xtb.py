@@ -158,6 +158,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "trace-review.cjs",
         "citing.cjs",
         "stored.cjs",
+        "reading.cjs",
         "difference.cjs",
         "difference-line.cjs",
         "referrer.cjs",
@@ -197,6 +198,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_STORED": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_READING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DIFFERENCE": "1"}),
     ):
         subprocess.run(

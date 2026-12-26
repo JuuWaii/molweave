@@ -219,3 +219,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.31.0 已存来源校补
 
 `native.py` 从本地便携包核对 `stored.js`。使用带合成 DOI 的离线导入件，检查可查看但不获完整来源资格、服务重启使快照失效及项目未改写。`MW_WEB_STORED=1 node web/tests/workflows.cjs chromium webkit` 使用模拟来源，覆盖从查看差异到确认保存的交互。真实期刊返回值和联网可用性需另行检查。
+
+## 0.32.0 题名初筛
+
+`native.py` 核对便携包内的 `reading.js`，复用 0.31 的本机导入示例验证词语命中、导入题名不可外发、选集未改及重启后的快照失效。`MW_WEB_READING=1 node web/tests/workflows.cjs chromium webkit` 使用合成题录和本机回环服务，检查预览正文与实际模型请求一致、非完整排列被拒、勾选隔离、撤销和延迟响应。只测试协议和交互，未评定模型的实际建议质量。

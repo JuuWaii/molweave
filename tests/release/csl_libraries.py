@@ -266,3 +266,27 @@ def stored_preview(client, prior=None):
     assert request(path) == project
     print("Stored metadata view, imported-only restriction and project isolation OK")
     return project, local["snapshot_id"]
+
+
+def reading_screen(client, project, old=None):
+    """Check local matching and source isolation on a portable app, without a model."""
+    root = "/api/projects/" + project["id"]
+    route = root + "/reading"
+    args = {"plan_id": project["selected_plan_id"]}
+    ref = next(r for r in project["literature"] if r["doi"] == "10.5555/synthetic-local-test")
+    pair = dict(args, reference_ids=["ref-" + "a" * 20, "ref-" + "b" * 20])
+    if old:
+        client.request(route + "/preview", dict(pair, snapshot_id=old), expected=409)
+    defaults = client.request(route, args)
+    assert defaults["terms"] == defaults["suggestions"] and defaults["terms"]
+    term = ref["title"]
+    assert len(term) <= 64
+    view = client.request(route, dict(args, terms=[term]))
+    assert view["snapshot_id"] != defaults["snapshot_id"] and view["terms"] == [term]
+    row = next(row for row in view["rows"] if row["reference_id"] == ref["id"])
+    assert row["status"] == "matched" and row["hits"] == [term]
+    assert not row["ai_eligible"] and row["ai_reason"]
+    client.request(route + "/preview", dict(pair, snapshot_id=view["snapshot_id"]), expected=422)
+    assert client.request(root) == project
+    print("Title screening, import privacy, stale snapshot and unchanged selection OK")
+    return view["snapshot_id"]
