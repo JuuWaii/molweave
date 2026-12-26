@@ -1,3 +1,4 @@
+import { canCompareLi } from './li-comparison.js'
 import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
 import { trajectoryReport, seriesFigure } from './geometry-series.js'
@@ -217,6 +218,7 @@ export function resultView({project:p,figure,resultAdvice}) {
   const relaxation=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine==='xtb-relax')
   const vibration=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine===frequencyEngine)
   const related=vibration||pair?[]:batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)):[]
+  const eligibleLi=new Set(p.results.filter(r=>canCompareLi(p,r)))
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
       <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
@@ -229,6 +231,9 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${trajectoryReport(p,r,p.results.length-i-1,formatValue,download,figure)}
     ${pairReport(p,r,formatValue,download,figure)}
     ${comparisonHTML(r,formatValue,r.batch_source==='distance'&&canRelax(p,r)?p.results.length-i-1:null,p,download)}
+    ${eligibleLi.has(r)?`<div class="li-next">
+      ${btn('liCompareOpen','按原帧复算或对照 PBE0','layers','text',`data-i="${p.results.length-i-1}"`)}
+      <small>每次可新建一个独立草稿。已有至少两个同构型单点时，可只读对照。</small></div>`:''}
     ${batchFigures(p,r,figure)}
     ${r.engine==='xtb-batch'?relaxEntry(p,r,p.results.length-i-1):''}
     ${relaxReport(p,r,p.results.length-i-1,formatValue,download,figure)}
@@ -260,7 +265,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     <small>${esc(fig.caption)}</small>
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
-  return page(p,'结果图谱',btn('structures','三维结构','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+  return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','三维结构','cube','outline')+primary('go','文献与导出','data-i="4"'),`
     <div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>

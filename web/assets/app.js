@@ -1,3 +1,4 @@
+import { liCompareController } from './li-comparison.js'
 import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
 import { trajectorySource } from './trajectory-batch.js'
 import { showSeries } from './geometry-series.js'
@@ -48,6 +49,7 @@ const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,k
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
+const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fresh,toast,downloadPath})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
@@ -60,7 +62,7 @@ async function api(url,body,zip=false) {
       body:body?JSON.stringify(body):undefined})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
   if(zip&&response.ok) {
-    if(!/^application\/zip(?:;|$)/i.test(response.headers.get('content-type')||'')) throw Error('未返回有效的振型 ZIP。')
+    if(!/^application\/zip(?:;|$)/i.test(response.headers.get('content-type')||'')) throw Error('未返回有效的 ZIP 文件。')
     return response.blob()
   }
   const data=await response.json().catch(()=>null)
@@ -103,6 +105,7 @@ function closeModal() {
   discoveryUI.invalidate()
   pairUI.destroy()
   batchUI.destroy()
+  liUI.destroy()
   relaxUI.destroy()
   frequencyUI.destroy()
   booksUI.destroy()
@@ -554,6 +557,7 @@ async function act(button) {
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
   if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
   if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
+  if(Object.hasOwn(liUI.actions,action)) return liUI.actions[action](button)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
@@ -856,6 +860,7 @@ document.addEventListener('input',e=>{
   booksUI.input(el)
   pairUI.input(el)
   batchUI.input(el)
+  liUI.input(el)
   relaxUI.input(el)
   frequencyUI.input(el)
   discoveryUI.input(el)

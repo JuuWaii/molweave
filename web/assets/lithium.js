@@ -80,7 +80,8 @@ export function lithiumReport(p,r,download) {
     ${ok?`<strong>气相 RKS · 电子自洽收敛</strong>
       <p>PySCF ${esc(r.versions.pyscf)} · ${esc(r.scf_steps)} / 80 轮 · level 3 共 ${esc(r.grid_points)} 个积分点</p>
       <small>${esc(r.steps[0].basis_functions)} 个基函数 · Tr[DS] = ${esc(r.electron_integral.toPrecision(8))} · 预期 ${esc(r.steps[0].electrons)} 个电子</small>
-      <p>${boundary}</p>`:'<p>本轮没有可比较的单点能。请检查诊断和电子态后再重新预览。</p>'}
+      <p>${boundary}</p>
+      <small>本次运行 ${esc(r.run_id)}。如来自轨迹原帧，可从历史项目重新打开原 xTB 批次，进入「原帧与 PBE0 对照」手动匹配。</small>`:'<p>本轮没有可比较的单点能。请检查诊断和电子态后再重新预览。</p>'}
     <details class="li-files"><summary>核对任务与原始输出</summary>
       ${ok?`<small>原始 XYZ　${esc(r.source_sha256)}</small><small>准备结构　${esc(r.geometry_sha256)}</small>`:''}
       <small>任务 JSON　${esc(r.input_sha256)}</small>

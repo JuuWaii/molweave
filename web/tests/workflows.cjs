@@ -328,6 +328,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_LI_COMPARISON==='1') {
+      await require('./li-comparison.cjs').exercise({page,el,click,shot,resize,post,latest,plan,writes,act,env,boot,work,python,type,base})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_LITHIUM==='1') {
       await require('./lithium.cjs')({page,el,click,wait,shot,resize,post,latest,plan,writes,act,env,calculate,job})
       assert.deepEqual(failures,[])
@@ -529,6 +535,7 @@ async function main(){
     // Give each suite a separate project store and server, including its ordinary request limits.
     assert.ok(['chromium','webkit','firefox'].includes(type))
     env.MOLWEAVE_HOME=path.join(work,type+'-projects')
+    if(env.MW_WEB_LI_COMPARISON==='1'&&env.MW_WEB_LI_QA) require('./li-comparison.cjs').seed(env)
     const server=start()
     try {
       const [chunk]=await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Server exited')})])

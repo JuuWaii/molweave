@@ -1314,3 +1314,106 @@ test('the local date-pending filter is conditional, composable and checks source
   assert.match(evidenceView({project:sample,search:resetSearch(sample)}),/data-act="overlapBooks"/)
   assert.ok(matches(row,resetSearch(sample)))
 })
+
+import { canCompareLi, liFrameDraft, liRuns, liPairs, liComparison, liTable } from '../assets/li-comparison.js'
+import liTest from './li-comparison.cjs'
+
+test('old trajectory with no lithium plan needs full provenance and a single gas-phase Li+ cluster',()=>{
+  const {p,r}=liTest.sample()
+  assert.ok(canCompareLi(p,r))
+  assert.equal(p.plans.some(x=>x.id==='li-pbe0-svp'),false)
+  const altered=change=>{
+    const copy=structuredClone(p),batch=copy.results[1]
+    change(copy,batch)
+    assert.equal(canCompareLi(copy,batch),false)
+  }
+  for(const change of [{batch_source:'xyz'},{batch_source:'rdkit'},{complete:false},{success_count:2},
+    {status:'failed'},{association:true},{comparison:true},{origin_sha256:'1'.repeat(64)},{source_run_id:r.run_id},
+    {system_id:'s2'},{indices:[1,2,3]},{charge:0},{multiplicity:3}]) altered((_,b)=>Object.assign(b,change))
+  for(const change of [{solvent:'水'},{cell:[1]},{pbc:[false,false,true]},{pbc:'false'},{periodic:true},
+    {solvent_model:'alpb'},{selected_plan_id:'li-pbe0-svp'},{files:[]},{li_pbe0_reason:'test'}])
+    altered(copy=>Object.assign(copy,change))
+  for(const change of [{role:'surface'},{fragments:[[1,2]]},{charge:0},{multiplicity:3},{format:'pdb'}])
+    altered(copy=>Object.assign(copy.systems[0],change))
+  for(const element of ['F','Li','N','H']) altered(copy=>{copy.structures[0].atoms[0].element=element})
+  altered((_,b)=>{b.frames[0].status='failed'})
+  altered((_,b)=>{delete b.frames[0].raw_sha256})
+  altered((_,b)=>{b.frames[0].frame_index=3})
+  altered(copy=>{copy.results.push(copy.results[1])})
+  altered(copy=>{copy.files.shift()})
+})
+
+test('single frame drafts bind the original number and the batch index, exact XYZ and state',async()=>{
+  const {p,r,draft}=liTest.sample()
+  for(const id of [3,1,2]) {
+    const view=draft(id)
+    assert.equal((await liFrameDraft(p,r,id,view)).systems[0].text,view.xyz)
+    assert.equal(view.frame_index,[3,1,2].indexOf(id)+1)
+  }
+  for(const change of [{plan_id:'xtb-gfn2'},{source_index:3},{frame_index:2},{run_id:r.source_run_id},
+    {source_run_id:r.run_id},{sha256:r.frames[0].frame_sha256},{warnings:null}])
+    await assert.rejects(liFrameDraft(p,r,2,{...draft(2),...change}),/原帧/)
+  for(const change of [{solvent:'water'},{selected_plan_id:'li-pbe0-svp'},{results:[]},{systems:[]}]){
+    const view=draft(2)
+    Object.assign(view.project,change)
+    await assert.rejects(liFrameDraft(p,r,2,view),/原帧/)
+  }
+  const edited=draft(2)
+  edited.project.systems[0].text=edited.xyz=edited.xyz.replace('2.2','2.4')
+  await assert.rejects(liFrameDraft(p,r,2,edited),/原帧/)
+  for(const change of [{charge:0},{multiplicity:2},{text:draft(1).xyz},{fragments:[[1,2]]}]){
+    const view=draft(2)
+    Object.assign(view.project.systems[0],change)
+    await assert.rejects(liFrameDraft(p,r,2,view),/原帧/)
+  }
+})
+
+test('manual record selection rejects wrong projects, wrong batches, reused points and incomplete rows',()=>{
+  const {r,ids,records,chosen}=liTest.sample(),v=records[ids[1]],summary={id:ids[1],name:v.name}
+  assert.equal(liRuns(summary,r,v),v)
+  for(const change of [{project_id:ids[2]},{run_id:r.source_run_id},{name:'other'},{runs:[...v.runs,...v.runs]},
+    {runs:[{...v.runs[0],energy_eh:Infinity}]},{runs:[{...v.runs[0],source_sha256:''}]}])
+    assert.throws(()=>liRuns(summary,r,{...v,...change}),/记录不符/)
+  const a=chosen.get(2),b=chosen.get(3)
+  const pairs=liPairs(r,new Map([[2,a],[3,b]]))
+  assert.deepEqual(pairs.map(x=>x.source_index),[3,2])
+  assert.deepEqual(Object.keys(pairs[0]).sort(),['project_id','run_id','source_index'])
+  for(const entries of [[],[[2,a]],[[2,a],[3,a]],[[2,a],[3,{...b,run_id:a.run_id}]],[[2,a],[3,{...b,project_id:a.project_id}]],
+    [[2,a],[3,{}]],[[2,a],[3,b],[4,b]]]) assert.throws(()=>liPairs(r,new Map(entries)))
+})
+
+test('read-only same-geometry comparison checks the selected subset, two independent minima, safe markup and original data',()=>{
+  const {p,r,chosen,preview}=liTest.sample()
+  chosen.delete(1)
+  const view=preview(liPairs(r,chosen))
+  assert.equal(liComparison(p,r,chosen,view),view)
+  assert.deepEqual(view.rows.map(x=>[x.source_index,x.frame_index]),[[3,1],[2,3]])
+  assert.deepEqual([view.xtb_zero_source_index,view.pbe0_zero_source_index],[2,3])
+  assert.ok(r.frames[2].relative_kj_mol>0)
+  assert.equal(view.rows[1].xtb_relative_kj_mol,0)
+  const html=liTable(view)
+  assert.match(html,/覆盖 2 \/ 3 帧/)
+  assert.match(html,/GFN2-xTB 零点为原帧 2，PBE0 零点为原帧 3/)
+  assert.ok(html.includes(String(view.rows[0].xtb_relative_kj_mol)))
+  assert.doesNotMatch(html,/<img|undefined|NaN/)
+  assert.match(html,/&lt;img/)
+  const bad=fn=>{
+    const altered=structuredClone(view)
+    fn(altered)
+    assert.throws(()=>liComparison(p,r,chosen,altered),/不符/)
+  }
+  for(const change of [{preview_id:''},{project_id:chosen.get(2).project_id},{source_run_id:r.run_id},
+    {geometry:'optimized'},{atom_count:24},{charge:0},{multiplicity:3},{coordinate_tolerance_angstrom:5.1e-9},
+    {matched_count:3},{frame_count:2},{kj_mol_per_eh:2625.5},{xtb_zero_source_index:1},{pbe0_zero_source_index:2}])
+    bad(x=>Object.assign(x,change))
+  for(const change of [{max_delta_angstrom:5.02e-9},{max_delta_angstrom:-1},{xtb_relative_kj_mol:5.25},
+    {pbe0_relative_kj_mol:NaN},{pbe0_energy_eh:-999},{frame_index:3},{source_index:2},{project_id:p.id},
+    {version:'unknown'},{run_id:r.run_id},{xtb_frame_sha256:r.frames[2].frame_sha256},{pbe0_source_sha256:'1'.repeat(64)},
+    {xtb_input_sha256:'1'.repeat(64)},{pbe0_geometry_sha256:''}]) bad(x=>Object.assign(x.rows[0],change))
+  for(const change of [{basis:'def2-TZVP'},{medium:'water'},{grid_level:4},{threads:2},{density_fitting:true}])
+    bad(x=>Object.assign(x.pbe0,change))
+  bad(x=>x.rows.reverse())
+  bad(x=>{x.xtb.accuracy=1})
+  bad(x=>{x.xtb.tblite='other'})
+  bad(x=>{x.projects[0].name='another record'})
+})
