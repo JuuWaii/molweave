@@ -290,3 +290,64 @@ def reading_screen(client, project, old=None):
     assert client.request(root) == project
     print("Title screening, import privacy, stale snapshot and unchanged selection OK")
     return view["snapshot_id"]
+
+
+def import_subset(client):
+    """Use a real portable service to preview, change and merge an offline selection."""
+    request = client.request
+    demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
+    payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+    path = "/api/projects/" + request("/api/projects", payload)["id"]
+    plan = {"plan_id": "binding-wb97xd"}
+    before = request(path + "/select", plan)
+    url = path + "/literature/import"
+    text = (
+        "TY  - JOUR\nTI  - UNSELECTED-TEST\nAU  - Test\nJO  - Synthetic\nPY  - 1999\nER  -\n"
+        "TY  - JOUR\nTI  - 虚构题录\nAU  - 宁 魏\nJO  - 教学测试\nPY  - 1998\n"
+        "DA  - 1998/08/12/\nC7  - 010301\nLA  - zh\nER  -\n"
+        "TY  - JOUR\nTI  - SKIPPED-TEST\nPY  - 1997\nER  -\n"
+    )
+    body = dict(plan, review_items=True, text=text)
+    all_items = request(url + "/preview", body)
+    assert all_items["selected_indices"] == [1, 2] and all_items["skipped"] == 1
+    selection = dict(body, selected_indices=[2])
+    view = request(url + "/preview", selection)
+    assert view["added"] == view["accepted"] == 1 and view["items"][1]["authors"] == ["宁 魏"]
+    assert request(path) == before
+    request(
+        url,
+        dict(body, selected_indices=[1, 2], consent=True, preview_id=all_items["preview_id"]),
+        expected=409,
+    )
+    command = dict(selection, consent=True, preview_id=view["preview_id"])
+    project = request(url, command)
+    request(url, command, expected=409)
+    (ref,) = [r for r in project["literature"] if r.get("import_format") == "ris"]
+    assert not ref["verified"] and not project["selected_bibliography_ids"]
+    return request(path + "/bibliography", dict(plan, ids=[ref["id"]]))
+
+
+def restored_subset(client, project, archive_for):
+    path = "/api/projects/" + project["id"]
+    assert client.request(path) == project
+    with archive_for(client, project) as archive:
+        (record,) = json.loads(archive.read("metadata/searches.json"))
+        assert record["review_items"] and record["returned"] == 1 and record["merged"] == 0
+        for name in archive.namelist():
+            data = archive.read(name)
+            assert b"UNSELECTED-TEST" not in data and b"SKIPPED-TEST" not in data
+        for ext in ("ris", "enw", "csl.json"):
+            name = "bibliography." + ext
+            data = archive.read("bibliography/" + name)
+            assert data == client.request(path + "/" + name)
+            body = {
+                "plan_id": project["selected_plan_id"],
+                "review_items": True,
+                "text": data.decode("utf-8-sig"),
+            }
+            view = client.request(path + "/literature/import/preview", body)
+            (row,) = view["items"]
+            assert row["authors"] == ["宁 魏"] and row["article_number"] == "010301"
+            assert row["date"] == "1998-08-12" and row["language"] == "zh"
+            assert view["added"] == 0 and view["merged"] == 1 and row["existing"]
+    print("Local import selection, restart, private exclusions and three library readbacks OK")

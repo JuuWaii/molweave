@@ -624,6 +624,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "conformer-g09.js").read_bytes()
             assert script and second.request("/assets/conformer-g09.js") == script
             project_guards.check_gaussian_exchange(second, completed)
+        if series >= (0, 37):
+            script = (root / "MolWeave" / "web" / "assets" / "import-review.js").read_bytes()
+            assert script and second.request("/assets/import-review.js") == script
+            selection = csl_libraries.import_subset(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -653,6 +657,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.restored(third, citations, archive_for)
             if series >= (0, 26):
                 csl_libraries.restored(third, journal, archive_for)
+            if series >= (0, 37):
+                csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 18):
                 csl_libraries.checklist(third, citations, prior_checklist)
             if series >= (0, 28):

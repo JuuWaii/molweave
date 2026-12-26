@@ -237,3 +237,9 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.34.0 代表构象的 Gaussian 09 文件交接
 
 原生验收使用当前包生成的丁烷 RDKit 代表，按 2、1 比对十位小数 XYZ、VMD 帧序、ASCII 单点输入及标题、输入包 SHA-256，检查损坏日志被拒且项目不变。`MW_WEB_G09=1` 的独立浏览器测试另从同一提交的源码包读取 `tests/compute/g09_synthetic.py`，只用明确标注的合成日志验证逆序回读、确认、撤销与重启。上述验收均不运行 Gaussian 或 VMD。
+
+## 0.37.0 逐条选择本地题录
+
+`--check` 用内置期刊示例核对原条号、跳过项和非连续选集。`native.py` 用三条合成 RIS 核对更换选集后旧预览失效，只导入其中一条。关停再启动后，检查 HTML/Markdown 所在 ZIP 不含其余两条的识别串。再将同一普通书目的 RIS、ENW、CSL-JSON 分别送回本机预览，核对署名、语种、日期、前导零文章号及项目已有匹配。
+
+`MW_WEB_IMPORT_REVIEW=1` 运行题录逐条预览的浏览器测试。公开索引、商业数据库和 EndNote 客户端均不参与上述离线验证。

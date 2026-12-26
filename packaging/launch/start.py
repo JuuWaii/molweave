@@ -201,6 +201,24 @@ def check_csl():
         "reference_filter": {"scheme": "jcr", "ranks": ["Q1", "Q2"]},
         "rankings": {},
     }
+    from molweave.import_review import prepare
+    from molweave.models import ImportPreview
+
+    review, trial = prepare(
+        dict(project, events=[], warnings=[]),
+        plan,
+        ImportPreview(
+            plan_id=plan["id"], text=JOURNAL_EXAMPLE, review_items=True, selected_indices=[3, 1]
+        ),
+    )
+    if (
+        review["selected_indices"] != [1, 3]
+        or review["skipped"] != 1
+        or review["added"] != 2
+        or trial["search_history"][-1]["returned"] != 2
+        or len(project["literature"]) != len(entries)
+    ):
+        raise RuntimeError("按原条号选择题录的本机预览自检失败，请核对发行包。")
     view = checklist.build(project, date.today())
     report = json.loads(literature.export_checklist(view, format="json"))
     if (
