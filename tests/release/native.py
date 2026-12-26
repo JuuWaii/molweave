@@ -589,6 +589,8 @@ def exercise(root, version, xtb_python):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
             if series >= (0, 11):
                 csl_libraries.restored(third, citations, archive_for)
+            if series >= (0, 14):
+                trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

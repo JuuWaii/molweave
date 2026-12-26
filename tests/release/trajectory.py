@@ -181,3 +181,41 @@ def check_sample(client, p, archive_for):
     print(
         "Replayed raw trajectory source, CSV, summary-only preview and relaxation origin without engine"
     )
+
+
+def check_li_draft(client, p):
+    """Replay the installed build's trajectory after restart, without either CPU engine."""
+    request = client.request
+    path = "/api/projects/" + p["id"]
+    prefix = path + "/xtb/li/"
+    source = p["results"][0]
+    args = {"plan_id": "xtb-gfn2", "run_id": source["run_id"]}
+    request(prefix + "draft", dict(args, source_index=3), expected=409)
+    request(prefix + "draft", dict(args, frame_index=1), expected=422)
+    request(prefix + "preview", dict(args, pairs=[]), expected=422)
+    if len(p["results"]) == 1:
+        assert request(path) == p
+        print("Li comparison refuses uncomputed trajectory and implicit frame selection OK")
+        return
+    batch = p["results"][1]
+    args["run_id"] = batch["run_id"]
+    for original, order in ((3, 1), (1, 2), (2, 3)):
+        draft = request(prefix + "draft", dict(args, source_index=original))
+        assert draft["source_run_id"] == source["run_id"]
+        assert (draft["source_index"], draft["frame_index"]) == (original, order)
+        assert draft["plan_id"] == "li-pbe0-svp"
+        assert sha256(draft["xyz"].encode()).hexdigest() == batch["frames"][order - 1]["frame_sha256"]
+        assert draft["project"]["systems"][0]["text"] == draft["xyz"]
+    fresh = request("/api/projects", draft["project"])
+    assert fresh["id"] != p["id"] and not fresh["selected_plan_id"]
+    assert not fresh["results"] and not fresh["literature"]
+    target = "/api/projects/" + fresh["id"]
+    plan = {"plan_id": draft["plan_id"]}
+    request(target + "/select", plan)
+    preview = request(target + "/pyscf/li/preview", plan)
+    assert preview["source_sha256"] == draft["sha256"] and not preview["ready"]
+    request(prefix + "runs", dict(args, project_id=fresh["id"]), expected=409)
+    assert request(path) == p
+    print(
+        "Original Li frame drafts 3,1,2 without engines, unchanged source and no inherited results OK"
+    )
