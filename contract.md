@@ -1,6 +1,14 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.16.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.17.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.17.0 · 单个原始帧的近邻结构
+
+`POST /api/projects/{pid}/neighbors/structure` 只接受本机同源、带会话令牌的 UTF-8 JSON 对象，上限 4 KiB。沿用下节近邻 `/preview` 的全部请求字段及其 `preview_id`，再加 `frame`、`cutoff_index` 和可选 `focus_atom`。帧号和本次 `cutoffs` 的序号均为从 1 开始的整数。焦点可省略或为 null，否则须为当前元素的候选编号，可在截断外。中心自身、重复字段、文本、路径、授权和额外参数均拒绝。参数非法返回 422，预览或来源不再匹配返回 409。
+
+- 返回本次请求字段及 `previous_frame,cutoff,center_element,center_xyz,candidate_count,count,previous_count,entered,left,retained,limit,omitted,atoms,warnings`。`center_xyz` 和 `atoms[].xyz` 为所选原始帧的 X、Y、Z（Å）。只按需返回这一帧绘制的点，不缓存坐标。`atoms[]` 还含 `atom,distance,previous_distance,status`。距离为该帧原子到该帧中心的三维距离，取未舍入值，与所选截断按 ≤ 比较。
+- 首帧仅 `initial` 和 `outside`，前帧号、前帧计数与距离、进出和保持数均为 null。其他帧用 `entered,left,retained,outside` 区分进入、离开、仍在内、两帧均在外。计数含未绘候选，`limit=48`，`omitted` 是省略候选数。保留指定候选和最近者，其余按进出、在内、在外依次取近者。结果按本帧距离、编号排序。
+- 浏览器由用户明确查看、换帧或定位时读取。只在本机旋转，按当前视角下载 PNG 或 SVG 前用相同条件重验本接口。版本、软件来源取工作台启动信息。项目、参数、帧、焦点或图像已改变时不得复用迟到的结果。没有新计算授权、项目写入、图像上传或预读。原统计 ZIP 和常规项目报告不新增结构视图数据。
 
 ## 0.16.0 · 已存非周期 XYZ 的距离近邻
 
