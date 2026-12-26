@@ -401,8 +401,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
-    if(env.MW_WEB_KPOINTS==='1') {
-      const result=await require('./kpoints.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})
+    if(env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1') {
+      const suite=env.MW_WEB_VOLUME==='1'?require('./volume.cjs'):require('./kpoints.cjs')
+      const result=await suite({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return result
@@ -657,6 +658,7 @@ async function main(){
       if(reopen) {
         delete runtime.MOLWEAVE_PYSCF_PYTHON
         delete runtime.MW_WEB_KPOINTS
+        delete runtime.MW_WEB_VOLUME
         if(env.MW_WEB_GEOMETRY==='1') delete runtime.MOLWEAVE_XTB_PYTHON
       }
       const server=start(runtime)
@@ -672,9 +674,9 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_G09==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_G09==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
-      if(env.MW_WEB_KPOINTS==='1'&&received?.foreign) await run(received)
+      if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }
   }
 }

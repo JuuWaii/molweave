@@ -1,9 +1,10 @@
+import { currentRelease } from './releases.js'
 // Local-only. Keep the original files out of requests, project storage and the comparison download.
 import { compareTraces } from './trace-compare.js'
 
 const maxBytes=2*1024*1024
 const software=Object.freeze({
-  name:'MolWeave 机理谱',authors:'MolWeave contributors',version:'0.35.0',
+  name:'MolWeave 机理谱',authors:'MolWeave contributors',version:currentRelease,
   url:'https://github.com/JuuWaii/molweave',license:'LicenseRef-MolWeave-NC-Attribution-1.0'
 })
 const opened=new WeakMap()

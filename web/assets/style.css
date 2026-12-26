@@ -1537,8 +1537,8 @@ dialog.checklist-modal {width:min(1020px,95vw)}
 }
 
 /* CP2K grid sensitivity is an independent experiment with its own records. */
-.cg-entry,.kg-entry {border-top:1px solid var(--line);margin-top:18px;padding-top:16px;scroll-margin-top:12px}
-.cg-entry p,.kg-entry p,.cg-entry>small,.cg-run small,.cg-consent small,.cg-input small {margin-top:5px}
+.cg-entry,.kg-entry,.vg-entry {border-top:1px solid var(--line);margin-top:18px;padding-top:16px;scroll-margin-top:12px}
+.cg-entry p,.kg-entry p,.vg-entry p,.cg-entry>small,.cg-run small,.cg-consent small,.cg-input small {margin-top:5px}
 .cg-history {display:grid;gap:6px;margin-top:14px;border-radius:9px;background:var(--bg);padding:13px;font-size:13px}
 .cg-run {padding:6px 0}
 .cg-run strong {font-weight:550}
@@ -1560,9 +1560,9 @@ dialog.cg-modal {width:min(700px,95vw)}
 .cg-origin p {font-size:13px}
 .cg-origin code {font-size:12px;word-break:break-all}
 .cg-different {color:var(--warning)}
-:is(#grid-import-panel,#kpoints-import-panel):empty {display:none}
-:is(#grid-import-panel,#kpoints-import-panel) .cg-consent {border-top:1px solid var(--line);padding-top:10px}
-:is(#grid-import-panel,#kpoints-import-panel) .cg-consent label {padding-block:4px 10px}
+:is(#grid-import-panel,#kpoints-import-panel,#volume-import-panel):empty {display:none}
+:is(#grid-import-panel,#kpoints-import-panel,#volume-import-panel) .cg-consent {border-top:1px solid var(--line);padding-top:10px}
+:is(#grid-import-panel,#kpoints-import-panel,#volume-import-panel) .cg-consent label {padding-block:4px 10px}
 .cg-setup,.cg-consent {display:grid;gap:7px}
 .cg-setup {font-size:13px;color:var(--body);margin-top:5px}
 .cg-setup strong,.cg-setup b {color:var(--ink)}
@@ -2014,6 +2014,41 @@ dialog.li-cp-modal {width:min(704px,95vw)}
   .kg-energies thead th:first-child {width:14%}
   .kg-energies thead th:nth-child(2) {width:30%}
   .kg-energies td:last-child {overflow-wrap:anywhere}
+}
+
+/* Seven sampled volume ratios. Only measured points are connected. */
+.vg-table {border-collapse:collapse}
+.vg-table :is(th,td) {padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.vg-table :is(th,td):first-child {text-align:left}
+.vg-table small {font-weight:400;font-size:12px}
+.vg-table .vg-ref {background:var(--aqua);color:var(--active)}
+.vg-table .vg-ref small {color:inherit}
+.vg-sampling .vg-table thead th:first-child {width:19%}
+.vg-sampling .vg-table thead th:nth-child(2),.vg-sampling .vg-table thead th:nth-child(3) {width:18%}
+.vg-data .vg-table thead th:first-child {width:20%}
+.vg-data .vg-table thead th:nth-child(2) {width:30%}
+.vg-table+small,.vg-decks,.vg-data .cg-raw,.vg-fits .cg-raw {margin-top:8px}
+.vg-curve {margin:0;background:var(--bg);border-radius:12px;padding:13px 16px}
+.vg-curve strong {color:var(--active)}
+.vg-axis-label {font-size:13px;margin-top:7px}
+.vg-curve svg {display:block;max-width:490px;width:100%;margin:0 auto 5px;overflow:visible;font-size:12px;font-variant-numeric:tabular-nums}
+.vg-curve text {fill:var(--body)}
+.vg-curve .vg-axis {stroke:var(--edge);stroke-width:1}
+.vg-curve .vg-center {stroke:var(--dim);stroke-width:1;stroke-dasharray:3 3}
+.vg-curve polyline {fill:none;stroke:var(--active);stroke-width:2;stroke-linejoin:round}
+.vg-curve circle {fill:var(--paper);stroke:var(--active);stroke-width:2}
+.vg-curve .vg-low {fill:var(--warning);stroke:var(--paper)}
+.vg-fits h3 {margin-bottom:8px}
+.vg-fits .vg-warning {color:var(--warning);font-size:13px;margin:6px 0}
+.vg-fits th:first-child small {display:inline}
+@media(max-width:540px) {
+  .vg-table :is(th,td) {padding:6px 2px;font-size:12px}
+  .vg-table small {font-size:11px}
+  .vg-curve {padding:10px 8px}
+  .vg-curve svg {font-size:14px}
+  .vg-sampling .vg-table thead th:first-child {width:17%}
+  .vg-sampling .vg-table thead th:nth-child(2),.vg-sampling .vg-table thead th:nth-child(3) {width:23%}
+  .vg-sampling .vg-table thead th:last-child {font-size:11px}
 }
 
 /* One set of inputs, separate research questions. */

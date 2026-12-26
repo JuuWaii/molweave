@@ -415,13 +415,14 @@ def sample_dates(params):
 def synthetic_grid():
     """Use the real local service, grid checks and storage. Never execute any CP2K process."""
     sampling = os.getenv("MW_WEB_KPOINTS") == "1"
-    if not sampling and os.getenv("MW_WEB_GRID") != "1":
+    volume = os.getenv("MW_WEB_VOLUME") == "1"
+    if not (sampling or volume) and os.getenv("MW_WEB_GRID") != "1":
         yield
         return
     from molweave import solid
     from molweave.solid import _process
 
-    kind = "kpoint" if sampling else "grid"
+    kind = "volume" if volume else "kpoint" if sampling else "grid"
     output = runpy.run_path(f"tests/solid/{kind}_fixture.py")["output"]
     original_config = _process.configuration
     original_capability = solid.grid_capability
@@ -445,13 +446,16 @@ def synthetic_grid():
             nonlocal calls
             assert (program, directory) == (exe, data)
             calls += 1
-            # One complete batch, one interrupted at B, then allow cancellation.
-            failed_at = 5 if sampling else 6
+            # Volume also tests a complete series with its minimum on the edge.
+            failed_at = 16 if volume else 5 if sampling else 6
             for _ in range(7 if calls <= failed_at else 200):
                 if cancelled():
                     return b"", b"", "测试取消"
                 time.sleep(0.025)
-            raw = output((work / "input.inp").read_bytes())
+            deck = (work / "input.inp").read_bytes()
+            if volume and 8 <= calls <= 14:
+                return output(deck, energy=f"{-8 + (calls - 8) / 1000:.9f}"), b"", ""
+            raw = output(deck)
             if calls == failed_at:
                 raw = raw.replace(b"SCF run converged", b"SCF run NOT converged")
             return raw, b"", ""

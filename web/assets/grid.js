@@ -1,7 +1,8 @@
 // CP2K grid checks stay separate from the main calculation and its figures.
 import { $, btn, esc, icon, warnings } from './ui.js'
 import { sha, digest } from './precision.js'
-import { gridImporter, originHTML, sameGridOrigin, validOrigin } from './grid-import.js'
+import { validVolume, validVolumeDecks, validVolumeSummary, volumeTable, volumeReading } from './volume.js'
+import { gridSpec, gridImporter, originHTML, sameGridOrigin, validOrigin } from './grid-import.js'
 import {
   validSampling, validDecks, samplingEdges, samplingConstraint, samplingTable,
   samplingDecks, samplingEnergies, samplingReading, consistentEnergy
@@ -30,21 +31,24 @@ export function gridPlan(p) {
   return Boolean(plan?.ready&&['cp2k-pbe','cp2k-pbe-d3'].includes(plan.id)&&plan.engines?.includes('cp2k'))
 }
 export function gridRuns(p,k=false) {
-  const runs=k?p?.kpoint_runs:p?.grid_runs
+  const runs=p?.[gridSpec(k).collection]
   return gridPlan(p)&&Array.isArray(runs)?runs.filter(r=>r?.plan_id===p.selected_plan_id&&key(r.id)):[]
 }
 const matchesCell=(structure,cell)=>Array.isArray(cell)&&cell.length===3&&cell.every((row,i)=>triple(row)&&
   row.every((n,j)=>structure.cell?.[i]?.[j]===n))
 const matchesElements=(structure,v)=>Array.isArray(v.elements)&&v.elements.length===v.atom_count&&
   v.elements.every((el,i)=>el===structure.atoms[i].element)
-function validSamplingSource(p,v,structure) {
+function validSamplingSource(p,v,structure,mode) {
+  const volume=mode==='volume',ids=volume?'abcdefg':'abc'
   const plans=p.files?.filter(f=>f.scope==='plan'&&f.path===`inputs/cp2k/s1-${v.plan_id}.inp`)
   return plans?.length===1&&plans[0].system_id==='s1'&&!plans[0].run_id&&
     sha(v.base_input_sha256)&&v.base_input_sha256===plans[0].sha256&&
-    ['a','b','c'].every(id=>sha(v.inputs_sha256?.[id]))&&
-    validSampling(v,structure.cell)&&matchesCell(structure,v.cell)&&matchesElements(structure,v)&&
+    [...ids].every(id=>sha(v.inputs_sha256?.[id]))&&
+    matchesCell(structure,v.cell)&&matchesElements(structure,v)&&
+    (volume?validVolume(v)&&v.inputs_sha256.d===v.base_input_sha256&&
+      Object.keys(v.inputs_sha256).length===7&&new Set(Object.values(v.inputs_sha256)).size===7:validSampling(v,structure.cell))&&
     v.system_id==='s1'&&v.charge===0&&v.multiplicity===1&&v.d3===(v.plan_id==='cp2k-pbe-d3')&&
-    v.eps_scf===1e-7&&v.max_scf===120&&v.timeout===900&&v.point_timeout===300
+    v.eps_scf===1e-7&&v.max_scf===120&&v.timeout===gridSpec(mode).minutes*60&&v.point_timeout===300
 }
 function validGrid(p,v,k) {
   const plan=currentPlan(p),structure=p.structures?.[0]
@@ -56,7 +60,7 @@ function validGrid(p,v,k) {
     Number.isFinite(v.volume_a3)&&v.volume_a3>0&&v.volume_a3<=1000&&
     triple(v.k_mesh)&&v.k_mesh.every(positive)&&v.k_mesh.reduce((a,b)=>a*b,1)<=512&&sha(v.source_sha256)&&
     Array.isArray(v.warnings)&&v.warnings.every(w=>typeof w==='string')&&
-    (k?validSamplingSource(p,v,structure):
+    (k?validSamplingSource(p,v,structure,k):
     v.experiment===undefined&&Array.isArray(v.points)&&v.points.length===4&&points.every(([id,c,r],i)=>{
       const point=v.points[i]
       return point?.id===id&&point.cutoff_ry===c&&point.rel_cutoff_ry===r
@@ -71,8 +75,8 @@ function validSetup(p,v,k) {
 }
 export function validGridPreview(p,v,k=false) {
   return validSetup(p,v,k)&&v.origin===undefined&&v.system_id==='s1'&&
-    v.timeout===(k?900:1200)&&v.point_timeout===300&&typeof v.ready==='boolean'&&typeof v.detail==='string'&&
-    (!k||validDecks(v)&&v.points.every(t=>t.status===undefined&&t.energy_eh===undefined)&&v.run_id===undefined)
+    v.timeout===gridSpec(k).minutes*60&&v.point_timeout===300&&typeof v.ready==='boolean'&&typeof v.detail==='string'&&
+    (!k||(k==='volume'?validVolumeDecks(v,p.structures[0]):validDecks(v))&&v.points.every(t=>t.status===undefined&&t.energy_eh===undefined)&&v.run_id===undefined)
 }
 function validPoint(t) {
   if(t.status!=='success')
@@ -99,9 +103,11 @@ export function validImportPreview(p,v,archive,k=false) {
     validSummary(p,v,k)
 }
 function validSummary(p,v,k) {
-  if(!['success','failed','cancelled'].includes(v.status)||!Array.isArray(v.comparisons)||!v.points.every(validPoint)) return false
+  if(!['success','failed','cancelled'].includes(v.status)||!v.points.every(validPoint)) return false
   if(k&&(v.decks!==undefined||v.points.some(t=>t.status==='success'&&(!t.energy_eh_printed||!t.scf_steps)))) return false
   if(v.origin&&(v.status!=='success'||v.points.some(t=>!t.energy_eh_printed||!t.scf_steps))) return false
+  if(k==='volume') return validVolumeSummary(v)
+  if(!Array.isArray(v.comparisons)) return false
   if(v.status!=='success') {
     const end=v.points.findIndex(t=>t.status!=='success')
     return v.comparisons.length===0&&v.points[end]?.status===v.status&&v.points.slice(end+1).every(t=>t.status==='skipped')
@@ -119,25 +125,27 @@ function validSummary(p,v,k) {
 }
 
 function runRow(r,k) {
+  const {kind,label}=gridSpec(k)
   const hint=({success:'待复核',failed:'未完成',cancelled:'已取消'})[r.status]||'待核'
   const native=r.origin===undefined
   return `<div class="row wrap between cg-run">
     <div><strong>${native?'本机运行':'外部导入'} · ${esc(hint)}</strong>
       ${validOrigin(r.origin,k)?`<small>原包 ${esc(r.origin.archive_version)} · SHA-256 ${esc(r.origin.archive_sha256.slice(0,12))}…</small>`:''}
       <small>${esc(time(r.created_at))} · ${native?'批次':'本地记录'} ${esc(r.id)}</small></div>
-    ${btn(k?'kpointsResult':'gridResult',k?'复核 k 点批次':'复核批次','eye','text',`data-${k?'kpoints':'grid'}-id="${esc(r.id)}" aria-haspopup="dialog"`)}</div>`
+    ${btn(kind+'Result','复核'+label+'批次','eye','text',`data-${kind}-id="${esc(r.id)}" aria-haspopup="dialog"`)}</div>`
 }
 export function gridEntry(p,k=false) {
   if(!gridPlan(p)) return ''
-  const runs=gridRuns(p,k),title=k?'CP2K k 点采样敏感性':'CP2K 网格敏感性'
-  const note=k?'固定实空间截断 500 / 60 Ry，比较三档布里渊区采样。可先查看网格、实际间距和输入文件。':
+  const runs=gridRuns(p,k),{kind,title,entry,group,importLabel,label}=gridSpec(k)
+  const note=k==='volume'?'均匀压缩或拉伸至原体积的 94%–106%，比较固定分数坐标下的能量与力。':
+    k?'固定实空间截断 500 / 60 Ry，比较三档布里渊区采样。可先查看网格、实际间距和输入文件。':
     '固定 k 点网格，分四次单点检查实空间 CUTOFF 与 REL_CUTOFF。'
-  return `<section class="${k?'kg-entry':'cg-entry'}" aria-label="${title}" tabindex="-1">
+  return `<section class="${entry}" aria-label="${title}" tabindex="-1">
     <div class="row wrap between"><h3>${title}</h3>
-      <div class="row wrap cg-actions">${btn(k?'kpointsPreview':'gridPreview',k?'预览三档':'预览四点','layers','outline','aria-haspopup="dialog"')}
-        ${btn(k?'kpointsImport':'gridImport',k?'核验 k 点 ZIP':'核验结果 ZIP','upload','outline','aria-haspopup="dialog"')}</div></div>
+      <div class="row wrap cg-actions">${btn(kind+'Preview','预览'+group,'layers','outline','aria-haspopup="dialog"')}
+        ${btn(kind+'Import',importLabel,'upload','outline','aria-haspopup="dialog"')}</div></div>
     <p>${note}</p>
-    ${runs.length?`<div class="cg-history"><b>本方案${k?' k 点':''}批次记录（${runs.length}）</b>${runRow(runs[0],k)}
+    ${runs.length?`<div class="cg-history"><b>本方案${label}批次记录（${runs.length}）</b>${runRow(runs[0],k)}
       ${runs.length>1?`<details><summary>较早批次（${runs.length-1}）</summary>${runs.slice(1).map(r=>runRow(r,k)).join('')}</details>`:''}</div>`:''}
   </section>`
 }
@@ -151,13 +159,14 @@ function positions(v,structure) {
       ${[a.x,a.y,a.z].map(n=>`<td>${n}</td>`).join('')}</tr>`).join('')}</tbody></table>`
 }
 function setup(v,structure,k=false) {
+  const volume=k==='volume'
   const cell=structure?.cell||v.cell
   return `<div class="cg-setup">
     <strong>${esc(v.method)} · ${esc(v.basis)}</strong>
-    <span>${v.atom_count} 个原子　${label(v.volume_a3)} Å³　${k?'截断 500 / 60 Ry':'k 点 '+v.k_mesh.join(' × ')}</span>
+    <span>${v.atom_count} 个原子　${volume?'参考体积 ':''}${label(v.volume_a3)} Å³　${k===true?'截断 500 / 60 Ry':'k 点 '+v.k_mesh.join(' × ')}${volume?'　截断 500 / 60 Ry':''}</span>
     <details><summary>${structure?'晶胞、坐标、固定条件与来源':'固定条件与来源'}</summary>
-      <p>中性单重态，假设非金属、非磁性、整数占据。保持晶胞、几何、原子顺序、泛函及色散设置、轨道基组、赝势、${k?'CUTOFF 500 Ry、REL_CUTOFF 60 Ry':'k 点'}和 SCF 设置不变。只做 ENERGY_FORCE，不松弛原子。</p>
-      ${Array.isArray(cell)&&cell.length===3&&cell.every(triple)?`<b>晶格矢量 / Å</b>${cell.map((line,i)=>`<div>${'abc'[i]}　${line.join('　')}</div>`).join('')}`:''}
+      <p>中性单重态，假设非金属、非磁性、整数占据。保持${volume?'晶胞形状、分数坐标、':'晶胞、几何、'}原子顺序、泛函及色散设置、轨道基组、赝势、${k?'CUTOFF 500 Ry、REL_CUTOFF 60 Ry':'k 点'}${volume?'、整数 k 点网格':''}和 SCF 设置不变。只做 ENERGY_FORCE，不松弛原子。</p>
+      ${Array.isArray(cell)&&cell.length===3&&cell.every(triple)?`<b>${volume?'参考':''}晶格矢量 / Å</b>${cell.map((line,i)=>`<div>${'abc'[i]}　${line.join('　')}</div>`).join('')}`:''}
       ${positions(v,structure)}
       ${positive(v.max_scf)&&Number.isFinite(v.eps_scf)?`<div>MAX_SCF　${v.max_scf}　 EPS_SCF　${v.eps_scf}</div>`:''}
       <small>当前结构文本 SHA-256　${esc(v.source_sha256)}</small>
@@ -182,23 +191,24 @@ const meaning=`<div class="cg-meaning">
     <p><strong>纵向 A → C、B → D</strong> 只提高 REL_CUTOFF，检查高斯函数乘积分配到不同网格时的影响。</p>
   </div>`
 export function gridPreviewHTML(v,k=false,structure) {
+  const {kind,count,group}=gridSpec(k),volume=k==='volume'
   return `<div class="stack cg-preview">
-    <div><div class="row between wrap"><h3>${esc(v.system_name)} · 固定晶胞与几何</h3>
+    <div><div class="row between wrap"><h3>${esc(v.system_name)} · ${volume?'体积与能量':'固定晶胞与几何'}</h3>
       <span class="badge ${v.ready?'':'neutral'}">${v.ready?'可授权本机运行':'仅下载输入'}</span></div>${setup(v,structure,k)}</div>
-    ${k?samplingTable(v)+samplingDecks(v):`<div>${matrix(v,false)}${meaning}</div>`}
-    <small>仅限非金属、非磁性、整数占据的单个体相晶胞。最多 32 个原子、1,000 Å³，每档 k 网格积不超过 512。${k?samplingConstraint:constraints}</small>
+    ${volume?volumeTable(v):k?samplingTable(v)+samplingDecks(v):`<div>${matrix(v,false)}${meaning}</div>`}
+    <small>仅限非金属、非磁性、整数占据的单个体相晶胞。最多 32 个原子、1,000 Å³，每档 k 网格积不超过 512。${volume?'不可用于层状、表面、含真空或孤立模型。各档均须符合体相限制。':k?samplingConstraint:constraints}</small>
     <div class="row wrap between cg-input">
-      <div><b>仅下载输入</b><small>ZIP 包含${k?'三':'四'}份输入、结构与说明，不启动软件。预览有效期 10 分钟。</small></div>
-      ${btn(k?'kpointsInputs':'gridInputs','下载输入 ZIP','download','outline')}
+      <div><b>仅下载输入</b><small>ZIP 包含${count}份输入、结构与说明，不启动软件。预览有效期 10 分钟。</small></div>
+      ${btn(kind+'Inputs','下载输入 ZIP','download','outline')}
     </div>
     <div class="cg-consent">
-      <h3>本机 CP2K · 串行运行 ${k?3:4} 次</h3>
-      <p>单点最长 ${v.point_timeout} 秒，整批最长 ${v.timeout/60} 分钟。更细的网格可能占用更多内存。失败或取消后停止后续点。</p>
+      <h3>本机 CP2K · 串行运行 ${v.points.length} 次</h3>
+      <p>单点最长 ${v.point_timeout} 秒，整批最长 ${v.timeout/60} 分钟。${volume?'七次独立单点，不松弛结构。':'更细的网格可能占用更多内存。'}失败或取消后停止后续点。</p>
       <small>${esc(v.detail)}</small>
       ${v.warnings.length?`<details><summary>运行边界与提醒（${v.warnings.length}）</summary>${warnings(v.warnings)}</details>`:''}
-      ${v.ready?`<label class="check"><input type="checkbox" autocomplete="off" id="${k?'kpoints':'grid'}-consent">同意本次用已配置的 CP2K 处理上述晶胞与结构，保留本批输入、输出和运行记录。</label>
-      <div class="row end">${btn(k?'kpointsRun':'gridRun',k?'运行本批三档':'运行本批四点','play','primary','disabled')}</div>`:
-        '<p class="cg-unavailable">本批暂不可运行。请核对本机 CP2K 程序和数据目录，配置后重新预览。</p>'}
+      ${v.ready?`<label class="check"><input type="checkbox" autocomplete="off" id="${kind}-consent">${volume?'已核实该结构是非磁性、整数占据的三维非金属体相。':''}同意本次用已配置的 CP2K 处理上述晶胞与结构，保留本批输入、输出和运行记录。</label>
+      <div class="row end">${btn(kind+'Run','运行本批'+group,'play','primary','disabled')}</div>`:
+        '<p class="cg-unavailable">本批暂不可运行。请按上方提示核对 CP2K 配置与项目余量，再重新预览。</p>'}
     </div>
   </div>`
 }
@@ -259,27 +269,28 @@ function precision(v) {
   </details>`
 }
 export function importReviewHTML(v,structure,k=false) {
-  return `<div class="cg-verified" tabindex="-1"><h3>${k?'k 点三档':'四点'}核验通过 · 尚未保存</h3>
+  return `<div class="cg-verified" tabindex="-1"><h3>${k==='volume'?'体积七点':k?'k 点三档':'四点'}核验通过 · 尚未保存</h3>
     ${originHTML(v,k)}</div>
     <div><b>${esc(v.system_name)} · D3 ${v.d3?'开启':'关闭'}</b>
       <small>原子顺序　${esc(v.elements.join(' · '))}</small>${setup(v,structure,k)}</div>
-    <div>${k?samplingEnergies(v,status):matrix(v,true)}${precision(v)}
+    ${k==='volume'?volumeReading(v,status):`<div>${k?samplingEnergies(v,status):matrix(v,true)}${precision(v)}
       <details class="cg-raw"><summary>查看能量与力差</summary>${comparisons(v,k)}</details></div>
-    ${k?samplingTable(v):''}${limitations(v,k)}`
+    ${k?samplingTable(v):''}`}${limitations(v,k)}`
 }
 export function gridResultHTML(v,structure,k=false) {
-  const ok=v.status==='success',external=Boolean(v.origin)
+  const ok=v.status==='success',external=Boolean(v.origin),volume=k==='volume'
+  const {kind,group}=gridSpec(k)
   return `<div class="cg-result stack">
-    <div><h3>${ok?k?'k 点三档复核通过':'四点复核通过':v.status==='cancelled'?'批次已取消':'批次未完成'} · ${esc(time(v.created_at))}</h3>
+    <div><h3>${ok?volume?'体积七点复核通过':k?'k 点三档复核通过':'四点复核通过':v.status==='cancelled'?'批次已取消':'批次未完成'} · ${esc(time(v.created_at))}</h3>
       <small>${external?'本地记录':'本机运行 · 批次'} ${esc(v.run_id)} · 与主单点分开记录</small>
       ${external?originHTML(v,k):''}${setup(v,k||external?structure:null,k)}</div>
-    ${ok?comparisons(v,k):warnings([v.message,'本批没有通过完整'+(k?'三档':'四点')+'核验，不提供差值。请检查逐点信息与诊断文件。'])}
+    ${ok?(volume?volumeReading(v,status):comparisons(v,k)):warnings([v.message,'本批没有通过完整'+group+'核验，'+(volume?'不提供最低点、相对能或拟合。':'不提供差值。')+'请检查逐点信息与诊断文件。'])}
     ${limitations(v,k&&ok)}
-    <div>${k?samplingEnergies(v,status):matrix(v,true)}${precision(v)}</div>
-    ${k?samplingTable(v):''}
+    ${volume?(ok?'':volumeReading(v,status)):`<div>${k?samplingEnergies(v,status):matrix(v,true)}${precision(v)}</div>
+    ${k?samplingTable(v):''}`}
     <div class="cg-input row wrap between"><div><b>${external?'派生复核包 · 不可再次导入':ok?'下载本批实验记录':'下载本批诊断记录'}</b>
-      <small>${external?'换机时请保留原机导出的结果包。':''}ZIP 含结构、输入、已有输出与运行记录${ok?'、对照表、逐原子力差和 SVG 图':''}。日志可能包含路径与环境信息，分享前请检查。</small>
-      </div>${btn(k?'kpointsDownload':'gridDownload',external?'下载复核 ZIP':ok?'下载结果 ZIP':'下载诊断 ZIP','download','outline')}</div>
+      <small>${external?'换机时请保留原机导出的结果包。':''}ZIP 含结构、输入、已有输出与运行记录${ok?volume?'、逐点 CSV 和能量图。解压后打开 report.html 查看独立报告':'、对照表、逐原子力差和 SVG 图':''}。日志可能包含路径与环境信息，分享前请检查。</small>
+      </div>${btn(kind+'Download',external?'下载复核 ZIP':ok?'下载结果 ZIP':'下载诊断 ZIP','download','outline')}</div>
   </div>`
 }
 
@@ -287,17 +298,17 @@ function validJob(p,job,id) {
   return job?.project_id===p.id&&key(job.id)&&(!id||job.id===id)&&['queued','running','success','failed'].includes(job.status)
 }
 // Each experiment owns a separate set of route, actions, consent and job
-// state. Closing either modal invalidates pending reads in both controllers.
+// state. Closing the shared modal invalidates reads in all three controllers.
 export function gridController(deps) {
-  const real=experiment(deps,false),sampling=experiment(deps,true)
-  return {destroy(){real.destroy();sampling.destroy()},
-    get trigger(){return real.trigger||sampling.trigger},
-    get running(){return real.running||sampling.running},
-    actions:{...real.actions,...sampling.actions}}
+  const checks=[false,true,'volume'].map(mode=>experiment(deps,mode))
+  return {destroy(){checks.forEach(c=>c.destroy())},
+    get trigger(){return checks.find(c=>c.trigger)?.trigger},
+    get running(){return checks.some(c=>c.running)},
+    actions:Object.assign({},...checks.map(c=>c.actions))}
 }
 function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) {
-  const kind=k?'kpoints':'grid',route='/cp2k/'+kind+'/'
-  const title=k?'CP2K k 点采样':'CP2K 网格敏感性',group=k?'三档':'四点'
+  const {kind,entry,group,count,label,minutes,title}=gridSpec(k)
+  const route='/cp2k/'+kind+'/',volume=k==='volume'
   const problem=`无法核对当前方案、晶胞或${group}数据，请重新打开项目检查。`
   const consentSelector='#'+kind+'-consent'
   let active,revision=0
@@ -329,9 +340,9 @@ function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) 
       catch(error) {
         if(!here(c)) return
         if(!k||result||error.httpStatus!==409) throw error
-        show('k 点采样暂不可用',`<div class="stack">
+        show(volume?'体积扫描暂不可用':'k 点采样暂不可用',`<div class="stack">
           ${warnings([error.message])}
-          <p>三档须对应不同网格，每档名义点数最多 512。请先核对晶胞与单位。未启动计算，未改变当前方案。</p>
+          <p>${volume?'请确认是真正的三维体相，七档均需通过体积、间距和几何筛查。':'三档须对应不同网格，每档名义点数最多 512。请先核对晶胞与单位。'}未启动计算，未改变当前方案。</p>
           <div class="row end">${btn('close','返回','','outline')}</div></div>`,{trigger:button})
         return
       }
@@ -345,21 +356,21 @@ function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) 
       } else {
         if(!validGridPreview(c.p,v,k)) throw Error(problem)
         if(k) {
-          // B must reproduce the original single-point deck when its job suffix
-          // is removed. Bind the preview to the file in this project's plan.
-          const base=v.decks.b.replace(/^(  PROJECT mw_s1_(?:pbe|d3))_k_b$/m,'$1')
+          // D (volume) matches the original file exactly. B (sampling) only
+          // differs in its job suffix. Verify every deck before displaying it.
+          const base=volume?v.decks.d:v.decks.b.replace(/^(  PROJECT mw_s1_(?:pbe|d3))_k_b$/m,'$1')
           const verified=await Promise.all(v.points.map(async t=>
             await digest(v.decks[t.id])===v.inputs_sha256[t.id]))
           const matches=await digest(base)===v.base_input_sha256
           if(!here(c)) return
-          if(!matches||!verified.every(Boolean)) throw Error('三档输入与原始方案摘要不符，请重新预览。')
+          if(!matches||!verified.every(Boolean)) throw Error(group+'输入与原始方案摘要不符，请重新预览。')
         }
         const next=show(title+' · '+group+'预览',gridPreviewHTML(v,k,k?c.p.structures[0]:undefined),{v,result,trigger:button})
         previewConsent(next)
         if(k) next.timer=setTimeout(()=>{
           if(!current(next)) return
-          show('k 点预览已过期',`<div class="stack"><p>请重新核对当前结构和三档网格，再下载或授权运行。</p>
-            <div class="row end">${btn('kpointsPreview','重新预览','reset','primary')}</div></div>`)
+          show(volume?'体积扫描预览已过期':'k 点预览已过期',`<div class="stack"><p>请重新核对当前结构和${volume?'七点设置':'三档网格'}，再下载或授权运行。</p>
+            <div class="row end">${btn(kind+'Preview','重新预览','reset','primary')}</div></div>`)
         },600000)
       }
     })
@@ -379,7 +390,7 @@ function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) 
         const url=URL.createObjectURL(data)
         downloadPath(url,`MolWeave-${kind}-${v.origin?'review':result?'results':'inputs'}.zip`)
         setTimeout(()=>URL.revokeObjectURL(url),30000)
-        toast(result?'本批记录已生成，分享前请检查日志。':(k?'三':'四')+'份输入已生成，未启动 CP2K。')
+        toast(result?'本批记录已生成，分享前请检查日志。':count+'份输入已生成，未启动 CP2K。')
       } catch(error) {
         if(!current(c)) return
         show('本次未下载',`<div class="stack">${warnings([error.message])}
@@ -419,7 +430,7 @@ function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) 
       const c=show(title+' · 本机任务',`<div class="stack">
         <h3 class="row">${icon('spinner')} 串行${group} · ${esc(currentPlan(prior.p).method)}</h3>
         <p tabindex="-1" id="grid-progress"><span id="grid-message" role="status">${resume?'正在查询原任务…':'正在提交本次已授权的计算…'}</span><span id="grid-elapsed"></span></p>
-        <small>整批最多 ${k?15:20} 分钟。请保留本页面，关闭窗口不会请求取消。计算结束后请点「复核${k?' k 点':''}批次」查看记录。</small>
+        <small>整批最多 ${minutes} 分钟。请保留本页面，关闭窗口不会请求取消。计算结束后请点「复核${label}批次」查看记录。</small>
         <div id="grid-cancel-note" role="status"></div>
         <div class="row end"><button id="grid-cancel" class="outline danger" type="button" disabled>请求取消本批</button></div>
       </div>`,{running:true,jobId:prior.jobId,started:prior.started||Date.now(),cancelled:prior.cancelled})
@@ -450,7 +461,7 @@ function experiment({state,api,endpoint,busy,dialog,load,toast,downloadPath},k) 
         if(!current(c)) return
         if(p.id!==c.p.id||p.selected_plan_id!==c.plan_id) throw Error('项目或方案已经改变。')
         load(p,2,true,true)
-        $(k?'.kg-entry':'.cg-entry')?.scrollIntoView({block:'nearest'})
+        $('.'+entry)?.scrollIntoView({block:'nearest'})
         toast(job.message||'任务已结束，请复核批次记录。',job.status!=='success')
       } catch(error) {
         if(!current(c)) return

@@ -2,11 +2,20 @@
 // response to the exact file, source text and plan for a single confirmation.
 import { $, btn, esc, warnings } from './ui.js'
 import { digest, sha } from './precision.js'
+import { releaseRange, supportedFrom } from './releases.js'
 
-const versions=['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0']
+// Preserve the public false/true flags for the original grid and k-point helpers.
+const grid={kind:'grid',collection:'grid_runs',entry:'cg-entry',group:'四点',label:'',count:'四',minutes:20,
+  first:'0.19.0',limit:48,title:'CP2K 网格敏感性',importLabel:'核验结果 ZIP'}
+const sampling={kind:'kpoints',collection:'kpoint_runs',entry:'kg-entry',group:'三档',label:' k 点',count:'三',minutes:15,
+  first:'0.27.0',limit:48,title:'CP2K k 点采样敏感性',importLabel:'核验 k 点 ZIP'}
+const volume={kind:'volume',collection:'volume_runs',entry:'vg-entry',group:'七点',label:'体积扫描',count:'七',minutes:35,
+  first:'0.36.0',limit:80,title:'CP2K 体积扫描',importLabel:'核验体积 ZIP'}
+export const gridSpec=mode=>mode==='volume'?volume:mode===true?sampling:grid
+
 const identifier=s=>typeof s==='string'&&/^[0-9a-f]{32}$/.test(s)
 export function validOrigin(o,k=false) {
-  const supported=k?versions.slice(versions.indexOf('0.27.0')):versions
+  const supported=supportedFrom(gridSpec(k).first)
   return o?.kind==='external'&&sha(o.archive_sha256)&&sha(o.source_sha256)&&identifier(o.run_id)&&
     supported.includes(o.run_version)&&supported.indexOf(o.archive_version)>=supported.indexOf(o.run_version)&&
     typeof o.created_at==='string'&&Number.isFinite(Date.parse(o.created_at))&&
@@ -26,27 +35,28 @@ export function originHTML(v,k=false) {
       <p>原包 SHA-256<br><code>${esc(o.archive_sha256)}</code></p>
       <p>原包声明的结构文本 SHA-256<br><code>${esc(o.source_sha256)}</code></p>
     </details>
-    ${v.source_sha256!==o.source_sha256?`<p class="cg-different">原结构文本摘要不同，已核对${k?'三':'四'}份计算输入完全相同。</p>`:''}
+    ${v.source_sha256!==o.source_sha256?`<p class="cg-different">原结构文本摘要不同，已核对${gridSpec(k).count}份计算输入完全相同。</p>`:''}
     <p>按当前输入和外部日志重建数值，本次未启动 CP2K。复核无法证明外部机器实际运行或来源身份。</p>
   </div>`
 }
 
-export function gridFileError(files) {
+export function gridFileError(files,mode=false) {
+  const {limit}=gridSpec(mode)
   if(files?.length!==1||!files[0]||!/\.zip$/i.test(files[0].name)) return '请选择一个 .zip 原始结果包。'
   if(!Number.isSafeInteger(files[0].size)||files[0].size<=0) return 'ZIP 文件为空，请从原机重新导出成功批次。'
-  if(files[0].size>48*1024*1024) return '单个 ZIP 不能超过 48 MiB。'
+  if(files[0].size>limit*1024*1024) return `单个 ZIP 不能超过 ${limit} MiB。`
   return ''
 }
 function pickerHTML(p,kind,k) {
+  const {first,label,group,limit}=gridSpec(k)
   const plan=p.plans.find(r=>r.id===p.selected_plan_id)
   return `<div class="stack">
     <div><h3>${esc(p.systems[0].name)} · ${esc(plan.method)}</h3>
-      <p>请选择原机用 MolWeave ${k?'0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0 或 0.35.0 导出的 k 点三档成功结果。实空间四点包请用「核验结果 ZIP」。':
-        versions.slice(0,-1).join('、')+' 或 '+versions.at(-1)+' 导出的四点成功结果。'}须与当前项目的晶胞、原子顺序、几何及方案一致。</p>
+      <p>请选择原机用 MolWeave ${releaseRange(first)} 导出的${label}${group}成功结果。${k===true?'实空间四点包请用「核验结果 ZIP」。':''}须与当前项目的晶胞、原子顺序、几何及方案一致。</p>
       <small>仅在本机核验，无需 CP2K。输入包、诊断包和派生复核包均不可导入。日志可能包含原机路径与环境信息。</small>
     </div>
     <div class="row wrap cg-picker">
-      <label>原始结果 ZIP · 最多 48 MiB
+      <label>原始结果 ZIP · 最多 ${limit} MiB
         <input type="file" id="${kind}-import-file" accept=".zip,application/zip" autocomplete="off">
       </label>
       ${btn(kind+'ImportPreview','核验并预览','eye','outline','disabled')}
@@ -57,7 +67,7 @@ function pickerHTML(p,kind,k) {
 const confirmation=(p,kind,k)=>`<div class="cg-consent">
   <small>保存到　${esc(p.name)} · 项目 ${esc(p.id.slice(0,8))}</small>
   <label class="check"><input type="checkbox" id="${kind}-import-consent" autocomplete="off">
-    我已核对来源与${k?'k 点三档':'四点'}数据，同意将这批外部结果单独保存到当前项目。</label>
+    我已核对来源与${gridSpec(k).label}${gridSpec(k).group}数据，同意将这批外部结果单独保存到当前项目。</label>
   <div class="row wrap between"><small>本次预览 10 分钟内有效，关闭后须重新核验。</small>
     ${btn(kind+'ImportSave','保存外部记录','','primary','disabled')}</div>
 </div>`
@@ -85,24 +95,24 @@ async function upload(url,token,plan,file,ticket) {
 }
 
 export function gridImporter({state,api,endpoint,busy,show,current,active,load,toast,gridPlan,validate,reviewHTML},k=false) {
-  const kind=k?'kpoints':'grid',collection=k?'kpoint_runs':'grid_runs',group=k?'k 点三档':'四点'
+  const {kind,collection,entry,count,label,group}=gridSpec(k)
   const consentId='#'+kind+'-import-consent'
   function reset(c,message) {
     c.serial++
     clearTimeout(c.timer)
     c.view=null
-    c.preview.disabled=Boolean(gridFileError(c.input.files))
+    c.preview.disabled=Boolean(gridFileError(c.input.files,k))
     c.panel.innerHTML=message?`<div role="alert" tabindex="-1">${warnings([message])}</div>`:''
   }
   function open(button) {
     const p=state.project
     if(state.step!==2||!gridPlan(p)||!p.systems?.[0]) return
-    const c=show('核验外部'+group+'结果',pickerHTML(p,kind,k),{trigger:button,serial:0})
+    const c=show('核验外部'+label+group+'结果',pickerHTML(p,kind,k),{trigger:button,serial:0})
     c.input=$('#'+kind+'-import-file',c.root)
     c.preview=$('[data-act='+kind+'ImportPreview]',c.root)
     c.panel=$('#'+kind+'-import-panel',c.root)
     c.input.onchange=()=>{
-      if(current(c)) reset(c,gridFileError(c.input.files))
+      if(current(c)) reset(c,gridFileError(c.input.files,k))
     }
     c.input.focus()
   }
@@ -119,7 +129,7 @@ export function gridImporter({state,api,endpoint,busy,show,current,active,load,t
   function submit(button) {
     const c=active(),save=button.dataset.act===kind+'ImportSave'
     if(!current(c)||!c.input||button.disabled||!c.root.contains(button)) return
-    const file=c.input.files[0],problem=gridFileError(c.input.files),v=c.view?.v
+    const file=c.input.files[0],problem=gridFileError(c.input.files,k),v=c.view?.v
     if(problem) return reset(c,problem)
     if(save&&(!v||file!==c.view.file||!$(consentId,c.panel)?.checked))
       return reset(c,'文件或确认状态已变化，请重新核验。')
@@ -128,7 +138,7 @@ export function gridImporter({state,api,endpoint,busy,show,current,active,load,t
     reset(c)
     const serial=c.serial,live=()=>current(c)&&c.serial===serial&&file===c.input.files[0]
     let saved,submitted=false
-    return busy(save?'正在重新核验原包并保存独立记录…':'正在本机核验'+(k?'三':'四')+'份输入、日志和对照数据…',async()=>{
+    return busy(save?'正在重新核验原包并保存独立记录…':'正在本机核验'+count+'份输入、日志和对照数据…',async()=>{
       try {
         const [archive,source]=await Promise.all([fileDigest(file),digest(c.p.systems[0].text)])
         if(!live()) return
@@ -152,8 +162,8 @@ export function gridImporter({state,api,endpoint,busy,show,current,active,load,t
         if(p.id!==c.p.id||p.selected_plan_id!==c.plan_id||rows?.length!==1||rows[0].plan_id!==c.plan_id||
           rows[0].status!=='success'||!sameGridOrigin(v.origin,rows[0].origin,k)) throw Error('无法核对本机项目中的新记录。')
         load(p,2,true,true)
-        saved=$(`${k?'.kg-entry':'.cg-entry'} [data-${kind}-id="${id}"]`)
-        toast('已单独保存外部记录，可点「复核'+(k?' k 点':'')+'批次」查看并下载。')
+        saved=$(`.${entry} [data-${kind}-id="${id}"]`)
+        toast('已单独保存外部记录，可点「复核'+label+'批次」查看并下载。')
       } catch(error) {
         if(!live()) return
         const hint=save&&submitted&&!error.refused?'保存状态待核对。请先重新打开项目查看批次，避免重复保存。':
