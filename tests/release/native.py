@@ -548,6 +548,10 @@ def exercise(root, version, xtb_python):
             import openalex_privacy
 
             openalex_privacy.check(second, reading, archive_for)
+        if series >= (0, 9):
+            import trajectory
+
+            measured = trajectory.exercise(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -569,6 +573,8 @@ def exercise(root, version, xtb_python):
                 assert third.credits == first.credits
                 alpb.restored(third, pairs, archive_for)
                 print("Standalone software citations and separate paper exports verified")
+            if series >= (0, 9):
+                trajectory.restored(third, measured, archive_for)
             if xtb_python:
                 check_export(third, restored, batch, relax)
             if batch and xtb_python:

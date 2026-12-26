@@ -132,6 +132,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "distance.cjs",
         "alpb.cjs",
         "openalex.cjs",
+        "trajectory.cjs",
         "referrer.cjs",
         "browser.cjs",
         "workflows.cjs",
@@ -149,6 +150,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ALPB": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_OPENALEX": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_TRAJECTORY": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

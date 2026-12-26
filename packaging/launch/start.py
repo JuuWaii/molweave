@@ -217,6 +217,7 @@ def check():
         literature.preview_search,
         compute.capabilities,
         ensemble.analyze_trajectory,
+        ensemble.measure_trajectory,
         ensemble.run_calculation,
         literature.review_reference,
         literature.search_literature,
