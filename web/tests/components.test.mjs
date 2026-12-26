@@ -1915,3 +1915,82 @@ test('late grid preview cannot survive a project switch, navigate away or reuse 
   ui.actions.gridRun({dataset:{act:'gridRun'}})
   assert.deepEqual(requests,[['/cp2k/grid/preview',{plan_id:project.selected_plan_id}]])
 })
+
+import { gridFileError, sameGridOrigin, validOrigin } from '../assets/grid-import.js'
+import { importReviewHTML, validImportPreview } from '../assets/grid.js'
+
+function receivingGrid() {
+  const {project,preview,result}=gridCase()
+  const origin={kind:'external',archive_sha256:'f'.repeat(64),source_sha256:'e'.repeat(64),
+    archive_version:'0.20.0',run_version:'0.19.0',cp2k_version:'2025.1',
+    run_id:'d'.repeat(32),created_at:'2026-01-10T10:04:00.000+00:00'}
+  const points=result.points.map(t=>({...t,energy_eh_printed:'-8.0000010000000',scf_steps:12}))
+  const {cell,elements,system_name,preview_id}=preview
+  const view={...result,points,origin,d3:false,system_name,cell,elements,preview_id}
+  for(const k of ['snapshot_id','created_at','run_id']) delete view[k]
+  return {project,origin,view,record:{...result,origin,points}}
+}
+test('CP2K import guards a single original ZIP of at most 48 MiB before reading bytes',()=>{
+  const file={name:'test.X.ZIP',size:48*1024**2}
+  assert.equal(gridFileError([file]),'')
+  for(const files of [null,[],[file,file],[{...file,name:'x.zip.exe'}],[{...file,size:0}],[{...file,size:file.size+1}]])
+    assert.ok(gridFileError(files))
+})
+test('CP2K origin pairs native archive and run versions with two distinct digests',()=>{
+  const {origin:o}=receivingGrid()
+  assert.ok(validOrigin(o))
+  assert.ok(validOrigin({...o,archive_version:'0.19.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.20.0'}))
+  assert.ok(sameGridOrigin({...o},o))
+  for(const k of Object.keys(o)){
+    const missing={...o}
+    delete missing[k]
+    assert.ok(!validOrigin(missing))
+    assert.ok(!sameGridOrigin(o,missing))
+  }
+  for(const patch of [{archive_version:'0.19.0',run_version:'0.20.0'},{kind:'local'},
+    {run_version:'0.18.0'},{run_id:'<a>'},{source_sha256:' '},{archive_sha256:'bad'},{created_at:'x'},
+    {cp2k_version:'<a>'},{cp2k_version:2025.1},{cp2k_version:'1'.repeat(25)}])
+    assert.equal(validOrigin({...o,...patch}),false)
+})
+test('CP2K import preview requires ordered crystal, plan, four reconstructed rows and the chosen raw archive',()=>{
+  const {project:p,origin,view:v}=receivingGrid()
+  const good=patch=>validImportPreview(p,{...v,...patch},origin.archive_sha256)
+  assert.ok(good({}))
+  assert.ok(!validImportPreview(p,v,'3'.repeat(64)))
+  for(const patch of [{origin:null},{preview_id:'x'},{preview_id:'x'.repeat(33)},{created_at:origin.created_at},
+    {run_id:origin.run_id},{snapshot_id:'a'.repeat(32)},{plan_id:'cp2k-pbe-d3'},{system_name:'other'},
+    {cell:undefined},{cell:v.cell.toReversed()},{elements:v.elements.toReversed()},{d3:true},{d3:undefined},
+    {system_id:'s2'},{status:'cancelled'},{max_scf:100},{eps_scf:1e-4},{points:v.points.slice(1)},{comparisons:v.comparisons.toReversed()}])
+    assert.ok(!good(patch))
+  for(const patch of [{status:'failed'},{scf_steps:undefined},{energy_eh_printed:undefined},{energy_eh:Infinity}])
+    assert.ok(!good({points:[...v.points.slice(0,3),{...v.points[3],...patch}]}))
+  for(const existing of [{id:origin.run_id},{origin},{origin:{...origin,run_id:'2'.repeat(32)}}]){
+    const blocked={...p,grid_runs:[{...p.grid_runs[0],...existing}]}
+    assert.ok(!validImportPreview(blocked,v,origin.archive_sha256))
+  }
+  const html=importReviewHTML({...v,system_name:'<script>test</script>'})
+  assert.match(html,/尚未保存/)
+  assert.match(html,/原结构文本摘要不同/)
+  assert.match(html,/无法证明/)
+  assert.ok(html.includes(origin.archive_sha256)&&html.includes(origin.source_sha256)&&html.includes(v.source_sha256))
+  assert.doesNotMatch(html,/gridDownload|gridRun|<script>/)
+  assert.doesNotMatch(importReviewHTML({...v,source_sha256:origin.source_sha256}),/原结构文本摘要不同/)
+})
+test('CP2K record cannot switch between native and reviewed downloads or lose origin after reopen',()=>{
+  const {project:p,record:v,origin}=receivingGrid()
+  assert.match(gridEntry(p),/核验结果 ZIP/)
+  assert.match(gridEntry(p),/本机运行/)
+  assert.ok(!validGridResult(p,v,v.run_id))
+  p.grid_runs[0].origin=origin
+  assert.ok(validGridResult(p,v,v.run_id))
+  assert.match(gridEntry(p),/外部导入 · 待复核/)
+  assert.ok(gridEntry(p).includes(origin.archive_sha256.slice(0,12)))
+  assert.doesNotMatch(gridEntry(p),/本机运行/)
+  for(const change of [undefined,null,{...origin,run_id:v.run_id},{...origin,archive_sha256:'2'.repeat(64)},
+    {...origin,archive_version:'0.19.0'},{...origin,cp2k_version:'2025.2'},{...origin,source_sha256:v.source_sha256}])
+    assert.ok(!validGridResult(p,{...v,origin:change},v.run_id))
+  assert.match(gridResultHTML(v),/不可再次导入/)
+  assert.match(gridResultHTML(v),/下载复核 ZIP/)
+  assert.doesNotMatch(gridResultHTML(v),/下载结果 ZIP/)
+})

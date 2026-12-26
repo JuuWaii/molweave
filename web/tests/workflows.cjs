@@ -30,7 +30,9 @@ async function check(type,base,boot) {
   const failures=[],writes=[]
   page.on('pageerror',e=>failures.push(e.message))
   page.on('request',req=>{
-    if(req.method()==='POST') writes.push({path:new URL(req.url()).pathname,body:req.postDataJSON()})
+    if(req.method()!=='POST') return
+    const body=req.headers()['content-type']==='application/zip'?{binary:true}:req.postDataJSON()
+    writes.push({path:new URL(req.url()).pathname,body})
   })
   await page.route('**/*',route=>{
     if(new URL(route.request().url()).origin===base) return route.continue()
@@ -328,8 +330,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
-    if(env.MW_WEB_GRID==='1') {
-      await require('./grid.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})
+    if(env.MW_WEB_GRID==='1'||env.MW_WEB_GRID_IMPORT==='1') {
+      const checkGrid=env.MW_WEB_GRID_IMPORT==='1'?require('./grid-import.cjs'):require('./grid.cjs')
+      await checkGrid({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return

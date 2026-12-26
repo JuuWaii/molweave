@@ -1,6 +1,7 @@
 // CP2K grid checks stay separate from the main calculation and its figures.
 import { $, btn, esc, icon, warnings } from './ui.js'
 import { sha, digest } from './precision.js'
+import { gridImporter, originHTML, sameGridOrigin, validOrigin } from './grid-import.js'
 
 const route='/cp2k/grid/'
 const points=[['a',500,60],['b',650,60],['c',500,80],['d',650,80]]
@@ -43,15 +44,19 @@ function validGrid(p,v) {
       return point?.id===id&&point.cutoff_ry===c&&point.rel_cutoff_ry===r
     }))
 }
-export function validGridPreview(p,v) {
-  return validGrid(p,v)&&key(v.preview_id)&&v.system_id==='s1'&&v.system_name===p.systems[0].name&&
+function validSetup(p,v) {
+  return validGrid(p,v)&&key(v.preview_id)&&v.system_name===p.systems[0].name&&
+    (v.system_id===undefined||v.system_id==='s1')&&
     (v.d3===undefined||v.d3===(v.plan_id==='cp2k-pbe-d3'))&&
     (v.charge===undefined||v.charge===0)&&(v.multiplicity===undefined||v.multiplicity===1)&&
     (v.elements===undefined||Array.isArray(v.elements)&&v.elements.length===v.atom_count&&
       v.elements.every((el,i)=>el===p.structures[0].atoms[i].element))&&
-    v.timeout===1200&&v.point_timeout===300&&typeof v.ready==='boolean'&&typeof v.detail==='string'&&
     Array.isArray(v.cell)&&v.cell.length===3&&v.cell.every((row,i)=>triple(row)&&
       row.every((n,j)=>p.structures[0].cell?.[i]?.[j]===n))
+}
+export function validGridPreview(p,v) {
+  return validSetup(p,v)&&v.origin===undefined&&v.system_id==='s1'&&
+    v.timeout===1200&&v.point_timeout===300&&typeof v.ready==='boolean'&&typeof v.detail==='string'
 }
 function validPoint(t) {
   if(t.status!=='success')
@@ -66,8 +71,20 @@ export function validGridResult(p,v,id) {
   const records=gridRuns(p).filter(r=>r.id===id)
   if(!validGrid(p,v)||records.length!==1||v.run_id!==id||!key(v.snapshot_id)||
      records[0].created_at!==v.created_at||records[0].status!==v.status||
-     !['success','failed','cancelled'].includes(v.status)||!Array.isArray(v.comparisons)||
-     !v.points.every(validPoint)) return false
+     !sameGridOrigin(records[0].origin,v.origin)||v.origin?.run_id===id) return false
+  return validSummary(p,v)
+}
+export function validImportPreview(p,v,archive) {
+  return validSetup(p,v)&&/^[A-Za-z0-9_-]{32}$/.test(v.preview_id)&&
+    (v.max_scf===undefined||v.max_scf===120)&&(v.eps_scf===undefined||v.eps_scf===1e-7)&&
+    typeof v.d3==='boolean'&&Array.isArray(v.elements)&&validOrigin(v.origin)&&v.origin.archive_sha256===archive&&
+    v.run_id===undefined&&v.snapshot_id===undefined&&v.created_at===undefined&&
+    !gridRuns(p).some(r=>r.id===v.origin.run_id||r.origin?.run_id===v.origin.run_id||r.origin?.archive_sha256===archive)&&
+    validSummary(p,v)
+}
+function validSummary(p,v) {
+  if(!['success','failed','cancelled'].includes(v.status)||!Array.isArray(v.comparisons)||!v.points.every(validPoint)) return false
+  if(v.origin&&(v.status!=='success'||v.points.some(t=>!t.energy_eh_printed||!t.scf_steps))) return false
   if(v.status!=='success') {
     const end=v.points.findIndex(t=>t.status!=='success')
     return v.comparisons.length===0&&v.points[end]?.status===v.status&&v.points.slice(end+1).every(t=>t.status==='skipped')
@@ -83,31 +100,46 @@ export function validGridResult(p,v,id) {
 
 function runRow(r) {
   const hint=({success:'待复核',failed:'未完成',cancelled:'已取消'})[r.status]||'待核'
+  const native=r.origin===undefined
   return `<div class="row wrap between cg-run">
-    <div><strong>${esc(time(r.created_at))} · ${esc(hint)}</strong><small>批次 ${esc(r.id)}</small></div>
+    <div><strong>${native?'本机运行':'外部导入'} · ${esc(hint)}</strong>
+      ${validOrigin(r.origin)?`<small>原包 ${esc(r.origin.archive_version)} · SHA-256 ${esc(r.origin.archive_sha256.slice(0,12))}…</small>`:''}
+      <small>${esc(time(r.created_at))} · ${native?'批次':'本地记录'} ${esc(r.id)}</small></div>
     ${btn('gridResult','复核批次','eye','text',`data-grid-id="${esc(r.id)}" aria-haspopup="dialog"`)}</div>`
 }
 export function gridEntry(p) {
   if(!gridPlan(p)) return ''
   const runs=gridRuns(p)
   return `<section class="cg-entry" aria-label="CP2K 网格敏感性" tabindex="-1">
-    <div class="row wrap between"><h3>CP2K 网格敏感性</h3>${btn('gridPreview','预览四点','layers','outline','aria-haspopup="dialog"')}</div>
-    <p>用同一晶胞做四次能量与力单点，分别检查两个网格截断参数。未配置 CP2K 也能下载输入。</p>
+    <div class="row wrap between"><h3>CP2K 网格敏感性</h3>
+      <div class="row wrap cg-actions">${btn('gridPreview','预览四点','layers','outline','aria-haspopup="dialog"')}
+        ${btn('gridImport','核验结果 ZIP','upload','outline','aria-haspopup="dialog"')}</div></div>
+    <p>用同一晶胞做四次能量与力单点，分别检查两个网格截断参数。未配置 CP2K 也能下载输入或核验其他机器的四点结果。</p>
     <small>仅限非磁性、非金属的三维体相小晶胞，最多 32 个原子。实验批次单独保存。</small>
     ${runs.length?`<div class="cg-history"><b>本方案批次记录（${runs.length}）</b>${runRow(runs[0])}
       ${runs.length>1?`<details><summary>较早批次（${runs.length-1}）</summary>${runs.slice(1).map(runRow).join('')}</details>`:''}</div>`:''}
   </section>`
 }
 const constraints='仅比较这四组网格，不能据此认定普遍收敛、材料稳定性或机理。轨道基组完备性、k 点和 SCF 收敛要分别检验。'
-function setup(v) {
+function positions(v,structure) {
+  const atoms=structure?.atoms
+  if(!atoms||atoms.length!==v.atom_count||!atoms.every(a=>triple([a.x,a.y,a.z]))) return ''
+  return `<table class="cg-atoms"><caption>当前项目 · 笛卡尔坐标 / Å</caption>
+    <thead><tr><th scope="col">原子</th>${['x','y','z'].map(k=>`<th scope="col">${k}</th>`).join('')}</tr></thead>
+    <tbody>${atoms.map((a,i)=>`<tr><th scope="row">${esc(a.element)}${i+1}</th>
+      ${[a.x,a.y,a.z].map(n=>`<td>${n}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+}
+function setup(v,structure) {
+  const cell=structure?.cell||v.cell
   return `<div class="cg-setup">
     <strong>${esc(v.method)} · ${esc(v.basis)}</strong>
     <span>${v.atom_count} 个原子　${label(v.volume_a3)} Å³　k 点 ${v.k_mesh.join(' × ')}</span>
-    <details><summary>固定条件与来源</summary>
+    <details><summary>${structure?'晶胞、坐标、固定条件与来源':'固定条件与来源'}</summary>
       <p>中性单重态，假设非金属、非磁性、整数占据。保持晶胞、几何、原子顺序、泛函及色散设置、轨道基组、赝势、k 点和 SCF 设置不变。只做 ENERGY_FORCE，不松弛原子。</p>
-      ${v.cell?`<b>晶格矢量 / Å</b>${v.cell.map((line,i)=>`<div>${'abc'[i]}　${line.join('　')}</div>`).join('')}`:''}
+      ${Array.isArray(cell)&&cell.length===3&&cell.every(triple)?`<b>晶格矢量 / Å</b>${cell.map((line,i)=>`<div>${'abc'[i]}　${line.join('　')}</div>`).join('')}`:''}
+      ${positions(v,structure)}
       ${positive(v.max_scf)&&Number.isFinite(v.eps_scf)?`<div>MAX_SCF　${v.max_scf}　 EPS_SCF　${v.eps_scf}</div>`:''}
-      <small>来源 SHA-256　${esc(v.source_sha256)}</small>
+      <small>当前结构文本 SHA-256　${esc(v.source_sha256)}</small>
     </details>
   </div>`
 }
@@ -195,17 +227,27 @@ function precision(v) {
       <br>最大力差 ${r.max_force_delta_ev_a} eV/Å（${esc(r.element)}${r.atom}）</p>`).join('')}
   </details>`
 }
-export function gridResultHTML(v) {
-  const ok=v.status==='success'
+export function importReviewHTML(v,structure) {
+  return `<div class="cg-verified" tabindex="-1"><h3>四点核验通过 · 尚未保存</h3>
+    ${originHTML(v)}</div>
+    <div><b>${esc(v.system_name)} · D3 ${v.d3?'开启':'关闭'}</b>
+      <small>原子顺序　${esc(v.elements.join(' · '))}</small>${setup(v,structure)}</div>
+    <div>${matrix(v,true)}${precision(v)}
+      <details class="cg-raw"><summary>查看能量与力差</summary>${comparisons(v)}</details></div>
+    ${warnings(v.warnings)}`
+}
+export function gridResultHTML(v,structure) {
+  const ok=v.status==='success',external=Boolean(v.origin)
   return `<div class="cg-result stack">
     <div><h3>${ok?'四点复核通过':v.status==='cancelled'?'批次已取消':'批次未完成'} · ${esc(time(v.created_at))}</h3>
-      <small>批次 ${esc(v.run_id)} · 与主单点分开记录</small>${setup(v)}</div>
+      <small>${external?'本地记录':'本机运行 · 批次'} ${esc(v.run_id)} · 与主单点分开记录</small>
+      ${external?originHTML(v):''}${setup(v,external?structure:null)}</div>
     ${ok?comparisons(v):warnings([v.message,'本批没有通过完整四点核验，不提供差值。请检查逐点信息与诊断文件。'])}
     ${warnings(v.warnings)}
     <div>${matrix(v,true)}${precision(v)}</div>
-    <div class="cg-input row wrap between"><div><b>${ok?'下载本批实验记录':'下载本批诊断记录'}</b>
-      <small>ZIP 含结构、输入、已有输出与运行记录${ok?'、对照表、逐原子力差和 SVG 图':''}。日志可能包含本机路径与环境信息，分享前请检查。</small>
-      </div>${btn('gridDownload',ok?'下载结果 ZIP':'下载诊断 ZIP','download','outline')}</div>
+    <div class="cg-input row wrap between"><div><b>${external?'派生复核包 · 不可再次导入':ok?'下载本批实验记录':'下载本批诊断记录'}</b>
+      <small>${external?'换机时请保留原机导出的结果包。':''}ZIP 含结构、输入、已有输出与运行记录${ok?'、对照表、逐原子力差和 SVG 图':''}。日志可能包含路径与环境信息，分享前请检查。</small>
+      </div>${btn('gridDownload',external?'下载复核 ZIP':ok?'下载结果 ZIP':'下载诊断 ZIP','download','outline')}</div>
   </div>`
 }
 
@@ -215,7 +257,7 @@ function validJob(p,job,id) {
 const problem='无法核对当前方案、晶胞或四点数据，请重新打开项目检查。'
 export function gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath}) {
   let active,revision=0
-  function destroy() {active=null;revision++}
+  function destroy() {clearTimeout(active?.timer);active=null;revision++}
   const here=c=>c&&c.version===revision&&state.project===c.p&&c.plan_id===c.p.selected_plan_id&&state.step===2
   const current=c=>here(c)&&active===c&&c.root?.isConnected
   const context=()=>({p:state.project,plan_id:state.project.selected_plan_id,version:revision})
@@ -245,7 +287,7 @@ export function gridController({state,api,endpoint,busy,dialog,load,toast,downlo
       if(source!==v.source_sha256) throw Error(problem)
       if(result) {
         if(!validGridResult(c.p,v,run_id)) throw Error(problem)
-        show('CP2K 网格敏感性 · 批次记录',gridResultHTML(v),{v,result,trigger:button})
+        show('CP2K 网格敏感性 · 批次记录',gridResultHTML(v,c.p.structures[0]),{v,result,trigger:button})
       } else {
         if(!validGridPreview(c.p,v)) throw Error(problem)
         const next=show('CP2K 网格敏感性 · 四点预览',gridPreviewHTML(v),{v,result,trigger:button})
@@ -266,7 +308,7 @@ export function gridController({state,api,endpoint,busy,dialog,load,toast,downlo
         if(!current(c)) return
         if(head.join(',')!=='80,75,3,4') throw Error('未收到有效的 ZIP 文件。')
         const url=URL.createObjectURL(data)
-        downloadPath(url,result?'MolWeave-grid-results.zip':'MolWeave-grid-inputs.zip')
+        downloadPath(url,v.origin?'MolWeave-grid-review.zip':result?'MolWeave-grid-results.zip':'MolWeave-grid-inputs.zip')
         setTimeout(()=>URL.revokeObjectURL(url),30000)
         toast(result?'本批记录已生成，分享前请检查日志。':'四份输入已生成，未启动 CP2K。')
       } catch(error) {
@@ -357,6 +399,8 @@ export function gridController({state,api,endpoint,busy,dialog,load,toast,downlo
     })
   }
   return {destroy,get trigger(){return active?.trigger},get running(){return Boolean(active?.running)},actions:{
+    ...gridImporter({state,api,endpoint,busy,show,current,active:()=>active,load,toast,gridPlan,
+      validate:validImportPreview,reviewHTML:importReviewHTML}),
     gridPreview:read,gridResult:read,gridInputs:download,gridDownload:download,gridRun:run,gridResume:run
   }}
 }

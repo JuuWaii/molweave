@@ -181,6 +181,37 @@ def synthetic_grid():
             yield
 
 
+def grid_package():
+    """Generate the independent source in the portable runtime, without a test HTTP client."""
+    from molweave import grid, grid_files, workflow
+    from molweave.consent import Previews
+    from molweave.examples import EXAMPLES
+    from molweave.models import NewProject, PlanChoice
+    from molweave.storage import Store
+
+    sys.addaudithook(block_remote)
+    assert os.getenv("MW_WEB_GRID") == "1"
+    with TemporaryDirectory(prefix="source-") as tmp, synthetic_grid():
+        store = Store(Path(tmp))
+        example = next(item for item in EXAMPLES if item["name"] == "晶体硅")
+        spec = NewProject.model_validate({k: v for k, v in example.items() if k != "description"})
+        # A distinct POSCAR title changes only the source text digest, not the four decks.
+        spec.systems[0].text = "SYNTHETIC TEST ONLY " + spec.systems[0].text
+        project = workflow.create(store, spec)
+        plan = "cp2k-pbe-d3"
+        workflow.select(store, project, PlanChoice(plan_id=plan))
+        previews = Previews()
+        view, fingerprint, _ = grid.preview(store, project, grid.Choice(plan_id=plan))
+        key = previews.issue(grid.KIND, project, grid._binding(view, fingerprint))["preview_id"]
+        request = grid.Run(plan_id=plan, preview_id=key, consent=True)
+        experiment = grid.authorize(store, project, request, previews)
+        success = grid.run(store, project, experiment)
+        assert success
+        query = grid.Result(plan_id=plan, run_id=project["grid_runs"][0]["id"])
+        view, source, data, provenance, _ = grid._read(store, project, query)
+        return grid_files.archive(source, data, view, provenance)
+
+
 def serve():
     sys.addaudithook(block_remote)
     if os.getenv("MW_WEB_CSL") == "1":

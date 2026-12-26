@@ -1496,6 +1496,21 @@ dialog.checklist-modal {width:min(1020px,95vw)}
 .cg-shortcut {margin-bottom:18px;background:var(--aqua);color:var(--active);border-radius:10px;padding:12px 17px}
 dialog.cg-modal {width:min(700px,95vw)}
 .cg-modal .modal-body {padding:18px 24px}
+.cg-actions button {flex:1 0 auto}
+.cg-picker {align-items:flex-end;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.cg-picker label {flex:1 1 260px}
+.cg-picker input {margin-top:5px}
+.cg-verified h3 {color:var(--active)}
+.cg-origin {font-size:13px;background:var(--bg);border-left:3px solid var(--teal);border-radius:5px;padding:10px 14px;margin-block:8px}
+.cg-origin strong,.cg-origin summary {color:var(--active)}
+.cg-origin summary {padding-block:4px}
+.cg-origin p,.cg-origin div {margin-top:4px}
+.cg-origin p {font-size:13px}
+.cg-origin code {font-size:12px;word-break:break-all}
+.cg-different {color:var(--warning)}
+#grid-import-panel:empty {display:none}
+#grid-import-panel .cg-consent {border-top:1px solid var(--line);padding-top:10px}
+#grid-import-panel .cg-consent label {padding-block:4px 10px}
 .cg-setup,.cg-consent {display:grid;gap:7px}
 .cg-setup {font-size:13px;color:var(--body);margin-top:5px}
 .cg-setup strong,.cg-setup b {color:var(--ink)}
@@ -1507,6 +1522,10 @@ dialog.cg-modal {width:min(700px,95vw)}
 .cg-modal caption {text-align:left;font-size:15px;font-weight:600;padding-bottom:8px}
 .cg-modal th {font-weight:550}
 .cg-modal thead {color:var(--body);font-size:13px}
+.cg-atoms {margin-block:10px;text-align:right;border-collapse:collapse}
+.cg-atoms td,.cg-atoms th {font-size:12px;padding:4px;border-bottom:1px solid var(--edge)}
+.cg-atoms th:first-child {width:18%;text-align:left}
+.cg-atoms caption {font-size:13px}
 .cg-matrix {border-collapse:separate;border-radius:10px;overflow:hidden;outline:1px solid var(--line)}
 .cg-matrix th {background:var(--bg);padding:5px}
 .cg-matrix thead tr:first-child th:first-child {width:24%}
