@@ -118,7 +118,7 @@ def _model(project: dict) -> Context:
     return c
 
 
-def _scope(c: Context):
+def _environment(c: Context):
     if c.has(
         BULK_MODEL + r"|(?<!非)周期|晶胞|晶体|晶格|电极|薄层|固态|表面|界面|声子|能带|"
         r"(?<!non-)(?<!non )\bperiodic|\b(?:pbc|slab|phonon|crystal|solid.state|surface|interface)\b|"
@@ -141,6 +141,10 @@ def _scope(c: Context):
         all_text=True,
     ):
         raise ValueError("RKS 单点要求闭壳层基态单重态，偶数电子本身不能确认真实电子态。")
+
+
+def _scope(c: Context):
+    _environment(c)
     if c.has(
         r"自由能|热力学|热化学|焓变|熵变|结合能|配位能|相互作用能|解离|反平衡|配位数|分布函数|"
         r"过渡态|反应|能垒|势垒|鞍点|扫描|速率|动力学|迁移|电导|输运|扩散|"
@@ -164,8 +168,7 @@ def _scope(c: Context):
         raise ValueError("请明确目标，例如气相单锂含氧簇的固定几何单点复算。")
 
 
-def li_pbe0_plan(project: dict) -> dict:
-    """Return a fresh, optional plan. No selection, authorization or run is implied."""
+def _composition(project: dict):
     c = _model(project)
     atoms = c.systems[0]["atoms"]
     counts = Counter(a["element"] for a in atoms)
@@ -182,6 +185,12 @@ def li_pbe0_plan(project: dict) -> dict:
         Li=1, C=6, H=14, O=3
     ):
         raise ValueError("二甘醇二甲醚与单锂簇需核实 C₆H₁₄O₃ 与 1 个 Li 的组成。")
+    return c, atoms, electrons
+
+
+def li_pbe0_plan(project: dict) -> dict:
+    """Return a fresh, optional plan. No selection, authorization or run is implied."""
+    c, atoms, electrons = _composition(project)
     _scope(c)
     _contacts(atoms)
     plan = c.plan(
