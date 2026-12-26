@@ -52,7 +52,7 @@ export function validChild(p,source,row,planId) {
       ['id','title','method','basis','ready','cost'].every(k=>x?.[k]===row.plans[i][k]))&&
     ['files','figures'].every(k=>Array.isArray(p[k])&&p[k].every(f=>
       !f?.run_id&&(f?.scope==='structure'||(planId&&f?.scope==='plan'))))&&
-    !p.grid_runs?.length&&!p.kpoint_runs?.length&&
+    !p.grid_runs?.length&&!p.kpoint_runs?.length&&!p.geometry_views?.length&&
     ['results','curated','search_history','selected_literature_ids','selected_bibliography_ids']
       .every(k=>Array.isArray(p[k])&&!p[k].length)
 }

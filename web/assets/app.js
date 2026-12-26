@@ -1,5 +1,6 @@
 import { referenceTrace } from './trace.js'
 import { differenceController, differenceNotice } from './difference.js'
+import { geometryController } from './geometry-view.js'
 import { gridController } from './grid.js'
 import { questionController } from './questions.js'
 import { checklistController } from './checklist.js'
@@ -62,6 +63,7 @@ const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,to
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
+const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
@@ -126,9 +128,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(questionsUI.trigger||gridUI.trigger||traceUI.trigger||differenceUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||traceUI.trigger||differenceUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
   traceUI.destroy()
@@ -254,14 +257,14 @@ function keepSelection(p,merged=false) {
   state.project=p
   state.archive=null
 }
-function load(p,step,keep=false,retain=false) {
+function load(p,step,keep=false,retain=false,figure=initialFigure(p)) {
   questionsUI.onProject(p.id)
   const pending=retain?state.search:null
   const target=step===1&&state.draftOrigin?.planId
   if(!retain) resetDiscovery()
   Object.assign(state,{project:p,step,draftOrigin:null,active:0,dirty:false,example:false,archive:null,
     focus:Math.max(0,p.plans.findIndex(x=>x.id===(target||p.selected_plan_id))),
-    undo:null,draft:draftFrom(p),search:resetSearch(p),figure:initialFigure(p),job:null})
+    undo:null,draft:draftFrom(p),search:resetSearch(p),figure,job:null})
   if(pending) {
     state.search=pending
     keepSelection(p)
@@ -602,6 +605,7 @@ async function act(button) {
   const sys=draft?.systems[active]
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
+  if(Object.hasOwn(geometryUI.actions,action)) return geometryUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(questionsUI.actions,action)) return questionsUI.actions[action](button)
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)

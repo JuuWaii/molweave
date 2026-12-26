@@ -3,7 +3,7 @@
 import { $, btn, esc, warnings } from './ui.js'
 import { digest, sha } from './precision.js'
 
-const versions=['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0']
+const versions=['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0']
 const identifier=s=>typeof s==='string'&&/^[0-9a-f]{32}$/.test(s)
 export function validOrigin(o,k=false) {
   const supported=k?versions.slice(versions.indexOf('0.27.0')):versions
@@ -41,7 +41,7 @@ function pickerHTML(p,kind,k) {
   const plan=p.plans.find(r=>r.id===p.selected_plan_id)
   return `<div class="stack">
     <div><h3>${esc(p.systems[0].name)} · ${esc(plan.method)}</h3>
-      <p>请选择原机用 MolWeave ${k?'0.27.0 或 0.28.0 导出的 k 点三档成功结果。实空间四点包请用「核验结果 ZIP」。':
+      <p>请选择原机用 MolWeave ${k?'0.27.0、0.28.0 或 0.29.0 导出的 k 点三档成功结果。实空间四点包请用「核验结果 ZIP」。':
         versions.slice(0,-1).join('、')+' 或 '+versions.at(-1)+' 导出的四点成功结果。'}须与当前项目的晶胞、原子顺序、几何及方案一致。</p>
       <small>仅在本机核验，无需 CP2K。输入包、诊断包和派生复核包均不可导入。日志可能包含原机路径与环境信息。</small>
     </div>

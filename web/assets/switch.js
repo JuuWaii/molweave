@@ -16,7 +16,11 @@ export function switchPrompt(p,target,view,dirty) {
   const samples=counts.kpoint_runs??p.kpoint_runs?.length??0
   if(!Number.isSafeInteger(samples)||samples<0||samples!==(p.kpoint_runs?.length||0)||samples&&!view.requires_confirmation)
     throw Error('k 点采样记录与当前项目不一致，请重新打开项目再更换方案。')
+  const drawings=counts.geometry_views??p.geometry_views?.length??0
+  if(!Number.isSafeInteger(drawings)||drawings<0||drawings!==(p.geometry_views?.length||0)||drawings&&!view.requires_confirmation)
+    throw Error('构型图记录与当前项目不一致，请重新打开项目再更换方案。')
   const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
+  if(drawings) affected.push(`计算构型出图 ${drawings} 次（含图件、坐标和脚本）`)
   if(grids) affected.push(`CP2K 网格实验 ${grids} 批（含原始输入和输出）`)
   if(samples) affected.push(`CP2K k 点采样 ${samples} 批（含原始输入和输出）`)
   return `<div class="stack plan-switch">

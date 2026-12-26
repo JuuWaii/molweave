@@ -2016,3 +2016,37 @@ dialog.questions-modal {width:min(902px,95vw)}
   .questions-modal .outline {padding:9px 11px;font-size:13px}
   #questions-confirm .end {flex-direction:column;align-items:stretch}
 }
+
+/* Calculated geometry belongs to one run, independently of the input viewer. */
+.geometry-entry,.geometry-saved {margin:12px 0;background:var(--bg);border-radius:10px;padding:12px 14px}
+.geometry-entry {border-left:3px solid var(--teal)}
+.geometry-entry .outline {min-height:36px;padding:7px 12px;font-size:13px;color:var(--active)}
+.geometry-entry small,.geometry-saved small {margin-top:3px}
+.geometry-entry summary,.geometry-saved summary,#geometry-body summary {font-size:13px;color:var(--active)}
+.geometry-entry details,.geometry-saved details {margin-top:10px}
+.geometry-entry details button {padding:7px 8px;text-align:left;width:100%;justify-content:flex-start;font-size:13px}
+.geometry-entry details button[aria-pressed=true] {background:var(--aqua);color:var(--active)}
+.geometry-count {white-space:nowrap}
+.geometry-saved .geometry-links {margin:10px 0;gap:9px 16px}
+.geometry-saved .geometry-metrics {background:var(--paper);margin:10px 0}
+.geometry-modal:not(.wide) {width:min(720px,95vw)}
+#geometry-work {grid-template-columns:minmax(0,1fr);gap:12px}
+#geometry-work .geometry-options {display:flex;align-items:end;gap:12px}
+.geometry-options label {flex:1}
+.geometry-options select {max-width:100%;text-overflow:ellipsis}
+#geometry-error {color:var(--warning)}
+#geometry-body:empty,#geometry-error:empty,.geometry-modal [data-act=saveImage] {display:none}
+#geometry-body .batch-view>small,#geometry-body textarea {margin-top:10px}
+.geometry-metrics {display:flex;gap:12px;flex-wrap:wrap;padding:12px;border-radius:10px;background:var(--bg);font-size:13px}
+.geometry-metrics>div {flex:1 1 150px}
+.geometry-metrics dt {color:var(--dim)}
+.geometry-metrics dd {margin:4px 0 0;font-weight:600}
+.geometry-save {border-top:1px solid var(--line);padding-top:12px}
+.geometry-save .check {align-items:flex-start}
+.geometry-save .check input {margin-top:3px}
+@media(max-width:670px){
+  #geometry-work .geometry-options {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+  .geometry-modal .scene:not(.expanded) {min-height:0;height:clamp(260px,34dvh,330px)}
+  .geometry-entry,.geometry-saved {padding:10px}
+  .geometry-entry .outline {flex:auto}
+}

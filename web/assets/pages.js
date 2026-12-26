@@ -1,3 +1,4 @@
+import { geometryEntry, geometryCaption, savedGeometry } from './geometry-view.js'
 import { gridEntry, gridRuns } from './grid.js'
 import { differencePlan, differenceFigure, differenceNotice, differenceEntry } from './difference.js'
 import { canCompareLi } from './li-comparison.js'
@@ -105,7 +106,7 @@ function enginePanel(p,caps,engine) {
     (!cap?.available?'本机不可用':'已配置')
   return `<div class="engine row between"><div><div class="row"><b>${esc(engineName(engine))}</b> ${chip(explanation,ok?'':'neutral')}</div>
     <small>${esc(cap?.detail||'未收到能力信息')}</small></div>
-    ${btn('run',drawing?'渲染':'运行','play','outline',`data-engine="${engine}" ${ok?'':'disabled'}`)}</div>`
+    ${btn('run',drawing?'渲染输入几何':'运行','play','outline',`data-engine="${engine}" ${ok?'':'disabled'}`)}</div>`
 }
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
@@ -164,8 +165,9 @@ export function runView({project:p,boot,job,advice}) {
         ${gridEntry(p)}${gridEntry(p,true)}
         ${plan.ready?batchEntry(p,boot)+relaxEntry(p):''}
         ${p.structures.length&&drawTools.length?`<details class="renderer">
-          <summary>外部渲染 · ${drawTools.map(engineName).join(' / ')}</summary>
+          <summary>输入几何 · 外部渲染 ${drawTools.map(engineName).join(' / ')}</summary>
           <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
+          ${['rdkit-conformers','xtb-gfn2'].includes(plan.id)?'<small>要画已计算的代表构象或收敛末帧，请到「结果图谱」选择具体运行。</small>':''}
           ${drawTools.map(e=>enginePanel(p,boot.capabilities,e)).join('')}
         </details>`:''}
       </section>${cp?liCpTheory(p):li?lithiumEvidence():logs}
@@ -223,6 +225,8 @@ function batchFigures(p,r,current) {
 }
 export function resultView({project:p,figure,resultAdvice}) {
   const fig=p.figures[figure]
+  const drawn=['rdkit','xtb-relax'].includes(fig?.geometry_source)||p.geometry_views?.some(v=>v.run_id===fig?.run_id)
+  const saved=drawn?savedGeometry(p,fig.run_id):null
   const vector=fig?.path&&p.files.find(f=>f.kind==='svg'&&f.path===fig.path.replace(/\.png$/i,'.svg'))
   const pair=fig?.run_id&&p.results.find(r=>r.run_id===fig.run_id&&r.engine===pairEngine)
   const pairFailed=p.results.at(-1)?.engine===pairEngine&&!completePair(p,p.results.at(-1))
@@ -232,7 +236,7 @@ export function resultView({project:p,figure,resultAdvice}) {
   const density=fig?.run_id?p.results.findIndex(r=>r.run_id===fig.run_id&&differenceFigure(p,r)===figure):-1
   const fieldFiles=density<0?[]:p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&
     (f.path.endsWith('-difference.cube')||f.kind==='csv'&&f.path.startsWith(fig.path.slice(0,fig.path.lastIndexOf('/')+1))))
-  const related=density>=0?fieldFiles:vibration||pair?[]:batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)&&!f.path.endsWith('-difference.cube')&&!f.path.includes('-difference/')):[]
+  const related=drawn?[]:density>=0?fieldFiles:vibration||pair?[]:batch?p.files.filter(f=>f.run_id===fig.run_id&&/\/comparison\/.*\.(?:csv|xyz)$/.test(f.path)):fig?.run_id?p.files.filter(f=>f.run_id===fig.run_id&&f.system_id===fig.system_id&&['csv','cube'].includes(f.kind)&&!f.path.endsWith('-difference.cube')&&!f.path.includes('-difference/')):[]
   const eligibleLi=new Set(p.results.filter(r=>canCompareLi(p,r)))
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
@@ -241,6 +245,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.plan_id===liCpId||r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${geometryEntry(p,r,p.results.length-i-1,figure)}
     ${liCpReport(p,r,download)}
     ${differenceEntry(p,r,p.results.length-i-1)}
     ${lithiumReport(p,r,download)}
@@ -268,10 +273,11 @@ export function resultView({project:p,figure,resultAdvice}) {
       `<details class="batch-more"><summary>复核提示与方法限制（${r.warnings.length}）</summary>${warnings(r.warnings)}</details>`:warnings(r.warnings)}
     ${resultAction(p,r,p.results.length-i-1,resultAdvice)}
   </article>`).join('')
-  const figures=!fig&&pairFailed?`<div class="no-results">${icon('warn',38)}<h3>本轮没有配对图</h3>
+  const figures=drawn&&!saved?warnings(['构型图与运行来源不符。请检查项目原件，或从计算记录重新核对出图。']):!fig&&pairFailed?`<div class="no-results">${icon('warn',38)}<h3>本轮没有配对图</h3>
     <p>请先查看本轮单点记录和失败提示，核对输入与引擎后再预览。</p>${go(2,'检查配对设置')}</div>`:!fig?`<div class="no-results">${icon('cube',40)}<h3>暂无可显示的图像</h3>
     <p>补充可解析的几何结构或计算记录后再查看。</p>${go(0,'查看体系')}</div>`:`
     <div class="row between"><h2>${esc(fig.title)}</h2><div class="row image-links">${download(fig,'PNG','text')}${download(vector,'SVG','text')}</div></div>
+    ${saved?geometryCaption(saved,fig,download,formatValue):''}
     ${density>=0?btn('differenceJump','交互查看差分截面','layers','text',`data-i="${density}" aria-haspopup="dialog"`):''}
     ${pair?`<small>GFN2-xTB · ${esc(pair.solvent_zh)} · ${esc(new Date(pair.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
     ${batch?`<small>GFN2-xTB ${batch.batch_source==='distance'?'刚性距离序列':batch.batch_source==='trajectory'?'轨迹选帧单点':'多帧单点'} · ${esc(new Date(batch.recorded_at).toLocaleString('zh-CN'))}</small>`:''}
@@ -283,7 +289,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     <small>${esc(fig.caption)}</small>
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
-  return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','三维结构','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+  return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
     ${gridRuns(p).length||gridRuns(p,true).length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 网格与 k 点实验单独保存在「计算与导入」，不计入主单点结果。</span>${go(2,'查看网格批次')}</div>`:''}
     <div class="columns results">

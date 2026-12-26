@@ -81,7 +81,7 @@ function utcTime(value) {
 }
 function software(s) {
   return keys(s,['name','authors','url','version','license'])&&
-    ['0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0'].includes(s.version)&&s.name==='MolWeave 机理谱'&&
+    ['0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0'].includes(s.version)&&s.name==='MolWeave 机理谱'&&
     s.authors==='MolWeave contributors'&&s.url==='https://github.com/JuuWaii/molweave'&&
     s.license==='LicenseRef-MolWeave-NC-Attribution-1.0'
 }
@@ -149,7 +149,7 @@ function readOne(text,number) {
   }
   if(!keys(v,fileFields)||v.kind!=='reference-trace'||v.schema_version!==1||
      v.source!=='crossref'||!software(v.software)) {
-    throw Error(prefix+'格式、来源或版本不符，请使用 MolWeave 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0 或 0.28.0 下载的单篇追溯清单。')
+    throw Error(prefix+'格式、来源或版本不符，请使用 MolWeave 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0 或 0.29.0 下载的单篇追溯清单。')
   }
   if(!canonical(v.doi)||!utcTime(v.queried_at)) throw Error(prefix+'的原论文 DOI 或查询时间无效。')
   if(!Array.isArray(v.warnings)||v.warnings.length>16||!v.warnings.every(s=>s&&safeHint(s,500))) {
