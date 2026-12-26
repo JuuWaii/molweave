@@ -31,6 +31,7 @@ from . import (
     literature,
     lithium,
     neighbors,
+    questions,
     records,
     reference_trace,
     relaxation,
@@ -199,6 +200,17 @@ def guard(req, token):
                 return error(422, msg)
             if int(length) > 4096:
                 return error(413, msg)
+        if req.url.path.endswith(questions.ACTIONS):
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, questions.INVALID)
+            if int(length) > questions.MAX_BYTES:
+                return error(413, questions.INVALID)
         if req.url.path.endswith(checklist.ACTIONS):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, checklist.INVALID)
@@ -372,6 +384,7 @@ def create_app(home=None):
         return public_project(workflow.create(store, request))
 
     route = "/api/projects/{pid}"
+    questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
     li_comparison.register(app, route, store, jobs, previews)

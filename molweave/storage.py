@@ -172,6 +172,19 @@ class Store:
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
 
+    @contextmanager
+    def staging_project(self, pid):
+        """Publish a new project only after all its ordinary transactions have succeeded."""
+        target = self.root / check_id(pid)
+        with tempfile.TemporaryDirectory(prefix=".new-", dir=self.root) as tmp:
+            staged = Store(tmp)
+            yield staged
+            # Same filesystem. Keep the separate structure and input bundles so
+            # that a later change of plan can remove the old inputs as usual.
+            if target.exists() or target.is_symlink():
+                raise Conflict("新项目编号冲突，请重新预览。")
+            staged.project_dir(pid).rename(target)
+
     def project_dir(self, pid):
         path = self.root / check_id(pid)
         if not path.is_dir() or path.is_symlink():
