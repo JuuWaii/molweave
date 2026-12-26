@@ -2179,3 +2179,49 @@ dialog.reading-modal {width:min(818px,95vw);scroll-padding-bottom:88px}
 }
 .rd-readback {font-size:13px}
 .rd-readback p {padding-top:6px}
+
+/* RDKit representatives and a separate, read-only PBE0 batch history. */
+.conf-methods {margin-top:10px}
+.cf-log {padding:13px 18px;border:1px solid var(--line);background:var(--paper);border-radius:var(--r);margin-bottom:16px}
+.cf-log summary,.cf-modal summary {color:var(--active)}
+.cf-log>div {margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.cf-log .outline {padding:7px 12px}
+dialog.cf-modal:not(.wide) {width:min(715px,95vw)}
+.cf-modal .stack {gap:14px}
+.cf-modal summary {font-size:13px;margin-top:5px}
+.cf-modal .batch-view>small,.cf-modal details p,.cf-modal label,.cf-modal small {margin-top:5px}
+.cf-modal .cf-ranks {display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:6px;margin:10px 0}
+.cf-ranks button,.cf-tabs button {padding:7px 12px;color:var(--body);border:1px solid var(--edge);min-height:40px}
+.cf-ranks button[aria-pressed=true],.cf-tabs button[aria-pressed=true] {color:var(--active);background:var(--aqua);border-color:var(--teal);font-weight:650;box-shadow:inset 0 -2px var(--teal)}
+.cf-tabs {margin-bottom:9px}
+.cf-selection,.cf-info,.cf-run,.cf-chart {border-radius:10px;padding:14px 16px;background:var(--bg)}
+.cf-selection b,.cf-info strong,.cf-chart h3 {color:var(--active)}
+.cf-modal .cf-current {padding:0 4px}
+.cf-modal .cf-run {gap:8px}
+.cf-modal .cf-files textarea {font:12px/1.6 ui-monospace,monospace;margin-top:6px;white-space:pre;overflow:auto}
+.cf-modal .cf-files label {margin-top:12px}
+.cf-modal .scene:not(.expanded) {height:clamp(300px,44dvh,440px)}
+.cf-modal .scene [data-act=saveImage],#cf-preview:empty,#cf-error:empty {display:none}
+#cf-preview,.cf-info,.cf-log {scroll-margin-top:92px}
+#cf-error,.cf-diagnostic {color:var(--warning)}
+.cf-report {font-variant-numeric:tabular-nums}
+.cf-line,.cf-raw {display:grid;align-items:center;text-align:right;gap:14px;padding:10px 0;grid-template-columns:minmax(66px,.5fr) 1fr 1fr;border-bottom:1px solid var(--line)}
+.cf-line>:first-child,.cf-raw>:first-child {text-align:left}
+.cf-line small,.cf-raw small {margin:0}
+.cf-raw {grid-template-columns:minmax(66px,.7fr) 1fr 1.3fr}
+.cf-energy svg {display:block;margin-top:5px;fill:var(--line)}
+.cf-energy .mmff {fill:#71899d}
+.cf-energy .pbe0 {fill:var(--teal)}
+.cf-exact {padding:10px 0;border-bottom:1px solid var(--line)}
+.cf-chart>small {margin-top:9px}
+.cf-modal .cf-caveats ul {padding-left:18px;margin:8px 0 0;font-size:13px;color:var(--dim)}
+@media (max-width:640px) {
+  .cf-modal .modal-body {padding:14px}
+  .cf-selection,.cf-info,.cf-chart,.cf-run,.cf-log {padding:11px}
+  .cf-selection button {width:100%}
+  .cf-raw,.cf-line {gap:6px;font-size:13px;grid-template-columns:48px 1fr 1fr}
+  .cf-raw {grid-template-columns:59px 1fr 1.35fr;font-size:12px}
+  .cf-modal .scene:not(.expanded) {min-height:0;height:clamp(250px,36dvh,320px)}
+  .cf-ranks button {padding:6px}
+  .cf-log .outline {font-size:13px}
+}

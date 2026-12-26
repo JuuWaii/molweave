@@ -1,4 +1,5 @@
 // Real workbench requests. A local fake model and synthetic literature providers block internet access.
+// MW_WEB_CONFORMER uses real RDKit; set MW_WEB_PYSCF_PYTHON to opt in to butane RKS single points.
 // MW_WEB_GEOMETRY uses the bundled RDKit and internal drawing, without PyMOL or VMD.
 // MW_WEB_XTB_PYTHON explicitly opts in to actual tblite and RDKit jobs with built-in examples only.
 // MW_WEB_PYSCF_PYTHON opts into water-cluster HF/PBE0 or the lithium suites' 4-atom RKS jobs.
@@ -94,7 +95,7 @@ async function check(type,base,boot,reopen) {
     return post(act('selectPlan'),'/select')
   }
   async function job(p,button,expected='success') {
-    assert.ok(calculate||env.MW_WEB_PYSCF_PYTHON||(env.MW_WEB_GEOMETRY==='1'&&p.selected_plan_id==='rdkit-conformers'&&button==='confirm'))
+    assert.ok(calculate||env.MW_WEB_PYSCF_PYTHON||((env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_CONFORMER==='1')&&p.selected_plan_id==='rdkit-conformers'&&button==='confirm'))
     const [response]=await Promise.all([
       page.waitForResponse(r=>r.url()===base+'/api/projects/'+p.id&&r.request().method()==='GET',{timeout:p.selected_plan_id==='li-cp-pbe0-svp'?630000:120000}),
       click(act(button))
@@ -343,6 +344,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return
+    }
+    if(env.MW_WEB_CONFORMER==='1') {
+      const result=await require('./conformer-pbe0.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work,python,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
     }
     if(env.MW_WEB_READING==='1') {
       await require('./reading.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type})
@@ -652,7 +659,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if(env.MW_WEB_KPOINTS==='1'&&received?.foreign) await run(received)
     }

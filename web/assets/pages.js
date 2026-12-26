@@ -1,3 +1,4 @@
+import { conformerEntry, conformerHistory } from './conformer-pbe0.js'
 import { geometryEntry, geometryCaption, savedGeometry } from './geometry-view.js'
 import { gridEntry, gridRuns } from './grid.js'
 import { differencePlan, differenceFigure, differenceNotice, differenceEntry } from './difference.js'
@@ -111,7 +112,7 @@ function enginePanel(p,caps,engine) {
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
   const pair=plan.id===pairEngine,li=plan.id===lithiumPlan,cp=plan.id===liCpId
-  const records=p.files.filter(f=>!['ris','enw'].includes(f.kind))
+  const records=p.files.filter(f=>f.scope!=='conformer'&&!['ris','enw'].includes(f.kind))
     .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
   const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
   const drawTools=renderers.filter(e=>boot.capabilities[e])
@@ -151,7 +152,7 @@ export function runView({project:p,boot,job,advice}) {
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方两项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
-      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。保留至少两个代表构象后，可在「计算记录」中选择构象复算 GFN2-xTB。</p>':''}
+      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。至少两个代表时也能复算 GFN2-xTB。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
     ${pair?pairPanels(p,boot,job):`<div class="columns">
@@ -266,7 +267,7 @@ export function resultView({project:p,figure,resultAdvice}) {
       r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
       ${validRelaxation(p,r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r,p)?
       `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
-    ${rerunEntry(p,r,p.results.length-i-1)}
+    ${rerunEntry(p,r,p.results.length-i-1,conformerEntry(p,r,p.results.length-i-1))}
     ${atomicResults(r,p,p.results.length-i-1)}
     ${r.engine==='trajectory'&&r.measurements?.length&&r.warnings?.length?`<details class="batch-more"><summary>几何定义与限制（${r.warnings.length}）</summary>${warnings(r.warnings)}</details>`:
       r.engine===pairEngine?'':r.engine===frequencyEngine&&completeFrequencies(p,r)&&r.warnings?.length?
@@ -292,6 +293,7 @@ export function resultView({project:p,figure,resultAdvice}) {
   return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
     ${gridRuns(p).length||gridRuns(p,true).length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 网格与 k 点实验单独保存在「计算与导入」，不计入主单点结果。</span>${go(2,'查看网格批次')}</div>`:''}
+    ${conformerHistory(p)}
     <div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>

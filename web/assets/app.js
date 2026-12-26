@@ -1,3 +1,4 @@
+import { conformerController } from './conformer-pbe0.js'
 import { readingController } from './reading.js'
 import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
@@ -67,6 +68,7 @@ const readingUI=readingController({state,api,endpoint,dialog})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
+const conformerUI=conformerController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
 const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
@@ -132,9 +134,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(conformerUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  conformerUI.destroy()
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
@@ -189,8 +192,8 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {conformerUI.destroy();checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running||conformerUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -620,6 +623,7 @@ async function act(button) {
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
   if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
+  if(Object.hasOwn(conformerUI.actions,action)) return conformerUI.actions[action](button)
   if(Object.hasOwn(geometryUI.actions,action)) return geometryUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(questionsUI.actions,action)) return questionsUI.actions[action](button)
@@ -683,6 +687,7 @@ async function act(button) {
       <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
+      <p>用「丁烷」做 RDKit 构象筛查，在「结果图谱」的该次记录点「PBE0 复算」，按顺序选代表构象。没有 PySCF 也能检查几何、下载输入和核对已存结果。</p>
       <h3>可选 AI 解读</h3>
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
       <p>文献页「一般文库 → 题名初筛」可在本机用中英文主题词查找题名。需要 AI 建议阅读顺序时，逐条选 2–6 篇未核的公开原题名，复核原文出处和完整发送内容后单独授权。关闭即清除，文库勾选不变。</p>
