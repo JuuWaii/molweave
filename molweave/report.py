@@ -18,6 +18,7 @@ from . import (
     difference,
     difference_line,
     frequencies,
+    geometry_views,
     literature,
     lithium,
     measurements,
@@ -949,6 +950,23 @@ def documents(
                 if fig.get("run_id") == result["run_id"]:
                     doc.figure(fig)
         doc.items(result.get("warnings", []))
+    for view in p.get("geometry_views", []):
+        g = view["geometry"]
+        rid = view["run_id"]
+        measured_runs.add(rid)
+        renderer = {"local": "内置", "pymol": "PyMOL 与内置", "vmd": "VMD 与内置"}[view["renderer"]]
+        doc.line(f"已计算构型 · {g['label']} · {renderer}出图", "h3")
+        doc.line(f"来源运行 {g['source_run_id']} · {g['recorded_at']} · {g['method']} / {g['basis']}")
+        doc.line(
+            f"{g['atom_count']} 个原子 · 电荷 {g['charge']:+d} · 多重度 {g['multiplicity']} · "
+            f"能量 {g['energy']:.12g} {g['energy_unit']}。本次出图未加载任何网格。"
+        )
+        doc.line(f"出图 {rid} · {view['recorded_at']} · 构型 XYZ SHA-256 {g['xyz_sha256']}", "small")
+        doc.items(view["warnings"])
+        doc.links([(f["path"], f["label"]) for f in p["files"] if f.get("run_id") == rid])
+        for fig in p["figures"]:
+            if fig.get("run_id") == rid:
+                doc.figure(fig)
     for fig in p["figures"]:
         if fig["scope"] != "structure" and fig["run_id"] not in measured_runs:
             doc.line("关联记录 " + fig["run_id"], "small")
@@ -1067,6 +1085,7 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     lithium.verify_project(store, p)
+    geometry_views.verify(store, p)
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1159,6 +1178,7 @@ def make_archive(store, p):
                     "csl_counts": csl_counts,
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "geometry_view_count": len(p.get("geometry_views", [])),
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),

@@ -4,7 +4,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from . import batches, frequencies, grid, lithium, relaxation, solvation, workflow
+from . import batches, frequencies, geometry, grid, lithium, relaxation, solvation, workflow
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
 
@@ -70,7 +70,9 @@ class Jobs:
         jid = uid()
         try:
             p = self.store.load(pid)
-            if isinstance(request, grid.Run):
+            if isinstance(request, geometry.Run):
+                request = geometry.authorize(self.store, p, request, previews)
+            elif isinstance(request, grid.Run):
                 request = grid.authorize(self.store, p, request, previews)
             elif isinstance(request, LithiumRun):
                 request = lithium.authorize(self.store, p, request, previews)
@@ -98,6 +100,8 @@ class Jobs:
                     "status": "queued",
                     "message": "等待执行",
                 }
+                if isinstance(request, geometry.Drawing):
+                    self.items[jid]["geometry_id"] = request.id
                 if isinstance(request, grid.Experiment):
                     self.grids[jid] = request
             self.pool.submit(self.execute, jid, p, request)
@@ -115,6 +119,7 @@ class Jobs:
         status, message = "failed", "本机任务异常，未能完整保存结果"
         try:
             runner = {
+                geometry.Drawing: geometry.run,
                 grid.Experiment: grid.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,

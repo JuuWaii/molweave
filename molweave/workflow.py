@@ -214,6 +214,7 @@ def select(store, p, request, *, previews=None):
     plan = find(p["plans"], request.plan_id)
     if p["selected_plan_id"] == plan["id"]:
         return p
+    p.pop("geometry_views", None)
     p.pop("grid_runs", None)
     p.pop("kpoint_runs", None)
     # Manually curated copies can be costly to recreate. Keep each set local to
@@ -694,7 +695,14 @@ def record_results(p, plan, bundle, results, run_id, source):
             lambda out: rendering.result_plots(p, plan, results, out),
             run_id=run_id,
         )
-    event(p, source, plan_id=plan["id"], run_id=run_id, statuses=[r["status"] for r in results])
+    origin = {}
+    if source in {"rdkit", "xtb-relax"} and len(results) == 1:
+        from .geometry_source import source_digest
+
+        origin["source_digest"] = source_digest(p, results[0])
+    event(
+        p, source, plan_id=plan["id"], run_id=run_id, statuses=[r["status"] for r in results], **origin
+    )
 
 
 def assess_import(p, plan, result):

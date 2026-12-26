@@ -25,6 +25,8 @@ from . import (
     cnjournals,
     difference,
     frequencies,
+    geometry,
+    geometry_views,
     grid,
     li_comparison,
     library,
@@ -200,7 +202,8 @@ def guard(req, token):
                 return error(422, msg)
             if int(length) > 4096:
                 return error(413, msg)
-        if req.url.path.endswith(questions.ACTIONS):
+        if req.url.path.endswith((*questions.ACTIONS, *geometry.ACTIONS)):
+            endpoint = geometry if req.url.path.endswith(geometry.ACTIONS) else questions
             if (
                 req.scope["query_string"]
                 or "authorization" in headers
@@ -208,9 +211,9 @@ def guard(req, token):
                 or len(headers.getlist("content-type")) != 1
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
-                return error(422, questions.INVALID)
-            if int(length) > questions.MAX_BYTES:
-                return error(413, questions.INVALID)
+                return error(422, endpoint.INVALID)
+            if int(length) > endpoint.MAX_BYTES:
+                return error(413, endpoint.INVALID)
         if req.url.path.endswith(checklist.ACTIONS):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, checklist.INVALID)
@@ -384,6 +387,7 @@ def create_app(home=None):
         return public_project(workflow.create(store, request))
 
     route = "/api/projects/{pid}"
+    geometry.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
@@ -399,6 +403,7 @@ def create_app(home=None):
         p = store.load(pid)
         lithium.verify_project(store, p)
         difference.verify(store, p)
+        geometry_views.verify(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
         return public_project(p)
@@ -593,6 +598,7 @@ def create_app(home=None):
             lithium.verify_project(store, p)
         if match := re.match(r"results/([a-f0-9]{12})/", item["path"]):
             # Look up by the immutable scope of the artifact, even if its run tag was removed.
+            geometry_views.verify(store, p, run_id=match[1])
             difference.verify(store, p, run_id=match[1])
         path = store.file(p, item)
         if path.suffix.lower() == ".png":
