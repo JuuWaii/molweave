@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.20.0，兼容 0.1–0.19.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.21.0，兼容 0.1–0.20.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 文献核对清单
 
@@ -19,11 +19,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.20.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.21.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.20.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.21.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.20.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.21.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -108,6 +108,18 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 - 国内入口限定目录刊号，支持同刊不同纸本与电子 ISSN。可分别输入 `《全球能源互联网》`、`锂离子` 并选择全部年份。返回的刊名、刊号、版本和日期由本机复核。两个入口命中同一文献时保留各自来源记录。
 - `source_records` 中的 `journal_languages` 表示期刊语种，`language` 表示文章元数据明示的语种。只有前者时，文章语种为 `unknown`。仅有年、月时不补日，不以入库或更新时间代替发表日。缺作者时保留候选供核对。无 DOI 但其他必要字段完整时，普通书目与候选 RIS、ENW 可保留固定 DOAJ 文章链接。
 - 按 [DOAJ 使用条款](https://doaj.org/terms/)，文章和期刊元数据适用 CC0。全文版权另计。DOAJ 命中不证明原文方法、SCIE 收录或分区，所有核验仍独立执行。
+
+## 从一篇论文追溯它引用的文献
+
+题名和刊名中的普通折行（LF、CRLF 或 CR 及邻接缩进）显示为单个空格。显示前会检查折成空格和跨行拼接两种文本，疑似联系方式、网址、标签或指令的字段整项省略。不会拼接跨行 DOI，也不解码带转义尖括号的旧式 SICI 标识。此类 DOI 计入异常项，可按原编号核对论文。
+
+1. 在“文献与导出”从有 DOI 的题录带入，或在追溯入口粘贴一个公开 DOI。例如 CP2K 论文 `10.1063/5.0007045`，或《有机化学》论文 `10.6023/cjoc202408004`。先选“本机预览”，核对唯一 DOI 和固定地址 `https://api.crossref.org/works/{doi}`。预览不联网。
+2. 单独同意并查询一次。只读取 Crossref 为这篇论文返回的参考列表。按原顺序查看，或在本机按刊名、题名、年份、DOI 和状态筛选。序号按 Crossref 返回顺序从 1 起算，可能与论文正文的引文编号不同。引用关系本身不能证明方法、基组或期刊分区。
+3. 最多勾选 8 个首次出现且未指回本篇的 DOI。可先下载独立 JSON，包含原论文 DOI、来源、查询时间、条数、列表及当前选择。查看列表或下载清单不向项目添加题录。要取得文献题录，再将所选 DOI 带入补录，核对来源和公开范围后另行确认。新题录按原规则进入候选，原文方法、SCIE 和两套分区均须另核。
+
+**怎样读条数**　声明数取 `reference-count` 或 `references-count`。缺失、冲突或非法均为未知。不读取表示被引次数的 `is-referenced-by-count`。实际条数取 `reference` 数组长度。列表未提供、格式异常或空列表都不能证明论文没有引用文献。仅处理前 1,000 项，超过部分单列。已处理项分为可查的唯一 DOI、重复 DOI、指回本篇、无 DOI、条目或 DOI 异常。重复指向首次出现的位置。指回本篇只说明标识相同，不能据此判断作者自引。
+
+**请求与隐私**　`molweave.literature.trace.preview_trace(doi)` 复用现有 DOI 补录校验。仅在服务验证并消费一次性授权后调用 `trace.fetch_trace(doi)`，与已有 Crossref 查询共享限流，单次请求含排队预算 10 秒，响应体上限 2,500,000 字节。返回的单篇记录须与原 DOI 一致。不会自动重试、换源、递归追溯或访问返回链接。仅保留通过检查的结构化 DOI、年份、题名与刊名短提示，题名至多 180 字，刊名至多 120 字。可疑字段留空，不从无结构文本、作者或联系方式抽取信息。缺字段时仍可按序号核对。分享前请确认原论文、引用关系和勾选结果适合公开。
 
 ## 按 DOI 精确补录
 

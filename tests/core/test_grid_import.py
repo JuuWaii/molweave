@@ -125,7 +125,14 @@ def store_copy(c, base, raw, plan=PLAN):
 @pytest.mark.parametrize("plan", [PLAN, D3])
 @pytest.mark.parametrize(
     "archive_version,run_version",
-    [("0.19.0", "0.19.0"), (__version__, "0.19.0"), (__version__, __version__)],
+    [
+        ("0.19.0", "0.19.0"),
+        ("0.20.0", "0.19.0"),
+        ("0.20.0", "0.20.0"),
+        (__version__, "0.19.0"),
+        (__version__, "0.20.0"),
+        (__version__, __version__),
+    ],
 )
 def test_external_roundtrip(service, native, tmp_path, plan, archive_version, run_version):
     c, base, p = start(service, "poscar", plan)

@@ -1,6 +1,20 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.20.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP 和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.21.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP 和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.21.0 · 单篇参考文献追溯
+
+两个同源、带工作台令牌的 POST 使用 `/api/projects/{pid}/literature/trace` 前缀，JSON 正文不超过 4 KiB。只读已选方案，拒绝额外字段、重复键、URL 查询参数、密钥和自定义服务地址。请求失败不重试，不切换来源。
+
+| 路径 | 请求与结果 |
+| --- | --- |
+| `/preview` | `{plan_id,doi}` 只做本地校验。返回 `kind=trace`、`source=crossref`、规范 `doi`、唯一的 `query`、`warnings` 和 10 分钟单次 `preview_id` |
+| 前缀本身 | `{plan_id,doi,preview_id,consent:true}`。复核同一项目版本、方案、规范 DOI 与预览，再向 `https://api.crossref.org/works/{doi}` 发一次 GET。失败同样消耗授权。只接受与父 DOI 一致的单条 work。响应为下述只读清单 |
+
+- `kind=reference-trace`、`schema_version=1`、`source=crossref`、`queried_at`（UTC）、`software`（名称、作者、版本、来源及许可）、父 `doi` 和 `warnings`。`declared` 为对方声明的参考文献数，缺失、无效或两项声明冲突时为 null。`list_status` 取 `provided/empty/unavailable/invalid`，`provided` 为上游实际提供的数组长度，未获得数组时为 0。请结合状态解读，不能据此推定论文无引用。
+- `references` 只处理原序前 `limit=1000` 条，`truncated` 为超过上限数。每行 `index` 从 1 起，`status` 为 `unique/duplicate/self/missing/invalid`。`duplicate_of` 仅在重复时标首个编号，其余为 null。规范 `doi`、`title`、`journal`、`year` 均为字符串，不可用时为空。`counts` 按五个互斥状态统计已处理行，总数等于 `provided - truncated`。服务端不返回上游原文、作者和外链。
+- 浏览器按原序附加 `selected:[{index,doi}]` 生成独立 JSON 下载，最多 8 个 `unique` 项。筛选、选择、清空和下载均在本机完成。列表和票据不写入项目、检索历史、AI 或报告。只有明确转交后才进入原 `/literature/doi/preview` 和 `/literature/doi` 流程，单独确认查询来源及本次访问方式。原补录去重及证据口径不变。
+- 本版及前两版 CP2K 原生四点成功包沿用下节核验协议。禁止重复导入派生包。
 
 ## 0.20.0 · CP2K 四点结果离线核验
 
@@ -11,7 +25,7 @@
 | `import/preview` | 不保存。返回当前 `source` 各字段、`system_name`、重建的成功摘要 `status,message,warnings,points,comparisons`、`origin` 与 `preview_id`。无新记录编号，不探测引擎 |
 | `import/save` | 用户确认后再发同一包，补 `X-Grid-Preview` 和 `X-Grid-Consent: true`。10 分钟单次票据绑定当前项目内容、方案和原包摘要。重验后原子保存，返回 `run_id,plan_id,origin`。刷新项目，按新增记录单独复核 |
 
-- 只接收 0.19.0 或 0.20.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
+- 只接收 0.19.0、0.20.0 或 0.21.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
 - 重建全部输入、逐点日志证据、数值文件、图和说明，核查文件清单和校验和。仅规范输入、已核验日志、重算表和来源收据进入独立事务，原始 ZIP 不落盘。原包不含 POSCAR/CIF，原始结构文本 SHA-256 不同会提示，四份规范输入仍须逐字节一致。内容一致性不能证明身份和外部执行。用户操作与边界见 [换机复核](README.md#换机复核四点结果)。
 - 仅外部记录的 `grid_runs[]` 和 `result` 增 `origin`，含 `kind=external,archive_sha256,archive_version,run_version,run_id,created_at,cp2k_version,source_sha256`。其中 `origin.run_id,origin.created_at` 属于原批次，顶层两项属于本地记录。拒绝同项目同原包或同原批次重复保存。重启、`result` 和 `download` 均不沿用旧授权。读取和下载都重核原件。派生包 `MolWeave-grid-review.zip` 的 `manifest.json` 标 `kind=cp2k-grid-review`，与 `summary.json` 均保留 `origin`，禁止循环导入。
 - 三维晶格轴仅由 `&SUBSYS / &CELL` 的唯一 A、B、C 行定义。含硼或碳的旧失败批次只保留原有失败证据。
