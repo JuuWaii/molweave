@@ -12,14 +12,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import _process
+from ._grid_replay import check_batch, check_external
 from ._grid_report import evaluate, report
 from ._grid_setup import POINTS, data_names, fingerprint_of, grid_inputs, installation
 from ._log import MAX_LOG
 from ._run import _GATE, _read
 
 _LIMIT = 256 * 1024
+_LIMITS = {"output.out": MAX_LOG, "stderr.txt": _process._MAX_DIAG}
 _ROOT_FILES = {"points.csv", "grid.json", "comparisons.csv", "force-deltas.csv"}
 _POINT_FILES = {"input.inp", "output.out", "stderr.txt", "forces.csv"}
+_REQUIRED = _ROOT_FILES | {f"{p}/{k}" for p in POINTS for k in _POINT_FILES - {"stderr.txt"}}
+_ALLOWED = _REQUIRED | {f"{p}/stderr.txt" for p in POINTS}
 
 
 def _directory(root):
@@ -33,7 +37,7 @@ def _contents(root):
     files = {}
 
     def read(file):
-        limit = {"output.out": MAX_LOG, "stderr.txt": _process._MAX_DIAG}.get(file.name, _LIMIT)
+        limit = _LIMITS.get(file.name, _LIMIT)
         if (
             not _process.safe_path(file)
             or not file.is_file()
@@ -168,38 +172,85 @@ def run_grid(
         _GATE.release()
 
 
+_REPLAY_ERRORS = (
+    AttributeError,
+    TypeError,
+    ValueError,
+    KeyError,
+    IndexError,
+    OSError,
+    ArithmeticError,
+    RecursionError,
+)
+
+
+def _rebuild(project, plan, files, *, external):
+    """Recreate every byte except the actual output streams and recorded installation hashes."""
+    decks = grid_inputs(project, plan)
+    metadata = json.loads(files["grid.json"].decode("utf-8"))
+    hashes = metadata["engine_sha256"]
+    if (
+        not isinstance(hashes, dict)
+        or set(hashes) != {"executable", *data_names(plan["id"] == "cp2k-pbe-d3")}
+        or not all(re.fullmatch("[0-9a-f]{64}", v) for v in hashes.values())
+    ):
+        raise ValueError
+    timeout = metadata["timeout_s"]
+    _timeout(timeout)
+    if external:
+        check_external(metadata, decks, files)
+
+    records, rebuilt = [], {}
+    for (point, deck), saved in zip(decks.items(), metadata["points"], strict=True):
+        key = point + "/input.inp"
+        if files[key] != deck:
+            raise ValueError
+        rebuilt[key] = deck
+        log = files.get(point + "/output.out", b"")
+        diag = files.get(point + "/stderr.txt", b"")
+        if log:
+            rebuilt[point + "/output.out"] = log
+        if diag:
+            rebuilt[point + "/stderr.txt"] = diag
+        outcome = "exited" if external else saved["execution"]
+        record = evaluate(point, deck, log, diag, outcome, records)
+        if external and record["status"] != "success":
+            raise ValueError
+        records.append(record)
+    if external:
+        check_batch(records, rebuilt)
+    summary, derived = report(plan, decks, records, hashes, timeout)
+    rebuilt.update(derived)
+    # Exact serialization catches extra or repeated JSON keys, non-finite values,
+    # type substitutions (true vs 1), altered decimal digits and every CSV field.
+    if files != rebuilt:
+        raise ValueError
+    return summary, rebuilt
+
+
 def verify_grid(project: dict, plan: dict, out_dir: Path) -> dict:
-    """Without launching or probing CP2K, regenerate every input and recompute every table."""
+    """Offline local replay. Failed, skipped and cancelled batches remain inspectable."""
     try:
-        decks = grid_inputs(project, plan)
-        files = _contents(out_dir)
-        metadata = json.loads(files["grid.json"])
-        hashes = metadata["engine_sha256"]
-        if set(hashes) != {"executable", *data_names(plan["id"] == "cp2k-pbe-d3")} or not all(
-            re.fullmatch("[0-9a-f]{64}", v) for v in hashes.values()
-        ):
-            raise ValueError
-        timeout = metadata["timeout_s"]
-        _timeout(timeout)
-        records = []
-        for (point, deck), saved in zip(decks.items(), metadata["points"], strict=True):
-            if files.pop(point + "/input.inp") != deck:
-                raise ValueError
-            log = files.pop(point + "/output.out", b"")
-            diag = files.pop(point + "/stderr.txt", b"")
-            records.append(evaluate(point, deck, log, diag, saved["execution"], records))
-        summary, derived = report(plan, decks, records, hashes, timeout)
-        if files != derived:
-            raise ValueError
-        return summary
-    except (
-        AttributeError,
-        TypeError,
-        ValueError,
-        KeyError,
-        IndexError,
-        OSError,
-        ArithmeticError,
-        RecursionError,
-    ) as exc:
+        return _rebuild(project, plan, _contents(out_dir), external=False)[0]
+    except _REPLAY_ERRORS as exc:
         raise ValueError("网格实验原件不完整，或输入、日志、逐点数据和差值表不一致。") from exc
+
+
+def replay_grid(project: dict, plan: dict, files: dict[str, bytes]) -> tuple[dict, dict[str, bytes]]:
+    """Check a complete external batch in memory. The caller verifies the ZIP and provenance."""
+    try:
+        if type(files) is not dict or not len(_REQUIRED) <= len(files) <= len(_ALLOWED):
+            raise ValueError
+        snapshot = files.copy()
+        for name, raw in snapshot.items():
+            if type(name) is not str or type(raw) is not bytes or name not in _ALLOWED:
+                raise ValueError
+            if not 0 < len(raw) <= _LIMITS.get(name.rpartition("/")[2], _LIMIT):
+                raise ValueError
+        if not _REQUIRED <= snapshot.keys():
+            raise ValueError
+        return _rebuild(project, plan, snapshot, external=True)
+    except _REPLAY_ERRORS:
+        raise ValueError(
+            "无法复核外部网格结果。请核对晶胞、原子顺序与方案，并使用四点均成功的完整原包。"
+        ) from None

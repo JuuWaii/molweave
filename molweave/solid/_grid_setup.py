@@ -6,11 +6,8 @@ import json
 import math
 import re
 from hashlib import sha256
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from . import _process
-from ._run import _read
 
 POINTS = {"a": (500, 60), "b": (650, 60), "c": (500, 80), "d": (650, 80)}
 EDGES = (("a", "b"), ("c", "d"), ("a", "c"), ("b", "d"))
@@ -19,8 +16,8 @@ EDGES = (("a", "b"), ("c", "d"), ("a", "c"), ("b", "d"))
 def _original(project, plan):
     import numpy as np
 
-    from molweave.chemistry import write_periodic_inputs
-    from molweave.chemistry.periodic import mesh
+    from molweave.chemistry.periodic import cp2k_text, mesh
+    from molweave.chemistry.writers import selected
 
     if (
         plan.get("id") not in ("cp2k-pbe", "cp2k-pbe-d3")
@@ -41,13 +38,12 @@ def _original(project, plan):
         or not 1 <= len(structure["atoms"]) <= 32
     ):
         raise ValueError("网格实验需要一个包含 1–32 个原子的三维体相晶胞。")
-    with TemporaryDirectory(prefix="mw-grid-check-") as folder:
-        root = Path(folder).resolve()
-        info = write_periodic_inputs(project, plan, root)
-        names = [f["path"] for f in info["files"] if f["kind"] == "inp"]
-        if names != [f"s1-{plan['id']}.inp"]:
-            raise ValueError("周期输入与选定体系不对应。")
-        raw = _read(root / names[0])
+    # Same eligibility check and renderer as write_periodic_inputs, without the
+    # filesystem round trip. External replay must never write an uploaded deck.
+    context, canonical = selected(project, plan, "cp2k")
+    if [s["id"] for s in context.systems] != ["s1"]:
+        raise ValueError("周期输入与选定体系不对应。")
+    raw = cp2k_text(context.systems[0], canonical["id"] == "cp2k-pbe-d3").encode("ascii")
     cell = structure["cell"]
     # Use the same scalar triple product as the preview. A determinant via
     # log/exp can spuriously push a 10 Å cube above the inclusive upper limit.
