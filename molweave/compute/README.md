@@ -16,6 +16,9 @@
 - `conformer_pbe0_input(project, plan, frame)` 从已核对的 RDKit 代表重建单帧固定输入，返回 JSON 的 UTF-8 bytes。预览无需 PySCF。
 - `run_conformer_pbe0(project, plan, frame, *, timeout=300, cancelled=None)` 每次只算一帧。成功返回 `result.json` 和 `output.log` 两项 bytes，执行异常、未收敛、取消或超时抛 RuntimeError，无可采纳的能量。
 - `verify_conformer_pbe0(project, plan, frame, files)` 用同一帧的两项原始 bytes 离线复核，返回 status、energy_eh、cycles、pyscf_version、message。输入或记录不符抛 ValueError。该步骤不启动引擎。
+- `gaussian_conformer_inputs(project, plan, frames, *, batch_id)` 为经工作台核对的同批代表生成固定 Gaussian 09 单点与 VMD 多帧文件，返回 route、titles、files。仅生成内存中的文件名与 bytes 映射。
+- `check_gaussian_conformers(project, plan, frames, logs, *, batch_id)` 读取同批全部原始日志 bytes 列表，按题行匹配并按所选代表次序返回每帧能量、轮数、文件序号、摘要、修订版、最大坐标分量误差与 evidence。任一不符即抛 ValueError。
+- `verify_gaussian_conformers(project, plan, frames, evidence, *, batch_id)` 以原顺序的一组结构化节选重建并核对上述结果。三个接口都不启动 Gaussian、VMD、PySCF 或 Tcl。
 - `verify_density_difference(project, plan, *, system_id, files, line=None)` 用同次水簇或 Li⁺ 两片段作业的文件名至原始 bytes 映射离线复核，返回 `values`（NumPy float64，X/Y/Z）、`origin_bohr`、`step_bohr`、`bohr_angstrom`。传入原子对 `line=(a, b)` 时额外返回 `line_values`（NumPy float64，形状 `(201,)`，单位 e/bohr³）。不导入或启动 PySCF。资料缺失、错配或数值不符时抛 ValueError。主程序另核对项目、授权、运行记录和文件归属。
 - `li_cp_input(project, plan)` 为单独选定的 `li-cp-pbe0-svp` 重建含两个参考态、原子编号和网格规格的输入 bytes。预览不启动引擎。
 - `li_pbe0_input(project, plan)` 仅为已选的 `li-pbe0-svp` 重建一份规范输入，返回 bytes。预览和归档无需启动 PySCF。
@@ -63,7 +66,7 @@ $env:MOLWEAVE_PYSCF_PYTHON = (Resolve-Path .local/compute/.venv/Scripts/python.e
 
 Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命令行程序的本机绝对路径。Linux 先配置厂商运行环境，再以 [g09 标准输入输出方式](https://computing.ch.cam.ac.uk/software/gaussian-09)启动。Windows 命令行版按 `g09.exe input.gjf output.log` 接入。仅有 G09W 图形界面时，导出 .gjf 在授权环境运行，再导入 .log 或 .out。
 
-仅允许科学模块生成的全套 `kind=gjf` 文件，按绝对路径传入，与重建内容逐字节比对。人工 IRC 模板不自动执行。独立工作目录、无 shell、环境变量白名单、每批共用时限、每份日志上限 16 MiB。符合条件的 TS 检查点保留至 64 MiB。PySCF 单线程，512 MB 算法内存目标，非系统级硬限额。程序与安装目录必须可信，独立工作目录不提供操作系统沙箱。原始日志有可能含安装路径，分享前需检查。
+通过 `run_calculation` 调用 Gaussian 时，仅允许科学模块生成的全套 `kind=gjf` 文件，按绝对路径传入，与重建内容逐字节比对。人工 IRC 模板不自动执行。独立工作目录、无 shell、环境变量白名单、每批共用时限、每份日志上限 16 MiB。符合条件的 TS 检查点保留至 64 MiB。PySCF 单线程，512 MB 算法内存目标，非系统级硬限额。程序与安装目录必须可信，独立工作目录不提供操作系统沙箱。原始日志有可能含安装路径，分享前需检查。下面的代表构象交换只生成文件并在本机核对用户提供的文本，无需配置解释器或商业程序。
 
 ## GFN2-xTB 计算范围和产物
 
@@ -154,6 +157,23 @@ PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10�
 另行授权后，工作台以每帧最多 300 秒、N 帧合计最多 300×N 秒串行调用。取消检测为无参布尔回调。独立进程单线程运行 PySCF 2.15.0 的 RKS PBE0/def2-SVP，三级格点，SCF 阈值 10⁻¹⁰，最多 80 轮。核对坐标、基函数数目、双占据、Tr(DS) 和 DSD ≈ 2D。JSON 记录能量（Eh）、迭代历史、版本、来源和设置。日志仅保留引擎原始设置与 SCF 数值行，附身份、摘要与结果校验值，离线复核逐轮能量及收敛记录。此路径不生成 Cube。
 
 PBE0 含 25% 精确交换，搭配含极化函数的双 ζ 基组，适用于在有限预算下对照 MMFF94s。无额外色散修正或弥散函数，折叠构象和近简并次序需复核基组、网格及构型。仅全批成功且至少两帧时，工作台对每种方法分别减去本次选集内的最低值。MMFF94s 的 kcal/mol 差值乘 4.184，PBE0 的 Eh 差值乘 2625.49964，得到各自的 kJ/mol 差值。禁止跨方法相减。单点未优化几何，无热修正，不能据此判定全局最低、热布居、自由能或能垒。
+
+### 同批代表与 Gaussian 09、VMD 的离线交换
+
+1. 在已选的 `rdkit-conformers` 中手选同次筛查的 1–4 个不同代表。沿用上节的来源、分子和几何限制。工作台复核原始 XYZ、SDF 和审计记录，生成绑定顺序的 24 位小写十六进制 `batch_id`。复核时须在同一项目、同一次来源中按原顺序重新选择。
+2. 下载并解压。每个 `frames/01/` 等子目录含原精度 `geometry.xyz` 和 `single.gjf`。题行 `MW034-批号-两位批内序号-原XYZ摘要前20位` 用 ASCII 写入。保留题行、路由、原子顺序和十位小数 Å 坐标。若有授权，在独立环境中各运行一次，保留每帧完整标准输出。
+3. 可在 VMD 中直接以 XYZ 轨迹打开 `representatives.xyz`，或检查同目录 `view.tcl` 后在 VMD 中手动载入脚本。VMD 帧从 0 起，等于批内位置减 1。请对照索引识别原代表序号与 RDKit ID。XYZ 缺少键表，核对推断的连接。相邻帧只反映选择次序，不能解释为动力学过程。
+4. 在工作台选择同批全套 `.log` 或 `.out`，文件顺序可以不同。每份最多 2 MiB，支持 LF、CRLF 与可选 UTF-8 BOM。仅接受完整单任务英文标准输出。通过检查后另行确认保存。原日志可能携带用户名和路径，请自行安全保管。工作台只归档原件摘要与白名单内的核验数据。
+
+固定气相、中性单重态的单点路由如下。
+
+```text
+#P SP PBE1PBE/6-31G(d,p) SCF=Tight Int=UltraFine NoSymm 5D
+```
+
+PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极化函数，采用球谐 5D，适合有限预算的同批固定几何比较。无额外色散、弥散函数、溶剂或热修正。与 PySCF 路线的 def2-SVP 基组不同，禁止合并作差。仅当同一修订版的全部日志通过且至少两帧时，工作台以选集中最低电子能为零，按 2625.49964 kJ/mol 每 Eh 换算。小差异需复核，不能证明全局最低、热布居、能垒或自由能。
+
+专用检查要求单一版本横幅、题行、固定路由、0/1、原姿态 Input orientation、对称性关闭、基组与电子数、Tight 阈值、完整 SCF 轮次、RPBE1PBE 能量、末尾 Gaussian 作业归档段和单一正常终止。原子号、元素和序号逐项核对，每个 Å 坐标分量容差为六位小数打印末位的一半，另留浮点舍入余量。记录 `log_index`（选文件次序，从 1 起）、原始 bytes 的 SHA-256 和有符号能量（Eh），保留逐轮数值与归档电子能交叉核对。截断、缺少归档、未知输出方言或状态矛盾时拒绝整批。离线回放核对节选和项目的一致性，不能认证外部运行或还原未保存的日志。
 
 ### Li⁺ 与含氧配体的固定几何相互作用
 

@@ -7,6 +7,11 @@ from ._conformer import conformer_pbe0_input, run_conformer_pbe0, verify_conform
 from ._difference import verify_density_difference
 from ._distance import verify_xtb_distance
 from ._frequencies import run_xtb_frequencies, verify_xtb_frequencies
+from ._g09_exchange import (
+    check_gaussian_conformers,
+    gaussian_conformer_inputs,
+    verify_gaussian_conformers,
+)
 from ._gaussian import parse_gaussian_log
 from ._harmonic import MASS
 from ._li_pbe0 import li_cp_input, li_pbe0_input, verify_li_pbe0
@@ -19,7 +24,9 @@ XTB_MASSES_AMU = MappingProxyType(MASS)
 __all__ = [
     "XTB_MASSES_AMU",
     "capabilities",
+    "check_gaussian_conformers",
     "conformer_pbe0_input",
+    "gaussian_conformer_inputs",
     "li_cp_input",
     "li_pbe0_input",
     "parse_gaussian_log",
@@ -31,6 +38,7 @@ __all__ = [
     "run_xtb_relaxation",
     "verify_conformer_pbe0",
     "verify_density_difference",
+    "verify_gaussian_conformers",
     "verify_li_pbe0",
     "verify_xtb_alpb",
     "verify_xtb_distance",

@@ -121,6 +121,14 @@ HF 最小基组对 BSSE 高度敏感。PBE0 未加色散，def2-SVP 缺少弥散
 
 仓库留存丁烷的[计算层来源字段](conformer-pbe0/source.json)与两帧实算文件。前缀 `01`、`02` 对应批内位置。每帧含原代表 XYZ、固定输入 JSON、结果 JSON 和日志。`*-output.out` 保存 `output.log` 原始字节，其中是设置、SCF 行与校验信息。此样例用于计算层测试，未包含整份工作台项目。运行 `python -m pytest tests/compute/test_conformer_pbe0.py` 即可离线复核，按[计算模块说明](../../../molweave/compute/README.md)配置并明确授权 `MOLWEAVE_TEST_PYSCF=1` 后可重算丁烷两帧。
 
+### Gaussian 09 与 VMD 文件交换的验证边界
+
+0.34 的交换测试沿用上面两份真实丁烷代表 XYZ，通过 `tests/compute/g09_synthetic.py` 在测试时生成带 `SYNTHETIC TEST ONLY` 标记的模拟输出，验证逆序绑定、逐帧核验及证据回放。模拟电子能仅用于检查代码。没有用 Gaussian 计算这些构象，也没有启动 VMD。
+
+另在本地用 RDKit 2026.09.3 分别筛查戊烷与乙二醇，按代表序号 4、1、3、2 选择四帧。核对每帧固定 GJF 保留原 XYZ 全部坐标，VMD 多帧 XYZ 是原文按序串联。Tcl 仅检查文本完整性。
+
+运行 `python -m pytest tests/compute/test_g09_exchange.py` 可复核文件生成和合成日志。若配置 `MOLWEAVE_TEST_G09_LOGS` 指向已有的 cclib-data Gaussian09 样本目录，测试还会读取本机已有的公开日志。此次实际检查 7 份真实输出的版本及 Input orientation，其中 3 份核对了详细迭代记录，3 份核对了单点归档格式（两组有重叠）。7 份均与本轮固定任务不符，专用导入均拒绝。现有样本中没有对应本轮完整路由、题行和构象的商业引擎正例。原日志不随附。
+
 ### 水簇差分电子密度
 
 在同一 PySCF 2.15.0 环境，以内置水二聚体及合成的三水、八水几何验证全簇和每个带 ghost 基函数的中性单重态水片段。表中极值来自真实 65³ 网格。每份差分文件使用相同的原子坐标与基函数排列，Δρ 为全簇电子密度减去所有水片段在全簇基组中的电子密度之和。正负只表示所选参考态下局部增加与减少。
