@@ -20,6 +20,8 @@ const glyphs = {
   minus:'M5 12h14',
   close:'m6 6 12 12M6 18 18 6',
   menu:'M3 6h18M3 12h18M3 18h18',
+  profile:'M2 18h20M2 13h3l3-9 5 16 4-12 2 5h3',
+  swap:'M3 7h18l-4-4M21 17H3l4 4',
   next:'M3 12h17m-7-7 7 7-7 7',
   back:'M21 12H4m7-7-7 7 7 7',
   down:'m6 9 6 6 6-6',

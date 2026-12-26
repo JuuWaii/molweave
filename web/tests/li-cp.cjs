@@ -41,7 +41,17 @@ module.exports=async function cp({page,el,click,go,wait,shot,resize,post,latest,
     await click(act('history'))
     await click(act('open')+`[data-i="${boot.projects.findIndex(p=>p.id===reopen.id)}"]`)
     await page.waitForSelector(act('differenceOpen'))
-    assert.equal((await section(act('differenceOpen'))).cube_sha256,reopen.hash)
+    const plane=await section(act('differenceOpen'))
+    assert.equal(plane.cube_sha256,reopen.hash)
+    let lineCSV=''
+    if(env.MW_WEB_DIFFERENCE_LINE==='1') {
+      const bytes=fs.readFileSync(await download('#diff-files a[download$=".cube"]'))
+      assert.equal(sha(bytes),plane.cube_sha256)
+      const grid=bytes.toString('ascii').trim().split(/\r?\n/).slice(6+plane.atoms.length).join(' ').trim().split(/\s+/).map(Number)
+      assert.equal(grid.length,65**3)
+      const gridValue=([i,j,k])=>grid[((i-1)*65+j-1)*65+k-1]
+      lineCSV=await require('./difference-line.cjs')({page,el,act,click,shot,resize,writes,work,type,base,pid:reopen.id,plane,gridValue})
+    }
     await close()
     await go(4)
     const zip=await download(act('export'))
@@ -53,9 +63,20 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         return z.read(f)
     assert hashlib.sha256(take('-pyscf-difference.cube')).hexdigest()==sys.argv[2]
     assert take('difference.vmd') and take('difference.csv')
+    if sys.argv[3]:
+        import csv, io
+        with open(sys.argv[3],encoding="utf-8") as f:
+            screen=list(csv.reader(f))
+        report=list(csv.reader(io.StringIO(take('/density-line/line.csv').decode('utf-8-sig'))))
+        assert len(screen)==len(report)==202 and screen[0][:23]==report[0][:23]
+        for a,b in zip(screen[1:],report[1:]):
+            assert list(map(float,a[:14]))==list(map(float,b[:14])) and a[14:23]==b[14:23]
+        for ext in ['json','png','svg']:
+            assert take('/density-line/line.'+ext)
+        print('PASS report curve, 201 direct and CUBE readings and all common columns match browser export')
     for name in ['report.html','report.md']:
         assert b"CP" in z.read(name)
-`,zip,reopen.hash],{env})
+`,zip,reopen.hash,lineCSV],{env,stdio:'inherit'})
     assert.equal(runs().length,0)
     console.log('PASS service restart with no PySCF, existing field verified, explicit ZIP original hash, VMD file and reports')
     return

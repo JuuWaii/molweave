@@ -251,6 +251,9 @@ module.exports=async({page,el,click,go,shot,resize,post,latest,plan,job,writes,a
   assert.equal(writes.filter(w=>w.path.endsWith('/run')).length,1)
   console.log('PASS boundary layers, dark 320px, atomic table, evidence links and reloaded historical record without rerun')
 
+  if(env.MW_WEB_DIFFERENCE_LINE==='1')
+    await require('./difference-line.cjs')({page,el,act,click,shot,resize,writes,work,type,base,pid:p.id,plane:first,gridValue:field})
+
   // Only these negative tests intercept responses. A damaged plane with matching
   // labels, or a response arriving after close or replacement, must not be exported.
   const url=base+'/api/projects/'+p.id+route

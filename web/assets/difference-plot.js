@@ -158,7 +158,7 @@ export function movePoint(s,point,key,step) {
 }
 
 const ink='#173548',muted='#415e70'
-function label(ctx,text,x,y,size,align='left',color=ink,bold=false,halo=false,maxWidth=Infinity) {
+export function label(ctx,text,x,y,size,align='left',color=ink,bold=false,halo=false,maxWidth=Infinity) {
   ctx.font=`${bold?'600':'400'} ${size}px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif`
   ctx.textAlign=align
   ctx.textBaseline='middle'
@@ -172,7 +172,7 @@ function label(ctx,text,x,y,size,align='left',color=ink,bold=false,halo=false,ma
   if(Number.isFinite(maxWidth)) ctx.fillText(text,x,y,maxWidth)
   else ctx.fillText(text,x,y)
 }
-function line(ctx,x,y,u,v,color=ink,weight=1) {
+export function line(ctx,x,y,u,v,color=ink,weight=1) {
   ctx.beginPath()
   ctx.moveTo(x,y)
   ctx.lineTo(u,v)

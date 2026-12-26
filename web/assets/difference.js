@@ -1,6 +1,7 @@
 // One read-only viewer, one authenticated loopback request per plane. This
 // controller never submits a calculation or puts slice data into the project.
 import { liCpId, liCpGroups, liCpFormula, liCpCaution, validLiCp } from './li-cp.js'
+import { lineController, lineControls } from './difference-line.js'
 import { $, $$, btn, esc, icon, tool, warnings } from './ui.js'
 import {
   axes, correctSlice, decimal, differenceDownload, differenceFiles, drawDifference,
@@ -56,8 +57,11 @@ export function differenceEntry(p,r,i) {
   if(!isRun(p,r)) return ''
   if(!r.density_difference) return `<small class="diff-missing">本次没有可用的差分场。总密度与 HOMO 不能替代。请核对运行提示，在「计算与导入」重新确认并运行 PySCF。</small>`
   return `<div class="diff-entry">
-    ${btn('differenceOpen','查看差分电子密度','layers','outline',`data-i="${i}" aria-haspopup="dialog"`)}
-    <small>固定几何 · 65³ 网格 · 切换截面、定位极值、导出图和读数</small>
+    <div class="row wrap">
+      ${btn('differenceOpen','查看差分电子密度','layers','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+      ${btn('differenceLineOpen','原子间曲线','profile','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+    </div>
+    <small>固定几何 · 65³ 截面与两原子间 201 点直接求值 · 只读原件，无需重算</small>
   </div>`
 }
 export function differenceFigure(p,r) {
@@ -70,8 +74,14 @@ function controls(r) {
   return `<div id="diff-root">
     <div class="row wrap between diff-top">
       <div><strong>${esc(r.method)} / ${esc(r.basis)}</strong>　${cp?'Li⁺ 与其余全部':r.density_difference.fragment_count+' 个水片段'}</div>
-      <small>${cp?liCpFormula:formula}</small>
+      <div role="group" class="row dl-switch" aria-label="差分电子密度视图">
+        ${btn('differencePlane','网格截面','layers','','aria-pressed="true" aria-controls="diff-sheet"')}
+        ${btn('differenceLine','原子间曲线','profile','','aria-pressed="false" aria-controls="diff-line" disabled')}
+      </div>
     </div>
+    <div id="diff-status" role="status"></div>
+    ${lineControls(cp?liCpFormula:formula)}
+    <div id="diff-sheet">
     <div class="diff-controls">
       <div class="row wrap between">
         <div role="group" class="row" aria-label="截面法向">
@@ -87,8 +97,8 @@ function controls(r) {
         <output for="diff-index" id="diff-number">— / 65</output>
       </div>
     </div>
-    <div id="diff-status" role="status"></div>
     <div id="diff-content" hidden>
+      <div id="diff-link" hidden></div>
       <div class="diff-columns">
         <section class="diff-plot">
           <div class="row wrap between"><h3 id="diff-plane"></h3>
@@ -124,9 +134,10 @@ function controls(r) {
           <small>下载前重新核对本层。CSV 保留 4,225 个网格点的坐标和有符号原值。</small>
         </section>
       </div>
-      <p class="diff-note">${cp?liCpCaution:caution}</p>
+      <p class="diff-note">${cp?liCpFormula:formula}。${cp?liCpCaution:caution}</p>
       <details><summary>原子位置与离面距离（Å）</summary><div id="diff-positions"></div></details>
       <details><summary>参考态、电子数核对与网格来源</summary><div id="diff-info"></div></details>
+    </div>
     </div>
   </div>`
 }
@@ -183,6 +194,7 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
   function destroy() {
     clearTimeout(active?.timer)
     active?.observer?.disconnect()
+    active?.line?.destroy()
     if(active?.paintFrame) cancelAnimationFrame(active.paintFrame)
     active=null
   }
@@ -216,6 +228,8 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
   function paint(c) {
     const s=c.s,view=c.view
     if(!s) return
+    const match=c.link?.point.nearest.indices.every((v,k)=>view.indices[k]===v)
+    c.el('link').hidden=!match
     const {geometry,omitted}=drawDifference(c.el('canvas'),s,view)
     c.geometry=geometry
     const value=sample(s,view.indices),xyz=locationAt(s,view.indices)
@@ -256,6 +270,7 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     c.el('info').innerHTML=audit(s,c.r,files,download)
     c.el('content').hidden=false
     ready(c)
+    $('[data-act=differenceLine]',c.root).disabled=false
     paint(c)
   }
   function position(c,index) {
@@ -264,7 +279,10 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     $('[data-act=differencePrev]',c.root).disabled=index<=1
     $('[data-act=differenceNext]',c.root).disabled=index>=65
   }
-  function request(c,params={},indices=null,delay=0) {
+  function request(c,params={},indices=null,delay=0,link=null) {
+    $('[data-act=differenceLine]',c.root).disabled=true
+    c.link=link
+    c.el('link').replaceChildren()
     clearTimeout(c.timer)
     const id=++c.serial
     const focus=c.el('content').contains(document.activeElement)?document.activeElement:null
@@ -289,8 +307,15 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
         if(!current(c,id)) return
         if(!correctSlice(data,q,c.p,c.r,state.boot,c.anchor))
           throw Error('截面与本次运行、网格或原始数值不符。')
+        if(link) {
+          const point=link.point,n=point.nearest
+          if(n.value!==sample(data,indices)) throw Error('截面读数与曲线最近格点不符，请核对差分场。')
+          c.el('link').textContent=`${link.pair}　第 ${point.index} 点直接值 ${signed(point.value)} ${unit}。已定位到最近格点，三维偏移 ${decimal(n.offset_angstrom)} Å。`
+        }
         plot(c,data,indices)
         resume(c,focus)
+        if(c.openLine) {c.openLine=false;toLine(c)}
+        else if(link) c.el('canvas').focus({preventScroll:true})
       } catch(e) {if(current(c,id)) fail(c,e)}
     },delay)
   }
@@ -329,6 +354,23 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
       }
     }
   }
+  function toLine(c) {
+    if(!c.s||c.el('content').inert||!c.el('line').hidden) return
+    c.el('sheet').hidden=true
+    $('[data-act=differenceLine]',c.root).setAttribute('aria-pressed','true')
+    $('[data-act=differencePlane]',c.root).setAttribute('aria-pressed','false')
+    return c.line.open()
+  }
+  function toPlane(c,link) {
+    if(c.el('line').hidden) return
+    c.line.close()
+    c.el('sheet').hidden=false
+    $('[data-act=differenceLine]',c.root).setAttribute('aria-pressed','false')
+    $('[data-act=differencePlane]',c.root).setAttribute('aria-pressed','true')
+    const indices=link?.point.nearest.indices||c.view.indices
+    request(c,{axis:c.axis,index:indices[axisIndex(c.axis)]},indices,0,link)
+    if(link) c.root.scrollIntoView({block:'start'})
+  }
   function open(button) {
     const p=state.project,i=Number(button.dataset.i),r=p?.results?.[i]
     if(state.step!==3||!button.isConnected||!isRun(p,r)||!r.density_difference) return
@@ -337,6 +379,8 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     const c=active={root,p,r,i,trigger:button,serial:0,el:id=>$('#diff-'+id,root.parentElement),
       view:{atoms:true,sitesOnly:r.plan_id===liCpId,local:false,indices:[33,33,33]},
       query:{plan_id:r.plan_id,run_id:r.run_id,system_id:r.system_id}}
+    c.openLine=button.dataset.act==='differenceLineOpen'
+    c.line=lineController(c,{api,endpoint,downloadPath,busy,ready,current,back:link=>toPlane(c,link)})
     c.el('index').oninput=e=>{if(live(c)) layer(c,e.target.valueAsNumber,180)}
     const options=r.plan_id===liCpId?['atoms','sitesOnly','local']:['atoms','local']
     for(const k of options) c.el(k).onchange=e=>{
@@ -369,9 +413,15 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     c.observer.observe(canvas)
     request(c)
   }
-  const action=fn=>button=>{const c=active;if(c&&live(c)&&c.root.contains(button)) return fn(c,button)}
+  const action=fn=>button=>{
+    const c=active
+    if(c&&live(c)&&c.root.contains(button)&&!button.closest('[hidden],[inert]')) return fn(c,button)
+  }
+  const lineActions=['Retry','Swap','Window','Grid','Prev','Next','CSV','PNG'].map(k=>'differenceLine'+k)
+  const lineMap=Object.fromEntries(lineActions.map(k=>[k,action((c,b)=>c.line.actions[k](b))]))
   return {destroy,get trigger(){return active?.trigger},actions:{
-    differenceOpen:open,differenceJump:open,
+    differenceOpen:open,differenceJump:open,differenceLineOpen:open,
+    differenceLine:action(toLine),differencePlane:action(c=>toPlane(c)),...lineMap,
     differenceAxis:action((c,b)=>{
       const axis=b.dataset.axis
       if(!Object.hasOwn(axes,axis)||axis===c.axis) return
