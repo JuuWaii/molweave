@@ -387,7 +387,7 @@ PBE0 混合精确交换，带极化的双 ζ 基组控制计算成本。这里�
 
 **下载与换机。** 本实验在常规项目报告之外单独保存。点“下载结果 ZIP”，保留 `MolWeave-kpoints-results.zip` 及原始 POSCAR 或 CIF。原晶胞、结构和本机路径等可能出现在输入或日志，分享前须核查。切换方案并重置前先下载，或在新项目尝试。
 
-1. 在 `README.md` 看三档能量及各原子的力分量（Eh/bohr），用 `comparison.svg` 并排查看三条对照。`points.csv` 列出各档采样和总能，`comparisons.csv` 及 `force-deltas.csv` 给出差值和逐原子明细。`kpoints.json` 记录设置、单位和力。各档目录含 `input.inp`、`output.out` 和 `forces.csv`。复核程序面向 CP2K 2025.1 的完整常规输出。
+1. 在 `README.md` 看三档能量及各原子的力分量（Eh/bohr），用 `comparison.svg` 并排查看三条对照。`points.csv` 列出各档采样和总能，`comparisons.csv` 及 `force-deltas.csv` 给出差值和逐原子明细。`kpoints.json` 记录设置、单位和力。各档目录含 `input.inp`、`output.out` 和 `forces.csv`。复核程序面向 CP2K 2025.1 的完整常规输出。日志声明 k 点数时须有相符的坐标表。程序逐对核对 k 和 −k 的权重，检查是否漏掉方向或重复计数。
 2. 接收机无需 CP2K。用同一结构、原子序和方案建项目，在同一入口点“核验 k 点 ZIP”，选择 0.27.0 本机成功导出的三档原包，核验预览后单独确认保存。限 48 MiB，输入包、诊断包、实空间四点包和外部复核包均不适用。
 3. 重启仍可复核。接收端会重建规范输入并根据逐档日志复算差值，保留原包摘要和批次来源。这仅说明记录自洽，不能认证外部身份或证明真实执行。接收端下载的 `MolWeave-kpoints-review.zip` 属派生复核，若要再转交请使用原执行端的结果包。
 

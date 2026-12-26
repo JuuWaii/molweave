@@ -2,6 +2,7 @@
 
 import csv
 import io
+import itertools
 import json
 import math
 import runpy
@@ -17,6 +18,7 @@ import pytest
 from molweave import chemistry, solid, visual
 from molweave.examples import EXAMPLES
 from molweave.solid import _process, _run
+from molweave.solid._kpoints import check_sampling
 
 FIXTURE = Path(__file__).with_name("kpoint_fixture.py").resolve()
 output = runpy.run_path(str(FIXTURE))["output"]
@@ -217,6 +219,8 @@ def test_no_unapproved_scope_inputs_gate_or_changed_installation(local, tmp_path
         (b"1 0.03125 -0.37500", b"1 0.03125 -0.33333"),
         (b"1 0.03125 -0.37500", b"1 0.01562 -0.37500"),
         (b"2 0.03125", b"1 0.03125"),
+        (b"List of Kpoints [B Vector Units] 32", b"List of Kpoints [B Vector Units] 33"),
+        (b"2 0.03125 -0.37500 -0.37500 -0.12500", b"2 0.03125 0.37500 0.37500 0.37500"),
         (b"Number Weight X Y Z", b"Number Weight X Y Z\nBRILLOUIN| Number Weight X Y Z"),
         (b"SYNTHETIC TEST ONLY", b"BRILLOUIN| K-Point point group symmetrization ON"),
         (b"SYNTHETIC TEST ONLY", b"Number of electrons: 31"),
@@ -367,7 +371,21 @@ def test_mismatched_external_receipts_never_replay(local, tmp_path, kind):
 
 
 @pytest.mark.parametrize(
-    "kind", ["mesh", "spacing", "nominal", "order", "log", "published", "version", "forces", "edges"]
+    "kind",
+    [
+        "mesh",
+        "spacing",
+        "nominal",
+        "order",
+        "log",
+        "published",
+        "version",
+        "forces",
+        "edges",
+        "inverse-pair",
+        "count",
+        "missing-table",
+    ],
 )
 def test_rehashing_does_not_bypass_fresh_k_mesh_or_scientific_recomputation(local, tmp_path, kind):
     p, plan = silicon()
@@ -388,6 +406,24 @@ def test_rehashing_does_not_bypass_fresh_k_mesh_or_scientific_recomputation(loca
     if kind == "log":
         data["b/output.out"] = data["b/output.out"].replace(b"grid 4 4 4", b"grid 4 4 5")
         second["output_sha256"] = sha256(data["b/output.out"]).hexdigest()
+    if kind in {"inverse-pair", "count", "missing-table"}:
+        original = data["b/output.out"]
+        if kind == "inverse-pair":
+            altered = original.replace(
+                b"2 0.03125 -0.37500 -0.37500 -0.12500", b"2 0.03125 0.37500 0.37500 0.37500"
+            )
+        elif kind == "count":
+            altered = original.replace(
+                b"List of Kpoints [B Vector Units] 32", b"List of Kpoints [B Vector Units] 36"
+            )
+        else:
+            lines = original.splitlines(keepends=True)
+            start = lines.index(b"BRILLOUIN| Number Weight X Y Z\n")
+            del lines[start : start + 33]
+            altered = b"".join(lines)
+        assert altered != original
+        data["b/output.out"] = altered
+        second["output_sha256"] = sha256(altered).hexdigest()
     if kind == "published":
         second["energy_eh_printed"] = "-8.0000031"
     if kind == "version":
@@ -476,3 +512,81 @@ def test_shifted_sic_printed_digits_and_nonleading_carbon_force(local, tmp_path,
     assert result["comparisons"][2]["max_force_delta_ev_a"] == 0
     data = contents(folder)
     assert len(data) == 16 and solid.replay_kpoints(p, plan, data) == (result, data)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "opposite",
+        "gamma",
+        "count",
+        "extra-count",
+        "missing-heading",
+        "invalid-count",
+        "zero",
+        "no-count-opposite",
+        "partial",
+        "bad-count-position",
+    ],
+)
+def test_declared_table_is_complete_and_each_orbit_has_the_required_weight(case):
+    project, plan = silicon()
+    deck = solid.kpoint_inputs(project, plan)["c"]
+    sample = {"k_mesh": [5, 5, 5], "nominal_points": 125}
+    lines = output(deck).decode().splitlines()
+    check_sampling(lines, deck, sample)
+    count = lines.index("BRILLOUIN| List of Kpoints [B Vector Units] 63")
+    heading = count + 1
+    first, last = heading + 1, heading + 63
+    if case == "missing":
+        del lines[heading : last + 1]
+    elif case in ("opposite", "no-count-opposite"):
+        lines[first + 1] = " BRILLOUIN|     2    0.01600   0.40000    0.40000    0.40000"
+        if case == "no-count-opposite":
+            del lines[count]
+    elif case == "gamma":
+        assert "0.00800" in lines[last]
+        lines[first] = lines[first].replace("0.01600", "0.00800")
+        lines[last] = lines[last].replace("0.00800", "0.01600")
+    elif case == "count":
+        lines[count] = lines[count].replace("63", "61")
+    elif case == "extra-count":
+        lines.insert(count, lines[count])
+    elif case == "missing-heading":
+        del lines[heading]
+    elif case == "invalid-count":
+        lines[count] += ".0"
+    elif case == "zero":
+        lines[count] = lines[count].replace("63", "0")
+    elif case == "partial":
+        lines[count] = lines[count].replace("63", "62")
+        del lines[last]
+    elif case == "bad-count-position":
+        lines.insert(last + 1, lines.pop(count))
+    with pytest.raises(ValueError):
+        check_sampling(lines, deck, sample)
+
+
+@pytest.mark.parametrize("mesh", [(1, 1, 1), (4, 4, 4), (5, 5, 5), (3, 4, 5), (7, 3, 1), (8, 8, 8)])
+@pytest.mark.parametrize("listing", ["full", "partial", "merged"])
+def test_kpoint_orbits_allow_full_lists_and_valid_representatives(mesh, listing):
+    nominal = math.prod(mesh)
+    sample = {"k_mesh": list(mesh), "nominal_points": nominal}
+    rows = []
+    for index in itertools.product(*(range(n) for n in mesh)):
+        other = tuple(n - 1 - i for n, i in zip(mesh, index, strict=True))
+        compress = listing == "merged" or (listing == "partial" and (sum(min(index, other)) % 2 == 0))
+        if compress and index > other:
+            continue
+        weight = (2 if compress and index != other else 1) / nominal
+        coords = " ".join(f"{(2 * i + 1 - n) / (2 * n):.5f}" for i, n in zip(index, mesh, strict=True))
+        rows.append(f"BRILLOUIN| {len(rows) + 1} {weight:.5f} {coords}")
+    header = [
+        "BRILLOUIN| K-Point point group symmetrization OFF",
+        f"BRILLOUIN| List of Kpoints {len(rows)}",
+        "BRILLOUIN| Number Weight X Y Z",
+    ]
+    check_sampling(header + rows, b"", sample)
+    check_sampling(header[2:] + rows, b"", sample)
+    check_sampling(header[:1], b"", sample)

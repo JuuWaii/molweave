@@ -33,6 +33,7 @@ def output(deck: bytes) -> bytes:
     rows[1:1] = [
         "BRILLOUIN| K-Point point group symmetrization OFF",
         "BRILLOUIN| Wavefunction type COMPLEX",
+        f"BRILLOUIN| List of Kpoints [B Vector Units] {len(rows) - 2}",
     ]
     raw = raw.replace(header.encode(), "\n".join(rows).encode())
     scf = b"SCF WAVEFUNCTION OPTIMIZATION"

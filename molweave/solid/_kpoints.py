@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 from ._grid_setup import _original
 from ._log import _real
@@ -109,15 +110,22 @@ def kpoint_inputs(project: dict, plan: dict) -> dict[str, bytes]:
 
 
 def check_sampling(lines, payload, sample):
-    """Check supplementary k-point rows when printed. Never infer an irreducible count."""
+    """Check the printed grid, including multiplicities of every k ↔ −k pair."""
     from molweave.chemistry.periodic import VALENCE
 
     coords = payload.partition(b"UNIT angstrom\n")[2].partition(b"&END COORD")[0]
     electrons = sum(VALENCE[row.split()[0].decode()] for row in coords.splitlines() if row.strip())
-    vectors = set()
-    weights = []
+    vectors = {}
+    declared = None
     table = False
     mesh = sample["k_mesh"]
+    nominal = sample["nominal_points"]
+    if (
+        len(mesh) != 3
+        or not all(type(n) is int and n > 0 for n in mesh)
+        or not 1 <= math.prod(mesh) == nominal <= 512
+    ):
+        raise ValueError
     for raw in lines:
         line = " ".join(raw.split())
         if line.startswith("Number of electrons:") and line != f"Number of electrons: {electrons}":
@@ -127,6 +135,15 @@ def check_sampling(lines, payload, sample):
             and line != f"Number of occupied orbitals: {electrons // 2}"
         ):
             raise ValueError
+        if line.startswith(("BRILLOUIN| List of Kpoints", "List of Kpoints")):
+            # The count is the last field. CP2K can print a unit label before it.
+            count = line.rsplit(" ", 1)[-1]
+            if declared is not None or table or not re.fullmatch(r"[1-9][0-9]{0,2}", count):
+                raise ValueError
+            declared = int(count)
+            if not (nominal + 1) // 2 <= declared <= nominal:
+                raise ValueError
+            continue
         if not line.startswith("BRILLOUIN| "):
             continue
         if line == "BRILLOUIN| Number Weight X Y Z":
@@ -141,13 +158,12 @@ def check_sampling(lines, payload, sample):
         fields = line.split()[1:]
         if not fields[0].isdigit():
             continue
-        if len(fields) != 5 or fields[0] != str(len(weights) + 1):
+        if not table or len(fields) != 5 or fields[0] != str(len(vectors) + 1):
             raise ValueError
         weight = _real(fields[1])
         xyz = tuple(_real(value) for value in fields[2:])
-        nominal = sample["nominal_points"]
         multiplicity = round(weight * nominal)
-        if not 1 <= multiplicity <= nominal or abs(weight - multiplicity / nominal) > 5.00001e-6:
+        if multiplicity not in (1, 2) or abs(weight - multiplicity / nominal) > 5.00001e-6:
             raise ValueError
         indices = []
         for x, n in zip(xyz, mesh, strict=True):
@@ -156,13 +172,24 @@ def check_sampling(lines, payload, sample):
             if not 0 <= i < n or abs(x - ((i + 0.5) / n - 0.5)) > 5.00001e-6:
                 raise ValueError
             indices.append(i)
-        if tuple(indices) in vectors:
+        key = tuple(indices)
+        if key in vectors:
             raise ValueError
-        vectors.add(tuple(indices))
-        weights.append(weight)
-        if len(weights) > sample["nominal_points"]:
+        vectors[key] = multiplicity
+    if declared is not None and len(vectors) != declared:
+        raise ValueError
+    if not table:
+        # Older synthetic streams may omit both the table and its declaration.
+        return
+    # With point-group reduction off each index has at most one inverse.
+    # Every orbit may carry at most its original weight. Their exact integer
+    # sum must cover the entire mesh, so no missing orbit can go undetected.
+    if sum(vectors.values()) != nominal:
+        raise ValueError
+    for index, count in vectors.items():
+        inverse = tuple(n - 1 - i for n, i in zip(mesh, index, strict=True))
+        if index == inverse:
+            if count != 1:  # Γ occurs at most once, only on all-odd meshes.
+                raise ValueError
+        elif count + vectors.get(inverse, 0) != 2:
             raise ValueError
-    if table and not weights:
-        raise ValueError
-    if weights and abs(math.fsum(weights) - 1) > 5.00001e-6 * len(weights):
-        raise ValueError

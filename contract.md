@@ -7,7 +7,7 @@
 - 工作台在 `/api/projects/{pid}/cp2k/kpoints/` 下使用 POST。只接受当前已选且就绪的 `cp2k-pbe` 或 `cp2k-pbe-d3`。限 1–32 原子、体积 (0,1000] Å³、三维中性单重态小晶胞，同 0.19 的非磁性、整数占据和输入边界。`preview` 仅传 `{plan_id}`。服务端用原结构和规范主输入重建三档，每组仅一次授权，参数和路径不能由客户端覆盖。
 - 响应含 `experiment="kpoints"`、`points`、`decks`（a/b/c 输入文本，只在预览返回）、`ready`、`detail`、`warnings`、`preview_id`。`points` 依次含 `id, cutoff_ry, rel_cutoff_ry, target_spacing_inv_a, spacing_inv_a, k_mesh, nominal_points`。按 `chemistry.periodic.mesh` 将倒格矢模长除以 0.40、0.32、0.24 Å⁻¹ 分别向上取整，间距在确定格数后舍入到 12 位小数。重复网格或单档乘积超过 512 即拒绝。顶层 `k_mesh` 为默认中档。固定 500/60 Ry。`inputs` 加 `preview_id` 可离线取 ZIP。`run` 再加 `consent:true`，逐次核对计划、项目、输入及程序数据摘要。三档串行，单档 300 秒、合计 900 秒。`cancel` 传 `{plan_id,job_id}`。
 - 项目 `kpoint_runs` 可缺省。与 `grid_runs` 共用任务锁和项目配额，目录、票据和历史独立。`result` 传 `{plan_id,run_id}`，验证收据及原件并重建汇总，返回 `status,points,comparisons,run_id,created_at,snapshot_id` 等，档位行含状态及可用原始数。仅完整成功时按 a→b、b→c、a→c 给 `parameter="KPOINTS"`、`delta_mev_per_atom,max_force_delta_ev_a,element,atom`。失效或不一致拒绝复用。`download` 再传 `snapshot_id` 取独立 ZIP。一般报告与 AI 不混入实验。
-- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志、校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.27.0 的完整版本序列。
+- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志。`List of Kpoints` 声明须与坐标表行数相符，核对每个格点坐标及倒反对的权重覆盖。校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.27.0 的完整版本序列。
 
 ## 0.26.0 · 本机期刊引用文本
 
