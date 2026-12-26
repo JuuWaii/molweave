@@ -346,6 +346,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_JOURNALS==='1') {
+      await require('./journals.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,python,work,env})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_G09==='1') {
       const result=await require('./conformer-g09.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work,python,reopen})
       assert.deepEqual(failures,[])

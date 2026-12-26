@@ -701,9 +701,9 @@ test('one ISSN is an explicit, validated scope and stays separate from ranks, wo
   assert.match(pageHint(d,[row]),/已有检索记录/)
   assert.doesNotMatch(pageHint({...d,journal_issn:''},[row]),/已有检索记录/)
   assert.ok(!('journal_issn' in searchOptions({...d,journal_issn:''})))
-  for(const id of ['openalex','cnjournals','cn_crossref','cn_doaj','europe_pmc']){
+  for(const id of ['cnjournals','cn_crossref','cn_doaj','europe_pmc']){
     const sources=['crossref',id]
-    assert.throws(()=>searchOptions({...d,sources,page:1}),/Crossref 和 DOAJ/)
+    assert.throws(()=>searchOptions({...d,sources,page:1}),/Crossref、OpenAlex 和 DOAJ/)
     assert.equal(savedSearch({...row,sources,page:1},p.selected_plan_id,providers),null)
   }
   assert.throws(()=>searchOptions({...d,journal_issn:'1234-5678'}),/校验位/)
@@ -1954,11 +1954,11 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
   assert.ok(!validOrigin({...o,run_version:'0.23.0',archive_version:'0.22.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.24.0',archive_version:'0.23.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.25.0',archive_version:'0.24.0'}))
-  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0'])
-    assert.ok(validOrigin({...o,run_version,archive_version:'0.34.0'}))
+  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0'])
+    assert.ok(validOrigin({...o,run_version,archive_version:'0.35.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.26.0',archive_version:'0.25.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.27.0',archive_version:'0.26.0'}))
-  assert.ok(!validOrigin({...o,archive_version:'0.35.0'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.36.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}

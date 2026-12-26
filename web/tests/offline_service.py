@@ -17,7 +17,7 @@ from unittest.mock import patch
 from molweave import cnjournals, literature
 from molweave.__main__ import main
 from molweave.cnjournals import _online as domestic
-from molweave.literature import _openalex, doi, online
+from molweave.literature import _openalex, doi, journals, online
 
 # Fictional materials titles. The matching and provenance checks still use real adapters.
 READING = [
@@ -186,8 +186,103 @@ def simulate_access(key):
     assert key in (None, "TEST-OPENALEX-ONLY-0001")
 
 
+def sample_sources(params, *, openalex_api_key=None):
+    """Synthetic, deliberately ambiguous sources, never look anything up."""
+    simulate_access(openalex_api_key)
+    assert set(params) == {"filter", "search", "per_page", "select"}
+    assert params["per_page"] == 10 and params["filter"] == "type:journal"
+    assert "LOCAL-TOPIC" not in str(params)
+    if params["search"] == "Synthetic Key Journal":
+        assert openalex_api_key == "TEST-OPENALEX-ONLY-0001"
+    if params["search"] == "Synthetic Timeout":
+        raise TimeoutError
+    if params["search"] == "Synthetic Limited":
+        raise _openalex.RateLimited("3600")
+    if params["search"] == "Synthetic Echo":
+        return {"meta": {"count": 0}, "results": [], "extra": openalex_api_key}
+    if params["search"] == "Synthetic Empty":
+        return {"meta": {"count": 0}, "results": []}
+    journal = {
+        "type": "journal",
+        "display_name": "Synthetic Materials Journal",
+        "alternate_titles": ["合成测试刊甲", "Test Journal of Materials"],
+        "abbreviated_title": "Synth. Mater.",
+        "host_organization_name": "Test Example",
+        "country_code": "CN",
+        "is_oa": True,
+    }
+    rows = [
+        dict(
+            journal,
+            id="https://openalex.org/S111",
+            display_name="Synthetic Overseas Edition",
+            alternate_titles=["模拟海外版"],
+            issn=["2041-1723"],
+            issn_l="2041-1723",
+        ),
+        dict(
+            journal,
+            id="https://openalex.org/S222",
+            issn=["0317-8471", "1234-5679", "1111-1111"],
+            issn_l="0317-8471",
+        ),
+        dict(journal, id="https://openalex.org/S333", issn=[], issn_l="1050-124X"),
+        dict(journal, id="https://openalex.org/S444", type="repository"),
+        dict(journal, id="https://openalex.org/S555", display_name="<img src='TEST-UNSAFE'>"),
+    ]
+    return {"meta": {"count": 17, "page": 1, "per_page": 10}, "results": rows}
+
+
+def sample_journal_articles(params):
+    """Only 1 and 2 survive both primary journal type and ISSN filtering."""
+    year = date.today().year - 1
+    expected = "1234-5679"
+    if "primary_location.source.issn:" in params["filter"]:
+        assert params["filter"].endswith(
+            "primary_location.source.type:journal,type:article|review,primary_location.source.issn:"
+            + expected
+        )
+    source = {
+        "display_name": "Synthetic Materials Journal",
+        "type": "journal",
+        "issn": [expected],
+        "issn_l": expected,
+    }
+    paper = {
+        "publication_year": year,
+        "publication_date": f"{year}-04-01",
+        "authorships": [{"raw_author_name": "Test Only"}],
+        "language": "en",
+        "is_retracted": False,
+        "biblio": {"volume": "7", "first_page": "2", "last_page": "5"},
+        "locations": [{"source": source}],
+    }
+    rows = [
+        ("article", source),
+        ("review", source),
+        ("dataset", source),
+        ("article", dict(source, type="repository")),
+        ("article", dict(source, issn=[])),
+        ("article", dict(source, issn=["2041-1723"])),
+    ]
+    return [
+        dict(
+            paper,
+            type=kind,
+            title=f"Synthetic materials example {i}",
+            doi=f"https://doi.org/10.5555/journal-test-{i}",
+            id=f"https://openalex.org/W900{i}",
+            primary_location={"source": journal},
+        )
+        for i, (kind, journal) in enumerate(rows, 1)
+    ]
+
+
 def sample_search(params, *, openalex_api_key=None):
     simulate_access(openalex_api_key)
+    if os.getenv("MW_WEB_JOURNALS") == "1":
+        assert openalex_api_key is None
+        return sample_journal_articles(params)
     if params.get("search") == '"anonymous-test-only"':
         assert openalex_api_key is None
         raise _openalex.RateLimited("43896")
@@ -459,6 +554,7 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
+            patch.object(journals, "_request_sources", side_effect=sample_sources),
             patch.object(online, "_request_openalex", side_effect=sample_search),
             patch.object(cnjournals, "search", side_effect=sample_domestic),
             patch.object(domestic, "_request_crossref", side_effect=sample_dates)

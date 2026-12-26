@@ -1,7 +1,8 @@
 import { termAssistant, termEntry } from './terms.js'
 import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, datePolicy, dateReport } from './domestic-dates.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
-import { chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
+import { journalFinder } from './journals.js'
+import { validJournalOption, journalOption, journalScope, journalReport, chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
 import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
 import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
 import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
@@ -30,12 +31,13 @@ export function queryDraft(data={}) {
     const r=dateRange(key)
     return r.date_from===data.date_from&&r.date_to===data.date_to
   })||'custom'
-  return {...dateOption(data),journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
+  return {...dateOption(data),...journalOption(data),journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
     date_from:data.date_from||dateRange('2y').date_from,date_to:data.date_to||localDate(),limit:String(data.limit??15)}
 }
 export function searchOptions(draft) {
   const {text,sources,date_from,date_to,page=1}=draft
   if(!validPage(page)) throw Error('检索页码须为 1–10 的整数。')
+  if(!validJournalOption(draft)) throw Error('仅通用 OpenAlex 可限定期刊论文和综述。')
   if(issnError(draft)) throw Error(issnError(draft))
   if(pmcBlocked(draft)) throw Error('Europe PMC 只支持第 1 页，请先调整页码或来源。')
   if(draft.period==='custom'&&(!date_from||!date_to)) throw Error('自定义时间需填写起止日期。')
@@ -46,7 +48,7 @@ export function searchOptions(draft) {
   if(date_from&&date_to&&date_from>date_to) throw Error('起始日期不能晚于结束日期。')
   const limit=Number(draft.limit)
   if(!Number.isInteger(limit)||limit<1||limit>50) throw Error('每个来源的条数应为 1–50 的整数。')
-  return {terms,sources,...dateOption(draft),...(draft.journal_issn?{journal_issn:normalizeISSN(draft.journal_issn)}:{}),...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
+  return {terms,sources,...dateOption(draft),...journalOption(draft),...(draft.journal_issn?{journal_issn:normalizeISSN(draft.journal_issn)}:{}),...(page>1?{page}:{}),...(date_from?{date_from}:{}),...(date_to?{date_to}:{}),limit}
 }
 const sharedHint='国内专查按目录 ISSN 限定，分别与通用 OpenAlex、Crossref 或 DOAJ 共用上游。共用数据不构成独立证据，失败时不自动切源。'
 export function journalTerms(text,item) {
@@ -84,7 +86,7 @@ function queryEditor(d,undo,catalog=[]) {
 function readDraft() {
   const draft={journal_issn:$('#journal-issn').value.trim(),page:Number($('#query-page').value),period:$('#query-period').value,text:$('#terms').value,sources:$$('[name=provider]:checked').map(el=>el.value),
     date_from:$('#date-from').value,date_to:$('#date-to').value,limit:$('#limit').value}
-  return {...draft,...dateOption({...draft,include_partial_dates:$('#include-partial-dates').checked})}
+  return {...draft,...journalOption({...draft,openalex_journals_only:$('#openalex-journals-only').checked}),...dateOption({...draft,include_partial_dates:$('#include-partial-dates').checked})}
 }
 const noPreview=()=>`<div class="row between wrap"><small>编辑后需重新预览，此步仅在本机处理。</small>${btn('previewQuery','预览查询','eye','primary')}</div>`
 const publicEndpoints={
@@ -95,12 +97,12 @@ const publicEndpoints={
   cn_crossref:'https://api.crossref.org/works',
   doaj:'https://doaj.org/api/search/articles/',cn_doaj:'https://doaj.org/api/search/articles/'
 }
-export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSize??q.params?.rows??q.params?.per_page,issn=q.journal_issn) {
+export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSize??q.params?.rows??q.params?.per_page,issn=q.journal_issn,journals=q.openalex_journals_only===true,dates=null) {
   const target=publicEndpoints[q.source]
   if(!Object.hasOwn(publicEndpoints,q.source)||q.endpoint!==target) return false
   try {
     const url=new URL(q.url)
-    if(!pageMatches(q,page,limit,url)||!matchesISSN(q,url,issn)||url.href!==q.url||url.hash||url.username||url.password) return false
+    if(!pageMatches(q,page,limit,url)||!matchesISSN(q,url,issn,journals,dates)||url.href!==q.url||url.hash||url.username||url.password) return false
     if(q.source==='doaj'||q.source==='cn_doaj') {
       const expression=q.params.expression
       return Boolean(expression&&url.origin==='https://doaj.org'&&url.pathname.startsWith('/api/search/articles/')&&
@@ -127,7 +129,7 @@ export function queryPreview(data,catalog=[],mode=null) {
     <small>${dateSummary(data)} · 第 ${esc(data.page??1)} 页 · 每来源最多 ${esc(data.limit)} 条</small>
     <div class="destinations">${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b> <code>${esc(new URL(q.endpoint||publicEndpoints[q.source]).hostname)}</code></div>`).join('')}</div>
     ${scopes}
-    ${datePolicy(data,true)}
+    ${journalScope(data)}${datePolicy(data,true)}
     <details class="full-query"><summary>展开全部请求与参数</summary>
       ${data.queries.map(q=>`<div><b>${esc(sourceName(q.source))}</b>
         <code>GET ${esc(q.url||q.endpoint||publicEndpoints[q.source])}</code><code>${esc(q.query)}</code>
@@ -177,7 +179,7 @@ export function historyPanel(p) {
   return `${latest?`<div class="row between wrap last-query">
     <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
     ${issue&&!last.returned?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}
-    ${dateReport(last,sourceName)}</div>`:''}
+    ${journalReport(last)}${dateReport(last,sourceName)}</div>`:''}
     ${issue}<details class="search-history">
     <summary>检索与导入记录（${records.length}）${latest?' · 恢复条件与来源提示':' · 最近一次新增 '+esc(last.added??'—')+' 篇'}</summary>
     ${records.map((r,i)=>{
@@ -191,7 +193,7 @@ export function historyPanel(p) {
         ${r.kind==='import'&&r.format==='gb-journal'?`<small>收到 ${esc(r.received)} 条 · 跳过 ${esc(r.skipped)} 条 · 合并时按已有记录去重</small>`:''}
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
-        ${i===records.length-1?'':alexIssue(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
+        ${i===records.length-1?'':alexIssue(r)}${journalScope(r)}${journalReport(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
     }).reverse().join('')}
   </details>${latest||issue?'':warnings(last.warnings)}`
 }
@@ -274,13 +276,27 @@ function aiAnswer(answer,p) {
 export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
   let ticket=null,activeRun=null
   const plan=()=>({plan_id:state.project.selected_plan_id})
+  function discard() {
+    invalidate()
+    $('#query-preview').innerHTML=noPreview()
+    syncPage(readDraft())
+  }
+  const finder=journalFinder({
+    api,state,endpoint,discard,readDraft,
+    apply(code,item) {
+      const box=$('#journal-issn')
+      $('#issn-fields').hidden=false
+      $('[data-act=issnOpen]').setAttribute('aria-expanded','true')
+      $('#query-page').value='1'
+      box.value=code
+      input(box)
+      $('#journal-selection').textContent=item.display_name+' · 已回到第 1 页'
+      box.focus({preventScroll:true})
+      $('#issn-fields').scrollIntoView({block:'center'})
+    }
+  })
   const helper=termAssistant({
-    api,journals:()=>state.boot.cnjournals||[],
-    discard() {
-      invalidate()
-      $('#query-preview').innerHTML=noPreview()
-      syncPage(readDraft())
-    },
+    api,journals:()=>state.boot.cnjournals||[],discard,
     apply(edit) {
       const el=$('#terms')
       el.value=edit.after
@@ -294,6 +310,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     }
   })
   function invalidate() {
+    finder.destroy()
     helper.destroy()
     ticket=null
     clearAlex()
@@ -347,11 +364,12 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       if(!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
         !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
         !validDateOption(data)||(data.include_partial_dates??false)!==(options.include_partial_dates??false)||
+        !validJournalOption(data)||(data.openalex_journals_only??false)!==(options.openalex_journals_only??false)||
         data.journal_issn!==options.journal_issn||options.limit&&data.limit!==options.limit||
         options.date_from&&data.date_from!==options.date_from||options.date_to&&data.date_to!==options.date_to||
         options.sources&&(data.sources.length!==options.sources.length||
           !options.sources.every(k=>data.sources.includes(k)))||data.queries.length!==data.sources.length||
-        data.queries.some(q=>q.journal_issn!==options.journal_issn||!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit,options.journal_issn))||
+        data.queries.some(q=>q.journal_issn!==options.journal_issn||!data.sources.includes(q.source)||!matchesProvider(q,data.page??1,data.limit,options.journal_issn,options.openalex_journals_only===true,data))||
         !data.sources?.every(s=>Object.hasOwn(providers,s)&&data.queries.some(q=>q.source===s)))
         throw Error('本机返回的查询预览不完整，请重新预览。')
       const mode=alexMode(data,data.sources,use)
@@ -361,7 +379,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       editQuery()
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals,mode)
       ticket={kind:'search',mode,id:data.preview_id,values:JSON.stringify(readDraft()),
-        options:{terms:data.terms,sources:data.sources,...dateOption(data),date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
+        options:{terms:data.terms,sources:data.sources,...dateOption(data),...journalOption(data),date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
     })
   }
   function openQuery() {
@@ -520,8 +538,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     }
     if(ticket?.kind==='doi') alexConsent(el,ticket.mode,'doi-consent','submitDoi')
     if(['journal-text','journal-language'].includes(el.id)) return filterCatalog(state.boot.cnjournals)
+    if(el.closest('#journal-finder')) return finder.input(el)
     if(el.closest('#term-helper')) return helper.input(el)
     if(el.closest('#query-editor')) {
+      if(el.id==='journal-issn') $('#journal-selection').textContent=''
       if(el.id==='terms') {
         $('#term-status').textContent='本机词表 · 无需 AI'
         if(state.undoQuery&&Object.hasOwn(state.undoQuery,'termText')) {
@@ -561,7 +581,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(el.name==='suggestion') $('[data-act=useTerms]').disabled=!$('[name=suggestion]:checked')
   }
   const actions={
-    ...helper.actions,
+    ...helper.actions,...finder.actions,
     lookup:openQuery,previewQuery:async()=>{
       await previewQuery()
       const panel=$('#query-preview .request-preview')
@@ -572,6 +592,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       }
     },defaultQuery:()=>previewQuery(true),searchOnce,
     issnOpen:()=>{
+      finder.destroy()
       const fields=$('#issn-fields')
       fields.hidden=!fields.hidden
       $('[data-act=issnOpen]').setAttribute('aria-expanded',String(!fields.hidden))
