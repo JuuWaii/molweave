@@ -263,7 +263,7 @@ def _read(store, p, index, event, artifacts):
     rid = index["run_id"]
     _require(
         re.fullmatch("[a-f0-9]{12}", rid)
-        and index["version"] == PROTOCOL
+        and index["version"] in (PROTOCOL, "0.35.0")
         and datetime.fromisoformat(index["recorded_at"]).tzinfo is not None
         and event["action"] == SCOPE
         and event["plan_id"] == index["plan_id"]
