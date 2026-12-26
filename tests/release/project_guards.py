@@ -362,3 +362,40 @@ def check_terms(client, original):
     request(search, dict(payload, consent=False, preview_id=fresh["preview_id"]), expected=403)
     assert request(path) == original
     print("Local bilingual terms, original journal, no implicit search or inherited consent OK")
+
+
+def check_questions(client):
+    """Check an independent child and a read-only, offline brief in the installed package."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    request = client.request
+    example = next(e for e in client.state["examples"] if e["name"] == "水二聚体")
+    source = request("/api/projects", {k: v for k, v in example.items() if k != "description"})
+    path = "/api/projects/" + source["id"]
+    query = {"questions": ["氢键相互作用能", "振动光谱与红外频率"]}
+    preview = request(path + "/questions/preview", query)
+    assert [row["plans"][0]["id"] for row in preview["rows"]] == ["binding-wb97xd", "vibration-b3lyp"]
+    query["preview_id"] = preview["preview_id"]
+    binary = request(path + "/questions/download", query, filename="MolWeave-research-plan.zip")
+    with ZipFile(io.BytesIO(binary)) as archive:
+        assert archive.testzip() is None
+        plan = json.loads(archive.read("plan.json"))
+        assert plan["version"] == client.state["version"]
+        assert [r["direction"] for r in plan["rows"]] == query["questions"]
+        assert all(q in archive.read("index.html").decode() for q in query["questions"])
+    create = dict(query, question_id="q2", plan_id="vibration-b3lyp", confirmed=True)
+    child = request(path + "/questions/create", create)
+    assert child["id"] != source["id"] and child["direction"] == query["questions"][1]
+    assert (
+        child["plans"] == preview["rows"][1]["plans"] and child["selected_plan_id"] == "vibration-b3lyp"
+    )
+    assert (
+        child["systems"] == source["systems"] and not child["results"] and not child["search_history"]
+    )
+    assert any(f["scope"] == "plan" and f["kind"] == "gjf" for f in child["files"])
+    request(path + "/questions/create", create, expected=409)
+    assert request(path) == source
+    print("Independent questions, offline brief, local inputs and replay protection OK")
+    return source, child

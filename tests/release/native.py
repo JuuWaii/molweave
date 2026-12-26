@@ -568,6 +568,8 @@ def exercise(root, version, xtb_python):
             trajectory.check_neighbors(second, sampled_trajectory)
         if series >= (0, 17):
             trajectory.check_neighbor_structure(second, sampled_trajectory)
+        if series >= (0, 28):
+            questions = project_guards.check_questions(second)
         if series >= (0, 18):
             prior_checklist = csl_libraries.checklist(second, citations)
         if series >= (0, 19):
@@ -631,6 +633,9 @@ def exercise(root, version, xtb_python):
                 csl_libraries.restored(third, journal, archive_for)
             if series >= (0, 18):
                 csl_libraries.checklist(third, citations, prior_checklist)
+            if series >= (0, 28):
+                for project in questions:
+                    assert third.request("/api/projects/" + project["id"]) == project
             if series >= (0, 19):
                 cp2k_grid.restored(third, grids)
             if series >= (0, 21):

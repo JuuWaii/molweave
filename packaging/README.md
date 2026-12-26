@@ -106,3 +106,5 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 - 应用依赖变化时用 uv 和公网执行 `python -IB packaging/lock.py`，检查 `lock.json` 中每个平台的 PyPI 文件、哈希与 Python 发行清单。运行时和同标签源归档的固定来源见 [第三方说明](THIRD_PARTY.md)。更新轮子时重新审查授权、原生依赖及 `wheels.py` 的组件范围。特别检查 PE 依赖名、ELF 的 DT_NEEDED 和 Mach-O 动态库。未经复核不要替换 Windows 别名或更改签名二进制。
 - `tests/ci/test-*.txt` 针对 Ubuntu x64，用 uv 从 `requirements-dev.txt` 解析对应 Python 版本的 wheel 后，仅保留平台匹配的 PyPI SHA-256。测试检查锁与应用一致。Linux x64 和 macOS 15+ ARM64 从 `tests/ci/xtb-*.txt` 读取原始 PyPI wheel 地址和哈希。Windows x64 和 Linux ARM64 使用 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 2.10.0-1 的固定哈希及 conda-forge 显式清单，Python 3.11、tblite-python 0.8.0 和 OpenBLAS，未使用默认频道。更新时为两个平台各自重新解析并复核每个包的 SHA-256。测试环境用后清除。
 - 浏览器测试依赖锁在 `tests/ci/package-lock.json`，安装时关闭 npm 安装脚本。CI 使用运行器中的 Chrome。请从工作流日志判断具体提交是否已经通过原生验证。兼容层或其他架构上的静态校验不能代替目标系统实测。
+
+0.28 起，`--check` 用水二聚体的两个问题核对首选路线和[独立简报](../README.md#多问题规划)，不保存项目、不运行引擎。便携包包含本机规划模块与浏览器入口，开发测试文件仅随源码包提供。

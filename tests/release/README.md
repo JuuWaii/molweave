@@ -203,3 +203,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.27.0 CP2K k 点采样
 
 `cp2k_grid.exercise` 及 `restored` 从便携版晶体硅的 PBE 和 PBE-D3 入口核对三档采样、独立授权、输入校验和、重启复现和未装引擎的执行拦截。`MW_WEB_KPOINTS=1` 使用合成日志测试工作台。`tests/solid/kpoint_fixture.py` 仅随源码测试，打包验收在临时隔离区复用。真实 CP2K 2025.1 的执行与跨机核验另按[三档步骤](../../README.md#cp2k-k-点采样敏感性)进行，合成测试不提供数值精度证据。
+
+## 0.28.0 多问题规划
+
+原生包用水二聚体预览氢键相互作用和振动两问，复核独立路线简报、带方案建项、输入文件、拒绝重放、保留原项目与重启回读。另用 `MW_WEB_QUESTIONS=1 node web/tests/workflows.cjs chromium webkit` 测交互。此项无需额外计算引擎或联网。

@@ -303,6 +303,20 @@ def check_reference_trace():
         raise RuntimeError("参考文献追溯目标自检失败，请核对便携包。")
 
 
+def check_questions():
+    """One in-memory preparation, two questions, no project or engine."""
+    from molweave import question_report, questions, workflow
+    from molweave.examples import EXAMPLES
+    from molweave.models import NewProject
+
+    water = next(x for x in EXAMPLES if x["name"] == "水二聚体")
+    data = NewProject.model_validate({k: v for k, v in water.items() if k in NewProject.model_fields})
+    view = questions.overview(workflow.prepare(data), ["氢键相互作用能", "振动光谱与红外频率"])
+    first = [row["plans"][0]["id"] for row in view["rows"]]
+    if first != ["binding-wb97xd", "vibration-b3lyp"] or not question_report.archive(view):
+        raise RuntimeError("多问题规划与路线简报自检失败，请核对便携包。")
+
+
 def check_grid():
     """Validate both series of generated decks, never execute or probe a configured CP2K program."""
     from copy import deepcopy
@@ -440,6 +454,7 @@ def check():
     check_neighbors()
     check_lithium()
     check_grid()
+    check_questions()
     check_reference_trace()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
