@@ -467,7 +467,7 @@ def check_questions():
 
 
 def check_grid():
-    """Validate both series of generated decks, never execute or probe a configured CP2K program."""
+    """Validate three series of generated decks, never execute or probe a configured CP2K program."""
     from copy import deepcopy
 
     from molweave import solid, workflow
@@ -488,6 +488,19 @@ def check_grid():
         )
         if sampling[key] != expected:
             raise RuntimeError("CP2K k 点输入自检失败，请核对便携包。")
+
+    volumes = solid.volume_inputs(project, workflow.selected(project))
+    if list(volumes) != list("abcdefg") or volumes["d"] != decks["a"].replace(
+        b"PROJECT mw_s1_pbe_a\n", b"PROJECT mw_s1_pbe\n"
+    ):
+        raise RuntimeError("CP2K 七点或参考输入自检失败，请核对便携包。")
+    for key, pct in zip("abcdefg", range(94, 107, 2), strict=True):
+        edge = 5.43 * (pct / 100) ** (1 / 3)
+        if (
+            f"A {edge:.12f} ".encode() not in volumes[key]
+            or b"MONKHORST-PACK 4 4 4" not in volumes[key]
+        ):
+            raise RuntimeError("CP2K 体积与固定 k 网格自检失败，请核对便携包。")
 
 
 def check():
@@ -584,6 +597,10 @@ def check():
         solid.run_kpoints,
         solid.verify_kpoints,
         solid.replay_kpoints,
+        solid.volume_inputs,
+        solid.run_volume,
+        solid.verify_volume,
+        solid.replay_volume,
         visual.run_pymol,
     )
     if not all(map(callable, functions)) or not (ROOT / "web/index.html").is_file():

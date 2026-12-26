@@ -124,6 +124,7 @@ def browser_checks(root, bundles, commit, interpreter):
         Path("tests/solid/crystal-a-pbe.txt"),
         Path("tests/solid/grid_fixture.py"),
         Path("tests/solid/kpoint_fixture.py"),
+        Path("tests/solid/volume_fixture.py"),
         Path("tests/compute/g09_synthetic.py"),
     ]
     for fixture in fixtures:
@@ -155,6 +156,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "grid.cjs",
         "grid-import.cjs",
         "kpoints.cjs",
+        "volume.cjs",
         "trace.cjs",
         "trace-review.cjs",
         "citing.cjs",
@@ -198,6 +200,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID_IMPORT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_KPOINTS": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_VOLUME": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CITING": "1"}),
