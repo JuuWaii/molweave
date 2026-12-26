@@ -983,3 +983,134 @@ test('signed geometry plots break at the seam and at gaps, retaining zero and al
   assert.equal((visible.match(/<tr/g)||[]).length,10)
   assert.match(visible,/aria-current="true"[\s\S]*2000/)
 })
+
+import { trajectorySource, trajectoryRequest, checkTrajectoryFrames, readingTable } from '../assets/trajectory-batch.js'
+import { trajectoryExample } from '../assets/trajectory.js'
+import { canRelax } from '../assets/relax.js'
+
+// Synthetic, in-memory provenance and values. Browser tests separately check real project files and optional tblite.
+function storedTrajectory(count=4,measured=true) {
+  const source={...trajectoryResult,run_id:'abcdef012345',plan_id:'xtb-gfn2',
+    values:[{label:'帧数',value:count},{label:'每帧原子数',value:6}],trajectory_sha256:'a'.repeat(64)}
+  if(!measured) {
+    delete source.frame_count
+    delete source.measurements
+    delete source.trajectory_sha256
+  }
+  const raw={id:'raw',run_id:source.run_id,system_id:'s1',scope:'result',kind:'xyz',size:256,sha256:'a'.repeat(64),
+    path:`results/${source.run_id}/trajectory/trajectory.xyz`,url:'/api/projects/local/files/raw'}
+  const q={...motion,id:'local',results:[source],structures:[{...demoGeometry,charge:0,multiplicity:1}],
+    selected_plan_id:source.plan_id,plans:[{id:source.plan_id,ready:true}],files:[raw]}
+  return {q,source,raw}
+}
+function selectionView() {
+  const {q,source,raw}=storedTrajectory()
+  const request=trajectoryRequest(q,source,'3, 4'),indices=request.indices
+  const xyz=x=>`6\nMolWeave GFN2-xTB Angstrom charge=0 multiplicity=1\nO 0 0 0\nH 1 0 0\nH 0 1 0\nO ${x} 0 0\nH ${x} 1 0\nH ${x} 0 1\n`
+  const frames=[xyz(3),xyz(3)]
+  const view={plan_id:q.selected_plan_id,system_id:'s1',source_run_id:source.run_id,indices,available_count:4,
+    atom_count:6,frame_count:2,charge:0,multiplicity:1,source_sha256:raw.sha256,method:'GFN2-xTB',
+    selected_measurements:source.measurements.map(({label,kind,unit,elements,atoms,series})=>
+      ({label,kind,unit,elements,atoms,series:indices.map(id=>series[id-1])}))}
+  const sha256=createHash('sha256').update(frames.join('')).digest('hex')
+  const preview={...view,source:'trajectory',preview_frames:frames,sha256}
+  const r={...batchRecord,...view,batch_source:'trajectory',input_sha256:sha256,
+    frames:batchRecord.frames.map((f,i)=>({...f,source_index:indices[i],frame_sha256:'b'.repeat(64)}))}
+  q.results.push(r)
+  q.files.push({...raw,id:'batch',run_id:r.run_id,path:`results/${r.run_id}/xtb-batch/input/frames.xyz`,
+    url:'/api/projects/local/files/batch',sha256})
+  return {q,source,request,preview,r}
+}
+test('trajectory example requires the selected plan, system, electronic state and matching built-in geometry',()=>{
+  const {q}=storedTrajectory()
+  const boot={xtb_trajectory_example:{system_id:'s1',text:'demo'},xtb_batch_example:'demo',
+    examples:[{name:'二甘醇二甲醚与锂离子',systems:q.systems}]}
+  assert.equal(trajectoryExample(q,boot),boot.xtb_trajectory_example)
+  for(const change of [{selected_plan_id:'other'},{systems:[...q.systems,...q.systems]},
+    ...[{text:'other'},{charge:2},{id:'s2'},{multiplicity:3}].map(x=>({systems:[{...q.systems[0],...x}]}))])
+    assert.equal(trajectoryExample({...q,...change},boot),undefined)
+  assert.equal(trajectoryExample(q,{...boot,xtb_batch_example:'other'}),undefined)
+})
+test('unmeasured old trajectories support ordered unique indices through 2000 with the original budgets',()=>{
+  const {q,source}=storedTrajectory(2000,false)
+  assert.deepEqual(batchRequest(q,source,'2000, 1， 999、7  22 4 14 18'),{
+    plan_id:'xtb-gfn2',source:'trajectory',source_run_id:source.run_id,indices:[2000,1,999,7,22,4,14,18]})
+  for(const invalid of ['','1','0 2','1 01','2,2','2.1 3','1 2e2','1,2,','1. 2','1 +2','1 2001','1 2 3 4 5 6 7 8 9'])
+    assert.throws(()=>batchRequest(q,source,invalid))
+  const large=storedTrajectory(7,false)
+  large.q.structures[0].atoms=Array(256).fill({element:'C'})
+  large.source.values[1].value=256
+  assert.equal(trajectorySource(large.q,large.source).limit,4)
+  assert.throws(()=>trajectoryRequest(large.q,large.source,'1 2 3 4 5'))
+  source.values.push({label:'帧数',value:2000})
+  assert.ok(!trajectorySource(q,source))
+})
+test('only one intact original from the current project can supply trajectory frames',()=>{
+  const {q,source,raw}=storedTrajectory()
+  assert.ok(trajectorySource(q,source))
+  for(const invalid of [{id:'other'},{plans:[{id:'xtb-gfn2',ready:false}]},{systems:[{...q.systems[0],charge:1}]},
+    {results:[source,source]},{structures:[{...q.structures[0],periodic:true}]},{selected_plan_id:'other'},
+    {files:[]},{files:[raw,raw]},...[{run_id:'other'},{system_id:'s2'},{size:0},{scope:'plan'},
+      {sha256:'c'.repeat(64)},{path:raw.path.replace('trajectory.xyz','s1-trajectory-aligned.xyz')}].map(x=>({files:[{...raw,...x}]}))])
+    assert.throws(()=>trajectoryRequest({...q,...invalid},source,'1 2'))
+  for(const invalid of [{system_id:'s2'},{status:'failed'},{frame_count:2},{origin_sha256:'d'.repeat(64)},
+    {measurements:[]},{trajectory_sha256:undefined},{source:'import'},{comparison:true}]){
+    const changed={...source,...invalid}
+    assert.ok(!trajectorySource({...q,results:[changed]},changed))
+  }
+})
+test('trajectory preview binds the canonical XYZ, indices, elements, source readings, null vs zero and state',async()=>{
+  const {q,source,request,preview}=selectionView()
+  const check=v=>checkTrajectoryFrames(q,source,request,v)
+  assert.deepEqual((await check(preview)).map(f=>f.source_index),[3,4])
+  const html=readingTable(preview,formatValue)
+  assert.match(html,/未定义/)
+  assert.match(html,/title="0 °">0/)
+  assert.doesNotMatch(html,/ΔE|null|NaN/)
+  const wrong=preview.preview_frames.map(x=>x.replace('O 0','N 0'))
+  const wrongHeader=preview.preview_frames.map(x=>x.replace('charge=0','charge=1'))
+  for(const change of [{source:'xyz'},{charge:1},{multiplicity:2},{source_run_id:'other'},{indices:[4,3]},
+    {source_sha256:'b'.repeat(64)},{available_count:5},{selected_measurements:[]},{sha256:'a'.repeat(64)},
+    {preview_frames:wrongHeader,sha256:createHash('sha256').update(wrongHeader.join('')).digest('hex')},
+    {preview_frames:wrong,sha256:createHash('sha256').update(wrong.join('')).digest('hex')},
+    ...[{series:[0,0]},{series:[0,null]},{elements:['Cl']},{atoms:[2,1,4,5]},{unit:'Å'},{label:'H'}].map(x=>({
+      selected_measurements:[preview.selected_measurements[0],{...preview.selected_measurements[1],...x}]}))])
+    await assert.rejects(check({...preview,...change}))
+})
+test('trajectory mapping gates ranking, relaxation, AI and incomplete results without filling gaps',()=>{
+  const {q,r}=selectionView()
+  assert.ok(completeBatch(r,q)&&canRelax(q,r)&&canInterpret(q,r))
+  assert.equal(relaxRequest(q,r,10,1).source_run_id,r.run_id)
+  const html=comparisonHTML(r,formatValue,null,q,()=>'')
+  assert.match(html,/帧 1 \/ 原帧 3/)
+  assert.match(html,/未定义/)
+  assert.match(html,/ΔE/)
+  function invalid(change) {
+    const item={...r,...change}
+    const project={...q,results:[q.results[0],item]}
+    assert.ok(!completeBatch(item,project)&&!canRelax(project,item)&&!canInterpret(project,item))
+    const result=comparisonHTML(item,formatValue,null,project,()=>'')
+    assert.doesNotMatch(result,/ΔE|本批最低/)
+    return result
+  }
+  for(const change of [{indices:[4,3]},{selected_measurements:[]},{source_run_id:'000000000000'},{source_sha256:'c'.repeat(64)},
+    {input_sha256:'f'.repeat(64)},{batch_source:'xyz'},{frames:r.frames.slice().reverse()}])
+    assert.match(invalid(change),/无法核对/)
+  const failed=invalid({complete:false,status:'failed',success_count:1,
+    frames:[r.frames[0],{...r.frames[1],status:'failed',energy_eh:null,summary:'<模拟失败>'}]})
+  assert.match(failed,/批次不完整/)
+  assert.match(failed,/&lt;模拟失败&gt;/)
+  const summary={engine:r.engine,batch_source:'trajectory',status:'success',method:r.method,basis:r.basis,
+    geometry:'fixed',medium:'gas',complete:true,frame_count:r.frame_count,spread_kj_mol:r.spread_kj_mol,max_force_eh_bohr:.01,
+    units:{spread_kj_mol:'kJ/mol',max_force_eh_bohr:'Eh/bohr'},limitations:['仅作测试']}
+  const verify=(change={},extra={})=>{
+    const result_summary={...summary,...change}
+    verifyResultPreview(q,r,{mode:'result',run_id:r.run_id,result_summary,evidence_ids:[],
+      messages:[{role:'user',content:JSON.stringify({result_summary,evidence:[],...extra})}]})
+  }
+  verify()
+  for(const bad of [{indices:r.indices},{selected_measurements:r.selected_measurements},{frames:r.frames},
+    {max_force_eh_bohr:0},{lowest_at_boundary:true},{source_run_id:r.source_run_id}]) assert.throws(()=>verify(bad))
+  assert.throws(()=>verify({},{system:'test'}))
+  assert.throws(()=>verify({},{evidence:['test']}))
+})

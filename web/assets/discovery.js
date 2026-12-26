@@ -208,9 +208,9 @@ export function aiButton(cap,answer) {
   return btn('assistant',label,'orbit','outline ai-entry')
 }
 function assistantShell(cap,r=null) {
-  const distance=r?.batch_source==='distance'
+  const aggregate=['distance','trajectory'].includes(r?.batch_source)
   const pair=r?.engine==='xtb-alpb'
-  const isolated=distance||pair||['xtb-relax','xtb-frequencies'].includes(r?.engine)
+  const isolated=aggregate||pair||['xtb-relax','xtb-frequencies'].includes(r?.engine)
   const title=official(cap)?'DeepSeek 官方接口':cap?.available?(cap.local?'已配置回环接口':'已配置自定义接口'):'未配置可用接口'
   return `<div class="stack">
     <div class="demo ai-status"><div class="row between wrap"><strong>${title}</strong><span class="badge neutral">按次授权</span></div>
@@ -224,7 +224,7 @@ function assistantShell(cap,r=null) {
       <p>未自定义接口时，可使用 DeepSeek 官方接口，预览后输入本次专用密钥。请勿在项目或检索词中填写密钥。</p>
       <p>要改用其他服务，请在启动前设置 MOLWEAVE_AI_BASE_URL 和 MOLWEAVE_AI_MODEL，再重启工作台。可选 MOLWEAVE_AI_API_KEY 仅供对应自定义服务使用。使用回环接口也请核实服务是否转发数据。</p>
     </details>
-    ${cap?.available?`${pair?'<small>仅发送方法与状态、溶剂规范名、模型约定、ALPB 减气相的差值和限制。排除体系名、总能、坐标、逐原子数据和文献。</small>':distance?'<small>只发送下列批次汇总和限制，排除体系信息、文献、片段、锚编号、坐标与逐帧数据。</small>':isolated?'<small>只发送下列核验摘要和限制，不附加体系名称、方向、文献、频率列表或位移向量。</small>':''}
+    ${cap?.available?`${pair?'<small>仅发送方法与状态、溶剂规范名、模型约定、ALPB 减气相的差值和限制。排除体系名、总能、坐标、逐原子数据和文献。</small>':aggregate?'<small>只发送下列批次汇总和限制，排除体系信息、文献、片段、编号、坐标、测量与逐帧数据。</small>':isolated?'<small>只发送下列核验摘要和限制，不附加体系名称、方向、文献、频率列表或位移向量。</small>':''}
     <label class="check" ${isolated?'hidden':''}><input ${isolated?'disabled':''} id="include-system" type="checkbox">附带体系名称和研究方向简述，可能包含敏感信息</label>
     <div id="ai-preview" class="stack">${aiRefresh()}</div>`:''}
   </div>`

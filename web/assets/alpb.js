@@ -1,6 +1,6 @@
 import { $, btn, esc, warnings } from './ui.js'
 import { draftXYZ, legend, Scene, sceneHTML } from './scene.js'
-import { sha } from './precision.js'
+import { digest, sha } from './precision.js'
 import { xtbSetup } from './batch.js'
 
 export const pairEngine='xtb-alpb'
@@ -31,10 +31,6 @@ export function pairRequest(p,boot) {
   if(!validPlan(p,plan)||!Object.hasOwn(boot?.alpb_solvents||{},plan.solvent)||boot.alpb_solvents[plan.solvent]!==plan.solvent_zh)
     throw Error('请先核对单一溶剂、非周期结构和总单重态，重新生成并选择 ALPB 配对方案。')
   return {plan_id:pairEngine,solvent:plan.solvent}
-}
-async function digest(text) {
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 }
 export async function checkPairPreview(p,boot,v) {
   const body=pairRequest(p,boot),plan=method(p),s=p.systems[0],g=p.structures[0]

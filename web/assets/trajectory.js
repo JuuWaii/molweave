@@ -19,23 +19,33 @@ export function trajectorySystems(p) {
       (!plan.system_ids||plan.system_ids.includes(s.id))&&st.atoms?.length>=2&&st.atoms.length<=20000
   })
 }
-function demoMatches(p,boot) {
+export function matchingExample(p,boot) {
+  const example=boot.examples?.find(x=>x.name==='二甘醇二甲醚与锂离子')?.systems?.[0]
+  const s=p.systems[0]
+  return Boolean(boot.xtb_batch_example&&example&&p.systems.length===1&&s.format==='xyz'&&
+    s.charge===example.charge&&s.multiplicity===example.multiplicity&&s.text.trim()===example.text.trim())
+}
+export function trajectoryExample(p,boot) {
+  const li=boot.xtb_trajectory_example
+  if(p.selected_plan_id==='xtb-gfn2'&&matchingExample(p,boot)&&li?.system_id==='s1'&&
+    li.text===boot.xtb_batch_example&&p.systems[0].id===li.system_id) return li
   const sample=boot.trajectory_example
-  return Boolean(sample?.text&&boot.examples?.[0]?.systems?.[0]?.text&&
-    p.systems.find(s=>s.id===sample.system_id)?.text===boot.examples[0].systems[0].text)
+  if(sample?.text&&boot.examples?.[0]?.systems?.[0]?.text&&
+    p.systems.find(s=>s.id===sample.system_id)?.text===boot.examples[0].systems[0].text) return sample
 }
 export function trajectoryEntry(p,boot) {
-  const structures=trajectorySystems(p),example=boot.trajectory_example
+  const structures=trajectorySystems(p),example=trajectoryExample(p,boot)
   if(!structures.length) return '<p class="dim">请先准备与方案匹配的非周期普通分子或聚合物结构，至少需要两个原子。</p>'
-  const demo=demoMatches(p,boot)&&structures.some(st=>st.id===example.system_id)
+  const li=example&&example===boot.xtb_trajectory_example
+  const demo=example&&structures.some(st=>st.id===example.system_id)
   return `<p>统计构型变化和逐原子波动。选好文件后，可按原子编号追踪距离、夹角和有符号二面角。</p>
     <label>对应非周期体系<select id="trajectory-system">${structures.map(st=>option(st.id,st.name+' · '+st.atoms.length+' 个原子')).join('')}</select></label>
     <small>仅非生物体系。请先展开周期边界，核对每帧的元素和原子顺序。普通 XYZ（Å），2–2000 帧、累计不超过 25 万个原子位置，最多 16 MiB。</small>
     <div class="row end">${btn('trajectory','导入多帧 XYZ','upload','outline')}</div>
     ${demo?`<div id="trajectory-demo" class="demo" ${structures[0].id===example.system_id?'':'hidden'}>
-      <strong>水二聚体 · 多帧示例</strong>
+      <strong>${li?'锂配位 · 三帧手工初猜':'水二聚体 · 多帧示例'}</strong>
       <p>${esc(example.description)}</p>
-      ${example.measurements?.length?'<small>在确认窗点「填入示例测量」，可同时查看三类读数。</small>':''}
+      ${li?'<small>示例会预填三项距离，确认前可逐项移除。</small>':example.measurements?.length?'<small>在确认窗点「填入示例测量」，可同时查看三类读数。</small>':''}
       <div class="row between wrap">${btn('trajectoryFile','下载 XYZ','download','text')}${btn('trajectoryDemo','用示例统计','layers','text')}</div>
     </div>`:''}`
 }
@@ -73,7 +83,7 @@ function confirmation(st,filename,example) {
   return `<div class="stack" id="trajectory-confirm">
     <div class="trajectory-origin">
       <strong>${esc(st.name)} · ${st.atoms.length} 个原子</strong>
-      <small>${example?'手工平移示例':'本机文件'}　${esc(filename)}</small>
+      <small>${example?'手工构建示例':'本机文件'}　${esc(filename)}</small>
     </div>
     <p>默认统计相对首帧的 RMSD、回转半径 Rg 和逐原子 RMSF。${example?'示例仅演示几何变化。':'请确认坐标用 Å，已展开周期边界，各帧原子顺序与参考结构一致。'}</p>
     <section class="trajectory-options">
@@ -193,11 +203,15 @@ export function trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile
     const p=state.project,system=$('#trajectory-system')
     const sid=system.value,plan=p.selected_plan_id
     const st=trajectorySystems(p).find(x=>x.id===sid)
-    if(!st||example&&(!demoMatches(p,state.boot)||example.system_id!==sid)) throw Error('请重新选择轨迹对应的非周期体系。')
+    if(!st||example&&(trajectoryExample(p,state.boot)!==example||example.system_id!==sid)) throw Error('请重新选择轨迹对应的非周期体系。')
     function ask(filename,text) {
       if(ticket!==generation||state.project!==p||state.step!==2||!system.isConnected||system.value!==sid||p.selected_plan_id!==plan||system.closest('[hidden]')) return
       dialog('导入多帧 XYZ',confirmation(st,filename,example),'trajectory-modal')
       draft={p,plan,st,system,text,example,rows:[]}
+      if(example&&example===state.boot.xtb_trajectory_example&&example.measurements?.length) {
+        draft.rows=measurementList(example.measurements,st)
+        refresh()
+      }
     }
     if(example) ask(example.name,example.text)
     else pickFile('.xyz,.txt',async file=>ask(file.name,await readFile(file,16*1024**2)))
@@ -212,7 +226,7 @@ export function trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile
     return busy('正在本机统计几何序列…',async()=>load(await api(endpoint('/trajectory'),body),3,false,true))
   }
   return {destroy,submit,actions:{
-    trajectory:()=>begin(),trajectoryDemo:()=>begin(state.boot.trajectory_example),trajectoryPick:pick,
+    trajectory:()=>begin(),trajectoryDemo:()=>begin(trajectoryExample(state.project,state.boot)),trajectoryPick:pick,
     trajectoryAdd:add,trajectoryRemove:remove,trajectoryReset:()=>{input().value='';update();input().focus()},
     trajectoryPreset:()=>{
       if(!draft.rows.length&&!input().value.trim()) {

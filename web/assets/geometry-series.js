@@ -103,19 +103,20 @@ function note(m) {
     (m.kind==='dihedral'?'相邻边过短、共线或近共线时方向不定。':'角边过短时方向不定。')+'未定义帧不插值、不参与统计。':''
   return esc(meaning+missing)
 }
-export function frameRows(m,frame,format) {
+export function frameRows(m,frame,format,ids) {
   const start=Math.floor((frame-1)/perPage)*perPage
   return m.series.slice(start,start+perPage).map((v,i)=>{
     const id=start+i+1
     return `<tr ${id===frame?'aria-current="true"':''}>
+      ${ids?`<td><label><input type="checkbox" aria-label="选择原帧 ${id}" value="${id}" ${ids.includes(id)?'checked':''}></label></td>`:''}
       <th scope="row">${id}</th>${v===null?'<td class="missing">未定义</td>':`<td title="原始值 ${v} ${m.unit}">${format(v)}</td>`}
     </tr>`
   }).join('')
 }
 
-export function showSeries(dialog,p,r,initial,format,download) {
+export function showSeries(dialog,p,r,initial,format,download,picker) {
   if(!checkedSeries(p,r)||!r.measurements[initial]) throw Error('该条轨迹测量不可用，请重新打开项目。')
-  const n=r.frame_count
+  const n=r.frame_count,ids=[]
   dialog('逐帧几何测量',`<div class="stack">
     <label>${esc(p.systems.find(s=>s.id===r.system_id).name)} · ${n} 帧
       <select id="trajectory-item" aria-label="测量项">${r.measurements.map((m,i)=>option(i,`${i+1}. ${m.label} · ${m.kind==='dihedral'?'二面角':measures[m.kind].name}`,initial)).join('')}</select>
@@ -132,19 +133,46 @@ export function showSeries(dialog,p,r,initial,format,download) {
         <small id="trajectory-explanation"></small>
       </div>
       <div>
-        <table><thead><tr><th scope="col">帧号</th><th scope="col" id="trajectory-unit"></th></tr></thead>
+        <table><thead><tr>${picker?'<th scope="col">选帧</th>':''}<th scope="col">帧号</th><th scope="col" id="trajectory-unit"></th></tr></thead>
           <tbody id="trajectory-values"></tbody></table>
         <div class="row between" id="trajectory-pages">
           ${tool('seriesPrev','上一页','back')}<small></small>${tool('seriesNext','下一页','next')}
         </div>
       </div>
     </div>
+    ${picker?`<div class="row between wrap trajectory-order">
+      <div><strong>GFN2-xTB · 按勾选顺序比较</strong><small role="status" id="trajectory-order"></small></div>
+      <div class="row"><button type="button" class="text" id="trajectory-clear" disabled>清空</button>
+        <button type="button" class="primary" id="trajectory-next" disabled>核对选帧 ${icon('next')}</button></div>
+    </div>`:''}
     <div class="row between wrap"><small>仅描述原始几何，不判断成键或动力学。</small>${csv(p,r,download)}</div>
   </div>`,'trajectory-detail')
   const select=$('#trajectory-item'),number=$('#trajectory-frame'),slider=$('#trajectory-slider')
   const prev=$('[data-act=seriesPrev]'),next=$('[data-act=seriesNext]')
   const scope=$('[data-act=seriesScope]')
   let m,plot,frame=1,zoom=false
+  const table=$('#trajectory-values')
+  function order() {
+    $('#trajectory-order').textContent=ids.length?`已选 ${ids.length} / ${picker.limit} · 原帧 ${ids.join(' → ')}`:
+      `从表格中勾选 ${picker.limit===2?'2':'2–'+picker.limit} 帧。仅核对选择，不会启动计算。`
+    $('#trajectory-next').disabled=ids.length<2
+    $('#trajectory-clear').disabled=!ids.length
+    for(const input of table.querySelectorAll('input')) input.disabled=!input.checked&&ids.length>=picker.limit
+  }
+  if(picker) {
+    table.onchange=({target})=>{
+      const id=Number(target.value)
+      if(target.checked) ids.push(id)
+      else ids.splice(ids.indexOf(id),1)
+      order()
+    }
+    $('#trajectory-clear').onclick=()=>{
+      ids.length=0
+      update(frame)
+      table.querySelector('input').focus()
+    }
+    $('#trajectory-next').onclick=()=>picker.open(ids.slice())
+  }
   function draw(start) {
     plot=plotSeries(m,start,zoom?perPage:n)
     $('#trajectory-plot').innerHTML=curve(m,plot,format)
@@ -167,7 +195,8 @@ export function showSeries(dialog,p,r,initial,format,download) {
       $('#trajectory-guide').setAttribute('d',`M${x} 0v160`)
       $('#trajectory-point').setAttribute('d',y===null?'':`M${x} ${y}h.01`)
     }
-    $('#trajectory-values').innerHTML=frameRows(m,frame,format)
+    table.innerHTML=frameRows(m,frame,format,picker&&ids)
+    if(picker) order()
     $('#trajectory-pages small').textContent=`${start}–${Math.min(start+perPage-1,n)} / ${n}`
     prev.disabled=start===1
     next.disabled=start+perPage>n

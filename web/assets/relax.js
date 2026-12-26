@@ -21,7 +21,7 @@ export function canRelax(p,batch,precision='standard') {
   if(p.systems.length!==1||p.systems[0].multiplicity!==1||!Number.isInteger(p.systems[0].charge)||
     !atoms||atoms<2||atoms>spec.atoms||p.structures[0].periodic||p.structures[0].cell?.length) return false
   if(!batch) return p.selected_plan_id===sp
-  return completeBatch(batch)&&batch.source==='xtb-batch'&&batch.system_id==='s1'&&batch.run_id&&
+  return completeBatch(batch,p)&&batch.source==='xtb-batch'&&batch.system_id==='s1'&&batch.run_id&&
     batch.plan_id===p.selected_plan_id&&[sp,'rdkit-conformers'].includes(batch.plan_id)
 }
 export function relaxEntry(p,batch,index) {
@@ -61,7 +61,7 @@ export function checkRelaxPreview(p,origin,body,v) {
      v.max_steps!==body.max_steps) throw Error('本机返回的起点、精度、电子态或计算预算不符，请重新预览。')
   return geometry
 }
-const frameLabel=(batch,f)=>`帧 ${f.frame_index} · ${batch.batch_source==='distance'?angstrom(f.distance_angstrom):(batch.batch_source==='rdkit'?'代表 ':'原序 ')+f.source_index} · ΔE ${Number(f.relative_kj_mol.toPrecision(6))} kJ/mol${f.frame_index===batch.lowest_frame?' · 本批最低':''}`
+const frameLabel=(batch,f)=>`帧 ${f.frame_index} · ${batch.batch_source==='distance'?angstrom(f.distance_angstrom):(batch.batch_source==='rdkit'?'代表 ':batch.batch_source==='trajectory'?'原帧 ':'原序 ')+f.source_index} · ΔE ${Number(f.relative_kj_mol.toPrecision(6))} kJ/mol${f.frame_index===batch.lowest_frame?' · 本批最低':''}`
 const refresh=()=>`<div class="row between wrap"><small>仅核对起点和预算，不启动引擎。</small>
     ${btn('relaxPreview','预览起点','eye','primary')}</div>`
 function cost(spec,steps) {
@@ -103,7 +103,7 @@ function confirmation(v,origin) {
     <div class="row between wrap"><strong>${esc(v.method)} · ${level(v.precision).title} · ${v.atom_count} 个原子</strong>
       <span class="badge ${v.ready===true?'':'amber'}">${v.ready===true?'本机已配置':'仅预览'}</span></div>
     <dl>
-      <div><dt>起点</dt><dd>${v.source==='relaxed'?'标准松弛末态':v.source==='batch'?`本批帧 ${v.frame_index} · ${origin?.batch_source==='distance'?angstrom(origin.frames[v.frame_index-1].distance_angstrom)+'，后续无约束':'来源序号 '+v.source_index}`:'项目初始结构'}</dd></div>
+      <div><dt>起点</dt><dd>${v.source==='relaxed'?'标准松弛末态':v.source==='batch'?`本批帧 ${v.frame_index} · ${origin?.batch_source==='distance'?angstrom(origin.frames[v.frame_index-1].distance_angstrom)+'，后续无约束':(origin?.batch_source==='trajectory'?'原帧 ':'来源序号 ')+v.source_index}`:'项目初始结构'}</dd></div>
       <div><dt>电荷 / 多重度</dt><dd>${v.charge} e / 1</dd></div>
       <div><dt>上限</dt><dd>${v.max_steps} 步 · ${v.max_evaluations} 次评估 · ${v.timeout} 秒</dd></div>
       <div><dt>最大原子力</dt><dd>≤ ${v.force_threshold_eh_bohr} Eₕ/bohr</dd></div>

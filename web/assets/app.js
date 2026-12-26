@@ -1,5 +1,6 @@
+import { trajectorySource } from './trajectory-batch.js'
 import { showSeries } from './geometry-series.js'
-import { trajectoryImporter } from './trajectory.js'
+import { trajectoryExample, trajectoryImporter } from './trajectory.js'
 import { solvation } from './alpb.js'
 import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
@@ -44,7 +45,7 @@ const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,k
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
-const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile})
+const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
 async function api(url,body,zip=false) {
@@ -695,8 +696,10 @@ async function act(button) {
     case 'importLog':return importLog()
     case 'importCube':return importCube()
     case 'trajectoryFile': {
-      const url=URL.createObjectURL(new Blob([boot.trajectory_example.text],{type:'text/plain;charset=utf-8'}))
-      downloadPath(url,'MolWeave-water-geometry-demo.xyz')
+      const example=trajectoryExample(p,boot)
+      if(!example||example.system_id!==$('#trajectory-system').value) return
+      const url=URL.createObjectURL(new Blob([example.text],{type:'text/plain;charset=utf-8'}))
+      downloadPath(url,example===boot.xtb_trajectory_example?'MolWeave-diglyme-li.xyz':'MolWeave-water-geometry-demo.xyz')
       setTimeout(()=>URL.revokeObjectURL(url),30000)
       return
     }
@@ -790,7 +793,15 @@ async function act(button) {
     case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
     case 'export':return exportZip()
     case 'endnote':return exportZip(true)
-    case 'trajectoryDetail':return showSeries(dialog,p,p.results[index],Number(button.dataset.measure),formatValue,download)
+    case 'trajectoryDetail': {
+      const r=p.results[index],source=trajectorySource(p,r)
+      const picker=source&&{limit:source.limit,open:ids=>{
+        if(!locked&&state.project===p&&p.results[index]===r) {
+          try {batchUI.actions.trajectoryBatch(index,ids)} catch(error){report(error)}
+        }
+      }}
+      return showSeries(dialog,p,r,Number(button.dataset.measure),formatValue,download,picker)
+    }
     case 'trajectoryPackage':
     case 'pairPackage':
       state.step=4
@@ -865,7 +876,7 @@ document.addEventListener('change',e=>{
   const el=e.target
   if(el.id==='trajectory-system') {
     const demo=$('#trajectory-demo')
-    if(demo) demo.hidden=el.value!==state.boot.trajectory_example.system_id
+    if(demo) demo.hidden=el.value!==trajectoryExample(state.project,state.boot)?.system_id
     if($('#trajectory-confirm')) closeModal()
     else trajectoryUI.destroy()
   }

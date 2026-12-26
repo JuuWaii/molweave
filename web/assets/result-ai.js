@@ -13,7 +13,7 @@ export function canInterpret(p,r) {
   if(r.engine===frequencyEngine) return completeFrequencies(p,r)
   if(r.engine==='xtb-relax') return validRelaxation(p,r)&&r.calculation_plan_id==='xtb-relax'&&
     ['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)
-  if(r.engine==='xtb-batch') return completeBatch(r)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
+  if(r.engine==='xtb-batch') return completeBatch(r,p)&&['xtb-gfn2','rdkit-conformers'].includes(r.plan_id)&&
     r.calculation_plan_id==='xtb-gfn2'&&Number.isFinite(r.spread_kj_mol)
   if(!Number.isFinite(r.energy_eh)) return false
   if(r.engine==='xtb') return r.plan_id==='xtb-gfn2'&&r.converged===true
@@ -74,11 +74,11 @@ export function verifyResultPreview(p,r,view) {
       geometry:'fixed',solvent:r.solvent,convention:'gsolv',delta_kj_mol:r.delta_kj_mol}
     return checkAggregate(expected,{delta_kj_mol:'kJ/mol'})
   }
-  if(r.engine==='xtb-batch'&&r.batch_source==='distance') {
-    const expected={engine:r.engine,batch_source:'distance',method:r.method,basis:r.basis,status:r.status,
+  if(r.engine==='xtb-batch'&&['trajectory','distance'].includes(r.batch_source)) {
+    const expected={engine:r.engine,batch_source:r.batch_source,method:r.method,basis:r.basis,status:r.status,
       medium:'gas',geometry:'fixed',complete:true,frame_count:r.frame_count,spread_kj_mol:r.spread_kj_mol,
-      max_force_eh_bohr:Math.max(...r.frames.map(f=>f.max_force_eh_bohr)),
-      lowest_at_boundary:r.frames[0].relative_kj_mol===0||r.frames.at(-1).relative_kj_mol===0}
+      max_force_eh_bohr:Math.max(...r.frames.map(f=>f.max_force_eh_bohr))}
+    if(r.batch_source==='distance') expected.lowest_at_boundary=r.frames[0].relative_kj_mol===0||r.frames.at(-1).relative_kj_mol===0
     return checkAggregate(expected,{spread_kj_mol:'kJ/mol',max_force_eh_bohr:'Eh/bohr'})
   }
   if(r.engine===frequencyEngine) {

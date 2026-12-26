@@ -328,6 +328,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_TRAJECTORY_BATCH==='1') {
+      await require('./trajectory-batch.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,boot,
+        type,work,python,env,calculate,job})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_TRAJECTORY==='1') {
       await require('./trajectory.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,boot,type,work,python,env})
       assert.deepEqual(failures,[])

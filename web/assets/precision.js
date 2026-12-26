@@ -7,6 +7,10 @@ const levels={
 export const level=(id='standard')=>typeof id==='string'&&Object.hasOwn(levels,id)?levels[id]:null
 export const validSteps=(n,spec)=>Number.isInteger(n)&&n>=1&&n<=spec.max
 export const sha=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
+export async function digest(text) {
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+}
 export function configuration(r) {
   const spec=level(r.precision)
   if(!spec||r.force_threshold_eh_bohr!==spec.force||r.atom_count<2||r.atom_count>spec.atoms||!Number.isInteger(r.atom_count)||
@@ -57,6 +61,7 @@ const time=r=>r?.recorded_at?new Date(r.recorded_at).toLocaleString('zh-CN'):''
 export function startLabel(p,r) {
   if(r.start_source==='batch') {
     const batch=p.results.find(x=>x.run_id===r.source_run_id)
+    if(batch?.batch_source==='trajectory') return `批内第 ${r.frame_index} 帧 · 轨迹原帧 ${r.source_index}`
     if(batch?.batch_source==='distance') return `距离序列帧 ${r.frame_index} · 起点 ${angstrom(batch.frames?.[r.frame_index-1]?.distance_angstrom)} · 已解除距离条件`
     return `批次帧 ${r.frame_index} · 来源序号 ${r.source_index}`
   }
