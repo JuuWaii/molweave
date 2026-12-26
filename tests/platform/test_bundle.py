@@ -327,6 +327,13 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/grid-import.js",
         "web/assets/trace.js",
         "web/assets/trace-compare.js",
+        "web/assets/difference.js",
+        "web/assets/difference-plot.js",
+        "molweave/difference.py",
+        "molweave/difference_plot.py",
+        "molweave/compute/_worker.py",
+        "molweave/compute/_water.py",
+        "molweave/compute/_difference.py",
         "web/assets/trace-files.js",
         "web/assets/trace-review.js",
         "molweave/reference_trace.py",
@@ -521,6 +528,7 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/xtb-gfn2/distance/s1-xtb-f04.out",
         "tests/compute/evidence/xtb-alpb/s1-xtb-water-job.json",
         "tests/compute/evidence/xtb-alpb/user.out",
+        "tests/compute/evidence/water-difference/pbe0-svp-3/user.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -738,6 +746,10 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
+    for case in ("hf-sto3g-2", "pbe0-svp-2", "pbe0-svp-3"):
+        for suffix in ("-job.json", ".out", "-difference.json", "-result.json"):
+            name = f"tests/compute/evidence/water-difference/{case}/s1-pyscf{suffix}"
+            dev[name] = (ROOT / name).read_bytes()
     for medium in ("gas", "alpb"):
         for suffix in ("-job.json", "-raw.json", ".out"):
             name = f"tests/compute/evidence/xtb-alpb/s1-xtb-{medium}{suffix}"
@@ -753,6 +765,7 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "tests/compute/evidence/xtb-tight/private.out",
         "tests/compute/evidence/xtb-gfn2/distance/s2-xtb-f01-job.json",
         "tests/compute/evidence/xtb-alpb/private.json",
+        "tests/compute/evidence/water-difference/hf-sto3g-2/private.json",
         "tests/compute/evidence/xtb-frequencies/project.json",
         "tests/.local/credentials.py",
         "packaging/.env",

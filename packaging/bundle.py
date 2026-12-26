@@ -61,6 +61,11 @@ REQUIRED = {
     "molweave/literature/_openalex.py",
     "molweave/literature/records.py",
     "molweave/literature/csl.py",
+    "molweave/difference.py",
+    "molweave/difference_plot.py",
+    "molweave/compute/_worker.py",
+    "molweave/compute/_water.py",
+    "molweave/compute/_difference.py",
     "molweave/compute/_xtb.py",
     "molweave/compute/_alpb.py",
     "molweave/compute/_alpb_worker.py",
@@ -120,6 +125,8 @@ REQUIRED = {
     "web/assets/grid-import.js",
     "web/assets/trace.js",
     "web/assets/trace-compare.js",
+    "web/assets/difference.js",
+    "web/assets/difference-plot.js",
     "web/assets/trace-files.js",
     "web/assets/trace-review.js",
     "molweave/reference_trace.py",
@@ -243,7 +250,14 @@ FREQUENCY_FIXTURES = "tests/compute/evidence/xtb-frequencies/"
 TIGHT_FIXTURES = "tests/compute/evidence/xtb-tight/"
 DISTANCE_FIXTURES = "tests/compute/evidence/xtb-gfn2/distance/"
 ALPB_FIXTURES = "tests/compute/evidence/xtb-alpb/"
-REVIEWED_FIXTURES = (FREQUENCY_FIXTURES, TIGHT_FIXTURES, DISTANCE_FIXTURES, ALPB_FIXTURES)
+WATER_FIXTURES = "tests/compute/evidence/water-difference/"
+REVIEWED_FIXTURES = (
+    FREQUENCY_FIXTURES,
+    TIGHT_FIXTURES,
+    DISTANCE_FIXTURES,
+    ALPB_FIXTURES,
+    WATER_FIXTURES,
+)
 
 
 def check_resources(names):
@@ -285,6 +299,11 @@ DEV_FILES = {
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
     TIGHT_FIXTURES + "s1-xtb-relax-job.json",
     TIGHT_FIXTURES + "s1-xtb-relax.out",
+    *(
+        f"{WATER_FIXTURES}{case}/s1-pyscf{suffix}"
+        for case in ("hf-sto3g-2", "pbe0-svp-2", "pbe0-svp-3")
+        for suffix in ("-job.json", ".out", "-difference.json", "-result.json")
+    ),
     *(
         f"{DISTANCE_FIXTURES}s1-xtb-f{frame:02d}{suffix}"
         for frame in (1, 2, 3)

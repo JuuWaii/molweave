@@ -181,3 +181,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.22.0 离线比对清单
 
 `node --test web/tests/*.test.mjs` 覆盖多份清单的格式、时间、编号、计数、选取、按 DOI 合并和下载边界。`MW_WEB_TRACE_REVIEW=1` 在浏览器用合成文件单独验证本机读取、交叉筛选、原选与本次勾选、导出和另行补录。原生包验收逐一对照服务返回的三个离线比对模块和包内文件。入口不发送清单，实包浏览器测试只使用测试数据。请保留旧的 `MW_WEB_TRACE=1` 回归，单篇下载格式继续兼容 0.21.0。
+
+## 0.23.0 水片段差分电子密度
+
+便携版不内置 PySCF。`native.py` 比对该包内交互切片模块与回环服务实际返回的脚本。离线运行 `MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit` 可检查缺引擎提示。配置独立的 `MW_WEB_PYSCF_PYTHON` 后同一指令会实际计算水簇，验证用户确认、交互切片与下载。源码测试 `tests/core/test_density_sections.py` 和 `tests/compute/test_difference.py` 默认按留存矩阵回放。须另行明确设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON` 才运行引擎测试，含 8 水 PBE0，留足 300 秒预算及测试开销。各平台原生实算需逐项记录。
