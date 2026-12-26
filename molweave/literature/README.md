@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.21.0，兼容 0.1–0.20.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.22.0，兼容 0.1–0.21.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 文献核对清单
 
@@ -19,11 +19,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.21.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.22.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.21.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.22.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.21.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.22.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -108,6 +108,10 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 - 国内入口限定目录刊号，支持同刊不同纸本与电子 ISSN。可分别输入 `《全球能源互联网》`、`锂离子` 并选择全部年份。返回的刊名、刊号、版本和日期由本机复核。两个入口命中同一文献时保留各自来源记录。
 - `source_records` 中的 `journal_languages` 表示期刊语种，`language` 表示文章元数据明示的语种。只有前者时，文章语种为 `unknown`。仅有年、月时不补日，不以入库或更新时间代替发表日。缺作者时保留候选供核对。无 DOI 但其他必要字段完整时，普通书目与候选 RIS、ENW 可保留固定 DOAJ 文章链接。
 - 按 [DOAJ 使用条款](https://doaj.org/terms/)，文章和期刊元数据适用 CC0。全文版权另计。DOAJ 命中不证明原文方法、SCIE 收录或分区，所有核验仍独立执行。
+
+## 离线复用多篇追溯清单
+
+浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0 与 0.22.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
 
 ## 从一篇论文追溯它引用的文献
 
