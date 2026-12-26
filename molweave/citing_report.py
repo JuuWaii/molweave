@@ -13,7 +13,7 @@ from .literature import citing
 KIND = "citing-works"
 FILE_LIMIT = 128 * 1024
 BAD_FILE = (
-    "请打开 0.30.0、0.31.0 或 0.32.0 “谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
+    "请打开 0.30.0、0.31.0、0.32.0 或 0.33.0 “谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
     "请勿混用合成示例、参考文献追溯、题录文件或经改写的清单。"
 )
 # The page is immutable. Only the reader's selection may change after the query.
@@ -25,7 +25,7 @@ _HEADER = {
     "schema_version": 1,
 }
 # Schema 1 reports follow the producing version, even after reopening and downloading.
-_VERSIONS = tuple(f"0.{minor}.0" for minor in range(30, 33))
+_VERSIONS = tuple(f"0.{minor}.0" for minor in range(30, 34))
 _SOFTWARE = {
     "name": NAME,
     "authors": AUTHOR,

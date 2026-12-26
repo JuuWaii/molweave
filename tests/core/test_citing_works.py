@@ -346,7 +346,7 @@ def sign(data):
     return dict(data, snapshot_sha256=citing_report._digest(page))
 
 
-@pytest.mark.parametrize("version", ["0.30.0", "0.31.0"])
+@pytest.mark.parametrize("version", ["0.30.0", "0.31.0", "0.32.0"])
 def test_old_report_keeps_original_version_checksum_and_selection(service, wire, version):
     book = Books(service)
     report = book.post(ROUTE, args(book))
@@ -355,7 +355,7 @@ def test_old_report_keeps_original_version_checksum_and_selection(service, wire,
     assert report["snapshot_sha256"] != old["snapshot_sha256"]
     book.post(RESTORE, {"text": json.dumps(previous)}, 422)
     assert book.post(RESTORE, {"text": json.dumps(old)}) == old
-    for bad in (None, "0.30.1", "0.3.0", "0.33.0", [], 30):
+    for bad in (None, "0.30.1", "0.3.0", "0.34.0", [], 30):
         invalid = sign(dict(old, software={**old["software"], "version": bad}))
         book.post(RESTORE, {"text": json.dumps(invalid)}, 422)
     assert len(wire.calls) == 2 and book.project() == book.before
