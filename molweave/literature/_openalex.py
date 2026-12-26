@@ -67,7 +67,7 @@ def check_public(data, key):
 def headers(host, target, key):
     if key is None:
         return {}
-    if host != HOST or not target.startswith(("/works?", "/works/doi:10.")):
+    if host != HOST or not target.startswith(("/works?", "/works/doi:10.", "/sources?")):
         raise ValueError("仅允许向固定 OpenAlex 题录接口发送认证信息。")
     check_public(target, key)
     return {"Authorization": "Bearer " + key}

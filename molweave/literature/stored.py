@@ -253,7 +253,7 @@ def _origin(row, reference, fields, mode, searched):
     ):
         return "来源、检索时间或标识依据缺失或不一致，仅供对照。"
     if mode == "doi":
-        if any(k in row for k in ("page", "limit", "journal_issn")):
+        if any(k in row for k in ("page", "limit", "journal_issn", "openalex_journals_only")):
             return "按 DOI 补录的来源与已存检索条件不一致。"
         limit = 8
     else:
@@ -284,8 +284,18 @@ def _origin(row, reference, fields, mode, searched):
             or not title_matches(entry, fields["journal"])
         ):
             return "国内入口的刊号、刊名、年份或出版地无法与本机目录对应。"
+    if "openalex_journals_only" in row and (
+        source != "openalex" or row["openalex_journals_only"] is not True
+    ):
+        return "来源与 OpenAlex 期刊检索选项不一致。"
+    if (
+        source == "openalex"
+        and ("journal_issn" in row or "openalex_journals_only" in row)
+        and row.get("document_type") not in ("journal-article", "review")
+    ):
+        return "OpenAlex 期刊条件与文献类型不一致。"
     if "journal_issn" in row and (
-        source not in ("crossref", "doaj")
+        source not in ("crossref", "doaj", "openalex")
         or not isinstance(row.get("issns"), list)
         or row["journal_issn"] not in row["issns"]
     ):

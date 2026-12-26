@@ -491,6 +491,11 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
             pages = dict.fromkeys(
                 f"{LABELS[r['source']]} 第 {r['page']} 页（每页 {r['limit']} 条）"
                 + (f" 单刊 ISSN {r['journal_issn']}" if r.get("journal_issn") else "")
+                + (
+                    " 仅期刊论文和综述"
+                    if r.get("source") == "openalex" and r.get("openalex_journals_only") is True
+                    else ""
+                )
                 for r in ref["source_records"]
                 if r.get("mode") == "keyword"
                 and r.get("source") in UPSTREAMS
@@ -531,6 +536,7 @@ def preview_search(
     limit: int = 15,
     page: int = 1,
     journal_issn: str | None = None,
+    openalex_journals_only: bool = False,
     include_partial_dates: bool = False,
     as_of: date | None = None,
 ) -> dict:
@@ -555,6 +561,7 @@ def preview_search(
         limit=limit,
         page=page,
         journal_issn=journal_issn,
+        openalex_journals_only=openalex_journals_only,
         include_partial_dates=include_partial_dates,
         start=window_start(today),
         today=today,
@@ -679,6 +686,8 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
                 source["date_match"] = ref.pop("date_match")
             if "journal_issn" in preview:
                 source["journal_issn"] = preview["journal_issn"]
+            if source["source"] == "openalex" and preview.get("openalex_journals_only") is True:
+                source["openalex_journals_only"] = True
             rows_online.append(ref)
     combined = merge_references([*refs.values(), *rows_online])
     refs.clear()
@@ -710,6 +719,7 @@ def search_literature(
     limit: int = 15,
     page: int = 1,
     journal_issn: str | None = None,
+    openalex_journals_only: bool = False,
     include_partial_dates: bool = False,
     openalex_api_key: str | None = None,
 ) -> list[dict]:
@@ -727,6 +737,10 @@ def search_literature(
             raise ValueError("请先选择 OpenAlex 或国内 OpenAlex 并授权本次联网。")
     if journal_issn is not None and (not online or terms is None or sources is None):
         raise ValueError("单刊 ISSN 检索须先预览公开检索词和支持的来源，并授权本次联网。")
+    if type(openalex_journals_only) is not bool:
+        raise ValueError("OpenAlex 仅期刊选项必须为布尔值。")
+    if openalex_journals_only and (not online or terms is None or sources is None):
+        raise ValueError("只查期刊论文和综述须先预览检索词与通用 OpenAlex 来源，并单独授权本次联网。")
     if type(include_partial_dates) is not bool:
         raise ValueError("日期不确定候选选项必须为布尔值")
     if include_partial_dates and (not online or terms is None or sources is None):
@@ -768,6 +782,7 @@ def search_literature(
                 limit=limit,
                 page=page,
                 journal_issn=journal_issn,
+                openalex_journals_only=openalex_journals_only,
                 include_partial_dates=include_partial_dates,
                 as_of=today,
             )

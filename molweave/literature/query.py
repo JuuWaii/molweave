@@ -379,6 +379,7 @@ def build_preview(
     today,
     page=1,
     journal_issn=None,
+    openalex_journals_only=False,
     include_partial_dates=False,
 ):
     sources = list(SOURCES[:2]) if sources is None else sources
@@ -397,6 +398,11 @@ def build_preview(
     if include_partial_dates and not domestic:
         raise ValueError("请先选择至少一个国内期刊入口，或关闭日期不确定候选选项。")
     scope = journal_filter(journal_issn, sources)
+    if type(openalex_journals_only) is not bool:
+        raise ValueError("OpenAlex 仅期刊选项必须为布尔值。")
+    if openalex_journals_only and "openalex" not in sources:
+        raise ValueError("请先选择通用 OpenAlex，或关闭只查期刊论文和综述。")
+    alex_scope = {"openalex_journals_only": True} if openalex_journals_only else {}
     validate_page(page, sources)
     first, last = _date_option(date_from, start), _date_option(date_to, today)
     if not date(1000, 1, 1) <= first <= last <= today:
@@ -413,6 +419,11 @@ def build_preview(
             f"限定 ISSN {scope['journal_issn']}，只保留题录中明确列出该号的文章。"
             "同刊的其他纸本或电子刊号不自动替代，命中不代表方法、收录或分区已核实。"
         )
+    if "openalex" in sources and (scope or alex_scope):
+        detail = "通用 OpenAlex 只保留主来源为期刊的论文和综述。"
+        if scope:
+            detail += "单刊查询须在主来源的 ISSN 列表中命中，不使用 ISSN-L 或其他收录位置。"
+        warnings.append(detail)
     systems = _systems(project)
     defect_terms = _unique(
         [
@@ -531,7 +542,8 @@ def build_preview(
                 f"国内期刊（{name}）与通用 {name} 共享数据和限额。重复命中只计一条，失败不自动切换来源。"
             )
             continue
-        params = parameters(source, terms, first, last, limit, page=page, **scope)
+        current_scope = {**scope, **alex_scope} if source == "openalex" else scope
+        params = parameters(source, terms, first, last, limit, page=page, **current_scope)
         suffix = query_suffix(source, params)
         if len(suffix) > 7500:
             raise ValueError("检索式编码后过长，请减少关键词")
@@ -550,7 +562,7 @@ def build_preview(
                 "upstream": UPSTREAMS[source],
                 "page": page,
                 "limit": limit,
-                **scope,
+                **current_scope,
                 "query": f"GET {target} · {query}",
                 "params": params,
                 "endpoint": target,
@@ -569,6 +581,7 @@ def build_preview(
         "limit": limit,
         "page": page,
         **scope,
+        **alex_scope,
         "systems": systems,
         "mechanisms": mechanisms,
         "method": known_method,

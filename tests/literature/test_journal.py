@@ -1,5 +1,7 @@
 """Single-ISSN retrieval uses public test numbers, synthetic articles and no live requests."""
 
+import json
+from copy import deepcopy
 from datetime import date
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -9,12 +11,15 @@ from molweave.literature import (
     apply_rankings,
     export_bibliography,
     export_candidates,
+    export_csl,
     export_endnote,
     merge_references,
     online,
     preview_search,
     search_literature,
 )
+from molweave.literature.reading import public_title
+from molweave.literature.stored import stored_sources
 
 DAY = date(2026, 12, 22)
 PROJECT = {"name": "private-example", "direction": "氢键", "systems": []}
@@ -113,7 +118,7 @@ def test_invalid_code_rejected_before_request(code):
         run(journal_issn=code)
 
 
-@pytest.mark.parametrize("other", ["europe_pmc", "openalex", "cnjournals", "cn_crossref", "cn_doaj"])
+@pytest.mark.parametrize("other", ["europe_pmc", "cnjournals", "cn_crossref", "cn_doaj"])
 def test_unsupported_or_mixed_never_pruned_by_software(other):
     for sources in ([other], ["doaj", other, "crossref"]):
         with pytest.raises(ValueError, match="Crossref.*DOAJ"):
@@ -259,3 +264,271 @@ def test_merge_legacy_unfiltered_and_distinct_exact_conditions_one_doi(monkeypat
     assert [r.get("journal_issn") for r in combined["source_records"]] == [None, PRINT, ELECTRONIC]
     assert all("单刊 ISSN " + code in combined["evidence"] for code in (PRINT, ELECTRONIC))
     assert not combined["metadata_differences"] and not combined["verified"]
+
+
+def alex(*, codes=(PRINT, ELECTRONIC), kind="article", venue="journal", **more):
+    return {
+        "id": "https://openalex.org/W123456",
+        "title": "Hydrogen bond in a fixture",
+        "doi": DOI,
+        "type": kind,
+        "primary_location": {
+            "source": {
+                "display_name": "Synthetic journal",
+                "type": venue,
+                "issn": list(codes) if isinstance(codes, tuple) else codes,
+                "issn_l": ELECTRONIC,
+            }
+        },
+        "is_retracted": False,
+        "authorships": [{"raw_author_name": "Test"}],
+        "publication_date": "2026-02-03",
+        "publication_year": 2026,
+        **more,
+    }
+
+
+@pytest.mark.parametrize("flag", [None, True, False])
+@pytest.mark.parametrize("code", [None, ELECTRONIC])
+def test_openalex_article_preview_exact_parameters_and_mixed_source_scope(monkeypatch, flag, code):
+    opts = {"sources": [*SOURCES, "openalex"], "journal_issn": code}
+    if flag is not None:
+        opts["openalex_journals_only"] = flag
+    view = preview(**opts)
+    cr, da, oa = view["queries"]
+    assert "openalex_journals_only" not in str((cr, da))
+    assert "private-" not in str(view)
+    filt = "from_publication_date:2022-01-01,to_publication_date:2026-12-22,is_retracted:false"
+    if code or flag:
+        filt += ",primary_location.source.type:journal,type:article|review"
+    if code:
+        filt += ",primary_location.source.issn:" + code
+    assert oa["params"]["filter"] == filt
+    assert oa["params"]["page"] == 2 and oa["params"]["per_page"] == 4
+    assert parse_qs(urlsplit(oa["url"]).query)["filter"] == [filt]
+    assert oa["url"].startswith("https://api.openalex.org/works?")
+    calls = []
+
+    def stub(host, target, deadline):
+        calls.append("https://" + host + target)
+        if host == "api.crossref.org":
+            return {"status": "ok", "message": {"items": [crossref([PRINT, ELECTRONIC])]}}
+        if host == "doaj.org":
+            return {"results": [doaj([PRINT, ELECTRONIC])]}
+        assert host == "api.openalex.org"
+        return {"results": [alex()], "meta": {"page": 2, "per_page": 4}}
+
+    monkeypatch.setattr(online, "_read_json", stub)
+    refs = run(**opts)
+    assert sorted(calls) == sorted(q["url"] for q in view["queries"])
+    (ref,) = refs
+    assert ref["sources"] == opts["sources"]
+    assert not ref["verified"] and not any(ref["eligible"].values()) and not ref["scie"]
+    first, second, third = ref["source_records"]
+    assert "openalex_journals_only" not in str((first, second))
+    providers = refs.search_info["providers"]
+    assert "openalex_journals_only" not in str(providers[:2])
+    for actual in (view, oa, refs.search_info, third, providers[2]):
+        if flag:
+            assert actual["openalex_journals_only"] is True
+        else:
+            assert "openalex_journals_only" not in actual
+        assert actual.get("journal_issn") == code
+    assert providers[2].get("rejected_journal_type") == (0 if flag or code else None)
+    assert providers[2].get("rejected_issn") == (0 if code else None)
+
+
+@pytest.mark.parametrize("flag", [1, 0, "true", 1.0, [], {}, None])
+def test_openalex_articles_only_strict_boolean(flag):
+    opts = {"journal_issn": None, "sources": ["openalex"], "openalex_journals_only": flag}
+    for call in (preview, run):
+        with pytest.raises(ValueError, match="布尔"):
+            call(**opts)
+
+
+def test_openalex_articles_only_needs_explicit_generic_source_and_interactive_search():
+    for sources in (["cnjournals"], SOURCES, ["doaj", "europe_pmc"]):
+        for call in (preview, run):
+            with pytest.raises(ValueError, match="OpenAlex"):
+                call(journal_issn=None, sources=sources, page=1, openalex_journals_only=True)
+    for use_network in (True, False):
+        with pytest.raises(ValueError, match="OpenAlex"):
+            search_literature(PROJECT, PLAN, online=use_network, openalex_journals_only=True)
+
+
+@pytest.mark.parametrize(
+    "codes",
+    [
+        None,
+        [],
+        PRINT,
+        ELECTRONIC,
+        [PRINT],
+        ["0000-0000"],
+        [ELECTRONIC, {}],
+        [ELECTRONIC, "0317-847X"],
+        [PRINT] * 12 + [ELECTRONIC],
+    ],
+)
+def test_no_substitution_from_linking_or_other_location_or_malformed_list(monkeypatch, codes):
+    other = alex()["primary_location"]
+    row = alex(codes=codes, locations=[other], best_oa_location=other)
+    monkeypatch.setattr(online, "_request_openalex", lambda _: [row])
+    refs = run(sources=["openalex"])
+    (info,) = refs.search_info["providers"]
+    assert not refs and info["status"] == "empty"
+    assert info["rejected_issn"] == 1 and info["rejected_journal_type"] == 0
+    assert "刊号" in info["message"] and "已跳过" not in info["message"]
+
+
+@pytest.mark.parametrize("code", [ELECTRONIC, None])
+def test_raw_type_and_primary_source_checked_before_issn_and_position_retained(monkeypatch, code):
+    items = [
+        alex(kind=v)
+        for v in (
+            "software",
+            "dataset",
+            "preprint",
+            "book",
+            "proceedings-article",
+            "article-journal",
+            None,
+        )
+    ]
+    items.extend(alex(venue=v, codes=[]) for v in ("conference", "repository", "other", None))
+    items.extend([None, {}, alex(primary_location=None), alex(primary_location={"source": []})])
+    bad = len(items)
+    items.extend(
+        [
+            alex(codes=[], doi="10.5555/missing"),
+            alex(kind="review", codes=[PRINT, "1050124x", ELECTRONIC]),
+        ]
+    )
+    monkeypatch.setattr(online, "_request_openalex", lambda _: items)
+    refs = run(sources=["openalex"], journal_issn=code, openalex_journals_only=True, limit=len(items))
+    (info,) = refs.search_info["providers"]
+    assert info["rejected_journal_type"] == bad and info.get("rejected_issn") == (1 if code else None)
+    assert info["status"] == "partial" and info["count"] == len(refs) == (1 if code else 2)
+    assert "主来源或文献类型" in info["message"] and "已跳过" not in info["message"]
+    main = next(r for r in refs if r["doi"] == DOI)
+    assert main["document_type"] == "review" and main["source_records"][0]["position"] == bad + 2
+    if code:
+        assert main["issns"] == [PRINT, ELECTRONIC] and main["issn"] == PRINT
+
+
+def test_openalex_default_broad_without_issn_and_date_and_notice_rules_retained(monkeypatch):
+    items = [alex(kind="book"), alex(venue="conference", doi="10.5555/conf")]
+    monkeypatch.setattr(online, "_request_openalex", lambda _: items)
+    opts = {"sources": ["openalex"], "journal_issn": None}
+    assert preview(**opts) == preview(**opts, openalex_journals_only=False)
+    assert sorted(r["document_type"] for r in run(**opts)) == ["book", "conference"]
+    assert not run(**opts, openalex_journals_only=True)
+    items[:] = [
+        alex(is_retracted=True),
+        alex(publication_date="2021-01-03", publication_year=2021),
+        alex(publication_date="2026-01-01"),
+        alex(publication_date="2026-12-23"),
+    ]
+    refs = run(sources=["openalex"])
+    (info,) = refs.search_info["providers"]
+    (row,) = refs
+    assert row["date"] == "2026" and not row["verified"]
+    assert info["imprecise_dates"] == 1 and info["rejected_journal_type"] == info["rejected_issn"] == 0
+    assert "已跳过 3 条" in info["message"]
+
+
+def test_matching_edition_trails_remain_distinct_usable_and_ordinary_only(monkeypatch, tmp_path):
+    monkeypatch.setattr(online, "_request_openalex", lambda _: [alex()])
+    rows = [
+        run(sources=["openalex"], journal_issn=code, openalex_journals_only=flag)[0]
+        for code in (None, ELECTRONIC)
+        for flag in (False, True)
+    ]
+    (row,) = apply_rankings(merge_references([*rows, rows[3]]), {}, as_of=DAY)
+    assert len(row["source_records"]) == 4
+    assert public_title(row)["ai_eligible"] and all(s["usable"] for s in stored_sources(row)["options"])
+    assert not row["verified"] and not row["metadata_differences"]
+    assert not export_endnote([row], tmp_path)["files"]
+    assert export_bibliography([row], tmp_path)["files"]
+    for ext in ("ris", "enw"):
+        text = (tmp_path / f"bibliography.{ext}").read_text(encoding="utf-8")
+        assert "仅期刊论文和综述" in text and "单刊 ISSN " + ELECTRONIC in text
+    (csl,) = json.loads(export_csl([row], kind="bibliography"))
+    assert csl["ISSN"] == PRINT and csl["DOI"] == DOI and "普通书目" in csl["note"]
+    for changes in (
+        {"openalex_journals_only": 1},
+        {"journal_issn": "1000-3290"},
+        {"document_type": "other"},
+        {"mode": "doi"},
+    ):
+        tampered = deepcopy(rows[3])
+        tampered["source_records"][0].update(changes)
+        assert not stored_sources(tampered)["options"][0]["usable"]
+        assert not public_title(tampered)["ai_eligible"]
+
+
+def test_low_level_parameters_never_interpolate_non_issn_or_extend_incompatible_sources():
+    args = (["materials"], "2025-01-01", "2026-01-01", 5)
+    for source in ("crossref", "openalex", "doaj"):
+        with pytest.raises(ValueError, match="ISSN"):
+            online.parameters(source, *args, journal_issn=PRINT + ",type:book")
+    for options in ({"legacy": True}, {"openalex_journals_only": 1}):
+        with pytest.raises(ValueError, match="OpenAlex"):
+            online.parameters("openalex", *args, **{"openalex_journals_only": True, **options})
+    with pytest.raises(ValueError, match="OpenAlex"):
+        online.parameters("crossref", *args, openalex_journals_only=True)
+
+
+def test_shared_upstream_limit_neither_retries_nor_applies_only_flag_to_domestic(monkeypatch):
+    from molweave import cnjournals
+    from molweave.literature import _openalex
+
+    calls = []
+
+    def blocked(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise _openalex.RateLimited("120")
+
+    monkeypatch.setattr(cnjournals, "search", blocked)
+    opt = {
+        "sources": ["cnjournals", "openalex"],
+        "terms": ["锂离子"],
+        "page": 1,
+        "journal_issn": None,
+        "openalex_journals_only": True,
+    }
+    rows = run(**opt)
+    assert not rows and len(calls) == 1 and not calls[0][1]
+    cn, general = rows.search_info["providers"]
+    assert cn["status"] == "rate_limited" and cn["retry_after_seconds"] == 120
+    assert (
+        "openalex_journals_only" not in cn
+        and "openalex_journals_only" not in rows.search_info["queries"][0]
+    )
+    assert general["status"] == "skipped" and general["openalex_journals_only"] is True
+    assert general["rejected_journal_type"] == 0 and "未发送" in general["message"]
+
+
+def test_direct_issn_with_chinese_and_english_titles_uses_existing_directory_only(monkeypatch):
+    from molweave.literature import journals
+
+    record = journals.local_journals("Acta Physica Sinica")["rows"][0]
+    code = record["issns"][0]
+    assert code == "1000-3290"
+    a = alex(codes=[code], title="Teaching example of a crystal", language="en")
+    b = alex(
+        codes=[code],
+        doi="10.5555/sample-zh",
+        id="https://openalex.org/W123457",
+        title="晶体教学示例",
+        language="zh",
+    )
+    a["primary_location"]["source"]["display_name"] = "Acta Physica Sinica"
+    b["primary_location"]["source"]["display_name"] = "物理学报"
+    monkeypatch.setattr(online, "_request_openalex", lambda _: [a, b])
+    refs = run(sources=["openalex"], journal_issn=code, terms=["晶体"])
+    assert {r["title"] for r in refs} == {a["title"], b["title"]}
+    assert {r["language"] for r in refs} == {"zh", "en"}
+    assert all(
+        r["domestic"] is True and not r["verified"] and not any(r["eligible"].values()) for r in refs
+    )

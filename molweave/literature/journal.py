@@ -17,17 +17,33 @@ def journal_filter(value, sources):
     if value is None:
         return {}
     code = journal_code(value)
-    if not sources or any(source not in ("crossref", "doaj") for source in sources):
-        raise ValueError("指定 ISSN 仅支持通用 Crossref 和 DOAJ。请重选来源后重新预览，或清除 ISSN。")
+    if not sources or any(source not in ("crossref", "doaj", "openalex") for source in sources):
+        raise ValueError(
+            "指定 ISSN 仅支持通用 Crossref、DOAJ 和 OpenAlex。请重选来源后重新预览，或清除 ISSN。"
+        )
     return {"journal_issn": code}
+
+
+def openalex_journal_article(raw):
+    """Only the work's primary publication counts. Other locations may describe a different version."""
+    if not isinstance(raw, dict) or raw.get("type") not in ("article", "review"):
+        return False
+    location = raw.get("primary_location")
+    journal = location.get("source") if isinstance(location, dict) else None
+    return isinstance(journal, dict) and journal.get("type") == "journal"
 
 
 def article_issns(source, raw):
     """Read article-level metadata only. Never substitute the query or a directory alias."""
     try:
-        if source == "crossref":
-            listed = raw.get("ISSN")
-            if not isinstance(listed, list):
+        if source in ("crossref", "openalex"):
+            if source == "openalex":
+                if not openalex_journal_article(raw):
+                    return []
+                listed = raw["primary_location"]["source"].get("issn")
+            else:
+                listed = raw.get("ISSN")
+            if not isinstance(listed, list) or (source == "openalex" and len(listed) > 12):
                 return []
             return list(dict.fromkeys(journal_code(code) for code in listed))
         if source != "doaj":

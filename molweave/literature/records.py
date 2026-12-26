@@ -465,6 +465,7 @@ def _merge_pair(old, new):
             row.get("page"),
             row.get("limit"),
             row.get("journal_issn"),
+            row.get("openalex_journals_only"),
             match.get("date_from"),
             match.get("date_to"),
             row.get("metadata_url"),

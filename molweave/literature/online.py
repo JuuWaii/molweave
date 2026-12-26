@@ -16,7 +16,7 @@ from molweave import __version__
 
 from . import _openalex as access
 from ._openalex import RateLimited as _RateLimited
-from .journal import article_issns
+from .journal import article_issns, journal_code, openalex_journal_article
 
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
 TOPICS = {
@@ -187,10 +187,27 @@ def endpoint(source):
     return f"https://{host}{path}"
 
 
-def parameters(source, terms, start, end, limit, *, legacy=False, page=1, journal_issn=None):
+def parameters(
+    source,
+    terms,
+    start,
+    end,
+    limit,
+    *,
+    legacy=False,
+    page=1,
+    journal_issn=None,
+    openalex_journals_only=False,
+):
     paged = {"page": page} if page > 1 else {}
-    if journal_issn is not None and (legacy or source not in ("crossref", "doaj")):
-        raise ValueError("单刊 ISSN 只适用于通用 Crossref 和 DOAJ 的显式检索。")
+    if journal_issn is not None:
+        if legacy or source not in ("crossref", "doaj", "openalex"):
+            raise ValueError("单刊 ISSN 只适用于通用 Crossref、DOAJ 和 OpenAlex 的显式检索。")
+        journal_issn = journal_code(journal_issn)
+    if type(openalex_journals_only) is not bool or (
+        openalex_journals_only and (legacy or source != "openalex")
+    ):
+        raise ValueError("仅期刊论文和综述选项只适用于通用 OpenAlex。")
     if source == "doaj":
         from .doaj import expression
 
@@ -216,9 +233,14 @@ def parameters(source, terms, start, end, limit, *, legacy=False, page=1, journa
     if len(quoted) > 1:
         expr += " AND (" + " OR ".join(quoted[1:]) + ")"
     if source == "openalex":
+        filters = f"from_publication_date:{start},to_publication_date:{end},is_retracted:false"
+        if openalex_journals_only or journal_issn:
+            filters += ",primary_location.source.type:journal,type:article|review"
+        if journal_issn:
+            filters += f",primary_location.source.issn:{journal_issn}"
         return {
             "search": expr,
-            "filter": f"from_publication_date:{start},to_publication_date:{end},is_retracted:false",
+            "filter": filters,
             "per_page": limit,
             **paged,
             "select": "id,doi,title,language,publication_year,publication_date,type,primary_location,authorships,biblio,is_retracted",
@@ -691,7 +713,10 @@ def _fetch(
     params = query["params"]
     page = query.get("page", 1)
     journal_issn = query.get("journal_issn")
+    only_journals = query.get("openalex_journals_only") is True
+    check_journal = source == "openalex" and (only_journals or bool(journal_issn))
     rejected_issn = 0
+    rejected_journal_type = 0
     date_stats = None
 
     def result(status, rows, detail):
@@ -714,6 +739,13 @@ def _fetch(
             detail = f"限定 ISSN {journal_issn}。{detail}"
             if rejected_issn:
                 detail += f" 已排除 {rejected_issn} 条刊号缺失、无效、冲突或不匹配的记录。"
+        if check_journal:
+            scope["rejected_journal_type"] = rejected_journal_type
+            if only_journals:
+                scope["openalex_journals_only"] = True
+            detail += " 仅保留主来源为期刊的论文和综述。"
+            if rejected_journal_type:
+                detail += f" 已排除 {rejected_journal_type} 条主来源或文献类型不符的记录。"
         return rows, {
             "source": source,
             "upstream": UPSTREAMS[source],
@@ -809,6 +841,9 @@ def _fetch(
     rows = []
     for position, raw in enumerate(data[:limit], 1):
         try:
+            if check_journal and not openalex_journal_article(raw):
+                rejected_journal_type += 1
+                continue
             if journal_issn:
                 actual = article_issns(source, raw)
                 if journal_issn not in actual:
@@ -867,8 +902,8 @@ def _fetch(
         )
     if not data:
         return result("empty", [], "此页未返回题录，可更换页码、关键词或日期后重新预览。")
-    skipped = len(data[:limit]) - len(rows) - rejected_issn
-    if skipped or rejected_issn:
+    skipped = len(data[:limit]) - len(rows) - rejected_issn - rejected_journal_type
+    if skipped or rejected_issn or rejected_journal_type:
         detail = f"保留 {len(rows)} 条。"
         if skipped:
             detail = f"保留 {len(rows)} 条，已跳过 {skipped} 条日期不符或格式不支持的记录。"
@@ -899,6 +934,11 @@ def retrieve(preview, *, openalex_api_key=None):
                         "upstream": UPSTREAMS[source],
                         "page": page,
                         "limit": preview["limit"],
+                        **(
+                            {"openalex_journals_only": True, "rejected_journal_type": 0}
+                            if q.get("openalex_journals_only")
+                            else {}
+                        ),
                         "status": "skipped",
                         "count": 0,
                         "message": f"{_LABELS[source]} 第 {page} 页与前项共享上游，因{stopped}未发送。",
