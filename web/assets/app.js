@@ -1,3 +1,4 @@
+import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
 import { trajectorySource } from './trajectory-batch.js'
 import { showSeries } from './geometry-series.js'
 import { trajectoryExample, trajectoryImporter } from './trajectory.js'
@@ -277,13 +278,20 @@ async function selectPlan() {
     afterConfirm=()=>apply({preview_id:view.preview_id,confirmed:true})
   })
 }
-function forkPlan() {
-  const p=state.project,target=p.plans[state.focus]
+function forkPlan(li=false) {
+  const p=state.project,target=li?selected(p):p.plans[state.focus]
+  if(li&&!lithiumDraft(p)) throw Error('请先核对原始单锂簇坐标。')
   return replaceDraft(()=>busy('正在本机准备独立草稿…',async()=>{
     const data=await api(endpoint('/fork'),{plan_id:target.id})
     if(data.plan_id!==target.id||data.project?.systems?.length!==p.systems.length)
       throw Error('未能核对目标方案或体系，请重试。')
-    fresh(data.project,true,{planId:target.id,label:'新项目试算 · '+target.title})
+    if(li) {
+      const [s]=data.project.systems
+      if(s.text!==p.systems[0].text||s.charge!==1||s.multiplicity!==1)
+        throw Error('草稿与原始输入不符，请检查本机项目。')
+      data.project.direction='气相固定几何单点复算'
+      fresh(data.project,true,{planId:lithiumPlan,label:'原始输入构型 · 拟复算 PBE0'})
+    } else fresh(data.project,true,{planId:target.id,label:'新项目试算 · '+target.title})
     toast('原项目已保留。请核对输入与目标方案，新项目不沿用既有记录与授权。')
   }))
 }
@@ -392,7 +400,7 @@ function importCube() {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    const route={'xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
+    const route={pyscf:'/pyscf/li/run','xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
     let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const title=engine==='xtb-relax'&&batch?.precision==='tight'?'GFN2-xTB 精细松弛':engineName(engine)
@@ -456,6 +464,7 @@ async function reviewChange(index,form=null) {
       body[k]=form.elements[k].value.trim()
       if(!body[k]) throw Error('请填写全部核对字段。')
     }
+    if(form.elements.li_gas_single_point) body.li_gas_single_point=form.elements.li_gas_single_point.checked
     body.confirmed=true
     form.elements.confirmed.checked=false
     $('button[type=submit]',form).disabled=true
@@ -677,6 +686,16 @@ async function act(button) {
     case 'compare':dialog('并列阅读方案',compareContent(p),'wide');return
     case 'selectPlan':return selectPlan()
     case 'forkPlan':return forkPlan()
+    case 'liFork':return forkPlan(true)
+    case 'liPreview':return busy('正在核对单锂簇与原始输入…',async()=>{
+      const v=await api(endpoint('/pyscf/li/preview'),{plan_id:lithiumPlan})
+      if(p!==state.project||state.step!==2) return
+      const body=lithiumPreview(p,v)
+      if(v.ready!==true) return dialog('单锂簇单点预览 · 未启动',`<div class="stack">${body}</div>`)
+      confirmAction('本机 PySCF · 核对单次任务',body,'运行一次',
+        ()=>job('pyscf',{plan_id:lithiumPlan,preview_id:v.preview_id,consent:true}),
+        '我已核对坐标和闭壳层假设，同意本次使用本机 CPU 计算整簇单点并保存结果。')
+    })
     case 'run':return run(button.dataset.engine)
     case 'fileTab':
       trajectoryUI.destroy()

@@ -1147,3 +1147,7 @@ dialog.track-modal:has(.scene.empty) {width:min(615px,95vw)}
 .ref .date-overlap {margin-top:10px;border-inline-start:3px solid var(--warning);padding-inline-start:10px}
 .ref .date-overlap summary {color:var(--warning);font-size:13px;font-weight:550}
 .ref .date-overlap p,.ref .date-overlap small {margin-block:6px 0;font-size:13px}
+
+.li-files {overflow-wrap:anywhere;min-width:0}
+.li-files pre {white-space:pre-wrap;max-height:15rem;overflow:auto;background:var(--paper);padding:12px}
+.li-files small,.li-files .file-link {display:block;margin-top:8px}

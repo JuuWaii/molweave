@@ -80,7 +80,10 @@ MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DATES=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_LITHIUM=1 node web/tests/workflows.cjs chromium webkit
 ```
+
+`MW_WEB_LITHIUM=1` 在内置 24 原子聚醚锂上验证原始结构新建草稿、独立 PySCF 方案、窄屏及取消预览。仅另设 `MW_WEB_PYSCF_PYTHON` 时才以四原子合成水合锂实算。若同时设置 `MW_WEB_XTB_PYTHON`，先做本机气相松弛并比对收敛点及新项目的 XYZ 摘要。不会启动 24 原子 PySCF 任务。
 
 `MW_WEB_DATES=1` 运行 `domestic-dates.cjs`。仅在回环测试服务中替换国内 Crossref 上游响应，用合成题录和工作台实际解析、筛选与合并流程核对默认和可选策略、闰日、无效日期、来源超时、中文题名未命中、混合渠道、授权失效、历史恢复、重开后本地筛选及报告。另比对一般文库 RIS、ENW、CSL-JSON 与 ZIP。未配置 WebKit 时可只传 `chromium`。
 

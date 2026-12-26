@@ -1,3 +1,4 @@
+import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
 import { trajectoryReport, seriesFigure } from './geometry-series.js'
 import { trajectoryEntry } from './trajectory.js'
@@ -61,6 +62,7 @@ export function plansView({project:p,focus,boot}) {
         <span class="chips">${ready(x)}${x.ready?`<small class="setup ${status[i]==='本机已配置'?'configured':''}">${status[i]}</small>`:''}</span>
       </button>`).join('')}
     </div>
+    ${p.li_pbe0_reason?`<details class="cautions"><summary>为何没有单锂簇 PySCF 方案？</summary><p>${esc(p.li_pbe0_reason)}</p></details>`:''}
     <section class="pane plan-info">
       <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
       <p>${esc(plan.summary)}</p>
@@ -86,7 +88,7 @@ const renderers=['pymol','vmd']
 export function canRun(p,capabilities,id) {
   const plan=selected(p)
   return Boolean(id!==pairEngine&&plan?.id!==pairEngine&&plan?.ready&&p.structures.length&&capabilities[id]?.available&&
-    (renderers.includes(id)||plan.engines.includes(id)))
+    (renderers.includes(id)||(plan.id!==lithiumPlan&&plan.engines.includes(id))))
 }
 function enginePanel(p,caps,engine) {
   const cap=caps[engine],plan=selected(p)
@@ -101,7 +103,7 @@ function enginePanel(p,caps,engine) {
 }
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
-  const pair=plan.id===pairEngine
+  const pair=plan.id===pairEngine,li=plan.id===lithiumPlan
   const records=p.files.filter(f=>!['ris','enw'].includes(f.kind))
     .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
   const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
@@ -136,7 +138,7 @@ export function runView({project:p,boot,job,advice}) {
     <div class="route pane">
       <div class="row between"><h2>${esc(plan.title)}</h2>${btn('go','更换方案','back','text','data-i="1"')}</div>
       <p>${method(plan)}</p>
-      ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p):''}
+      ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p)+lithiumNext(p):''}
       ${pair?pairPlan(p,plan):''}
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>CP2K 可下载输入文件，配置后也可在此授权运行。运行前请检查周期边界、基组、势函数与收敛条件。</p>':''}
@@ -148,7 +150,7 @@ export function runView({project:p,boot,job,advice}) {
         <h2>本机软件</h2>
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
         ${job?`<p class="job">${esc(job.message)}</p>`:''}
-        ${engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
+        ${li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
         ${plan.ready?batchEntry(p,boot)+relaxEntry(p):''}
@@ -157,7 +159,7 @@ export function runView({project:p,boot,job,advice}) {
           <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
           ${drawTools.map(e=>enginePanel(p,boot.capabilities,e)).join('')}
         </details>`:''}
-      </section>${logs}
+      </section>${li?lithiumEvidence():logs}
     </div>`}
     <section class="pane records"><h2>输入与项目文件</h2>
       <p>${pair?'气相与 ALPB 的输入文件分开保存，计算记录按本次配对归档。':'按需下载，在自己的计算环境中打开。VMD 脚本需配套结构文件。'}</p>
@@ -222,6 +224,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${lithiumReport(p,r,download)}
     ${trajectoryBatchEntry(p,r,p.results.length-i-1)}
     ${trajectoryReport(p,r,p.results.length-i-1,formatValue,download,figure)}
     ${pairReport(p,r,formatValue,download,figure)}

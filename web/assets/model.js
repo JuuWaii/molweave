@@ -19,7 +19,8 @@ export const directions = [
   '界面润湿与接触角','径向分布函数 RDF','酸解离常数 pKa','氧化还原电位','激发态发光',
   '离子输运与扩散','生物大分子的静态物化性质',
   '聚醚与锂离子配位 · GFN2-xTB 固定构型单点能与原子力初筛',
-  'GFN2-xTB 气相与 ALPB 隐式溶剂配对单点对照'
+  'GFN2-xTB 气相与 ALPB 隐式溶剂配对单点对照',
+  '单锂含氧簇 · 气相固定几何单点复算'
 ]
 const opts = (items,value)=>Object.entries(items).map(([key,name])=>option(key,name,value)).join('')
 export const blankSystem = () => ({name:'',format:'description',role:'primary',text:'',fragments:'',charge:'',multiplicity:''})

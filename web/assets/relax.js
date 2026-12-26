@@ -1,3 +1,4 @@
+import { lithiumDraft, lithiumPlan } from './lithium.js'
 import { angstrom } from './distance.js'
 import { $, btn, esc, icon, option, warnings } from './ui.js'
 import { completeBatch, xtbSetup } from './batch.js'
@@ -143,7 +144,8 @@ export function relaxReport(p,r,i,format,download,active) {
     <small>${ok?limits:'该记录未通过收敛检查。已有数据只供诊断，不能作为优化完成的结构。'}</small>
     ${figs?`<div class="row wrap batch-figures">${figs}</div>`:''}
     <div class="row wrap relax-files">${download(file(ok?'relaxed.xyz':'last.xyz'),ok?'收敛结构 XYZ':'未收敛末点 XYZ','text')}
-      ${download(file('trajectory.xyz'),'轨迹 XYZ','text')}${action}</div>
+      ${download(file('trajectory.xyz'),'轨迹 XYZ','text')}${action}
+      ${action&&lithiumDraft(p)?btn('relaxLi','用收敛构型复算 PBE0 · 新建草稿','plus','outline',`data-i="${i}"`):''}</div>
     ${refinementSource(p,r)?btn('refineRelax','从此末态精修','molecule','outline frequency-launch',`data-i="${i}"`):''}
   </section>`
 }
@@ -212,7 +214,7 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
     closeModal()
     return job(calc,data)
   }
-  function use(index) {
+  function use(index,li=false) {
     const p=state.project,r=p.results[index]
     if(!validRelaxation(p,r)||r.plan_id!==p.selected_plan_id) throw Error('请选择本方案通过收敛检查的构型。')
     return replaceDraft(()=>busy('本机正在核对收敛点…',async()=>{
@@ -220,9 +222,15 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
       const s=data.project?.systems?.[0]
       if(!s||s.format!=='xyz'||s.text.trim()!==data.xyz.trim()||s.charge!==r.charge||s.multiplicity!==r.multiplicity||
         !sha(data.sha256)||data.sha256!==r.relaxed_sha256||draftXYZ(s.text)?.atoms.length!==r.atom_count) throw Error('新建草稿与收敛构型不符。')
-      fresh(data.project,true,{label:relaxationLabel(p,r)+' · 收敛构型'})
+      if(li) data.project.direction='气相固定几何单点复算'
+      const origin={label:relaxationLabel(p,r)+' · 收敛构型'}
+      if(li) {
+        origin.label+=' · 拟复算 PBE0 · XYZ 摘要 '+data.sha256.slice(0,12)
+        origin.planId=lithiumPlan
+      }
+      fresh(data.project,true,origin)
       toast('已填入新草稿，原项目保留。请核对研究方向、电子态和片段。'+(data.warnings||[]).join(' '),Boolean(data.warnings?.length))
     }))
   }
-  return {actions:{relaxOpen:open,relaxDistance:(i,frame)=>open(i,false,frame),refineRelax:i=>open(i,true),relaxPreview:preview,relaxRun:run,relaxUse:use},input,destroy}
+  return {actions:{relaxOpen:open,relaxDistance:(i,frame)=>open(i,false,frame),refineRelax:i=>open(i,true),relaxPreview:preview,relaxRun:run,relaxUse:i=>use(i),relaxLi:i=>use(i,true)},input,destroy}
 }

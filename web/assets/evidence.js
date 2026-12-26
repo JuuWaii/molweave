@@ -60,6 +60,7 @@ function citationLinks(ref) {
   </div>`
 }
 export function canReview(ref) {
+  if(ref.plan_id==='li-pbe0-svp'&&ref.sources?.includes('builtin')) return false
   return !ref.user_review&&!ref.verified&&!ref.metadata_incomplete&&ref.method_verified===false&&ref.in_window===true&&
     Boolean(ref.id&&ref.plan_id&&!ref.plan_id.startsWith('clarify-'))&&
     Boolean(doiURL(ref.doi))&&/^\d{4}-\d\d-\d\d$/.test(ref.date)&&
@@ -75,6 +76,7 @@ export function reviewForm(ref,plan,index) {
     ${doajInfo(ref)}
     </div>
     <p>当前方案　${esc(plan.title)} · ${esc(plan.method)} / ${esc(plan.basis)}</p>
+    ${plan.id==='li-pbe0-svp'?`<label class="check"><input type="checkbox" name="li_gas_single_point" required>我已核实原文为总电荷 +1、单重态的单锂含氧簇气相整簇固定几何单点，使用 RKS PBE0 和 def2-SVP。请分别在方法与基组栏如实填写这两项。其他体系可存入普通书目。</label>`:''}
     <label>原文 HTTPS 链接<input name="source_url" required type="url" pattern="https://.+" placeholder="https://…" maxlength="2048"></label>
     <label>页码、章节或图表位置<input name="locator" maxlength="500" required placeholder="填写能定位到该方法的原文位置"></label>
     <label>原文实际使用的方法<input name="method" maxlength="500" required placeholder="请按原文填写"></label>
