@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import _xtb
+from . import _worker, _xtb
 from ._common import EH_KJ, ELEMENTS, valid_id, value
 from ._gaussian import parse_gaussian_log
 from ._process import executable, execute
@@ -110,6 +110,10 @@ def _structures(project, plan, engine):
 
 
 def _open_jobs(project, plan, structures):
+    if plan["id"] == _worker.LI_CP_ID:
+        from ._li_pbe0 import li_cp_input
+
+        return [("s1", "s1-pyscf", li_cp_input(project, plan))]
     if plan["id"] == "li-pbe0-svp":
         from ._li_pbe0 import li_pbe0_input
 
@@ -314,13 +318,19 @@ def _open_result(sid, job, raw):
             [value("Alpha HOMO", steps[0]["homo_eh"]), value("Alpha LUMO", steps[0]["lumo_eh"])]
         )
     if job["fragments"]:
+        li_cp = job.get("plan_id") == _worker.LI_CP_ID
         plain = math.fsum(s["energy_eh"] for s in steps[1::2])
         ghost = math.fsum(s["energy_eh"] for s in steps[2::2])
-        interaction, cp, bsse = (
-            (energy - plain) * EH_KJ,
-            (energy - ghost) * EH_KJ,
-            (plain - ghost) * EH_KJ,
-        )
+        if li_cp:
+            interaction = math.fsum([energy, -steps[1]["energy_eh"], -steps[3]["energy_eh"]]) * EH_KJ
+            cp = math.fsum([energy, -steps[2]["energy_eh"], -steps[4]["energy_eh"]]) * EH_KJ
+            bsse = cp - interaction
+            result["cp_fragments"] = job["cp_fragments"]
+        else:
+            # Preserve the original water arithmetic for byte-for-byte replay.
+            interaction = (energy - plain) * EH_KJ
+            cp = (energy - ghost) * EH_KJ
+            bsse = (plain - ghost) * EH_KJ
         result.update(
             interaction_kj_mol=interaction,
             interaction_cp_kj_mol=cp,
@@ -333,13 +343,21 @@ def _open_result(sid, job, raw):
                 value("片段自身基组能量和", plain),
                 value("片段全体系基组能量和", ghost),
                 value("未校正相互作用能", interaction, "kJ/mol"),
-                value("BSSE 校正量", bsse, "kJ/mol"),
+                value("BSSE 校正量（CP − 未校正）" if li_cp else "BSSE 校正量", bsse, "kJ/mol"),
                 value("CP 校正相互作用能", cp, "kJ/mol"),
             ]
         )
-        warnings.append(
-            "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
-        )
+        if li_cp:
+            warnings.extend(
+                [
+                    "冻结几何参考为 Li⁺（+1，单重态）与其余全部原子（0，单重态）。保留配体组内相互作用，不代表逐配体解离、结合自由能或去溶剂化能。",
+                    "差分场仅表示相对两片段全簇基组参考态的局部密度增减，不能确定键级、转移电荷量、迁移势垒或离子输运。",
+                ]
+            )
+        else:
+            warnings.append(
+                "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+            )
     return result
 
 
@@ -461,7 +479,7 @@ def _cube_bytes(cube, limit=4 * 1024**2):
     return None
 
 
-def _water_output(work, payload, log, data):
+def _density_output(work, payload, log, data):
     from . import _difference, _water
 
     cube = _cube_bytes(work / "difference.cube", 8 * 1024**2)
@@ -488,6 +506,10 @@ def run_calculation(
         raise ValueError("超时须为 1 至 86400 秒的整数。")
     if plan.get("id") == "li-pbe0-svp" and (engine != "pyscf" or inputs != [] or timeout > 300):
         raise ValueError("单锂簇只接受本机 PySCF 和当前已核对的结构，不接受外来输入，限时 300 秒。")
+    if plan.get("id") == _worker.LI_CP_ID and (
+        engine != "pyscf" or inputs != [] or timeout > _worker.LI_CP_TIMEOUT
+    ):
+        raise ValueError("锂离子相互作用仅使用已核对的结构和本机 PySCF，不接受外来输入，限时 600 秒。")
     _check_output(out_dir)
     structures = _structures(project, plan, engine)
     if engine == "xtb":
@@ -604,7 +626,9 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
         exe = None
     results, files, warnings = [], [], []
     for sid, stem, payload in jobs:
-        water = engine == "pyscf" and bool(structures[sid][3])
+        difference_job = engine == "pyscf" and (
+            plan["id"] == _worker.LI_CP_ID or bool(structures[sid][3])
+        )
         file_start = len(files)
         with TemporaryDirectory(prefix="mw-run-") as scratch:
             work = Path(scratch)
@@ -625,8 +649,8 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                 log, diag, failure = execute(engine, exe, work, deadline)
                 if lithium and not failure and time.monotonic() > deadline:
                     failure = "单锂簇计算超过总时限，未采纳数值。"
-                if water and not failure and time.monotonic() > deadline:
-                    failure = "水簇单点和差分电子密度超过总时限，未采纳数值。"
+                if difference_job and not failure and time.monotonic() > deadline:
+                    failure = "片段单点和差分电子密度超过总时限，未采纳数值。"
             if log:
                 files.append(_save(out_dir, sid, stem + ".out", log, "log", stem + " 原始输出"))
             if diag:
@@ -649,10 +673,12 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                                 raise ValueError("单锂簇网格与原始记录不符。")
                             cubes[name] = content
                         result = verified
-                    elif water:
-                        verified, cubes, difference, evidence = _water_output(work, payload, log, data)
+                    elif difference_job:
+                        verified, cubes, difference, evidence = _density_output(
+                            work, payload, log, data
+                        )
                         if time.monotonic() > deadline:
-                            failure = "水簇单点和差分电子密度超过总时限，未采纳数值。"
+                            failure = "片段单点和差分电子密度超过总时限，未采纳数值。"
                         else:
                             result = verified
                     else:
@@ -673,8 +699,8 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                 Warning,
             ):
                 failure = failure or (
-                    "水簇单点、全簇基组矩阵或差分电子密度网格未通过核验，未采纳数值。请检查原始输出。"
-                    if water
+                    "片段单点、全簇基组矩阵或差分电子密度网格未通过核验，未采纳数值。请检查原始输出。"
+                    if difference_job
                     else "未取得完整计算记录，请核查原始输出。"
                 )
             if result is None:
@@ -705,7 +731,7 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     )
                 )
             else:
-                if water:
+                if difference_job:
                     grid = _save(
                         out_dir,
                         sid,
@@ -738,7 +764,7 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     cube = work / (field + ".cube")
                     content = None
                     if field in result.get("cube_fields", {}):
-                        content = cubes.get(field) if lithium or water else _cube_bytes(cube)
+                        content = cubes.get(field) if lithium or difference_job else _cube_bytes(cube)
                     if content is not None:
                         item = _save(
                             out_dir,
@@ -751,7 +777,7 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                         item["quantity"] = "density" if field == "density" else "orbital"
                         files.append(item)
                     else:
-                        (warnings if lithium or water else result["warnings"]).append(
+                        (warnings if lithium or difference_job else result["warnings"]).append(
                             f"未能导出{label}网格。"
                         )
             if result["status"] != "success":

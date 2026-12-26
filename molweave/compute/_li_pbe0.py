@@ -1,4 +1,4 @@
-"""Independent input and offline evidence checks for one gas-phase Li cluster."""
+"""Separate whole-cluster and Li⁺ counterpoise inputs for gas-phase oxygen ligands."""
 
 import json
 import math
@@ -26,28 +26,38 @@ def _same(a, b):
 
 def li_pbe0_input(project: dict, plan: dict) -> bytes:
     """Rebuild the exact job before preview, execution and replay. No engine access."""
+    return _li_input(project, plan, cp=False)
+
+
+def li_cp_input(project: dict, plan: dict) -> bytes:
+    """Prepare only the independently selected and validated Li⁺/remainder CP route."""
+    return _li_input(project, plan, cp=True)
+
+
+def _li_input(project, plan, *, cp):
     from molweave import chemistry, visual
 
+    ident = _worker.LI_CP_ID if cp else _ID
     try:
         _check(
             isinstance(project, dict)
             and isinstance(plan, dict)
-            and project.get("selected_plan_id") == _ID
+            and project.get("selected_plan_id") == ident
         )
         _check(
-            plan.get("id") == _ID
-            and plan.get("task") == "pyscf-sp"
+            plan.get("id") == ident
+            and plan.get("task") == ("pyscf-li-cp" if cp else "pyscf-sp")
             and plan.get("engines") == ["pyscf"]
             and plan.get("system_ids") == ["s1"]
             and plan.get("method") == "PBE0"
             and plan.get("basis") == "def2-SVP"
             and plan.get("ready") is True
             and not plan.get("solvent_model")
-            and _same(plan, chemistry.li_pbe0_plan(project))
+            and _same(plan, chemistry.li_cp_plan(project) if cp else chemistry.li_pbe0_plan(project))
         )
         if "plans" in project:
             _check(isinstance(project["plans"], list))
-            _check(_same([p for p in project["plans"] if p.get("id") == _ID], [plan]))
+            _check(_same([p for p in project["plans"] if p.get("id") == ident], [plan]))
         structures = _run._structures(project, plan, "pyscf")
         (original,) = project["systems"]
         (st,) = project["structures"]
@@ -81,16 +91,29 @@ def li_pbe0_input(project: dict, plan: dict) -> bytes:
             and not fresh["cell"]
             and not any(fresh["pbc"])
         )
+        source = sha256(original["text"].encode()).hexdigest()
+        geometry = sha256(st["xyz"].encode()).hexdigest()
+        if cp:
+            atoms = [[e, pos] for e, pos in structures["s1"][0]]
+            job = _worker.li_cp_job(atoms, source, geometry)
+            _check(_same(plan["cp_fragments"], job["cp_fragments"]))
+            payload = _run._json(job)
+            _worker.validate_li_cp(json.loads(payload))
+            return payload
         job = dict(
             _worker.LI_SETTINGS,
             atoms=structures["s1"][0],
-            source_sha256=sha256(original["text"].encode()).hexdigest(),
-            geometry_sha256=sha256(st["xyz"].encode()).hexdigest(),
+            source_sha256=source,
+            geometry_sha256=geometry,
         )
         payload = _run._json(job)
         _worker.validate_li(json.loads(payload))
         return payload
     except _ERRORS as exc:
+        if cp:
+            raise ValueError(
+                "锂离子相互作用方案、原始 XYZ、电子态或 Li⁺ 与其余全部原子的分组未通过核对。"
+            ) from exc
         raise ValueError(
             "单锂含氧簇须与已选气相方案、原始 XYZ 和准备结构一致。请核对坐标、电荷 +1、单重态及无分片条件。"
         ) from exc

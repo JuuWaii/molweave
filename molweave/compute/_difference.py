@@ -8,6 +8,7 @@ import warnings
 from hashlib import sha256
 
 from . import _water as water
+from . import _worker
 from ._common import MAX_LOG, valid_id
 from ._water import GRID, encode, require
 
@@ -16,6 +17,10 @@ from ._water import GRID, encode, require
 _SHELLS = {
     "STO-3G": "1413d829ea3bc94f35e9eb29f1e8d0e29bdc404f570338b6d513cb15e9ca7981",
     "def2-SVP": "46d4fcb696f26085760b2b9876894e61668e1b26a6b5809cb9f6be866b69e118",
+}
+_LI_CP_SHELLS = {
+    "Li": "e55f9e3207aec5488b912c4e65b133856cc44ba61c7a475b7f00299b464eaea2",
+    "C": "75380abd472a0c4f87a6fb1154dd95bad2e1716173900732a679d421e102b90e",
 }
 
 
@@ -88,12 +93,10 @@ def _matrix(job, evidence):
     data = evidence["calculation"]
     rows = evidence["matrices"]
     require(isinstance(rows, list) and isinstance(data["steps"], list))
-    count = len(job["fragments"])
-    _, reference, per_water, _ = water.LEVELS[job["method"]]
+    _, reference, _, _ = water.LEVELS[job["method"]]
     full = None
     for (label, active, ghost), record, step in zip(water.steps(job), rows, data["steps"], strict=True):
-        n = per_water * (count if ghost or label == "system" else 1)
-        ne = 10 * count if label == "system" else 10
+        charge, ne, n = water.state(job, active, ghost)
         expected = {
             "label": label,
             "energy_eh": step["energy_eh"],
@@ -104,6 +107,9 @@ def _matrix(job, evidence):
             "basis_functions": n,
             "reference": reference,
         }
+        if "cp_fragments" in job:
+            require(type(step["grid_points"]) is int and step["grid_points"] > 0)
+            expected.update(charge=charge, multiplicity=1, grid_points=step["grid_points"])
         if label == "system":
             require(
                 _numeric(step["homo_eh"])
@@ -133,7 +139,8 @@ def _matrix(job, evidence):
         )
         require(
             record["label"] == label
-            and encode([record["charge"], record["spin"], record["electrons"]]) == encode([0, 0, ne])
+            and encode([record["charge"], record["spin"], record["electrons"]])
+            == encode([charge, 0, ne])
         )
         dm = _unpack(record["density"], n)
         s = full if ghost else _unpack(record["overlap"], n)
@@ -147,11 +154,13 @@ def _matrix(job, evidence):
         if label == "system":
             full = s
             delta = dm.copy()
-            _check_shells(job["basis"], evidence["shells"])
+            _check_shells(job, evidence["shells"])
             require(np.allclose(full, _overlap(job, evidence["shells"]), rtol=0, atol=5e-11))
             require(np.linalg.eigvalsh(full)[0] > 1e-10)
-            per_atom = {"O": 5, "H": 1} if reference == "RHF" else {"O": 14, "H": 5}
-            centers = np.repeat(np.arange(1, 3 * count + 1), [per_atom[e] for e, _ in job["atoms"]])
+            per_atom = water.AO_COUNT[job["method"]]
+            centers = np.repeat(
+                np.arange(1, len(job["atoms"]) + 1), [per_atom[e] for e, _ in job["atoms"]]
+            )
         elif ghost:
             delta -= dm
         else:
@@ -185,7 +194,7 @@ def _transcript(job, evidence, log, digest):
     pos = 1
     for step, record in zip(data["steps"], evidence["matrices"], strict=True):
         label = step["label"]
-        start = f"{label} {job['basis']} active={step['active']} ghost={step['ghost_basis']} charge=0 mult=1"
+        start = f"{label} {job['basis']} active={step['active']} ghost={step['ghost_basis']} charge={record['charge']} mult=1"
         require(lines[pos : pos + 2] == ["", start])
         pos += 2
         end = next(i for i in range(pos, len(lines)) if lines[i].startswith("{"))
@@ -222,8 +231,8 @@ def _transcript(job, evidence, log, digest):
     require(lines[pos:] == ["difference_evidence_sha256=" + digest, ""])
 
 
-def _check_shells(basis, shells):
-    require(shells.keys() == {"O", "H"})
+def _check_shells(job, shells):
+    require(shells.keys() == {e for e, _ in job["atoms"]})
     rounded = {}
     for element, rows in shells.items():
         require(isinstance(rows, list) and 1 <= len(rows) <= 6)
@@ -239,7 +248,11 @@ def _check_shells(basis, shells):
             rounded[element].append(
                 [order, [format(x, ".9g") for x in exponents], [format(x, ".9g") for x in coeff]]
             )
-    require(sha256(encode(rounded).rstrip()).hexdigest() == _SHELLS[basis])
+    if "cp_fragments" in job:
+        for element, digest in _LI_CP_SHELLS.items():
+            if element in rounded:
+                require(sha256(encode({element: rounded.pop(element)}).rstrip()).hexdigest() == digest)
+    require(sha256(encode(rounded).rstrip()).hexdigest() == _SHELLS[job["basis"]])
 
 
 def _reconstruct(job, shells, delta):
@@ -315,10 +328,14 @@ def _previews(evidence, previews):
     fields = evidence["calculation"]["cube_fields"]
     require(fields.keys() == previews.keys() == evidence["preview_sha256"].keys())
     require(fields.keys() <= {"density", "homo"})
+    if evidence["schema"] == "molweave.li-cp-density.v1":
+        require(fields.keys() == {"density", "homo"})
     for key, content in previews.items():
         expected = {"unit": "e/bohr³", "shape": [49] * 3}
         if key == "homo":
-            expected.update(unit="bohr^(-3/2)", orbital=5 * evidence["grid"]["fragment_count"])
+            expected.update(
+                unit="bohr^(-3/2)", orbital=evidence["calculation"]["steps"][0]["electrons"] // 2
+            )
         require(encode(fields[key]) == encode(expected))
         require(isinstance(content, bytes) and 0 < len(content) <= 4 * 1024**2)
         require(evidence["preview_sha256"][key] == sha256(content).hexdigest())
@@ -335,7 +352,10 @@ def validate(payload, log, raw, cube, previews):
         )
     )
     job = json.loads(payload)
-    water.validate_job(job)
+    if job.get("plan_id") == _worker.LI_CP_ID:
+        _worker.validate_li_cp(job)
+    else:
+        water.validate_job(job)
     evidence = json.loads(raw)
     require(
         raw == encode(evidence)
@@ -354,7 +374,7 @@ def validate(payload, log, raw, cube, previews):
     digest = sha256(payload).hexdigest()
     require(
         evidence["input_sha256"] == digest
-        and evidence["schema"] == "molweave.water-density.v1"
+        and evidence["schema"] == water.schema(job)
         and evidence["matrix_format"] == water.MATRIX_FORMAT
     )
     info = evidence["grid"]
@@ -388,10 +408,12 @@ def verify_density_difference(
 
     try:
         sid = valid_id(system_id)
-        require(plan["id"] in ("hf-sto3g", "pbe0-svp") and plan["system_ids"] == [sid])
+        require(
+            plan["id"] in ("hf-sto3g", "pbe0-svp", _worker.LI_CP_ID) and plan["system_ids"] == [sid]
+        )
         structures = _run._structures(project, plan, "pyscf")
         ((_, stem, payload),) = _run._open_jobs(project, plan, structures)
-        require(structures[sid][3] and isinstance(files, dict))
+        require((plan["id"] == _worker.LI_CP_ID or structures[sid][3]) and isinstance(files, dict))
         require(files[stem + "-job.json"] == payload)
         allowed = {
             stem + ext
@@ -433,5 +455,5 @@ def verify_density_difference(
         Warning,
     ) as exc:
         raise ValueError(
-            "差分电子密度与原始水簇、SCF 记录、全簇基组矩阵或 CUBE 不符，请核对文件或重新授权计算。"
+            "差分电子密度与原始体系、参考片段、SCF 记录、全簇基组矩阵或 CUBE 不符，请核对文件或重新授权计算。"
         ) from exc

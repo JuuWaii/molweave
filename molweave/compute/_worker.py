@@ -8,6 +8,8 @@ from hashlib import sha256
 from pathlib import Path
 
 LI_ID = "li-pbe0-svp"
+LI_CP_ID = "li-cp-pbe0-svp"
+LI_CP_TIMEOUT = 600
 LI_SETTINGS = {
     "plan_id": LI_ID,
     "task": "pyscf-sp",
@@ -108,6 +110,73 @@ def validate_li(job):
         raise ValueError("INVALID_LI_GEOMETRY")
 
 
+def li_cp_job(atoms, source_sha256, geometry_sha256):
+    """Split a validated singlet into the two separately confirmed reference states."""
+    original = dict(
+        LI_SETTINGS, atoms=atoms, source_sha256=source_sha256, geometry_sha256=geometry_sha256
+    )
+    validate_li(original)
+    if len(atoms) < 4:
+        raise ValueError("INVALID_LI_LIGAND")
+    _ligands(atoms)
+    a = [i for i, (el, _) in enumerate(atoms, 1) if el == "Li"]
+    b = [i for i, (el, _) in enumerate(atoms, 1) if el != "Li"]
+    ne, _ = li_counts(atoms)
+    return dict(
+        original,
+        plan_id=LI_CP_ID,
+        task="pyscf-li-cp",
+        fragments=[a, b],
+        cp_fragments=[
+            {"label": "Li⁺", "atoms": a, "charge": 1, "multiplicity": 1, "electrons": 2},
+            {"label": "其余全部", "atoms": b, "charge": 0, "multiplicity": 1, "electrons": ne - 2},
+        ],
+        density_difference={
+            "system_id": "s1",
+            "source_sha256": source_sha256,
+            "grid": 65,
+            "margin_bohr": 3.0,
+            "unit": "e/bohr^3",
+            "reference": "Li+ and neutral remainder in full cluster basis",
+        },
+        timeout=LI_CP_TIMEOUT,
+    )
+
+
+def validate_li_cp(job):
+    if not isinstance(job, dict) or job.get("plan_id") != LI_CP_ID:
+        raise ValueError("INVALID_LI_CP_JOB")
+    expected = li_cp_job(job.get("atoms"), job.get("source_sha256"), job.get("geometry_sha256"))
+    if json.dumps(job, sort_keys=True, allow_nan=False) != json.dumps(
+        expected, sort_keys=True, allow_nan=False
+    ):
+        raise ValueError("INVALID_LI_CP_JOB")
+
+
+def _ligands(atoms):
+    """Check complete waters or saturated C/H/O ethers, without adding missing atoms."""
+    adjacency = [[] for _ in atoms]
+    for i, (element, xyz) in enumerate(atoms):
+        for j, (other, pos) in enumerate(atoms[:i]):
+            if "Li" in (element, other):
+                continue
+            pair = tuple(sorted((element, other)))
+            cutoff = _DISTANCES[pair][1]
+            if cutoff and math.dist(xyz, pos) <= cutoff:
+                adjacency[i].append(other)
+                adjacency[j].append(element)
+    for (element, _), bonds in zip(atoms, adjacency, strict=True):
+        if element == "Li":
+            continue
+        if element == "H" and len(bonds) == 1 and bonds[0] in ("O", "C"):
+            continue
+        if element == "O" and bonds in (["H", "H"], ["C", "C"]):
+            continue
+        if element == "C" and len(bonds) == 4:
+            continue
+        raise ValueError("INVALID_LI_LIGAND")
+
+
 class _Transcript:
     """Hash the native PySCF log while streaming diagnostics, including on timeouts."""
 
@@ -191,7 +260,7 @@ def _lithium_job(job):
     return False
 
 
-def _water_capture(job, payload):
+def _density_capture(job, payload, li_cp):
     # Isolated mode intentionally excludes both the workdir and PYTHONPATH.
     # Load only this fixed sibling of the trusted entry point.
     from importlib.util import module_from_spec, spec_from_file_location
@@ -199,23 +268,26 @@ def _water_capture(job, payload):
     spec = spec_from_file_location("_water", Path(__file__).with_name("_water.py"))
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.Capture(job, payload)
+    return module.Capture(job, payload, li_cp=li_cp)
 
 
 def main():
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
-    lithium = _lithium_job(job)
-    water = _water_capture(job, payload) if "density_difference" in job else None
-    if lithium or water:
+    li_cp = job.get("plan_id") == LI_CP_ID
+    if li_cp:
+        validate_li_cp(job)
+    lithium = not li_cp and _lithium_job(job)
+    capture = _density_capture(job, payload, li_cp) if "density_difference" in job else None
+    if lithium or capture:
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     import numpy
     import pyscf
     import scipy
     from pyscf import dft, gto, lib, scf
 
-    if water and pyscf.__version__ != "2.15.0":
-        raise RuntimeError("WATER_PYSCF_VERSION_MISMATCH")
+    if capture and pyscf.__version__ != "2.15.0":
+        raise RuntimeError("CP_PYSCF_VERSION_MISMATCH")
     if lib.num_threads() != 1:
         lib.num_threads(1)
     level = (job["method"], job["basis"])
@@ -282,7 +354,7 @@ def main():
         mf.max_cycle = job["max_cycle"]
         mf.chkfile = None
         history = []
-        if label == "system" or water:
+        if label == "system" or capture:
             mf.callback = lambda env: history.append(float(env["e_tot"]))
         if lithium:
             _check_rks(job, mol, mf)
@@ -321,6 +393,8 @@ def main():
             "electrons": mol.nelectron,
             "reference": reference,
         }
+        if li_cp:
+            step.update(charge=charge, multiplicity=mult, grid_points=int(mf.grids.size))
         if mult != 1:
             step["s2"] = float(mf.spin_square()[0])
         if label == "system":
@@ -335,7 +409,7 @@ def main():
                 except (OSError, RuntimeError, ValueError, ImportError) as exc:
                     print(
                         f"Cube export failed: {type(exc).__name__}",
-                        file=sys.stderr if lithium or water else sys.stdout,
+                        file=sys.stderr if lithium or capture else sys.stdout,
                         flush=True,
                     )
                     data["cube_fields"] = {}
@@ -345,17 +419,18 @@ def main():
                 if len(occupied) and len(empty):
                     step["homo_eh"] = float(max(occupied))
                     step["lumo_eh"] = float(min(empty))
-        if water:
-            water.observe(mol, mf, step, history)
+        if capture:
+            capture.observe(mol, mf, step, history)
         data["steps"].append(step)
         print(json.dumps(step, allow_nan=False), flush=True)
 
     point("system", list(range(1, len(job["atoms"]) + 1)), False, job["charge"], job["multiplicity"])
     for i, group in enumerate(job["fragments"], 1):
-        point(f"fragment_{i}", group, False, 0, 1)
-        point(f"ghost_{i}", group, True, 0, 1)
-    if water:
-        data["density_difference"] = water.finish(data)
+        group_charge = job["cp_fragments"][i - 1]["charge"] if li_cp else 0
+        point(f"fragment_{i}", group, False, group_charge, 1)
+        point(f"ghost_{i}", group, True, group_charge, 1)
+    if capture:
+        data["density_difference"] = capture.finish(data)
     encoded = json.dumps(data, indent=2, allow_nan=False) + "\n"
     if lithium:
         raw = encoded.encode()
