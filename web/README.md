@@ -44,6 +44,18 @@
 - `curation.js` 在一般文库通过 `/curation/preview` 与 `/curation/save` 手工录入或校补未核实的普通候选。作者一人一行，核实全部姓名与顺序。带 DOI 的候选可通过 `/curation/compare/preview` 核对两处目标，单次授权 `/curation/compare` 后逐字段取用，支持撤销。关闭弹窗时，编辑草稿仅在当前页面和当前方案暂存。核对依据必填，请勿填写私人信息。保存的副本需另行勾选，选入 ZIP 后报告保留依据，书目详情保留对照字段。`/curation/remove` 撤回副本时恢复原候选。切换方案保留该方案已保存的副本，原勾选会清空。
 - 「复用本机书目」仅从明确选择的其他本机项目读取可用书目，`/curation/reuse/list`、`/curation/reuse/preview`、`/curation/reuse` 依次列出、预览、确认。每次最多 50 条，复制公开题录字段与来源，不转移旧项目标识、私人说明、核验结论和分区。所有人工或复用副本仅进入一般文库。
 
+## 按距离统计近邻
+
+1. 在示例库选择「二甘醇二甲醚与锂离子」，生成方案并选 GFN2-xTB。在「计算与导入 → 多帧 XYZ」点「用示例统计」，再点「导入并测量 3 项」。此处和以下近邻统计均无需配置引擎。
+2. 在「结果图谱」找到这次原始轨迹，点「按距离统计近邻 → 填入示例条件」，核对 Li24、O、2.1 / 2.3 / 2.5 Å 后点「本机统计」。示例按钮仅在体系与原始文件匹配时显示。手工初猜和截断只用于演示。
+3. 在 2.1 Å 视图点「本帧成员」，再点「定位近邻更替 → 本帧成员」。原帧 1 和 2 各有两个近邻，O8 离开范围、O5 进入范围。首帧 O5 距离约 2.10000000188 Å，虽然显示到三位小数也是 2.100，实际大于 2.1。切换截断，比较逐帧柱图、直方图和「逐原子」占帧比例。
+4. 换用自己的轨迹时不必预设测量项。只用已保存、成功的非周期普通 XYZ 轨迹。编号从 1 开始，中心可手填，参考结构不超过 500 个原子时也可点选。选一种实际元素，排除中心后至少有一个候选。用空格或逗号输入 1–3 个严格递增的有限正数，每个不超过 1000000 Å。原帧号可直接输入，也可点图、点逐帧表中的帧号或用滑条的方向键、Home、End 定位。
+5. 逐帧表每页 12 行。逐原子和本帧成员在点击后每页取 50 项。浏览过两相邻帧时，若两页首批距离记录均覆盖所选截断内的全部近邻，界面会列出变动的原子编号。其余情况可逐页复核或点「下载近邻摘要 ZIP」查看 `members.csv`。符合条件的原轨迹可手动按顺序选帧后点「带到单点比较」。只带入原帧号，需另行预览与授权。
+
+用原始坐标的未舍入距离判断，等于截断也计入。最近原子在全部候选中取，可能在截断外，等距取最小编号。均值和占比包含零近邻帧。请先展开周期边界并核对各帧同元素原子的顺序。帧号仅表示输入顺序，几何接近不足以推断成键、配位寿命、动力学或自由能。
+
+`neighbors.js` 仅向当前项目本机 `/neighbors/preview`、`/neighbors/page` 和 `/neighbors/download` 提交原始轨迹标识、SHA-256、所选条件和必要的分页或预览标识。`neighbor-view.js` 使用本机返回值绘图。改动条件或关闭即清除结果与选帧，原始文件改变或预览失效时需重新核对。统计和独立下载不会改写项目。
+
 ## 原始帧与 PBE0 对照
 
 1. 从「历史项目」打开已用 GFN2-xTB 完成轨迹选帧计算的气相单锂含氧簇。进入「结果图谱 → 原帧与 PBE0 对照」。多批次时先指定一个完整批次。支持含原件的 0.10 项目，普通 XYZ 批次、部分失败或证据不全的批次不能用于此对照。
@@ -97,12 +109,15 @@ MW_WEB_ALPB=1 node web/tests/workflows.cjs chromium
 MW_WEB_OPENALEX=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
+MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DATES=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LITHIUM=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_COMPARISON=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 ```
+
+`MW_WEB_NEIGHBORS=1` 用隔离测试项目与本机接口验证三帧示例、54 个同元素候选、等距与截断相等、2000 帧重开、跨体系、键盘和 320 px 暗色。另核对摘要 ZIP 与校验清单、原项目不变、隔离原件变动被拒、旧预览失效及手选原帧 3 → 1 → 2。只到单点预览，不启动计算。预览错配、过期和迟到响应包含浏览器拦截的合成故障。
 
 `MW_WEB_TERMS=1` 走真实本机词表、逐行建议、检索预览、历史和书目保留。文献上游与 AI 回复使用回环测试服务的合成数据。检查中英文双向、别名与分组、扩展限制、重复与第 13 项拒绝、旧确认及测试密钥失效、错误与迟到的答复、撤销和单次确认。
 

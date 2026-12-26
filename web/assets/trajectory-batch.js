@@ -8,24 +8,20 @@ const plan='xtb-gfn2'
 const run=id=>typeof id==='string'&&/^[0-9a-f]{12}$/.test(id)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const quantity=max=>max===2?'2':'2–'+max
-function artifact(p,id,name) {
+function artifact(p,id,name,system='s1') {
   const matches=p.files?.filter(f=>f.path===`results/${id}/${name}`)
   const f=matches?.[0]
-  if(matches?.length===1&&f.run_id===id&&f.system_id==='s1'&&f.scope==='result'&&sha(f.sha256)&&
+  if(matches?.length===1&&f.run_id===id&&f.system_id===system&&f.scope==='result'&&sha(f.sha256)&&
      f.id&&f.url===`/api/projects/${p.id}/files/${f.id}`) return f
 }
 
 // The local service re-reads the original XYZ. Never use an aligned/representative XYZ or a browser geometry.
-export function trajectorySource(p,r) {
+export function savedTrajectory(p,r) {
   if(r?.engine!=='trajectory'||r.source!=='trajectory'||r.status!=='success'||!run(r.run_id)||r.comparison||r.association||
-     r.plan_id!==plan||p?.selected_plan_id!==plan||!p.plans?.find(x=>x.id===plan)?.ready||r.system_id!=='s1'||
-     p.systems.length!==1||p.structures.length!==1||!p.results.includes(r)||p.results.filter(x=>x.run_id===r.run_id).length!==1) return
-  const s=p.systems[0],g=trajectorySystems(p)[0],n=g?.atoms.length
-  if(!g||g.id!=='s1'||s.id!==g.id||n>256||!Number.isInteger(s.charge)||s.multiplicity!==1||
-    g.charge!==s.charge||g.multiplicity!==1) return
-  const raw=artifact(p,r.run_id,'trajectory/trajectory.xyz')
-  const stamp=artifact(p,r.run_id,'trajectory/source.json')
-  if((r.origin_sha256!==undefined||stamp)&&(!sha(r.origin_sha256)||stamp?.sha256!==r.origin_sha256)) return
+     r.plan_id!==p?.selected_plan_id||r.plan_id==='li-pbe0-svp'||!p.results.includes(r)||p.results.filter(x=>x.run_id===r.run_id).length!==1) return
+  const st=trajectorySystems(p).find(x=>x.id===r.system_id),n=st?.atoms.length
+  if(!st) return
+  const raw=artifact(p,r.run_id,'trajectory/trajectory.xyz',r.system_id)
   if(!Array.isArray(r.values)) return
   const sizes=r.values.filter(v=>v.label==='每帧原子数')
   if(sizes.length!==1||sizes[0].value!==n) return
@@ -35,19 +31,34 @@ export function trajectorySource(p,r) {
      !Number.isInteger(count)||count<2||count>2000||count*n>250000||counts.length!==1||counts[0].value!==count||
      r.trajectory_sha256!==undefined&&r.trajectory_sha256!==raw.sha256||
      r.measurements!==undefined&&(!checkedSeries(p,r)||r.trajectory_sha256!==raw.sha256)) return
+  return {raw,count,st}
+}
+
+export function trajectorySource(p,r) {
+  if(p?.selected_plan_id!==plan||!p.plans?.find(x=>x.id===plan)?.ready||r?.system_id!=='s1'||
+     p.systems.length!==1||p.structures.length!==1) return
+  const source=savedTrajectory(p,r)
+  if(!source) return
+  const {st:g,raw,count}=source,n=g.atoms.length,s=p.systems[0]
+  if(s.id!==g.id||n>256||!Number.isInteger(s.charge)||s.multiplicity!==1||
+    g.charge!==s.charge||g.multiplicity!==1) return
+  const stamp=artifact(p,r.run_id,'trajectory/source.json')
+  if((r.origin_sha256!==undefined||stamp)&&(!sha(r.origin_sha256)||stamp?.sha256!==r.origin_sha256)) return
   return {raw,count,limit:Math.min(8,count,Math.floor(1024/n))}
 }
 export function trajectoryBatchEntry(p,r,index) {
-  const origin=trajectorySource(p,r)
-  if(!origin) {
-    if(r.engine==='trajectory'&&r.status==='success'&&p.selected_plan_id===plan&&p.plans.find(x=>x.id===plan)?.ready)
-      return '<small class="warning">无法关联原始 XYZ 与当前单点方案。请核对来源、体系与电子态后重新导入。</small>'
-    return ''
-  }
+  if(r.engine!=='trajectory'||r.status!=='success') return ''
+  const source=savedTrajectory(p,r),batch=trajectorySource(p,r)
+  const warning=!batch&&p.selected_plan_id===plan&&p.plans.find(x=>x.id===plan)?.ready?
+    '<small class="warning">无法关联原始 XYZ 与当前单点方案。请核对来源、体系与电子态后重新导入。</small>':''
+  if(!source) return warning||'<small>无法核对原始 XYZ 与当前体系。请核对后重新导入，再按距离统计近邻。</small>'
+  const attrs=`data-i="${index}" aria-haspopup="dialog"`
   return `<div class="batch-entry trajectory-launch">
-    <div class="row between wrap"><strong>原始轨迹 · ${origin.count} 帧</strong>
-      ${btn('trajectoryBatch','选帧比较单点能','layers','outline',`data-i="${index}" aria-haspopup="dialog"`)}</div>
-    <small>${r.measurements?.length?'也可点开测量项，按顺序勾选原帧。':''}GFN2-xTB · 先预览再授权。轨迹 ${r.run_id}</small>
+    <div class="row between wrap"><strong>原始轨迹 · ${source.count} 帧</strong>
+      <div class="row wrap">${btn('neighborOpen','按距离统计近邻','orbit','outline',attrs)}
+        ${batch?btn('trajectoryBatch','选帧比较单点能','layers','outline',attrs):''}</div></div>
+    <small>${batch?(r.measurements?.length?'也可点开测量项，按顺序勾选原帧。':'')+'GFN2-xTB · 先预览再授权。':'近邻统计在本机完成，无需计算引擎。'}轨迹 ${r.run_id}</small>
+    ${warning}
   </div>`
 }
 export function trajectoryFields(p,r,value) {

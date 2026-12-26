@@ -1,0 +1,371 @@
+// Isolated workbench, synthetic nonperiodic XYZ only. No calculation or network provider.
+const assert=require('node:assert/strict')
+const {execFileSync}=require('node:child_process')
+const path=require('node:path')
+const fs=require('node:fs')
+
+module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})=>{
+  const tab=act('fileTab')+'[data-i="2"]',open=act('neighborOpen'),example=act('neighborExample')
+  const preview=act('neighborPreview'),zip=act('neighborZip'),center='#neighbor-center',element='#neighbor-element'
+  const cutoffs='#neighbor-cutoffs',slider='#neighbor-range',frame='#neighbor-frame',table='#neighbor-table'
+  const section=name=>act('neighborTable')+'[data-section="'+name+'"]'
+  const action=name=>click(act('neighbor'+name))
+  const launch=async()=>{
+    await el(open).press('Enter')
+    assert.equal(await page.inputValue(center),'')
+    assert.equal(await page.inputValue(element),'')
+    assert.equal(await page.inputValue(cutoffs),'')
+    assert.ok(await el(preview).isDisabled())
+  }
+  const close=async()=>{
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog',{state:'hidden'})
+  }
+  const capture=async(selector,name)=>{
+    await el(selector).evaluate(node=>node.scrollIntoView({block:'center'}))
+    await shot('near-'+name)
+  }
+  const nearPosts=()=>writes.filter(x=>x.path.includes('/neighbors/'))
+  const demo=boot.xtb_trajectory_example
+  await plan('二甘醇二甲醚与锂离子','xtb-gfn2')
+  await click(tab)
+  await click(act('trajectoryDemo'))
+  const p=await post(act('confirm'),'/trajectory'),r=p.results.at(-1)
+  const q={plan_id:'xtb-gfn2',run_id:r.run_id,system_id:'s1',...demo.neighbors}
+  const checkpoint=writes.length
+  const folder=path.join(work,type+'-projects',p.id)
+  assert.match(p.id,/^[0-9a-f]{32}$/)
+  assert.equal(env.MOLWEAVE_HOME,path.dirname(folder))
+  const projectBytes=()=>fs.readFileSync(path.join(folder,'project.json'))
+  const unchanged=projectBytes()
+  await launch()
+  await action('Pick')
+  await capture('#neighbor-picker','picker')
+  // Locate a visible atom in the local example without assuming a particular font or renderer.
+  const canvas=el('#neighbor-picker canvas')
+  const xy=await canvas.evaluate(el=>{
+    const c=el.getContext('2d'),w=el.width,h=el.height
+    const {data}=c.getImageData(0,0,w,h)
+    for(let y=Math.floor(.3*h);y<.65*h;y++) {
+      for(let x=Math.floor(.35*w);x<.65*w;x++) {
+        const i=4*(y*w+x)
+        if(data[i+3]>200&&data[i]>160&&data[i+1]<100&&data[i+2]<100)
+          return {x:x*el.clientWidth/w,y:y*el.clientHeight/h}
+      }
+    }
+  })
+  assert.ok(xy)
+  await canvas.click({position:xy})
+  assert.ok(await page.inputValue(center))
+  await canvas.click({position:xy})
+  assert.equal(await page.inputValue(center),'')
+  await action('Pick')
+  await el(example).press('Enter')
+  assert.equal(await page.inputValue(center),'24')
+  assert.equal(await page.inputValue(element),'O')
+  assert.equal(await page.locator('#neighbor-element option[value=Li]').count(),0)
+  assert.equal(nearPosts().length,0)
+  const data=await post(preview,'/neighbors/preview')
+  assert.deepEqual(latest('/neighbors/preview'),q)
+  assert.deepEqual(data.frames.map(x=>x.counts),[[2,3,3],[2,2,3],[0,2,3]])
+  assert.deepEqual(data.frames.map(x=>x.nearest_atom),[8,2,8])
+  await shot('near-summary')
+  await page.fill(frame,'4')
+  await el(frame).press('Enter')
+  assert.equal(await page.inputValue(frame),'1')
+  assert.match(await page.innerText('#neighbor-error'),/保留原帧 1/)
+  assert.match(await page.innerText('#neighbor-changes'),/1 次数量不变，近邻已更换/)
+  assert.match(await page.innerText('#neighbor-hist'),/0 个/)
+  const id={...q,preview_id:data.preview_id}
+  const members=await post(section('frame'),'/neighbors/page')
+  assert.deepEqual(latest('/neighbors/page'),{...id,section:'frame',frame:1,offset:0})
+  assert.deepEqual(members.rows.map(row=>row.atom),[8,2,5])
+  assert.deepEqual(members.rows.at(-1).inside,[false,true,true])
+  assert.ok((await page.innerText(table)).includes(String(members.rows.at(-1).distance)))
+  await capture(table,'members')
+  await action('Swap')
+  assert.equal(await page.inputValue(frame),'2')
+  assert.match(await page.innerText('#neighbor-current'),/近邻更替/)
+  assert.match(await page.innerText(table+' caption'),/成员变化/)
+  const next=await post(section('frame'),'/neighbors/page')
+  assert.deepEqual(next.rows.filter(x=>x.inside[0]).map(x=>x.atom),[2,5])
+  assert.match(await page.innerText(table),/原帧 1 → 2.*进入 O5 · 离开 O8/)
+  await capture(table,'changes')
+  await click(act('neighborRadius')+'[data-i="1"]')
+  assert.match(await page.innerText(table),/进入 无 · 离开 O8/)
+  await el(slider).press('End')
+  assert.equal(await page.inputValue(frame),'3')
+  assert.match(await page.innerText('#neighbor-current'),/近邻更替/)
+  const atoms=await post(section('atoms'),'/neighbors/page')
+  assert.deepEqual(latest('/neighbors/page'),{...id,section:'atoms',offset:0})
+  assert.deepEqual(atoms.rows.map(row=>row.occurrences),[[2,2,3],[1,3,3],[1,2,3]])
+  assert.match(await page.innerText(table),/66.67%/)
+  await capture(table,'atoms')
+  console.log('PASS Li24 three cutoffs, raw precision, frame 1 and 2 membership and all-frame denominator')
+
+  await page.emulateMedia({colorScheme:'dark'})
+  await resize(390)
+  await capture('#neighbor-graph','mobile-dark')
+  await resize(320)
+  await capture(table,'mobile-atoms')
+  await action('Prev')
+  assert.equal(await page.inputValue(frame),'2')
+  await post(section('frame'),'/neighbors/page')
+  await capture(table,'mobile-members')
+  await click(section('frames'))
+  await capture(table,'mobile-frames')
+  await resize(1380)
+  await page.emulateMedia({colorScheme:'light'})
+  await click(act('neighborRadius')+'[data-i="0"]')
+  const box=await el('#neighbor-graph svg').boundingBox()
+  await page.mouse.click(box.x+.94*box.width,box.y+box.height/2)
+  assert.equal(await page.inputValue(frame),'3')
+  assert.match(await page.innerText('#neighbor-current'),/截断外/)
+  const [file]=await Promise.all([page.waitForEvent('download'),click(zip)])
+  const output=path.join(work,type+'-neighbors.zip')
+  await file.saveAs(output)
+  assert.equal(file.suggestedFilename(),'neighbors.zip')
+  assert.deepEqual(latest('/neighbors/download'),id)
+  execFileSync(python,['-B','-c',`import csv,hashlib,json,sys,zipfile
+d=json.load(sys.stdin)
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert not z.testzip()
+    manifest=json.loads(z.read('manifest.json'))
+    assert sorted(z.namelist())==manifest['files']
+    assert manifest['trajectory']==json.loads(z.read('source.json'))
+    assert manifest['trajectory']['trajectory_sha256']==d['trajectory_sha256']
+    assert {'LICENSE','NOTICE','histogram.csv','atoms.csv','members.csv','README.txt'}<=set(z.namelist())
+    assert any(f.startswith('software/') for f in z.namelist())
+    for line in z.read('SHA256SUMS').decode().splitlines():
+        value,name=line.split('  ')
+        assert hashlib.sha256(z.read(name)).hexdigest()==value
+    receipt=json.loads(z.read('neighbors.json'))
+    for key in ['frames','summaries','center','cutoffs','element']:
+        assert receipt[key]==d[key]
+    frames=list(csv.DictReader(z.read('frames.csv').decode().splitlines()))
+    assert [[int(f['count_'+k]) for k in '123'] for f in frames]==[f['counts'] for f in d['frames']]
+    assert len(z.read('members.csv').splitlines())==10
+    assert not any(d['preview_id'].encode() in z.read(f) for f in z.namelist())
+`,output],{env,input:JSON.stringify(data)})
+  await action('Toggle')
+  assert.ok(await el(act('neighborBatch')).isDisabled())
+  await el(slider).press('Home')
+  await action('Toggle')
+  await action('Next')
+  await action('Toggle')
+  assert.match(await page.innerText('#neighbor-order'),/3 → 1 → 2/)
+  await action('Batch')
+  assert.equal(await page.inputValue('#batch-value'),'3, 1, 2')
+  assert.equal(await page.locator('#batch-consent:checked').count(),0)
+  assert.ok(writes.slice(checkpoint).every(x=>x.path.startsWith('/api/projects/'+p.id+'/neighbors/')))
+  assert.deepEqual(projectBytes(),unchanged)
+  const selection=await post(act('batchPreview'),'/xtb/preview')
+  assert.deepEqual(selection.indices,[3,1,2])
+  assert.ok(!latest('/xtb/preview').preview_id)
+  await close()
+  console.log('PASS dark 390, tables 320, ZIP hashes and contents, manual 3→1→2 preview without consent')
+
+  await launch()
+  await click(example)
+  await post(preview,'/neighbors/preview')
+  await action('Toggle')
+  const cleared=async()=>{
+    assert.equal(await page.locator(zip).count(),0)
+    assert.equal(await page.locator('#neighbor-order').count(),0)
+    assert.equal(await page.locator(table).count(),0)
+  }
+  await page.fill(center,'0')
+  await cleared()
+  assert.ok(await el(preview).isDisabled())
+  await page.fill(center,'2')
+  assert.ok((await el('#neighbor-element option[value=O]').innerText()).includes('2 个'))
+  const oxy=await post(preview,'/neighbors/preview')
+  assert.equal(oxy.candidate_count,2)
+  assert.ok(oxy.frames.every(f=>f.nearest_atom!==2))
+  await page.selectOption(element,'Li')
+  await cleared()
+  await post(preview,'/neighbors/preview')
+  const before=nearPosts().length
+  for(const invalid of ['','-1','0','1.1,,2.1','1.1 1.1','1.1 1.2 1.9 2.2','1e999','1000001','1.2 1.1']) {
+    await page.fill(cutoffs,invalid)
+    assert.ok(await el(preview).isDisabled(),invalid)
+    await cleared()
+  }
+  assert.equal(nearPosts().length,before)
+  await page.fill(cutoffs,'0.1，1、2')
+  await post(preview,'/neighbors/preview')
+  const route=kind=>base+'/api/projects/'+p.id+'/neighbors/'+kind
+  const bad=async kind=>{
+    await page.route(route(kind),r=>r.fulfill({status:409,json:{error:'隔离测试：预览已过期。'}}),{times:1})
+    await post(({page:section('atoms'),download:zip,preview})[kind],'/neighbors/'+kind,409)
+    await cleared()
+    assert.match(await page.innerText('#neighbor-note'),/预览已过期/)
+  }
+  for(const kind of ['download','page','preview']) {
+    await post(preview,'/neighbors/preview')
+    await bad(kind)
+  }
+  await page.route(route('preview'),async r=>{
+    const response=await r.fetch({maxRedirects:0})
+    await r.fulfill({response,json:{...await response.json(),run_id:'000000000000'}})
+  },{times:1})
+  await post(preview,'/neighbors/preview')
+  await cleared()
+  await page.route(route('preview'),async r=>{
+    const response=await r.fetch({maxRedirects:0})
+    await page.evaluate(()=>{
+      const field=document.querySelector('#neighbor-center')
+      field.value=1
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    await r.fulfill({response})
+  },{times:1})
+  await post(preview,'/neighbors/preview')
+  await cleared()
+  assert.equal(await page.inputValue(center),'1')
+  await post(preview,'/neighbors/preview')
+  await page.route(route('page'),async r=>{
+    const response=await r.fetch({maxRedirects:0})
+    await r.fulfill({response,json:{...await response.json(),preview_id:'x'.repeat(32)}})
+  },{times:1})
+  await post(section('frame'),'/neighbors/page')
+  await cleared()
+  await post(preview,'/neighbors/preview')
+  // Change only this suite's temporary, synthetic input. A fresh browser
+  // instance and generated project are used for each run.
+  const raw=p.files.find(f=>f.path==='results/'+r.run_id+'/trajectory/trajectory.xyz')
+  assert.match(raw.bundle,/^[a-f0-9]{32}$/)
+  assert.match(r.run_id,/^[a-f0-9]{12}$/)
+  const stored=path.join(folder,'files',raw.bundle,raw.path)
+  const original=fs.readFileSync(stored)
+  try {
+    fs.appendFileSync(stored,'\n')
+    await post(section('atoms'),'/neighbors/page',409)
+    await cleared()
+  } finally {fs.writeFileSync(stored,original)}
+  await post(preview,'/neighbors/preview')
+  await close()
+  console.log('PASS read-only stored project, changed XYZ rejected by local service and clean retry')
+  console.log('PASS edits to every parameter, empty and invalid cutoffs, self exclusion, stale page, expiry and delayed preview')
+
+  const upload=async text=>{
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),click(act('trajectory'))])
+    await picker.setFiles({name:'synthetic.xyz',mimeType:'text/plain',buffer:Buffer.from(text)})
+    return post(act('confirm'),'/trajectory')
+  }
+  await go(2)
+  await click(tab)
+  const long=(demo.text.trim()+'\n').repeat(666)+demo.text.trim().split(/\r?\n/).slice(0,52).join('\n')+'\n'
+  const reopened=await upload(long)
+  await click(act('history'))
+  await click(act('open')+'[data-i="0"]')
+  await wait()
+  await launch()
+  assert.equal(await page.locator(example).count(),0)
+  await page.fill(center,'24')
+  await page.selectOption(element,'O')
+  await page.fill(cutoffs,'2.1, 2.5')
+  const full=await post(preview,'/neighbors/preview')
+  assert.equal(full.frame_count,2000)
+  assert.equal(full.run_id,reopened.results.at(-1).run_id)
+  assert.equal(await page.locator(table+' tbody tr').count(),12)
+  await el(slider).press('End')
+  assert.equal(await page.inputValue(frame),'2000')
+  await action('Toggle')
+  await action('Back')
+  await click(act('neighborFrame')+'[data-i="1981"]')
+  assert.equal(await page.inputValue(frame),'1981')
+  await capture('#neighbor-graph','2000')
+  await close()
+  await click(open+'[data-i="0"]')
+  assert.ok(await el(example).isVisible())
+  await cleared()
+  await close()
+  await go(0)
+  await plan('水二聚体','hf-sto3g')
+  await click(tab)
+  await click(act('trajectoryDemo'))
+  const water=await post(act('confirm'),'/trajectory')
+  await launch()
+  await page.fill(center,'1')
+  await page.selectOption(element,'O')
+  await page.fill(cutoffs,'1e-12')
+  const tiny=await post(preview,'/neighbors/preview')
+  assert.equal(tiny.frame_count,tiny.summaries[0].empty_frames)
+  assert.equal(tiny.run_id,water.results.at(-1).run_id)
+  assert.equal(await page.locator(act('neighborBatch')).count(),0)
+  const zero=await post(section('atoms'),'/neighbors/page')
+  assert.deepEqual(zero.rows,[{atom:4,occurrences:[0],fractions:[0]}])
+  await close()
+  assert.ok(!writes.some(x=>x.path.endsWith('/run')))
+  console.log('PASS reopened 2000 frames, page selection, switching trajectory and project, HF water, zero and no batch')
+
+  await go(0)
+  await click(act('manage'))
+  await click(act('duplicate')+'[data-i="0"]')
+  const pair=await post('#generate','/projects')
+  const paired=pair.plans.findIndex(t=>t.system_ids?.length===2&&t.id!=='xtb-alpb')
+  assert.ok(paired>=0)
+  await click(act('focus')+'[data-i="'+paired+'"]')
+  await post(act('selectPlan'),'/select')
+  await click(tab)
+  await page.selectOption('#trajectory-system','s2')
+  await upload(boot.trajectory_example.text)
+  await launch()
+  await page.fill(center,'1')
+  await page.selectOption(element,'O')
+  await page.fill(cutoffs,'2.8')
+  const other=await post(preview,'/neighbors/preview')
+  assert.equal(other.system_id,'s2')
+  assert.equal(other.candidate_count,1)
+  assert.equal(await page.locator(act('neighborBatch')).count(),0)
+  await close()
+  console.log('PASS explicit second system, no retained query or single-point action')
+
+  // 27 synthetic water-like triplets. H2 and H3 are exactly 1 Å from O1
+  // in the first geometry, then H2 crosses the cutoff by 1e-8 Å.
+  const cluster=shift=>{
+    const lines=['81','synthetic neighbor regression']
+    for(let i=0;i<27;i++) {
+      const x=i%3*4,y=Math.floor(i/3)%3*4,z=Math.floor(i/9)*4
+      lines.push('O '+[x,y,z].join(' '),'H '+[x+1+(i?0:shift),y,z].join(' '),'H '+[x,y+1,z].join(' '))
+    }
+    return lines.join('\n')+'\n'
+  }
+  await click(act('new'))
+  await page.fill('[data-system=name]','27 组水几何示例')
+  await page.selectOption('[data-system=format]','xyz')
+  await page.fill('[data-system=text]',cluster(0))
+  await page.fill('[data-system=charge]','0')
+  await page.fill('[data-system=multiplicity]','1')
+  await page.fill('#direction','有限水簇的几何变化')
+  const big=await post('#generate','/projects')
+  const i=big.plans.findIndex(x=>x.system_ids?.includes('s1')&&!['macro-shape','macro-ensemble','xtb-alpb','li-pbe0-svp'].includes(x.id))
+  assert.ok(i>=0)
+  await click(act('focus')+'[data-i="'+i+'"]')
+  await post(act('selectPlan'),'/select')
+  await click(tab)
+  await upload(cluster(0)+cluster(1e-8))
+  await launch()
+  await page.fill(center,'1')
+  await page.selectOption(element,'H')
+  await page.fill(cutoffs,'1 1.000000001 1000000')
+  const many=await post(preview,'/neighbors/preview')
+  assert.equal(many.candidate_count,54)
+  assert.deepEqual(many.frames.map(f=>[f.nearest_atom,...f.counts]),[[2,2,2,54],[3,1,1,54]])
+  await resize(320)
+  await capture('#neighbor-radii','mobile-precision')
+  for(const which of ['atoms','frame']) {
+    const a=await post(section(which),'/neighbors/page')
+    assert.equal(a.rows.length,50)
+    const b=await post(act('neighborMore'),'/neighbors/page')
+    assert.equal(b.offset,50)
+    assert.equal(b.rows.length,4)
+    assert.equal(await page.locator(table+' tbody tr').count(),4)
+    assert.equal(new Set([...a.rows,...b.rows].map(row=>row.atom)).size,54)
+    await capture(table,'54-'+which)
+  }
+  await close()
+  assert.ok(!writes.some(x=>x.path.endsWith('/run')))
+  console.log('PASS synthetic cluster with 54 H candidates, tie by index, inclusive threshold and 50+4 rows in both tables')
+}

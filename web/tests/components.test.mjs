@@ -1506,3 +1506,120 @@ test('bad catalog or response cannot introduce free text, shifted rows, unrecogn
     assert.throws(()=>termAdvice({...oneTerm(),rows:[{...oneTerm().rows[0],...change}]},entries,lines))
   assert.throws(()=>termAdvice(oneTerm(),entries,[...lines,...lines]))
 })
+
+import { savedTrajectory, trajectoryBatchEntry } from '../assets/trajectory-batch.js'
+import { parseCutoffs, checkedNeighbors, checkedNeighborPage, neighborExample } from '../assets/neighbors.js'
+import { controls as neighborControls, results as neighborResults, memberChange } from '../assets/neighbor-view.js'
+
+function nearFixture() {
+  const {q,source,raw}=storedTrajectory(4,false)
+  const origin=savedTrajectory(q,source)
+  const request={plan_id:q.selected_plan_id,system_id:'s1',run_id:source.run_id,trajectory_sha256:raw.sha256,
+    center:1,element:'H',cutoffs:[1,2]}
+  const data={...request,preview_id:'0123456789abcdef'.repeat(2),center_element:'O',frame_count:4,
+    candidate_count:4,atom_count:6,warnings:['<untrusted>'],frames:[
+      {frame:1,nearest_atom:2,nearest_distance:1,counts:[1,2],changed:[false,false]},
+      {frame:2,nearest_atom:3,nearest_distance:.99,counts:[1,2],changed:[true,false]},
+      {frame:3,nearest_atom:3,nearest_distance:1.0000000001,counts:[0,2],changed:[true,false]},
+      {frame:4,nearest_atom:3,nearest_distance:2,counts:[0,1],changed:[false,true]}],
+    summaries:[
+      {cutoff:1,mean_count:.5,min_count:0,max_count:1,empty_frames:2,changes:2,same_count_changes:1,
+        histogram:[{count:0,frames:2,fraction:.5},{count:1,frames:2,fraction:.5}]},
+      {cutoff:2,mean_count:1.75,min_count:1,max_count:2,empty_frames:0,changes:1,same_count_changes:0,
+        histogram:[{count:1,frames:1,fraction:.25},{count:2,frames:3,fraction:.75}]}]}
+  return {q,source,origin,request,data}
+}
+test('neighbor cutoffs support explicit Å lists only, without sorting or dropping invalid entries',()=>{
+  assert.deepEqual(parseCutoffs(' 2.1， 2.3、2.5 '),[2.1,2.3,2.5])
+  assert.deepEqual(parseCutoffs('1e-12 .2 1e6'),[1e-12,.2,1000000])
+  assert.deepEqual(parseCutoffs('5e-324'),[Number.MIN_VALUE])
+  for(const s of ['',' ','0','-0','-1','1e-400','1e500','Infinity','1.0,','1 1','1.0 1.00',
+    '1.2 1.1','1 2 3 4','1,，2','1.5 Å','0xff','1_000','NaN','1000000.001']) assert.equal(parseCutoffs(s),undefined,s)
+})
+test('neighbor source supports saved unmeasured, non-xTB trajectories, never inherits a different run',()=>{
+  const {q,source}=nearFixture()
+  q.selected_plan_id=q.plans[0].id=source.plan_id='hf-sto3g'
+  assert.equal(savedTrajectory(q,source).count,4)
+  const entry=trajectoryBatchEntry(q,source,3)
+  assert.match(entry,/neighborOpen/)
+  assert.doesNotMatch(entry,/trajectoryBatch/)
+  assert.ok(!savedTrajectory(q,{...source}))
+  for(const v of [{results:[source,source]},{selected_plan_id:'other'},{files:[]},{files:[...q.files,...q.files]},
+    {structures:[{...q.structures[0],periodic:true}]},{systems:[{...q.systems[0],role:'macromolecule'}]}])
+    assert.ok(!savedTrajectory({...q,...v},source))
+  for(const change of [{run_id:'000000000000'},{system_id:'s2'},{scope:'plan'},{kind:'json'},{sha256:''},{size:0}])
+    assert.ok(!savedTrajectory({...q,files:[{...q.files[0],...change}]},source))
+  for(const change of [{status:'failed'},{source:'import'},{engine:'rdkit'},{frame_count:3},{plan_id:'other'}]) {
+    const r={...source,...change}
+    assert.doesNotMatch(trajectoryBatchEntry({...q,results:[r]},r,0),/neighborOpen/)
+  }
+})
+test('neighbor example requires the actual matching system and original XYZ digest; display escapes names and notes',()=>{
+  const {q,source,origin,data}=nearFixture()
+  const sample={center:1,element:'H',cutoffs:[1,2],trajectory_sha256:origin.raw.sha256}
+  const boot={examples:[{name:'二甘醇二甲醚与锂离子',systems:[q.systems[0]]}],xtb_batch_example:'synthetic',
+    xtb_trajectory_example:{system_id:'s1',text:'synthetic',neighbors:sample}}
+  assert.equal(neighborExample(q,boot,source,origin.raw),sample)
+  assert.equal(neighborExample(q,boot,source,{sha256:'c'.repeat(64)}),undefined)
+  assert.equal(neighborExample({...q,systems:[{...q.systems[0],charge:1}]},boot,source,origin.raw),undefined)
+  origin.st.name='<synthetic>'
+  const controls=neighborControls({source:origin,r:source,example:sample})
+  assert.match(controls,/&lt;synthetic&gt;/)
+  assert.doesNotMatch(controls,/<synthetic>/)
+  assert.match(controls,/neighborPreview" disabled/)
+  assert.match(neighborResults({data}),/&lt;untrusted&gt;/)
+  assert.doesNotMatch(neighborResults({data}),/neighborBatch|<untrusted>/)
+})
+test('neighbor summary keeps all zero frames, exact boundary classification and same-count swaps',()=>{
+  const {origin,request,data}=nearFixture()
+  assert.ok(checkedNeighbors(data,request,origin))
+  for(const change of [{run_id:'000000000000'},{plan_id:'other'},{system_id:'s2'},{trajectory_sha256:'a'},
+    {preview_id:'expired'},{center:4},{center_element:'X'},{candidate_count:5},{frame_count:2},{frames:[]},
+    {cutoffs:[1,2.0001]},{summaries:null},{atom_count:0},{element:'O'},{warnings:[null]}])
+    assert.ok(!checkedNeighbors({...data,...change},request,origin))
+  for(const corrupt of [
+    d=>d.frames[0].nearest_atom=1,d=>d.frames[0].nearest_distance=1+Number.EPSILON,d=>d.frames[0].changed[0]=true,
+    d=>d.frames[1].changed[0]=false,d=>d.frames[2].nearest_distance=NaN,d=>d.frames[3].counts=[1,0],
+    d=>d.frames[2].frame=2,d=>d.summaries[0].empty_frames=0,d=>d.summaries[0].histogram.reverse(),
+    d=>d.summaries[0].histogram[0].fraction=1,d=>d.summaries[1].same_count_changes=2]) {
+    const copy=structuredClone(data)
+    corrupt(copy)
+    assert.ok(!checkedNeighbors(copy,request,origin))
+  }
+})
+test('neighbor page binds run, preview, section, frame, offset, atom numbering, fraction and inclusive distances',()=>{
+  const {origin,request,data}=nearFixture()
+  const params={section:'frame',offset:0,frame:1}
+  const base={...params,preview_id:data.preview_id,run_id:request.run_id,total:4}
+  const page={...base,rows:[2,3,5,6].map((atom,i)=>({atom,distance:[1,2,3,3][i],inside:[i===0,i<=1]}))}
+  const valid=p=>checkedNeighborPage(p,data,origin.st,params)
+  assert.ok(valid(page))
+  for(const change of [{section:'atoms'},{total:5},{offset:1},{frame:null},{frame:2},{preview_id:'b'.repeat(32)},
+    {run_id:'deadbeef0000'},{rows:[]},{rows:[...page.rows].reverse()}]) assert.ok(!valid({...page,...change}))
+  for(const corrupt of [p=>p.rows[1].atom=2,p=>p.rows[1].inside[1]=false,p=>p.rows[2].distance=NaN,
+    p=>p.rows[0].distance=.98,p=>p.rows[2].atom=6,p=>p.rows[2].atom=4,p=>p.rows[1].distance=1.0]) {
+    const copy=structuredClone(page)
+    corrupt(copy)
+    assert.ok(!valid(copy))
+  }
+  const atoms={...base,section:'atoms',frame:null,rows:[2,3,5,6].map((atom,i)=>({
+    atom,occurrences:i<2?[1,3+i]:[0,0],fractions:i<2?[.25,(3+i)/4]:[0,0]}))}
+  const check=()=>checkedNeighborPage(atoms,data,origin.st,{section:'atoms',offset:0})
+  assert.ok(check())
+  atoms.rows[3].fractions[1]=.5
+  assert.ok(!check())
+  atoms.rows.pop()
+  assert.ok(!check())
+})
+
+test('neighbor changes require adjacent complete, explicitly opened memberships of the same preview',()=>{
+  const {data}=nearFixture()
+  const view=(frame,atom)=>({preview_id:data.preview_id,offset:0,frame,rows:[{atom,inside:[true,true]}]})
+  const a=view(1,2),b=view(2,3)
+  assert.match(memberChange(data,0,[b,a]),/原帧 1 → 2.*进入 H3 · 离开 H2/)
+  assert.equal(memberChange(data,0,[a,b]),memberChange(data,0,[b,a]))
+  assert.equal(memberChange(data,0,[b]),'')
+  for(const invalid of [{offset:50},{frame:4},{preview_id:'other'},{rows:[]}])
+    assert.equal(memberChange(data,0,[a,{...b,...invalid}]),'')
+  assert.equal(memberChange(data,1,[a,b]),'')
+})

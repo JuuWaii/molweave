@@ -328,6 +328,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_NEIGHBORS==='1') {
+      await require('./neighbors.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_TERMS==='1') {
       await require('./terms.cjs')({page,el,click,go,shot,resize,post,latest,plan,writes,act,base})
       assert.deepEqual(failures,[])

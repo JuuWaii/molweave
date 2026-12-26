@@ -1,3 +1,4 @@
+import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
 import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
 import { trajectorySource } from './trajectory-batch.js'
@@ -51,6 +52,7 @@ const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceD
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
 const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fresh,toast,downloadPath})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
+const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 
 async function api(url,body,zip=false) {
@@ -105,6 +107,7 @@ async function busy(message,fn) {
 function closeModal() {
   discoveryUI.invalidate()
   pairUI.destroy()
+  neighborUI.destroy()
   batchUI.destroy()
   liUI.destroy()
   relaxUI.destroy()
@@ -551,6 +554,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
   if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action]()
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)

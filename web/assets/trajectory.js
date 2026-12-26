@@ -38,7 +38,7 @@ export function trajectoryEntry(p,boot) {
   if(!structures.length) return '<p class="dim">请先准备与方案匹配的非周期普通分子或聚合物结构，至少需要两个原子。</p>'
   const li=example&&example===boot.xtb_trajectory_example
   const demo=example&&structures.some(st=>st.id===example.system_id)
-  return `<p>统计构型变化和逐原子波动。选好文件后，可按原子编号追踪距离、夹角和有符号二面角。</p>
+  return `<p>统计构型变化和逐原子波动。选好文件后，可按原子编号追踪距离、夹角和有符号二面角。导入后还可按距离统计近邻，无需预填测量项。</p>
     <label>对应非周期体系<select id="trajectory-system">${structures.map(st=>option(st.id,st.name+' · '+st.atoms.length+' 个原子')).join('')}</select></label>
     <small>仅非生物体系。请先展开周期边界，核对每帧的元素和原子顺序。普通 XYZ（Å），2–2000 帧、累计不超过 25 万个原子位置，最多 16 MiB。</small>
     <div class="row end">${btn('trajectory','导入多帧 XYZ','upload','outline')}</div>
