@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.10.0 从轨迹选择原帧比较单点能**　在二甘醇二甲醚与锂离子示例中，先量三个 Li–O 距离，再选原始帧预览。无需引擎即可下载选帧坐标，配置 xTB 并确认后才计算。[试用三帧示例](#从轨迹选原帧比较单点能)
+**0.11.0 离线导入与写作**　在“文献与导出”打开“导入题录”，用中英示例体验 CSL-JSON。保存普通书目后下载，供 Zotero、Pandoc 等工具读取。已有严格引用与待核候选各自导出。[按示例试用](#用-csl-json-离线写作)
+
+**从轨迹选择原帧比较单点能**　在二甘醇二甲醚与锂离子示例中，先量三个 Li–O 距离，再选原始帧预览。无需引擎即可下载选帧坐标，配置 xTB 并确认后才计算。[试用三帧示例](#从轨迹选原帧比较单点能)
 
 **多帧几何测量**　用水二聚体的四帧示例，追踪两氧距离、分子内夹角和有符号二面角。在“计算与导入”选“多帧 XYZ” → “用示例统计” → “填入示例测量”。全程离线，无需计算引擎。[查看示例及读数](#多帧-xyz-几何测量)
 
@@ -53,11 +55,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.10.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.11.0。
 
-> 本工作使用 MolWeave 机理谱 0.10.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.11.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.10.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.11.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -265,7 +267,7 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - **DOAJ** 默认未选中。通用入口按题名和可选补充词检索文章，国内入口另按目录 ISSN 限定。两处共用 DOAJ 上游，重复命中保留两处来源。检索结果展示期刊元数据，期刊语种与论文语种分别记录。只有年或月的记录无法确认具体发表日，署名残缺的题录请先核对补齐。目录命中不能证明文章质量、原文方法、SCIE 收录或 JCR 与中科院分区。
 - **DOI 精确补录**每次输入 1–8 个 DOI 或规范的 doi.org 链接，每行一项。确认本地规范化、去重后的清单和目标地址后，单独授权向 Crossref（默认）或 OpenAlex 逐条查询。相同 DOI 的不同来源与冲突字段分别保留，作者顺序需按原文核对。不会打开原文网站或改搜题名。补录不限年份，失败和不完整项单列，命中只增加候选或补充已有来源。取得 DOI 不能代替方法、期刊分区和 SCIE 核对。
 - 目录与上游的覆盖均有限，检索不提供知网、万方或维普全库访问。部分来源失败时保留其他来源的命中。重复题录按 DOI 或保守的书目信息合并。
-- **本地导入**适用于用户有权使用的知网、万方、维普等导出文件。选择文件或粘贴题录，支持 RIS、EndNote Tagged、NoteExpress、RefWorks、BibTeX。每批最多 500 条、200 万字符。检查中文编码与预览。来源、语种和期刊归属是独立字段，中文或国内数据库命中本身不能证明是国内期刊。导入过程不会访问题录内的链接。
+- **本地导入**适用于用户有权使用的知网、万方、维普等导出文件。选择文件或粘贴题录，支持 RIS、EndNote Tagged、NoteExpress、RefWorks、BibTeX 和 CSL-JSON。每批最多 500 条、200 万字符。检查中文编码与预览。来源、语种和期刊归属是独立字段，中文或国内数据库命中本身不能证明是国内期刊。导入过程不会访问题录内的链接。
 
 ### OpenAlex 访问方式
 
@@ -281,13 +283,29 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - **复用本机书目**　指定另一项目，从该项目当前方案中选取 1–50 条有权使用的普通题录，预览后确认。仅复制公开题录字段、可用的来源、关键词和分类。原项目保持不变。项目身份、个人核查说明、分区与核验结论不随之复制。遇到已有或无法安全复用的记录，会提示或排除。
 - **独立勾选**　上述操作生成普通副本，可撤回。原候选和正式证据保留。校补会取消该原候选在普通书目中的勾选，保存副本后请另行勾选导出。每个方案最多保存 500 条副本及合计 12 MiB 的校补数据。外部来源命中、手工核对或本机复用均不能自动提升引用等级。
 
+### 用 CSL-JSON 离线写作
+
+1. 先选定一个方案，例如水二聚体的结合能方案。进入“文献与导出” → “导入题录 · CSL-JSON 等”，点“填入中英示例 · CSL-JSON”。示例是两条虚构题录，仅用于练习，请勿引用。也可选择有权使用的 UTF-8 `.json` 文件或粘贴完整数组。
+2. 点“本机预览”。先检查题名、姓名、条数和警示。示例均无 DOI，第一次在空白项目中预计新增 2 条。确认权限后点“导入并合并”。在“一般文库”勾选并保存这两条，再下载普通书目 `bibliography.csl.json`。换文件或改内容需重新预览。
+3. 使用 Zotero 时可从文件导入，按 CSL JSON 格式读取。使用 Pandoc 时，将文件和 `paper.md` 放在同一目录，用题录中的实际 `id` 写成 `[@引用键]`。在该目录执行以下命令，再检查成稿的作者顺序、页码和文章号。
+
+```sh
+pandoc paper.md --citeproc --bibliography=bibliography.csl.json -o paper.docx
+```
+
+每次导入 1–500 条，最多 200 万字符。支持期刊文章、会议论文、书籍等[常用字段](molweave/bibliography/README.md)，语种与期刊归属分开。仅有年份不会补造日期，中文整名和团体名可用 `literal`。分页范围用 `page`，文章号用 `number`，卷期另记。引用样式可能只显示其中一项。操作全程无需联网或安装额外插件，运行上述写作命令需另备 Pandoc。
+
+导入只采纳题录字段。文件内的 ID、笔记、附件、任意链接、分区和审核状态不作为本机证据。重新导入同一文件按 DOI 或题录信息去重，同一来源的不同写法请人工核对。导入和保存普通书目均不会自动勾选严格引用。
+
 ### 三种用途分开保存
 
 | 用途 | 选择和规则 | 文件 |
 | --- | --- | --- |
-| 正式参考文献 | 近两年、方法证据、SCIE 与所选分区同时满足，且已明确勾选 | ZIP 内 `references/` 的 RIS 和 ENW |
-| 普通书目 | 从完整题录中另行勾选，可含早年、未分区、非 SCIE、无 DOI 记录 | 独立下载或 ZIP 内 `bibliography/` 的 RIS、ENW 和来源 JSON |
-| 待核实候选 | 未通过严格核验的条目，建议另建临时库 | ZIP 内 `candidates/` 的 CSV 与 JSON。完整候选另可单独下载 RIS 或 ENW |
+| 正式参考文献 | 近两年、方法证据、SCIE 与所选分区同时满足，且已明确勾选 | RIS、ENW 和 `references/references.csl.json` |
+| 普通书目 | 从完整题录中另行勾选，可含早年、未分区、非 SCIE、无 DOI 记录 | RIS、ENW、来源 JSON 和 `bibliography/bibliography.csl.json` |
+| 待核实候选 | 未通过严格核验的条目，建议另建临时库 | CSV 与来源 JSON。完整候选另有 `candidates/candidates.csl.json`，可单独下载 RIS 或 ENW |
+
+三类 CSL-JSON 可在各自入口下载，也随报告 ZIP 归档。没有可导出条目时不生成空文件。以 `.csl.json` 结尾的是写作文件，`records.json`、`candidates.json` 和 `metadata/evidence.json` 用于核查。普通书目可能与其他选集重叠，向同一库导入时建议每篇只用一种格式。旧报告按生成时的内容保留。
 
 在**一般文库**中选择“筛选书目”，在“本地关键词”中输入题名、作者或 DOI 的任意片段即可查找，英文字母不区分大小写。筛选只作用于本机当前题录。若想找中文题名而题录没有提供语种，可勾选“题名含汉字”并将全文语种保持为“不限”。这项筛选只看题名，含汉字的日文题名也可能匹配。全文语种与期刊归属按元数据分别筛选，缺失时保留“未知”。
 

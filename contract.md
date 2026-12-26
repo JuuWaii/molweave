@@ -1,6 +1,44 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.10.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.11.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.11.0 · CSL-JSON 题录交换
+
+工作台和服务使用 UTF-8。已保存的旧项目直接读取，已导出的 ZIP 继续按原快照提供。严格文献、普通书目和完整候选各自按原规则筛选。CSL-JSON 不参与软件引文或 AI 证据。不会因导入题录发起联网。
+
+### 本地导入
+
+`GET /api/bootstrap` 增加 `csl_example`，是含两条中英文合成题录的 JSON 字符串。以下为同源调用示例。沿用应用的回环地址和本次令牌，`post` 表示工作台自己的 JSON 请求。项目须先保存方案。两次调用之间须展示预览，等待用户确认。
+
+```js
+const url = "/api/projects/" + project.id + "/literature/import"
+const body = {
+  plan_id: project.selected_plan_id,
+  source: "import",
+  format: "csl-json",
+  text: bootstrap.csl_example
+}
+const preview = await post(url + "/preview", body)
+if (await userConfirmed(preview)) {
+  await post(url, {...body, preview_id: preview.preview_id, consent: true})
+}
+```
+
+- `POST /literature/import/preview` 只读。CSL-JSON 支持 `source=import|auto` 和 `format=csl-json|auto`。仅接受正文文本，不接收文件路径、附件或密钥。根数组 1–500 条，文本最多 200 万字符。见[字段映射与损失](molweave/bibliography/README.md#csl-json-子集)。
+- 返回 `preview_id, plan_id, source, format, request_sha256, total, accepted, skipped, added, exportable, warnings, items`。总数为接纳加跳过，可入普通书目数按接纳的原始条目统计，新增数按项目合并去重后估计。`items` 最多 5 条，含题名、刊名、年份、作者与 DOI。`request_sha256` 为 `[source,format,text]` 按 UTF-8 JSON、非 ASCII 原样及两空格缩进编码的摘要，使用提交的枚举值。令牌仅存于本机内存，绑定项目、版本、方案、输入及预览结果，有效期 600 秒，执行时消费一次。
+- `POST /literature/import` 确认后按 DOI 或公开书目信息合并并返回项目。`search_history` 保留来源、格式、收到数 `received`、接纳数 `returned`、跳过数 `skipped`、新增数 `added` 和警示。保留能明确核对的结构化署名 `csl_authors`，其他来源仅导出原姓名字符串。不保存原始数组、原始编号、任意链接或导入者声称的分区及审核属性。原有标签、BibTeX 等格式保持原请求，不使用 CSL 令牌。
+
+### 已保存文库
+
+`GET /api/projects/{pid}/{kind}.csl.json` 使用以下固定名称。返回 UTF-8 非空数组，类型为 `application/vnd.citationstyles.csl+json`。无可导出题录返回 404。严格筛选失效时须重新核对，其他文库仍可独立下载。
+
+| kind | 取数与边界 |
+| --- | --- |
+| references | 已选严格文献。按当前方案、滚动日期、SCIE、方法和已选的 JCR JIF 或中科院大类分别重验 |
+| bibliography | 已勾选保存的普通书目与校补副本，可无 DOI，不自动纳入严格证据 |
+| candidates | 当前方案所有待核候选中符合现有题录完整性检查的条目，可与普通书目重合，不含单独人工副本 |
+
+`POST /api/projects/{pid}/export` 的 `files` 保持原 EndNote 协议。`csl_files` 单列各非空组的 `kind, path, label, url`。报告 ZIP 内为 `{kind}/{kind}.csl.json`，`manifest.json` 的 `csl_counts` 记录实际导出条数。完整候选数可小于清单中的 `candidate_count`。快照的独立下载地址为 `/api/projects/{pid}/exports/{key}/{kind}.csl.json`，只读该归档的固定成员，单文件上限 16 MiB，超限时使用完整 ZIP。旧快照缺项返回 404，不混用当前项目的书目。
 
 ## 0.10.0 · 从已有多帧记录选择原帧做气相单点
 

@@ -4,11 +4,12 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.10.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.11.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
 | 体系和研究问题 | 比较可回答该问题的方案，说明需要补齐的输入 |
+| 题录或写作需求 | 用 CSL-JSON、RIS 或 ENW 交换书目，先辨明选集和核验范围 |
 | 导出的项目 ZIP | 从清单追到原始记录，区分实际结果、对照和计划 |
 | 源码或故障描述 | 用隔离数据复现，按下方开发入口定位并测试 |
 
@@ -43,6 +44,8 @@
 4. **核对量与单位。** 逐项读 `values[]` 的 `label`、`value`、`unit`，再核对原表列名和图注。比较前检查组成、电子态、几何、方法、基组、环境和参照零点，写清差值方向。例如 xTB 松弛先查 `electronic_converged`，再比较 `max_force_eh_bohr` 与 `force_threshold_eh_bohr`（Eh/bohr）。频率须另行核验。力收敛不能单独证明极小值。固定几何 ALPB 与气相的模型能量差不能当作实验溶剂化自由能。
 
 ### 分开核对论文与软件
+
+- **写作与复用。** 0.11 起用 `references/references.csl.json` 读取严格选集，用 `bibliography/bibliography.csl.json` 读取已保存的普通书目。`candidates/candidates.csl.json` 只含可导出的完整候选。核对 `manifest.json` 的 `csl_counts`，不把三类相加。写作时沿用该文件的 `id`，保留 `literal` 和 `issued.date-parts` 的原始精度。页码是 `page`，文章号是 `number`。导回本机先预览和确认，不继承证据或分区。[离线步骤](README.md#用-csl-json-离线写作)
 
 - 正式论文选集见 `metadata/evidence.json` 与 `references/`。逐篇核 DOI、日期、原文方法与基组、`coverage` 和 `relevance`，说明支持哪一步。核对导出时按本机日期回溯两个日历年的窗口、`in_window`、`method_verified`、`metadata_verified`、`scie` 和 `scie_source`。有 JIF 分区不保证 SCIE 收录。
 - 读清单的 `ranking_filter.scheme` 和 `ranks`。按所选体系查 `eligible.jcr` 与 `rankings.jcr`（JCR JIF Q1/Q2），或 `eligible.cas` 与 `rankings.cas`（中科院大类 1/2 区，历史表最晚 2025 年）。分别列 `year`、`category`、`rank`、`source`，区分公开证据和用户受信表。不能互推、混用年份或只看 `verified`。
