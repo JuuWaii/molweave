@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.18.0 文献核对清单**　想知道哪些论文能引用、哪些只支持部分步骤、其余还缺什么？在本机对照方案与论文的方法、基组和两套分区，下载整份 CSV 或 JSON。[从水二聚体开始](#文献核对清单)
+**0.19.0 CP2K 网格敏感性**　用同一晶胞做四次单点，分别看两个网格参数如何影响能量和原子受力。没有 CP2K 也能下载四份输入。[从晶体硅开始](#cp2k-网格敏感性)
+
+**文献核对清单**　想知道哪些论文能引用、哪些只支持部分步骤、其余还缺什么？在本机对照方案与论文的方法、基组和两套分区，下载整份 CSV 或 JSON。[从水二聚体开始](#文献核对清单)
 
 **查看原帧近邻结构**　在轨迹上找到近邻数量不变、原子却有更替的帧，旋转查看哪些原子进入或离开范围，按当前视角导出图像。[用聚醚锂三帧试算](#按距离统计近邻)
 
@@ -67,11 +69,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.18.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.19.0。
 
-> 本工作使用 MolWeave 机理谱 0.18.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.19.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.18.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.19.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -294,6 +296,31 @@ PBE0 混合精确交换，带极化的双 ζ 基组控制计算成本。这里�
 
 单个虚频不能认定过渡态，未检出负曲率也不能证明极小值或全局稳定性。该局部谐振分析不提供反应路径、速率、红外或拉曼强度、自由能或溶液构象布居。所选文献只支持各自注明的研究步骤。
 
+## CP2K 网格敏感性
+
+**先离线试一次。** 在示例库选“晶体硅”，生成方案，选择“CP2K · PBE 周期能量与力”。到“计算与导入”页的“CP2K 网格敏感性”，点“预览四点”。例子有 8 个 Si 原子、边长 5.43 Å、4 × 4 × 4 的 Monkhorst-Pack 初始采样。点“下载输入 ZIP”即可检查 `a/input.inp` 至 `d/input.inp`，解压后每个目录可独立复算。这个包没有计算结果。
+
+**为什么做四次？** Quickstep 的 GPW 方法用局域轨道基组表示电子态，用辅助网格表示电子密度。CUTOFF 控制最细的实空间网格。REL_CUTOFF 影响高斯函数乘积在多级网格中的分配。只测两个对角点无法判断是哪一项在起作用。这里用同一套条件，分别在另一项的两个水平上检查变化。参见 [CP2K 网格截断指南](https://manual.cp2k.org/trunk/methods/dft/cutoff.html)。
+
+| REL_CUTOFF ↓ / CUTOFF → | 500 Ry | 650 Ry |
+| --- | --- | --- |
+| 60 Ry | A | B |
+| 80 Ry | C | D |
+
+- 横看 A→B、C→D，只有 CUTOFF 增加。竖看 A→C、B→D，只有 REL_CUTOFF 增加。若同一参数的两条对照变化很不同，继续分别加密检查。四点没有给出无限细网格下的极限值。
+- 适用于一个中性单重态、非磁性、整数占据的三维体相小晶胞。采用 POSCAR 或显式 P1 CIF，1–32 原子，晶胞不超过 1000 Å³，初始 k 网格点数乘积不超过 512。请先判断材料是否满足假设。金属、磁性体系、表面真空层和多体系不适用。
+- 使用已选的 PBE 或 PBE-D3 方案。固定晶胞、坐标、原子顺序、k 点、DZVP-MOLOPT-SR-GTH 轨道基组、GTH-PBE 赝势、色散开关和 SCF 设置（EPS_SCF 1.0E-7，最多 120 步）。不要把不同方法或材料的总能拿来相减。
+
+**在本机执行。** 先按[外部程序与日志](#外部程序与日志)同时设置 `MOLWEAVE_CP2K_EXE` 和 `MOLWEAVE_CP2K_DATA`，重新启动，再次预览。网格实验核对程序和数据文件的摘要，需为项目预留 48 MiB、32 个文件的配额。勾选本次授权后点“运行本批四点”。每次执行都要重新预览并授权，四点按 A、B、C、D 顺序在各自的临时目录运行 ENERGY_FORCE，每点最多 300 秒，总计最多 20 分钟。首次失败或取消即停。计算需要额外内存，程序不会自行下载引擎。
+
+**怎样复核？** 在计算页点“复核批次”。重启后即使未配置引擎，也能根据原件复核。完整通过时点“下载结果 ZIP”，可在 `comparison.svg` 看每条对照，在 `comparisons.csv` 查数值，在 `force-deltas.csv` 查逐原子受力差。在 `grid.json`、`points.csv` 和各点的 `input.inp`、`output.out`、`forces.csv` 核查输入、日志及原始单位。
+
+- ΔE 按（后点总能 − 前点总能）× 27211.386245981 ÷ 原子数换算为 meV/原子。正值表示后点总能较高。
+- 力按同序原子逐一做三维向量差、取二范数，以 27.211386245981 ÷ 0.529177210544 从 Hartree/bohr 换算为 eV/Å，再取最大值及对应的原子号（从 1 编号，并列取最小号）。两个最大力的差无法反映方向变化。
+- 理想硅的高对称性可能让所有点的力都接近零。应结合所需精度，再测试非等价构型和目标能量差，独立收敛 k 点、SCF 与轨道基组。加密网格无法弥补基组不完备，也不能证明相稳定性或机理。
+
+**保留实验记录。** 批次核验面向 CP2K 2025.1 的完整常规输出。其他版本或简化日志若缺少可核对的字段，会保守停止。缺力、未收敛、程序报告警告、输出无法完整核验等均不生成四点差值。能核验的失败或取消记录可下载诊断包。文件遗失或被改写后阻止重用。外部导入的普通单点不能补入批次。实验包独立于常规项目 ZIP、单点结果和 AI 解读。切换方案重置前请单独下载所需批次，也可在新项目尝试。输入含晶胞与坐标，原始输出可能含本机路径或标识，分享前请检查并保留署名。
+
 ## 外部程序与日志
 
 在启动工作台的终端设置本机环境变量，再启动或重启。程序路径由本机管理员配置，浏览器不能提交路径或命令。状态“已配置”只说明找到了文件，不检查许可证或通过试算。每次执行和在线检索均需单独确认。只应配置可信本地程序。便携版不附带下列引擎或商业授权。
@@ -304,7 +331,7 @@ PBE0 混合精确交换，带极化的双 ζ 基组控制计算成本。这里�
 | `MOLWEAVE_XTB_PYTHON` | 单独安装了 tblite 0.8.0 的 Python 绝对路径，支持 GFN2-xTB 单点、固定几何批次、局部松弛与谐振频率核验 |
 | `MOLWEAVE_GAUSSIAN_EXE` | 已授权的 Gaussian 命令行程序绝对路径。图形壳使用文件交换。勿把脚本内容或参数放入变量 |
 | `MOLWEAVE_CP2K_EXE` | 本机 CP2K 命令行程序绝对路径，无 MPI 启动器前缀 |
-| `MOLWEAVE_CP2K_DATA` | CP2K 数据目录，含 BASIS_MOLOPT 与 GTH_POTENTIALS，D3 另需 dftd3.dat。省略时使用程序自身的数据目录 |
+| `MOLWEAVE_CP2K_DATA` | CP2K 数据目录，含 BASIS_MOLOPT 与 GTH_POTENTIALS，D3 另需 dftd3.dat。普通单点省略时使用程序自身的数据目录，四点实验需显式设置 |
 | `MOLWEAVE_VMD_EXE` | VMD 可执行文件绝对路径。也可将 ZIP 中同一目录的 XYZ 和 Tcl 脚本一起使用 |
 | `MOLWEAVE_PYMOL_PYTHON` | 可导入 PyMOL 的独立 Python 解释器绝对路径，用于无界面光线追踪。不能填 PyMOL 图形程序 |
 

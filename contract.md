@@ -1,6 +1,24 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.18.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.19.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.19.0 · CP2K 网格敏感性
+
+路由均为本机同源 `POST /api/projects/{pid}/cp2k/grid/{action}`，需当前会话令牌和不超过 4 KiB 的 UTF-8 JSON。禁止查询参数、额外字段、重复字段、密钥、路径、脚本和自定义计算选项。`plan_id` 仅接受当前已就绪的 `cp2k-pbe` 或 `cp2k-pbe-d3`。所有请求均含此字段。
+
+| action | 额外请求字段 | 响应或效果 |
+| --- | --- | --- |
+| `preview` | 无 | 只读核对已保存的原始结构、晶胞、单点输入和四份新输入，返回 `preview_id,points,atom_count,cell,k_mesh,source_sha256,inputs_sha256,ready,detail,warnings` 等 |
+| `inputs` | `preview_id` | 不消费运行授权。返回 `MolWeave-grid-inputs.zip`，无引擎可用。清单状态 `not_run` |
+| `run` | `preview_id,consent:true` | 逐次确认，绑定项目修订、预览和程序数据指纹，消费授权，返回 Job。用 `GET /api/jobs/{id}` 轮询 |
+| `cancel` | `job_id` | 仅可取消本项目本方案的排队或运行中网格任务。等清理完成，Job 以 `failed` 结束，批次标 `cancelled` |
+| `result` | `run_id` | 重建输入、核验清单、按日志重算各表，返回 `snapshot_id,status,points,comparisons,message,warnings` 等，无需引擎 |
+| `download` | `run_id,snapshot_id` | 再核对原件及预览，返回 `MolWeave-grid-results.zip`。失败或取消仅含可核验的诊断与原件 |
+
+- 限一个中性单重态、非磁性、非金属、固定整数占据的三维体相 POSCAR 或 CIF，`primary` 或 `bulk`，1–32 原子，体积 ≤ 1000 Å³，初始 k 网格积 ≤ 512。执行需配置 CP2K 程序及数据目录。串行四个独立 ENERGY_FORCE，每点 ≤ 300 秒，总计 ≤ 1200 秒。共享项目任务锁和文件数、体积配额。一次实验至少预留 32 个文件及 48 MiB 的配额。
+- `points` 的 `id,cutoff_ry,rel_cutoff_ry` 按 a 500/60、b 650/60、c 500/80、d 650/80 排列。结果另含 `status,energy_eh,energy_eh_printed,scf_steps,message`。复核小量应使用日志的十进制能量。仅 `status=success` 有完整 `comparisons`，依次 a→b、c→d、a→c、b→d。`delta_mev_per_atom` 为后减前，`max_force_delta_ev_a` 为同序原子逐一计算三分量向量差后的最大二范数，`atom,element` 指示首个最大值，编号从 1 开始。
+- 可选 `project.grid_runs` 只公开 `id,plan_id,status,created_at` 记录索引，新到旧。核验以 result 为准。每批文件位于独立事务目录，不进入主 `results/files`、AI、常规 ZIP 或普通日志导入。确认重置后移除，旧项目无需迁移。独立 ZIP 保留软件署名、许可与 SHA256SUMS，成功时附全表及 `comparison.svg`，输入和日志分享前需复核隐私。
+- 预览及下载快照有效期 10 分钟，绑定项目和方案。过期、重启、改动或原件不符需重新核对（409）。未确认执行 403，参数或类型错误 422。详细条件见 [README](README.md#cp2k-网格敏感性)。
 
 ## 0.18.0 · 文献核对清单
 

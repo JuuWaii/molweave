@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.18.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.19.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -73,6 +73,14 @@
 0.13 起，`li-pbe0-svp` 使用整簇固定几何，不沿用水二聚体的反平衡步骤。用[单锂簇流程](README.md#单锂含氧簇的气相单点复算)打开原始坐标，或从已收敛的 xTB 记录生成独立草稿。不要替用户移除片段、补电子态或授权。检查 1 个 Li、至少 1 个 O，仅 Li/H/C/O，2–24 个原子，电荷 +1、单重态，气相无介质。若声称沿用收敛点，须比对源 `relaxed.xyz` 与新项目 `source/s1.xyz` 的 SHA-256、坐标顺序和电子态。没有来源包时标注来源未复核。
 
 查 `results/<run_id>/output/` 下的 `snapshot.json`、`s1-pyscf-job.json`、`s1-pyscf.out`、`s1-pyscf-raw.json` 和 `s1-pyscf-result.json`。只在成功且相互一致时报告 `energy_eh`。应有一个收敛 RKS 步骤，PBE0/def2-SVP、三级格点、阈值 `1e-10`、至多 80 轮。比对 `steps[0].electrons` 与 `electron_integral`。数值收敛不证明几何稳定性。此单点没有额外色散校正、弥散函数、结合自由能、配位数或动力学结论。不要相减 xTB 与 PBE0 总能。方法出处与严格文献分开，内置 AI 不解读该方案结果。
+
+### 复核 CP2K 网格实验
+
+从“晶体硅”示例选 CP2K · PBE，打开“计算与导入”里的“预览四点”。[操作与适用范围](README.md#cp2k-网格敏感性)。需明确授权才执行。实验另有独立 ZIP，普通项目报告不含四点。先验 `SHA256SUMS`，核对 `manifest.json` 的 `kind`、`status`、`source` 与 `run`。`cp2k-grid-inputs` 或 `not_run` 只能说明准备了输入。
+
+1. 结果包需逐点查 `grid.json`、`points.csv`、各子目录的 `input.inp` 与 `output.out`。四点均需同一晶胞、几何和原子序，核对 PBE 或 PBE-D3、轨道基组、赝势、k 网格、电子态、SCF 设置和程序数据。核实正常结束、SCF 收敛和完整力，失败、取消或混批只说明原因。不要把普通单点、对角线或跨方案的差值当网格对照。
+2. A、B、C、D 分别为 500/60、650/60、500/80、650/80 Ry。横向 A→B、C→D 只提高 CUTOFF，纵向 A→C、B→D 只提高 REL_CUTOFF。按 `grid.json.units` 将后减前的 Hartree 总能差换算为 meV/原子。按同一原子逐分量相减，核对最大向量差范数、eV/Å 和原子编号。用 `comparisons.csv`、`force-deltas.csv` 核对 `summary.json` 和图中显示的数。
+3. 报告两组横纵变化和尺度，注明理想硅高对称下近零受力的局限。不要宣称网格普适收敛、k 点或基组充分、结构稳定或机理得到证明。原始文件可能含结构和本机信息，不代用户上传。
 
 ### 解读文献核对清单
 
