@@ -1,6 +1,8 @@
 """MolWeave literature and bibliographic evidence."""
 
 from ._openalex import validate_openalex_key
+from .checklist import reference_checklist
+from .checklist_export import export_checklist
 from .csl import export_csl
 from .doi import lookup_dois, preview_dois
 from .export import export_bibliography, export_candidates, export_endnote
@@ -20,6 +22,7 @@ __all__ = [
     "apply_rankings",
     "export_bibliography",
     "export_candidates",
+    "export_checklist",
     "export_csl",
     "export_endnote",
     "filter_references",
@@ -29,6 +32,7 @@ __all__ = [
     "normalize_references",
     "preview_dois",
     "preview_search",
+    "reference_checklist",
     "reference_key",
     "reference_view",
     "review_reference",

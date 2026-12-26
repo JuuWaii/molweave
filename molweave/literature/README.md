@@ -1,14 +1,29 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.17.0，兼容 0.1–0.16.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.18.0，兼容 0.1–0.17.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+
+## 文献核对清单
+
+在“文献与导出”打开清单，先看已保存的严格筛选、合格篇数、已勾选及仍有效的篇数。切换页面上的筛选但未保存时，清单仍按上一次保存的条件计算。合格且未勾选的论文不会自动加入正式引用。勾选失效时，回原条目检查原因并重新勾选保存。
+
+- 同一篇可分别满足 JCR JIF Q1/Q2 和中科院大类 1/2 区。交集只计一次。JCR 按生效的 JIF 数据年逐学科列示，发布年另列。中科院使用大类历史版，最晚 2025 年。收录索引另核，ESCI 不计入 SCIE。学科命中档位仍须同时满足方案、日期和题录等条件。
+- 发表日期按核对日向前推两个公历年，含两端，闰日回退至 2 月 28 日。只知年月或年份即使完全在时间窗内也不能通过。待补项逐篇统计，同一篇可有多项，不能相加当作篇数。
+- 原文核对只支持列出的步骤。查看方案与论文的方法、基组或表示方式、条件差异和原文位置。内置参照也可能只是候选。空白不代表相同或不适用。用户原文核对与用户导入的受信分区表各自独立。
+- 清单含当前方案全部原始题录和独立的手工或复用书目。校补副本与对应原文按原条目计一次，沿用原证据。仅普通书目不能参与严格核验，普通书目的勾选不影响本清单。
+
+例如在内置氢键示例检查 `wB97XD / 6-31++G(d,p)`。搜索 DOI `10.3390/molecules30234525`，可对照 `PMC12692938` 中的几何和振动步骤。使用内置表、核对日 2026-12-21 时，两个 JCR 学科均为 Q2，按一篇计算，中科院大类为化学 3 区。只保存 Q1 时即便该文符合 JCR 两档并集也不在已存档位中。现场日期、导入表和方案会改变结果。此文不能证明其他分子簇均为极小点。
+
+`reference_checklist` 接收同一核对日的 `reference_state` 结果、独立普通书目和逐条 `matching_references` 判定，只读生成明细。`export_checklist(view, format="csv")` 或 `format="json"` 导出整个当前方案。筛选或搜索清单不会裁剪文件。CSV 采用 UTF-8 BOM，每篇一行，公式前缀按文本处理。JSON 按体系保留各分类数组及每一原因的作用范围。没有题录时不生成附件。清单独立于已有文库和报告 ZIP。
+
+文件保留方案方法、题名、刊物、卷期页或文章号、DOI、日期、公开方法证据、分区及严格选择状态。用户原文核对自由文字、受信表原始出处、原始检索条件、项目和题录内部标识不随文件分享。分享前仍应核对题名和学科等书目字段是否适合公开。
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.17.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.18.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.17.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.18.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.17.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.18.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
