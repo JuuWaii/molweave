@@ -566,6 +566,8 @@ def exercise(root, version, xtb_python):
             project_guards.check_terms(second, reading)
         if series >= (0, 16):
             trajectory.check_neighbors(second, sampled_trajectory)
+        if series >= (0, 17):
+            trajectory.check_neighbor_structure(second, sampled_trajectory)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

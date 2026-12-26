@@ -223,6 +223,19 @@ def check_neighbors():
     swaps = [s["same_count_changes"] for s in stats["summaries"]]
     if counts != [[2, 3, 3], [2, 2, 3], [0, 2, 3]] or swaps != [1, 1, 0]:
         raise RuntimeError("近邻统计或未舍入距离判定自检失败，请核对便携包。")
+    frame = ensemble.neighbor_structure(
+        project,
+        plan,
+        system_id=demo["system_id"],
+        text=demo["text"],
+        stats=stats,
+        frame=2,
+        cutoff_index=1,
+        focus_atom=5,
+    )
+    statuses = {row["atom"]: row["status"] for row in frame["atoms"]}
+    if frame["center_xyz"] != [0.25, 0, 0] or statuses != {2: "retained", 5: "entered", 8: "left"}:
+        raise RuntimeError("原帧近邻位置或进出状态自检失败，请核对便携包。")
 
 
 def check_lithium():

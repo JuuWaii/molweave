@@ -157,3 +157,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.16.0 按距离统计近邻
 
 `trajectory.check_neighbors` 在已保存的聚醚锂三帧上比较 2.1、2.3、2.5 Å，核对未舍入边界、数量不变时的近邻更替、零近邻帧、逐帧与逐原子明细、改参失效、ZIP 校验及原项目不变。独立运行浏览器分支 `MW_WEB_NEIGHBORS=1`。示例为手工位移，测试不要求安装引擎。
+
+## 0.17.0 原帧近邻结构
+
+`trajectory.check_neighbor_structure` 针对便携版已存三帧，逐原子复核原始坐标、距离与进出状态，检查无效选择、改参重放、单帧重验和统计 ZIP 保持不变。`MW_WEB_NEIGHBOR_STRUCTURE=1` 在浏览器中独立检查旋转、帧切换、指定候选和图片下载。使用非周期合成输入，不需要计算引擎。

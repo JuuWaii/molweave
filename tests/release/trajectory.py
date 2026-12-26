@@ -290,3 +290,62 @@ def check_neighbors(client, p):
         ]
     assert request(path) == p
     print("Read-only distance neighbors, unrounded cutoffs, changed membership and ZIP checks OK")
+
+
+def check_neighbor_structure(client, p):
+    """Use only the original coordinates. Recheck on export without writing any project files."""
+    path = "/api/projects/" + p["id"]
+    base = path + "/neighbors/"
+    route = base + "structure"
+    demo = client.state["xtb_trajectory_example"]
+    source = p["results"][0]
+    request = client.request
+    q = {
+        **demo["neighbors"],
+        "plan_id": p["selected_plan_id"],
+        "system_id": source["system_id"],
+        "run_id": source["run_id"],
+    }
+    h = dict(q, preview_id=request(base + "preview", q)["preview_id"])
+    args = dict(h, cutoff_index=1, frame=2, focus_atom=5)
+    before = request(base + "download", h, filename="neighbors.zip")
+    request(route, dict(args, xyz=demo["text"]), expected=422)
+    request(route, dict(args, frame=0), expected=422)
+    request(route, dict(args, focus_atom=24), expected=422)
+    request(route, dict(args, cutoff_index=4), expected=422)
+    request(route, dict(args, cutoffs=[2.2]), expected=409)
+    request(route, dict(args, trajectory_sha256="a" * 64), expected=409)
+    raw = demo["text"].splitlines()
+
+    def coordinates(frame, i):
+        return [float(x) for x in raw[26 * (frame - 1) + 1 + i].split()[1:]]
+
+    for n, statuses in enumerate(
+        (
+            {2: "initial", 5: "outside", 8: "initial"},
+            {2: "retained", 5: "entered", 8: "left"},
+            {2: "left", 5: "left", 8: "outside"},
+        ),
+        1,
+    ):
+        selected = dict(args, frame=n)
+        view = request(route, selected)
+        assert all(view[k] == value for k, value in selected.items())
+        assert view == request(route, selected)
+        assert view["center_xyz"] == coordinates(n, 24)
+        assert view["count"] == (2 if n < 3 else 0) and view["omitted"] == 0
+        assert {a["atom"]: a["status"] for a in view["atoms"]} == statuses
+        if n == 1:
+            assert view["previous_frame"] is view["entered"] is view["left"] is None
+        for row in view["atoms"]:
+            i = row["atom"]
+            assert set(row) == {"atom", "xyz", "distance", "previous_distance", "status"}
+            assert row["xyz"] == coordinates(n, i) and "previous_xyz" not in row
+            expected = None if n == 1 else math.dist(coordinates(n - 1, 24), coordinates(n - 1, i))
+            assert row["previous_distance"] == expected
+            assert row["distance"] == math.dist(view["center_xyz"], row["xyz"])
+    large = request(route, dict(args, cutoff_index=3))
+    assert large["retained"] == 3 and large["left"] == large["entered"] == 0
+    assert request(base + "download", h, filename="neighbors.zip") == before
+    assert request(path) == p
+    print("Original-frame neighbor structures, identity change, export recheck and unchanged ZIP OK")
