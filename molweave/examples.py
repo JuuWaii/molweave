@@ -164,7 +164,7 @@ EXAMPLES = [
     example(
         "晶体硅",
         "周期材料结构与电子性质",
-        "常规晶胞，可预览 CP2K 四点网格敏感性实验并离线下载输入。",
+        "可下载 CP2K 四点输入，或在无引擎的本机核验同一晶胞的四点结果 ZIP。",
         system("金刚石型硅", SILICON, "poscar", "bulk"),
     ),
     example(

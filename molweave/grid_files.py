@@ -61,9 +61,11 @@ def hashes(data):
     return {k: digest(data[k]) for k in sorted(data)}
 
 
-def _instructions(source, summary):
+def _instructions(source, summary, version):
+    origin = summary and summary.get("origin")
+    heading = "外部导入的一致性复核" if origin else "实验记录" if summary else "四点输入，未执行"
     lines = [
-        "# CP2K 网格敏感性 · " + ("实验记录" if summary else "四点输入，未执行"),
+        "# CP2K 网格敏感性 · " + heading,
         "",
         f"{source['method']} / {source['basis']}，共 {source['atom_count']} 个原子。",
         "按输入晶胞和坐标固定的三维周期 ENERGY_FORCE。中性闭壳层，非磁性、整数占据假设。",
@@ -82,6 +84,22 @@ def _instructions(source, summary):
         "四点变化不能证明普适收敛、相稳定性或机理，不能跨体系、跨方案或跨批次相减。",
         "",
     ]
+    if origin:
+        lines += [
+            "本机未运行这批 CP2K。仅核对当前晶胞、输入、外部日志及重算的数值，不证明外部执行或身份。",
+            "这是重建的派生核验包，不能再次导入。换机请保留最初由执行端导出的完整结果 ZIP。",
+            f"原结果 ZIP SHA-256  {origin['archive_sha256']}",
+            (
+                f"原包由 MolWeave {origin['archive_version']} 导出，记录版本 {origin['run_version']}，"
+                f"日志标示 CP2K {origin['cp2k_version']}。"
+            ),
+            f"原批次 {origin['run_id']}，原记录时间 {origin['created_at']}。",
+            f"本地记录 {summary['run_id']}，本地保存时间 {summary['created_at']}。",
+            f"原记录声明的结构文本 SHA-256  {origin['source_sha256']}",
+            f"本机结构文本 SHA-256  {source['source_sha256']}",
+            "原包不含原始 POSCAR 或 CIF。核对以四份相同的规范输入及晶胞、方法等设置为准。",
+            "",
+        ]
     if summary is None:
         files = "BASIS_MOLOPT、GTH_POTENTIALS" + (" 和 dftd3.dat" if source["d3"] else "")
         lines += [
@@ -114,7 +132,7 @@ def _instructions(source, summary):
         "manifest.json 记录来源与设置。SHA256SUMS 列出除自身外的所有文件，供核对副本。",
         "CP2K 手册 https://manual.cp2k.org/trunk/methods/dft/cutoff.html",
         "",
-        f"{ATTRIBUTION['name']} {__version__} · {ATTRIBUTION['copyright']}",
+        f"{ATTRIBUTION['name']} {version} · {ATTRIBUTION['copyright']}",
         ATTRIBUTION["source"],
         ATTRIBUTION["terms"],
         "请保留 LICENSE、NOTICE 和 software/ 中的软件署名。",
@@ -123,7 +141,7 @@ def _instructions(source, summary):
     return "\n".join(lines).encode()
 
 
-def _figure(source, summary):
+def _figure(source, summary, version):
     """A stand-alone print view. Only canonical values and fixed labels enter the SVG."""
     rows = summary["comparisons"]
     energy_scale = max(abs(r["delta_mev_per_atom"]) for r in rows)
@@ -162,7 +180,9 @@ def _figure(source, summary):
 
     rect(0, 0, 1220, 630, "#ffffff")
     rect(0, 0, 1220, 6, teal)
-    label(36, 53, "CP2K 网格敏感性", 29, bold=True)
+    origin = summary.get("origin")
+    title = "CP2K 网格敏感性" + (" · 外部导入复核" if origin else "")
+    label(36, 53, title, 29, bold=True)
     label(1184, 51, "固定晶胞与几何   /   ENERGY_FORCE", 17, teal, bold=True, align="end")
     mesh = " × ".join(map(str, source["k_mesh"]))
     label(
@@ -215,7 +235,7 @@ def _figure(source, summary):
     label(
         36,
         582,
-        f"MolWeave 机理谱 {__version__}   ·   {ATTRIBUTION['copyright']}   ·   {ATTRIBUTION['source']}",
+        f"MolWeave 机理谱 {version}   ·   {ATTRIBUTION['copyright']}   ·   {ATTRIBUTION['source']}",
         14,
         muted,
     )
@@ -223,7 +243,11 @@ def _figure(source, summary):
     label(
         1182,
         606,
-        f"输入 SHA-256 前 12 位  {source['source_sha256'][:12]}    /    批次  {summary['run_id'][:12]}",
+        (
+            f"原包 {origin['archive_version']} · SHA-256 前 12 位  {origin['archive_sha256'][:12]}"
+            if origin
+            else f"输入 SHA-256 前 12 位  {source['source_sha256'][:12]}    /    批次  {summary['run_id'][:12]}"
+        ),
         14,
         muted,
         align="end",
@@ -231,31 +255,53 @@ def _figure(source, summary):
     return ET.tostring(svg, encoding="utf-8", xml_declaration=True)
 
 
-def archive(source, data, summary=None, provenance=None):
-    """Never include private project JSON, paths, previews or unrelated single-point files."""
+def members(source, data, summary, provenance, *, version=__version__):
+    """Rebuild even the non-scientific attachments, including the previous release's credits."""
+    software = software_files()
+    if version != __version__:
+        # Both supported releases use the same credits and one versioned BibTeX key.
+        software = {
+            k: v.replace(__version__.encode(), version.encode()).replace(
+                __version__.replace(".", "_").encode(), version.replace(".", "_").encode()
+            )
+            for k, v in software.items()
+        }
     files = {
         **data,
         **notices(),
-        **{f"software/{k}": v for k, v in software_files().items()},
-        "README.md": _instructions(source, summary),
+        **{f"software/{k}": v for k, v in software.items()},
+        "README.md": _instructions(source, summary, version),
     }
+    kind = "cp2k-grid-inputs"
     if summary is not None:
+        kind = "cp2k-grid-review" if "origin" in summary else "cp2k-grid-results"
         files["summary.json"] = encode(summary)
         if summary["status"] == "success":
-            files["comparison.svg"] = _figure(source, summary)
+            files["comparison.svg"] = _figure(source, summary, version)
     files["manifest.json"] = encode(
         {
             "schema_version": 1,
-            "version": __version__,
+            "version": version,
             "software": ATTRIBUTION,
-            "kind": "cp2k-grid-results" if summary else "cp2k-grid-inputs",
+            "kind": kind,
+            **({"origin": summary["origin"]} if kind == "cp2k-grid-review" else {}),
             "source": source,
             "run": provenance,
             "status": summary["status"] if summary else "not_run",
             "files": sorted([*files, "manifest.json", "SHA256SUMS"]),
         }
     )
-    files["SHA256SUMS"] = "".join(f"{h}  {n}\n" for n, h in hashes(files).items()).encode()
+    files["SHA256SUMS"] = checksums(files)
+    return files
+
+
+def checksums(files):
+    return "".join(f"{h}  {n}\n" for n, h in hashes(files).items()).encode()
+
+
+def archive(source, data, summary=None, provenance=None):
+    """Never include private project JSON, paths, previews or unrelated single-point files."""
+    files = members(source, data, summary, provenance)
     output = io.BytesIO()
     with ZipFile(output, "w") as z:
         for name, raw in sorted(files.items()):

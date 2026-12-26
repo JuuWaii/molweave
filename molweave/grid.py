@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -16,9 +17,9 @@ from fastapi import Request, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, chemistry, grid_files, solid, visual, workflow
+from . import __version__, chemistry, grid_files, grid_import, solid, visual, workflow
 from .chemistry.context import context
-from .chemistry.periodic import mesh
+from .chemistry.periodic import cp2k_text, mesh
 from .grid_files import DAMAGED, digest, require
 from .models import PlanChoice
 from .storage import (
@@ -36,6 +37,9 @@ from .storage import (
 
 KIND = "cp2k-grid"
 RESULT = "cp2k-grid-result"
+UPLOAD_ROUTES = ("/cp2k/grid/import/preview", "/cp2k/grid/import/save")
+UPLOAD_LIMIT = grid_files.MAX_SIZE
+IMPORT = "cp2k-grid-import"
 PLANS = ("cp2k-pbe", "cp2k-pbe-d3")
 POINTS = {"a": (500, 60), "b": (650, 60), "c": (500, 80), "d": (650, 80)}
 TIMEOUT = 1200
@@ -112,6 +116,7 @@ def _source(store, p, plan):
     ):
         raise Conflict("网格实验只接受一个已就绪的 CP2K PBE 或 PBE-D3 周期晶胞。")
     s, st = p["systems"][0], p["structures"][0]
+    ctx = context(p)
     if (
         s["format"] not in {"poscar", "cif"}
         or s["role"] not in {"primary", "bulk"}
@@ -120,7 +125,7 @@ def _source(store, p, plan):
         or s["multiplicity"] != 1
         or st["pbc"] != [True, True, True]
         or st["periodic"] is not True
-        or context(p).has(
+        or ctx.has(
             r"表面|薄层|单层|薄膜|界面|吸附|二维|石墨烯|金属态|费米面|铁磁|磁序|磁矩|"
             r"surface|monolayer|slab|thin.film|adsorp|adsorb|graphene|\bmetallic\b|fermi.surface|spin.polar",
             all_text=True,
@@ -159,9 +164,9 @@ def _source(store, p, plan):
     require(_hash([st[k] for k in fields]) == _hash([rebuilt[k] for k in fields]))
     name = f"s1-{plan['id']}.inp"
     original = _original(store, p, "plan", "inputs/cp2k/" + name)
-    with TemporaryDirectory(dir=store.project_dir(p["id"])) as tmp:
-        chemistry.write_periodic_inputs(p, plan, Path(tmp))
-        require(original == (Path(tmp) / name).read_bytes())
+    # Same renderer as write_periodic_inputs. Neither reading the source nor
+    # previewing an external archive should create files in the project.
+    require(original == cp2k_text(ctx.systems[0], plan["id"] == "cp2k-pbe-d3").encode("ascii"))
     decks = solid.grid_inputs(p, plan)
     _check_decks(original, decks)
     source = {
@@ -289,6 +294,43 @@ def _check_current(store, p):
         raise Conflict("项目内容已经变化，请重新打开项目核对。")
 
 
+def _record(store, p, bundle, source, data, summary, fingerprint, *, origin=None):
+    """Bind data, scope and provenance before the transaction commits."""
+    record = {
+        "id": uid(),
+        "created_at": timestamp(),
+        "plan_id": source["plan_id"],
+        "status": summary["status"],
+        "bundle": bundle.key,
+    }
+    if origin is not None:
+        record["origin"] = origin
+    receipt = encode(
+        {
+            "version": __version__,
+            "project_id": p["id"],
+            "record": record,
+            "source": source,
+            "engine_fingerprint": fingerprint,
+            "summary_sha256": _hash(summary),
+            "files": grid_files.hashes(data),
+        }
+    )
+    require(len(receipt) <= 65536)
+    (bundle.root / "receipt.json").write_bytes(receipt)
+    record.update(
+        sha256=digest(receipt),
+        size=sum(map(len, data.values())) + len(receipt),
+        count=len(data) + 1,
+    )
+    _check_current(store, p)
+    p.setdefault("grid_runs", []).insert(0, record)
+    size, count = usage(p)
+    if size > MAX_TOTAL or count > MAX_FILES:
+        raise Conflict("项目空间不足，网格实验未保存。")
+    return record["id"]
+
+
 def run(store, p, experiment):
     _check_current(store, p)
     source, decks = source_for(store, p, experiment.query)
@@ -307,36 +349,7 @@ def run(store, p, experiment):
             require(_hash(source) == _hash(source_for(store, p, experiment.query)[0]))
             data = grid_files.capture(folder, decks)
             require(_hash(_verify(store, p, data, fingerprint)) == _hash(summary))
-            record = {
-                "id": uid(),
-                "created_at": timestamp(),
-                "plan_id": plan["id"],
-                "status": summary["status"],
-                "bundle": bundle.key,
-            }
-            receipt = encode(
-                {
-                    "version": __version__,
-                    "project_id": p["id"],
-                    "record": record,
-                    "source": source,
-                    "engine_fingerprint": fingerprint,
-                    "summary_sha256": _hash(summary),
-                    "files": grid_files.hashes(data),
-                }
-            )
-            require(len(receipt) <= 65536)
-            (bundle.root / "receipt.json").write_bytes(receipt)
-            record.update(
-                sha256=digest(receipt),
-                size=sum(map(len, data.values())) + len(receipt),
-                count=len(data) + 1,
-            )
-            _check_current(store, p)
-            p.setdefault("grid_runs", []).insert(0, record)
-            size, count = usage(p)
-            if size > MAX_TOTAL or count > MAX_FILES:
-                raise Conflict("项目空间不足，网格实验未保存。")
+            _record(store, p, bundle, source, data, summary, fingerprint)
         except BAD_DATA as exc:
             raise Conflict(DAMAGED) from exc
     return summary["status"] == "success"
@@ -355,14 +368,21 @@ def _read(store, p, query):
         require(digest(raw) == record["sha256"])
         meta = json.loads(raw)
         require(meta["project_id"] == p["id"] and _hash(meta["source"]) == _hash(source))
-        require(
-            meta["record"]
-            == {k: record[k] for k in ("id", "created_at", "plan_id", "status", "bundle")}
-        )
+        expected = {k: record[k] for k in ("id", "created_at", "plan_id", "status", "bundle")}
+        if "origin" in record:
+            require(isinstance(record["origin"], dict))
+            expected["origin"] = record["origin"]
+        require(meta["record"] == expected)
+        require(meta["version"] in grid_import.VERSIONS)
         data = grid_files.capture(safe_path(root, "grid", regular=False), decks)
         require(meta["files"] == grid_files.hashes(data) and record["count"] == len(data) + 1)
         require(record["size"] == sum(map(len, data.values())) + len(raw))
-        summary = _verify(store, p, data, meta["engine_fingerprint"])
+        if "origin" in record:
+            summary = grid_import.verify_saved(
+                p, workflow.selected(p), data, record["origin"], meta["engine_fingerprint"]
+            )
+        else:
+            summary = _verify(store, p, data, meta["engine_fingerprint"])
         require(meta["summary_sha256"] == _hash(summary) and record["status"] == summary["status"])
         provenance = {
             "version": meta["version"],
@@ -370,23 +390,9 @@ def _read(store, p, query):
             "run_id": record["id"],
             "engine_fingerprint": meta["engine_fingerprint"],
         }
-        view = {
-            **summary,
-            "run_id": query.run_id,
-            "created_at": record["created_at"],
-            **{
-                k: source[k]
-                for k in (
-                    "plan_id",
-                    "method",
-                    "basis",
-                    "atom_count",
-                    "k_mesh",
-                    "volume_a3",
-                    "source_sha256",
-                )
-            },
-        }
+        view = grid_import.result_view(summary, source, query.run_id, record["created_at"])
+        if "origin" in record:
+            view["origin"] = record["origin"]
         _check_current(store, p)
         return view, source, data, provenance, record["sha256"]
     except BAD_DATA as exc:
@@ -416,6 +422,8 @@ def _parse(model, body):
 
 
 def register(app, route, store, jobs, previews):
+    _register_uploads(app, route, store, jobs, previews)
+
     def respond(pid, query):
         if isinstance(query, Run):
             return jobs.submit(pid, query, previews=previews)
@@ -427,7 +435,8 @@ def register(app, route, store, jobs, previews):
                 binding = {"view": view, "receipt": receipt}
                 if isinstance(query, Download):
                     previews.verify(RESULT, p, binding, query.snapshot_id)
-                    return _download("results", grid_files.archive(source, data, view, provenance))
+                    name = "review" if "origin" in view else "results"
+                    return _download(name, grid_files.archive(source, data, view, provenance))
                 ticket = previews.issue(RESULT, p, binding)
                 return {**view, "snapshot_id": ticket["preview_id"]}
             view, fingerprint, decks = preview(store, p, query)
@@ -460,3 +469,112 @@ def register(app, route, store, jobs, previews):
         ("download", Download),
     ):
         app.add_api_route(route + "/cp2k/grid/" + action, endpoint(model), methods=["POST"])
+
+
+def _save_external(store, p, query, source, decks, summary, data, origin, fingerprint):
+    try:
+        with store.transaction(p) as bundle:
+            folder = bundle.root / "grid"
+            folder.mkdir()
+            for label in POINTS:
+                (folder / label).mkdir()
+            # Only the exact allowlisted, regenerated files and checked log text
+            # can enter the private transaction. The original ZIP is discarded.
+            for name, payload in data.items():
+                require(grid_files.MEMBER.fullmatch(name))
+                with (folder / name).open("xb") as output:
+                    output.write(payload)
+            require(grid_files.capture(folder, decks) == data)
+            require(_hash(source) == _hash(source_for(store, p, query)[0]))
+            run_id = _record(store, p, bundle, source, data, summary, fingerprint, origin=origin)
+        return {"plan_id": query.plan_id, "run_id": run_id, "origin": origin}
+    except BAD_DATA as exc:
+        raise Conflict("无法完整保存核验记录，请检查项目空间和写入权限。") from exc
+
+
+def _receive(store, p, query, raw, previews, ticket):
+    binding = {"sha256": digest(raw), "project": _hash(p), "plan_id": query.plan_id}
+    if ticket:
+        previews.consume(IMPORT, p, binding, ticket)
+    source, decks = source_for(store, p, query)
+    summary, data, origin, fingerprint = grid_import.verify(p, workflow.selected(p), source, decks, raw)
+    for row in p.get("grid_runs", ()):
+        parent = row.get("origin", {})
+        if not isinstance(parent, dict):
+            raise Conflict(DAMAGED)
+        if (
+            origin["run_id"] in (row["id"], parent.get("run_id"))
+            or parent.get("archive_sha256") == origin["archive_sha256"]
+        ):
+            raise Conflict("当前项目已有这批记录。请直接复核已有批次，或另建同一方案的项目。")
+    used, count = usage(p)
+    if used + sum(map(len, data.values())) + 65536 > MAX_TOTAL or count + len(data) + 1 > MAX_FILES:
+        raise Conflict("项目剩余空间或文件配额不足，请另建同一方案的项目。")
+    _check_current(store, p)
+    if ticket:
+        return _save_external(store, p, query, source, decks, summary, data, origin, fingerprint)
+    preview_id = previews.issue(IMPORT, p, binding)["preview_id"]
+    return {
+        **source,
+        **summary,
+        "system_name": p["systems"][0]["name"],
+        "origin": origin,
+        "preview_id": preview_id,
+    }
+
+
+def _upload_options(request, save):
+    headers = request.headers
+    allowed = {"x-grid-plan"}
+    if save:
+        allowed.update(("x-grid-consent", "x-grid-preview"))
+    if (
+        any(k.startswith("x-grid-") and k not in allowed for k in headers)
+        or len(headers.getlist("x-grid-plan")) != 1
+        or headers["x-grid-plan"] not in PLANS
+        or len(headers.getlist("x-molweave-token")) != 1
+        or "content-disposition" in headers
+    ):
+        raise ValueError("仅接受当前已选周期方案和原始 ZIP。请勿提交文件路径或其他参数。")
+    if save:
+        if headers.getlist("x-grid-consent") != ["true"]:
+            raise Forbidden("请核对来源和四点预览，再明确确认保存这份外部记录。")
+        if len(headers.getlist("x-grid-preview")) != 1 or not re.fullmatch(
+            TICKET, headers["x-grid-preview"]
+        ):
+            raise ValueError("请先选择 ZIP 并预览。")
+    return Choice(plan_id=headers["x-grid-plan"]), headers.get("x-grid-preview")
+
+
+def _register_uploads(app, route, store, jobs, previews):
+    # Bound concurrent memory independently of the normal simulation queue.
+    gate = threading.Lock()
+
+    def respond(pid, query, raw, ticket):
+        with jobs.writing(pid) as p:
+            return _receive(store, p, query, raw, previews, ticket)
+
+    async def upload(pid: str, request: Request):
+        save = request.url.path.endswith(UPLOAD_ROUTES[1])
+        query, ticket = _upload_options(request, save)
+        if not gate.acquire(blocking=False):
+            raise Conflict("已有四点结果包正在核验，请稍后再试。")
+        try:
+            body = bytearray()
+            total = int(request.headers["content-length"])
+            try:
+                async with asyncio.timeout(30):
+                    async for part in request.stream():
+                        if len(body) + len(part) > min(total, UPLOAD_LIMIT):
+                            raise ValueError("ZIP 实际大小超过申报长度或上限。")
+                        body.extend(part)
+            except TimeoutError as exc:
+                raise Conflict("本机读取超时。请重新选择完整结果 ZIP。") from exc
+            if len(body) != total or not body:
+                raise ValueError("请选择非空的完整 ZIP。")
+            return await run_in_threadpool(respond, pid, query, body, ticket)
+        finally:
+            gate.release()
+
+    for action in UPLOAD_ROUTES:
+        app.add_api_route(route + action, upload, methods=["POST"])

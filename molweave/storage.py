@@ -76,6 +76,25 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _grid_index(item):
+    """Private receipt paths and internal bundle keys are never part of the client index."""
+    result = {k: item[k] for k in ("id", "created_at", "plan_id", "status")}
+    if "origin" in item:
+        origin = item["origin"] if isinstance(item["origin"], dict) else {}
+        keys = (
+            "kind",
+            "archive_sha256",
+            "archive_version",
+            "run_version",
+            "run_id",
+            "created_at",
+            "cp2k_version",
+            "source_sha256",
+        )
+        result["origin"] = {k: v for k in keys if isinstance(v := origin.get(k), str) and len(v) <= 64}
+    return result
+
+
 def public_project(p):
     return {
         **{
@@ -83,16 +102,7 @@ def public_project(p):
             for k, v in p.items()
             if k not in {"rankings", "review_originals", "saved_bibliographies", "grid_runs"}
         },
-        **(
-            {
-                "grid_runs": [
-                    {key: item[key] for key in ("id", "created_at", "plan_id", "status")}
-                    for item in p["grid_runs"]
-                ]
-            }
-            if p.get("grid_runs")
-            else {}
-        ),
+        **({"grid_runs": [_grid_index(row) for row in p["grid_runs"]]} if p.get("grid_runs") else {}),
         "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
