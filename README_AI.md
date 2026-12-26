@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.11.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.12.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -47,6 +47,7 @@
 
 - **写作与复用。** 0.11 起用 `references/references.csl.json` 读取严格选集，用 `bibliography/bibliography.csl.json` 读取已保存的普通书目。`candidates/candidates.csl.json` 只含可导出的完整候选。核对 `manifest.json` 的 `csl_counts`，不把三类相加。写作时沿用该文件的 `id`，保留 `literal` 和 `issued.date-parts` 的原始精度。页码是 `page`，文章号是 `number`。导回本机先预览和确认，不继承证据或分区。[离线步骤](README.md#用-csl-json-离线写作)
 
+- **国内期刊日期。** 查看 `metadata/searches.json`。0.12 起，只有显式 `include_partial_dates=true` 才在国内入口保留日期部分重叠的记录。对照 `providers[].date_stats` 的去重前核对、筛除和边界数，区分空页、请求失败和已合并。到候选或书目 JSON 查看各 `source_records[].date_match`。若 `partial=true`，原样报告该来源的 `date` 与精度。区间端点只用于筛选，不补造发表日，不据此核准论文或替同一 DOI 的其他来源下结论。旧档无统计时不要推算条数。
 - 正式论文选集见 `metadata/evidence.json` 与 `references/`。逐篇核 DOI、日期、原文方法与基组、`coverage` 和 `relevance`，说明支持哪一步。核对导出时按本机日期回溯两个日历年的窗口、`in_window`、`method_verified`、`metadata_verified`、`scie` 和 `scie_source`。有 JIF 分区不保证 SCIE 收录。
 - 读清单的 `ranking_filter.scheme` 和 `ranks`。按所选体系查 `eligible.jcr` 与 `rankings.jcr`（JCR JIF Q1/Q2），或 `eligible.cas` 与 `rankings.cas`（中科院大类 1/2 区，历史表最晚 2025 年）。分别列 `year`、`category`、`rank`、`source`，区分公开证据和用户受信表。不能互推、混用年份或只看 `verified`。
 - `bibliography/` 是普通选集，`candidates/` 是待核候选。两者均不能代替正式证据。空选集不表示没有相关研究。软件署名单独用 `software/ATTRIBUTION.txt` 和 `software/CITATION.cff`，勿计入论文数。旧包缺字段时注明“无法核实”。

@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.11.0 离线导入与写作**　在“文献与导出”打开“导入题录”，用中英示例体验 CSL-JSON。保存普通书目后下载，供 Zotero、Pandoc 等工具读取。已有严格引用与待核候选各自导出。[按示例试用](#用-csl-json-离线写作)
+**0.12.0 国内期刊日期筛选**　只标年或年月的论文，可能恰好落在检索期的起点或终点附近。现在可以勾选保留这些候选，查看原日期和不确定的原因。[用《有机化学》试查](#国内期刊的日期边界)
+
+**离线导入与写作**　在“文献与导出”打开“导入题录”，用中英示例体验 CSL-JSON。保存普通书目后下载，供 Zotero、Pandoc 等工具读取。已有严格引用与待核候选各自导出。[按示例试用](#用-csl-json-离线写作)
 
 **从轨迹选择原帧比较单点能**　在二甘醇二甲醚与锂离子示例中，先量三个 Li–O 距离，再选原始帧预览。无需引擎即可下载选帧坐标，配置 xTB 并确认后才计算。[试用三帧示例](#从轨迹选原帧比较单点能)
 
@@ -55,11 +57,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.11.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.12.0。
 
-> 本工作使用 MolWeave 机理谱 0.11.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.12.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.11.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.12.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -268,6 +270,22 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - **DOI 精确补录**每次输入 1–8 个 DOI 或规范的 doi.org 链接，每行一项。确认本地规范化、去重后的清单和目标地址后，单独授权向 Crossref（默认）或 OpenAlex 逐条查询。相同 DOI 的不同来源与冲突字段分别保留，作者顺序需按原文核对。不会打开原文网站或改搜题名。补录不限年份，失败和不完整项单列，命中只增加候选或补充已有来源。取得 DOI 不能代替方法、期刊分区和 SCIE 核对。
 - 目录与上游的覆盖均有限，检索不提供知网、万方或维普全库访问。部分来源失败时保留其他来源的命中。重复题录按 DOI 或保守的书目信息合并。
 - **本地导入**适用于用户有权使用的知网、万方、维普等导出文件。选择文件或粘贴题录，支持 RIS、EndNote Tagged、NoteExpress、RefWorks、BibTeX 和 CSL-JSON。每批最多 500 条、200 万字符。检查中文编码与预览。来源、语种和期刊归属是独立字段，中文或国内数据库命中本身不能证明是国内期刊。导入过程不会访问题录内的链接。
+
+### 国内期刊的日期边界
+
+1. 在“文献与导出”打开“在线扩展”，选国内期刊 Crossref，主题词填 `carbonyl oxidative addition`，另选《有机化学》。日期设为 2025-01-01 至 2026-12-24。只预览即可核对条件，不会发出请求。
+2. 默认要求整年、整月或当天完全落在检索期内。勾选“国内专查也保留可能落在检索期内的候选”可多看边界记录。核对预览中的期刊、日期、页码和公开检索词，确认后才查询一次。修改或恢复条件须重新预览确认。
+3. 查看“检索与导入记录”。按来源列出去重前核对日期、按日期筛除和保留的边界条数。新增为零也可能是已合并、无命中、超时或限流。一般文库可点“仅看日期待核”，展开各来源查看原始年或月和对应检索期。区间端点用于解释筛选，不能当作论文发表日。
+
+| 题录给出的日期 | 上例的默认处理 | 勾选后 |
+|---|---|---|
+| `2025`、`2026-11`、`2026-12-24` | 保留 | 保留 |
+| `2026`、`2026-12` | 排除 | 保留并提示日期待核 |
+| `2026-12-25`、`2026-02-29` | 排除 | 排除 |
+
+此选项只在本机筛选国内 Crossref、OpenAlex、DOAJ 当页返回的记录。通用来源规则不变，工作台不会扩大请求日期、自动翻译重查、换源或追加请求。上游已排除的论文仍可能缺失。中文首词无命中时，可自行尝试英文主题词或按 DOI 补录。
+
+题录齐全时可手动选入普通书目。仅有年或年月的记录不补日，不能据此通过严格引用。刊名和检索命中本身不能证明收录、分区或原文使用了某种方法。报告 ZIP 内的 `metadata/searches.json` 保留请求条件与来源状态，`candidates/candidates.json` 和 `bibliography/records.json` 中的来源明细可复核原日期与交集。
 
 ### OpenAlex 访问方式
 

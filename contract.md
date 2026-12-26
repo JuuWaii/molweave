@@ -1,6 +1,29 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.11.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.12.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.12.0 · 国内期刊日期候选
+
+`POST /api/projects/{id}/literature/preview` 和 `POST /api/projects/{id}/literature` 增加可选的严格布尔字段 `include_partial_dates`，缺省为 `false`。以如下请求预览，用户确认后才可把相同条件、预览返回的 `preview_id` 和 `online=true, consent=true` 发给确认端点。每张预览只用一次，切换选项、改页、改日期或修改项目都须重新预览。
+
+```json
+{
+  "plan_id": "binding-wb97xd",
+  "terms": ["carbonyl oxidative addition", "有机化学"],
+  "sources": ["cn_crossref"],
+  "date_from": "2025-01-01",
+  "date_to": "2026-12-24",
+  "page": 1,
+  "limit": 6,
+  "include_partial_dates": true
+}
+```
+
+- 选择 `cnjournals`、`cn_crossref`、`cn_doaj` 中至少一项才能开启。允许混合检索，选项只传国内适配器，通用来源照旧。单刊 `journal_issn` 仍只支持通用 Crossref 和 DOAJ。DOI 补录、校补、导入和旧固定查询无此选项。预览本身不联网。该字段不进入上游地址、参数或关键词，不触发扩期、翻译、重试或连续请求。
+- 仅对本页已返回的合格题录比较公历闭区间。默认要求整年、整月或当日完全包含。开启时另保留年、月对应区间部分相交的候选。缺失、非法、无交集或有更早发表记录证明不可能符合的条目不保留。OpenAlex 疑似占位的 1 月 1 日沿用按年处理。核对规则见 [国内来源](molweave/cnjournals/README.md)。
+- 国内检索的预览和 `search_history[]` 保留布尔值，旧档缺字段按关闭处理。成功或明确空页时 `providers[].date_stats` 中的 `checked` 为通过其余条件且有有效日期的原始条数，`excluded` 为其中按日期淘汰的条数，`partial` 为仅因选项开启而保留的边界条数，均在该来源本页去重前计算。超时、限流、未请求等用 `status` 和 `message` 表明，不用 0 代替缺失统计。原有 `imprecise_dates` 包含整年或整月完全命中的低精度题录。来源状态 `partial` 也可能来自缺作者等问题。
+- 开启后各国内来源的 `source_records[].date` 保留原精度，`date_match` 记录 `precision`（`year`、`month`、`day`）、原精度对应的首尾日 `start`、`end`、本次检索的 `date_from`、`date_to` 和是否仅部分相交的 `partial`。这些日期区间用于检索复核，不写回题录日期。不同来源和不同区间的标记独立保留。报告见 `metadata/searches.json`、候选和普通书目的 JSON。
+- 选项不授权勾选文献。低精度日期不通过原文复核与严格时间窗，不增加 SCIE、JCR JIF、中科院大类、方法或主张证据。RIS / ENW 保持原年字段，CSL-JSON 的 `issued.date-parts` 保留已知日期精度，不补全。旧选集、归档和软件许可沿用原规则。
 
 ## 0.11.0 · CSL-JSON 题录交换
 
