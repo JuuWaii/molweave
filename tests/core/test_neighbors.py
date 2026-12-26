@@ -378,5 +378,13 @@ def test_identities_belong_to_the_selected_prepared_structure(service, fmt, sid)
     if sid == "s2":
         assert c.post(url + PREVIEW, json=dict(args, system_id="s1")).status_code == 409
     args["preview_id"] = v["preview_id"]
+    request = {**args, "frame": 2, "cutoff_index": 1}
+    view = submit(c, url + ROUTE + "/structure", **request)
+    assert view["system_id"] == sid and view["center_element"] == st["atoms"][0]["element"]
+    assert view["entered"] == view["left"] == 0 and view["count"] == view["retained"]
+    assert view["center_xyz"] == list(map(float, st["xyz"].splitlines()[2].split()[1:]))
+    if sid == "s2":
+        other = c.post(url + ROUTE + "/structure", json=dict(request, system_id="s1"))
+        assert other.status_code == 409 and "center_xyz" not in other.text
     assert json.loads(content(c, url, args)["source.json"])["system_id"] == sid
     assert c.get(url).json() == p
