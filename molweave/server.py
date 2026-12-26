@@ -35,6 +35,7 @@ from . import (
     lithium,
     neighbors,
     questions,
+    reading,
     records,
     reference_trace,
     relaxation,
@@ -216,8 +217,12 @@ def guard(req, token):
                 return error(422, msg)
             if int(length) > 4096:
                 return error(413, msg)
-        if req.url.path.endswith((*questions.ACTIONS, *geometry.ACTIONS)):
-            endpoint = geometry if req.url.path.endswith(geometry.ACTIONS) else questions
+        if req.url.path.endswith((*questions.ACTIONS, *geometry.ACTIONS, *reading.ACTIONS)):
+            endpoint = next(
+                module
+                for module in (geometry, questions, reading)
+                if req.url.path.endswith(module.ACTIONS)
+            )
             if (
                 req.scope["query_string"]
                 or "authorization" in headers
@@ -404,6 +409,7 @@ def create_app(home=None):
     geometry.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
+    reading.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
     li_comparison.register(app, route, store, jobs, previews)
     neighbors.register(app, route, store, jobs)
