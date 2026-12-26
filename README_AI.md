@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.13.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.14.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -35,6 +35,13 @@
 用户选择 GFN2-xTB 后，可在二甘醇二甲醚与锂离子示例导入三帧手工初猜，核对 Li24 到 O2、O5、O8 的距离。在该条结果点“选帧比较单点能”，填 `3,1,2`，点“预览批次”。未运行时只可说明所选几何，可下载规范 XYZ。真实计算和后续松弛都须用户另行确认。
 
 遇到 `batch_source="trajectory"`，从 `source_run_id` 找原始轨迹。按 `indices` 将 `input/frames.xyz` 与原始 `trajectory.xyz` 对照，勿用对齐文件。以 `records/trajectory-comparison.csv` 关联批次帧 `frame_index` 和原帧 `source_index`，例如上述批内第 2 帧对应原帧 1。按原帧号核对测量与单位，未定义值留空。仅当 `complete=true` 且各帧均成功时，才能报告相对所选最低点的电子能差。不得把说明中的示例数值写进用户结果。
+
+### 单锂同构型对照 ZIP
+
+0.14 起，在[原帧对照流程](README.md#核对原帧与-pbe0-结果)中，由用户逐帧指定 PBE0 项目和成功运行。只读对照包可由 `manifest.json` 的 `kind=li-comparison` 识别。先核对 `files` 和 `SHA256SUMS`，再读 `README.txt`、`comparison.json` 与 `comparison.csv`。此包不含坐标、论文或完整日志。若只有对照包，请明确尚未独立验证计算原件。
+
+- 用 `xtb.source_run_id` 核对原轨迹，`xtb.run_id` 核对批次。逐行核对 `source_index` 和 `frame_index`。JSON 行内 `project_id`、`run_id` 对应 CSV 的 `pbe0_project_id`、`pbe0_run_id`。有权读取原件时，按两侧摘要核对计算任务、原始输出和日志。仅限同一气相、同组成、电子态与原子顺序，实际输入坐标逐分量最大差 ≤ `5.01e-9 Å`。不要用对齐或松弛构型替换。
+- 报告 `matched_count/frame_count`。对 `rows` 中同一组选定构型，分别用 `xtb_energy_eh` 和 `pbe0_energy_eh` 减各列最小值再乘 2625.49964，复核 `*_relative_kj_mol` 和 `*_zero_source_index`。子集要重新归零，不能照抄全批相对能。禁止跨方法相减总能，不能据排序推断自由能、构型稳定性或方法准确性。
 
 ## 复核一个项目 ZIP
 
@@ -78,4 +85,4 @@
 .venv/bin/python -m pytest -q tests/core/test_report.py tests/platform/test_bundle.py
 ```
 
-`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`report.py` 生成报告。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。
+`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`report.py` 生成报告，`li_comparison.py` 核对独立项目并生成一次性对照包。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。

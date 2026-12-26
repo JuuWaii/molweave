@@ -1,6 +1,15 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.13.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.14.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.14.0 · 已存原帧与单锂 PBE0 的只读对照
+
+沿用回环、同源、令牌和严格 JSON。以下均为 POST，前缀 `/api/projects/{pid}/xtb/li`。共用 `plan_id="xtb-gfn2"` 和 `run_id`（原项目内的批次号）。项目 ID 为 32 位小写十六进制，运行号为 12 位。所有操作仅核对用户所指项目与本机文件，无跨项目写入、计算、AI、联网或证据继承。
+
+- `/draft` 另收 `source_index`（1–2000 的原始轨迹帧号）。返回 `project`（可交 `/api/projects` 的新草稿）、`plan_id="li-pbe0-svp"`、两侧帧号 `source_index` 和 `frame_index`、`run_id`、`source_run_id`、`xyz`、`sha256` 和 `warnings`。规范帧头与全精度坐标取自回放的批次。创建、选方案、计算预览和授权沿用 0.13 流程。
+- `/runs` 另收 `project_id`。仅在显式选择该独立项目后请求。返回目标项目编号、名称、版本、原批次号、`warnings` 和 `runs`，逐项仅有 `run_id`、`recorded_at`、`energy_eh` 与 `source_sha256`。不代选或推断对应帧。
+- `/preview` 另收 `pairs`，2–8 项 `{source_index,project_id,run_id}`，各列分别互异，行内运行号属于该 PBE0 项目。`batches.replay` 回查完整成功的 `batch_source="trajectory"` 批次、原始轨迹与来源凭证，`lithium.verify_project` 回查 PBE0 原件、输入和结果。仅对通过单锂条件且实际任务一致的项目，用 `ensemble.compare_li_frames(batch, points)` 核对原序坐标、排除歧义并按批内顺序输出。逐分量上限 `5.01e-9 Å`。两列按完全相同的选集分别减本列最低总能，再乘 `2625.49964` 换为 kJ/mol。返回 `rows`、`matched_count`、`frame_count`、`xtb_zero_source_index`、`pbe0_zero_source_index`、设置与来源、限制，另附所选项目摘要 `projects`、原项目及批次和轨迹编号、`preview_id`。
+- `/download` 在预览请求原文上加 `preview_id`、`confirmed=true`。10 分钟内一次，绑定选择顺序、项目修订及复核结果。重验后以 `application/zip` 返回 `ensemble.li_comparison_files` 的三项 `comparison.csv`、`comparison.json`、`README.txt` 及 `manifest.json`、`SHA256SUMS`、许可和软件署名。包内不含项目名、坐标、原文、文献、密钥或票据。缺少确认返回 403，格式错误 422，原件缺失、来源变化、未收敛、重复或不匹配返回 409。
 
 ## 0.13.0 · 单锂含氧簇气相整簇单点
 
