@@ -120,7 +120,11 @@ def browser_checks(root, bundles, commit, interpreter):
         "MW_WEB_XTB_PYTHON": str(interpreter),
         "LANG": "C.UTF-8",
     }
-    fixtures = [Path("tests/solid/crystal-a-pbe.txt"), Path("tests/solid/grid_fixture.py")]
+    fixtures = [
+        Path("tests/solid/crystal-a-pbe.txt"),
+        Path("tests/solid/grid_fixture.py"),
+        Path("tests/solid/kpoint_fixture.py"),
+    ]
     for fixture in fixtures:
         (app / fixture.parent).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
@@ -147,6 +151,7 @@ def browser_checks(root, bundles, commit, interpreter):
         "checklist.cjs",
         "grid.cjs",
         "grid-import.cjs",
+        "kpoints.cjs",
         "trace.cjs",
         "trace-review.cjs",
         "difference.cjs",
@@ -181,6 +186,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_CHECKLIST": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_GRID_IMPORT": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_KPOINTS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DIFFERENCE": "1"}),

@@ -44,8 +44,44 @@ def exercise(client):
             send_zip(client, root, plan, raw, ticket=args["preview_id"], expected=409)
             assert request(path) == project
         snapshots.append((root, args, raw))
+        if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 27):
+            snapshots.append(_sampling(client, path, plan, args, project))
     print("Independent CP2K PBE and PBE-D3 grid inputs and checksums OK (no engine)")
     return snapshots
+
+
+def _sampling(client, path, plan, grid_args, project):
+    request = client.request
+    root = path + "/cp2k/kpoints/"
+    view = request(root + "preview", {"plan_id": plan})
+    assert not view["ready"] and view["experiment"] == "kpoints"
+    assert [r["nominal_points"] for r in view["points"]] == [27, 64, 125]
+    assert [r["target_spacing_inv_a"] for r in view["points"]] == [0.40, 0.32, 0.24]
+    args = {"plan_id": plan, "preview_id": view["preview_id"]}
+    request(root + "run", dict(args, consent=False), expected=403)
+    request(root + "run", dict(args, consent=True, k_mesh=[1] * 3), expected=422)
+    request(root + "inputs", grid_args, expected=409)
+    raw = request(root + "inputs", args, filename="MolWeave-kpoints-inputs.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert z.testzip() is None
+        meta = json.loads(z.read("manifest.json"))
+        assert meta["kind"] == "cp2k-kpoints-inputs" and meta["status"] == "not_run"
+        assert meta["source"]["points"] == view["points"]
+        assert meta["files"] == sorted(z.namelist()) and "d/input.inp" not in z.namelist()
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ", 1)
+            assert sha256(z.read(name)).hexdigest() == digest
+        for key, n in zip("abc", (3, 4, 5), strict=True):
+            deck = z.read(f"{key}/input.inp")
+            assert deck == view["decks"][key].encode("ascii")
+            assert f"SCHEME MONKHORST-PACK {n} {n} {n}".encode() in deck
+            assert b"CUTOFF 500\n      REL_CUTOFF 60\n" in deck
+            assert (b"TYPE DFTD3" in deck) == plan.endswith("-d3")
+            assert sha256(deck).hexdigest() == view["inputs_sha256"][key]
+    send_zip(client, root, plan, raw, expected=409)
+    assert request(path) == project and not project.get("kpoint_runs")
+    print(f"Independent CP2K k-point series {plan} inputs and checksums OK (no engine)")
+    return root, args, raw
 
 
 def restored(client, snapshots):
@@ -53,9 +89,10 @@ def restored(client, snapshots):
         client.request(root + "inputs", args, expected=409)
         preview = client.request(root + "preview", {"plan_id": args["plan_id"]})
         fresh = dict(args, preview_id=preview["preview_id"])
-        assert client.request(root + "inputs", fresh, filename="MolWeave-grid-inputs.zip") == raw
+        kind = "kpoints" if root.endswith("/kpoints/") else "grid"
+        assert client.request(root + "inputs", fresh, filename=f"MolWeave-{kind}-inputs.zip") == raw
         client.request(root + "run", dict(fresh, consent=True), expected=409)
-    print("Grid restart rejected old tickets and reproduced both input archives")
+    print("Grid restart rejected old tickets and reproduced all input archives")
 
 
 def send_zip(client, root, plan_id, data, *, ticket=None, expected=200):

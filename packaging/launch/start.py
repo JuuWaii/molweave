@@ -304,7 +304,7 @@ def check_reference_trace():
 
 
 def check_grid():
-    """Validate four generated decks, never execute or probe a configured CP2K program."""
+    """Validate both series of generated decks, never execute or probe a configured CP2K program."""
     from copy import deepcopy
 
     from molweave import solid, workflow
@@ -317,6 +317,14 @@ def check_grid():
         block = f"      CUTOFF {cut}\n      REL_CUTOFF {rel}\n".encode()
         if block not in decks[key] or b"RUN_TYPE ENERGY_FORCE" not in decks[key]:
             raise RuntimeError("CP2K 网格输入自检失败，请核对便携包。")
+    sampling = solid.kpoint_inputs(project, workflow.selected(project))
+    for key, size in zip("abc", (3, 4, 5), strict=True):
+        expected = decks["a"].replace(b"PROJECT mw_s1_pbe_a\n", f"PROJECT mw_s1_pbe_k_{key}\n".encode())
+        expected = expected.replace(
+            b"MONKHORST-PACK 4 4 4", f"MONKHORST-PACK {size} {size} {size}".encode()
+        )
+        if sampling[key] != expected:
+            raise RuntimeError("CP2K k 点输入自检失败，请核对便携包。")
 
 
 def check():
@@ -409,6 +417,10 @@ def check():
         solid.run_grid,
         solid.verify_grid,
         solid.replay_grid,
+        solid.kpoint_inputs,
+        solid.run_kpoints,
+        solid.verify_kpoints,
+        solid.replay_kpoints,
         visual.run_pymol,
     )
     if not all(map(callable, functions)) or not (ROOT / "web/index.html").is_file():

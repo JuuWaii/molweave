@@ -199,3 +199,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.26.0 期刊引用文本
 
 使用包内四条虚构引用检查本地解析、逐条定位、单次预览和授权，验证三个接纳项中只有两个作者完整，未补全的条目不能导出。检查普通选集与 CSL-JSON，并在重启后核对项目、ZIP 和 RIS、ENW、CSL-JSON 下载。全程不查询示例，也不要求第三方写作软件。
+
+## 0.27.0 CP2K k 点采样
+
+`cp2k_grid.exercise` 及 `restored` 从便携版晶体硅的 PBE 和 PBE-D3 入口核对三档采样、独立授权、输入校验和、重启复现和未装引擎的执行拦截。`MW_WEB_KPOINTS=1` 使用合成日志测试工作台。`tests/solid/kpoint_fixture.py` 仅随源码测试，打包验收在临时隔离区复用。真实 CP2K 2025.1 的执行与跨机核验另按[三档步骤](../../README.md#cp2k-k-点采样敏感性)进行，合成测试不提供数值精度证据。
