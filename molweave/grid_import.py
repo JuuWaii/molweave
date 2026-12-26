@@ -16,7 +16,7 @@ from .grid_files import MAX_SIZE, MEMBER, digest
 from .storage import Conflict, encode
 
 END = struct.Struct("<4s4H2IH")
-VERSIONS = ("0.19.0", "0.20.0", "0.21.0", "0.22.0", "0.23.0", "0.24.0", "0.26.0", "0.26.0")
+VERSIONS = tuple(f"0.{minor}.0" for minor in range(19, 27))
 HEX = r"[0-9a-f]{64}"
 ATTACHMENTS = frozenset(
     (
