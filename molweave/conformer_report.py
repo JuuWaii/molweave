@@ -115,13 +115,13 @@ def derived(result):
     return data
 
 
-def write(folder, data):
+def write(folder, data, *, labels=LABELS):
     entries = []
     for path, content in data.items():
         target = folder / path
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_bytes(content)
-        label = LABELS[target.name]
+        label = labels[target.name]
         if path.startswith("frames/"):
             label = f"批内第 {int(path.split('/')[1])} 帧 · {label}"
         entries.append({"path": path, "label": label, "kind": target.suffix[1:], "system_id": "s1"})
@@ -163,15 +163,27 @@ def _readme(info, completed):
 def archive(info, files, *, completed):
     name = "results" if completed else "inputs"
     label = info["run_id"] if completed else info["source_run_id"]
+    return package(
+        info,
+        files,
+        kind=f"{SCOPE}-{name}",
+        label=f"{SCOPE}-{label}-{name}",
+        description=_readme(info, completed),
+    )
+
+
+def package(info, files, *, kind, label, description, metadata=None):
+    """A deterministic file list, attribution and checksums for both conformer workflows."""
     data = {
         **files,
         **notices(),
         **{"software/" + path: content for path, content in software_files().items()},
-        "README.txt": _readme(info, completed),
+        "README.txt": description,
     }
     data["manifest.json"] = encode(
         {
-            "kind": f"{SCOPE}-{name}",
+            "kind": kind,
+            **(metadata or {}),
             "version": __version__,
             "software": ATTRIBUTION,
             "source_run_id": info["source_run_id"],
@@ -191,7 +203,7 @@ def archive(info, files, *, completed):
     return Response(
         out.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="MolWeave-{SCOPE}-{label}-{name}.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="MolWeave-{label}.zip"'},
     )
 
 

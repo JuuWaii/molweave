@@ -138,14 +138,28 @@ class _Rank:
     source: str = "rdkit"
 
 
-def prepare(store, p, query: Choice):
+@dataclass(frozen=True)
+class Selection:
+    plan: dict
+    size: dict
+    version: str
+    originals: list
+    frames: list[dict]
+
+    @property
+    def source_digest(self):
+        return self.originals[0].fingerprint
+
+
+def representatives(store, p, query: Choice):
+    """Bind both exchange and local calculations to exactly the same archived representatives."""
     plan = workflow.same_plan(p, query)
     try:
         size = _molecule(p, plan)
         originals, version = _recover(store, p, plan, query)
     except (TypeError, AttributeError, KeyError, IndexError, ArithmeticError, RuntimeError) as exc:
         raise Conflict(SOURCE) from exc
-    frames, previews = [], []
+    frames = []
     for pos, original in enumerate(originals, 1):
         g = original.geometry
         frame = {
@@ -156,10 +170,20 @@ def prepare(store, p, query: Choice):
             "xyz": original.xyz,
             "xyz_sha256": g["xyz_sha256"],
         }
-        body = compute.conformer_pbe0_input(p, plan, frame)
         frames.append(frame)
-        previews.append(dict(frame, mmff_kcal_mol=g["energy"], input_json=body.decode("utf-8")))
-    first = originals[0].geometry
+    return Selection(plan, size, version, originals, frames)
+
+
+def prepare(store, p, query: Choice):
+    source = representatives(store, p, query)
+    plan, frames = source.plan, source.frames
+    previews = []
+    for original, frame in zip(source.originals, frames, strict=True):
+        body = compute.conformer_pbe0_input(p, plan, frame)
+        previews.append(
+            dict(frame, mmff_kcal_mol=original.geometry["energy"], input_json=body.decode("utf-8"))
+        )
+    first = source.originals[0].geometry
     notes = []
     if first["partial"]:
         notes.append("原 RDKit 筛查有未成功样本。本批只用原表中已收敛且通过检查的代表。")
@@ -167,10 +191,10 @@ def prepare(store, p, query: Choice):
         notes.append("仅一帧，输出绝对值，不计算相对能或排序。")
     view = {
         **query.model_dump(),
-        **size,
+        **source.size,
         **SETTINGS,
         "recorded_at": first["recorded_at"],
-        "rdkit_version": version,
+        "rdkit_version": source.version,
         "representative_count": first["representative_count"],
         "partial": first["partial"],
         "timeout_seconds": len(frames) * SECONDS,
@@ -179,7 +203,7 @@ def prepare(store, p, query: Choice):
         "references": REFERENCES,
         "warnings": notes + NOTES,
     }
-    return Prepared(plan, originals[0].fingerprint, frames, view)
+    return Prepared(plan, source.source_digest, frames, view)
 
 
 def proposal(store, p, query):

@@ -20,6 +20,8 @@ from . import (
     difference,
     difference_line,
     frequencies,
+    gaussian_records,
+    gaussian_report,
     geometry_views,
     literature,
     lithium,
@@ -843,6 +845,7 @@ def documents(
     csl_counts=None,
     lines=None,
     conformers=(),
+    gaussian_reviews=(),
 ):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
@@ -987,6 +990,7 @@ def documents(
                     doc.figure(fig)
         doc.items(result.get("warnings", []))
     conformer_report.section(doc, conformers)
+    gaussian_report.section(doc, gaussian_reviews)
     for view in p.get("geometry_views", []):
         g = view["geometry"]
         rid = view["run_id"]
@@ -1124,6 +1128,7 @@ def make_archive(store, p):
     lithium.verify_project(store, p)
     geometry_views.verify(store, p)
     conformers = [r for r, _ in conformer_records.verified(store, p)]
+    gaussian_reviews = [r for r, _ in gaussian_records.verified(store, p)]
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1198,6 +1203,7 @@ def make_archive(store, p):
                 csl_counts=csl_counts,
                 lines=lines,
                 conformers=conformers,
+                gaussian_reviews=gaussian_reviews,
             )
         )
         temporary = tmp / "report.zip"
@@ -1227,6 +1233,7 @@ def make_archive(store, p):
                     "result_count": len(p["results"]),
                     "geometry_view_count": len(p.get("geometry_views", [])),
                     "conformer_batch_count": len(conformers),
+                    "gaussian_batch_count": len(gaussian_reviews),
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
