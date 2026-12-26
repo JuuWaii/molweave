@@ -31,6 +31,7 @@ from . import (
     lithium,
     neighbors,
     records,
+    reference_trace,
     relaxation,
     solvation,
     term_helper,
@@ -132,6 +133,15 @@ def guard(req, token):
     if req.method == "POST":
         if not secrets.compare_digest(headers.get("x-molweave-token", "").encode(), token.encode()):
             return error(403, "会话已变更，请刷新工作台")
+        trace = req.url.path.endswith(reference_trace.ACTIONS)
+        if trace and (
+            req.scope["query_string"]
+            or "authorization" in headers
+            or "x-api-key" in headers
+            or len(headers.getlist("content-type")) > 1
+            or len(headers.getlist("x-molweave-token")) != 1
+        ):
+            return error(422, reference_trace.INVALID)
         if req.url.path.endswith(SEARCH_ROUTES) and (
             req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers
         ):
@@ -149,6 +159,8 @@ def guard(req, token):
             return error(411, "请求缺少有效的内容长度")
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
+        if trace and int(length) > reference_trace.MAX_BYTES:
+            return error(413, reference_trace.INVALID)
         if req.url.path.endswith(checklist.ACTIONS):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, checklist.INVALID)
@@ -322,6 +334,7 @@ def create_app(home=None):
     li_comparison.register(app, route, store, jobs, previews)
     neighbors.register(app, route, store, jobs)
     checklist.register(app, route, store, jobs)
+    reference_trace.register(app, route, store, jobs, previews)
     grid.register(app, route, store, jobs, previews)
 
     @app.get(route)
