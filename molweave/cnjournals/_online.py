@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from calendar import monthrange
-from datetime import date
 from html import unescape
 from http.client import HTTPException, HTTPSConnection
 from time import monotonic
@@ -15,6 +13,7 @@ from molweave import __version__
 from molweave.literature import _openalex
 
 from ._catalog import catalog, edition_matches, title_matches
+from ._dates import date_bounds
 from ._query import _CJK, CROSSREF_HOST, DOAJ_HOST, HOST, PATH, _key, _variants, doaj_path
 
 _MAX_BYTES = 2_500_000
@@ -48,6 +47,7 @@ class Records(list):
         retry_at=None,
         unsafe_response=False,
         denied_status=None,
+        date_stats=None,
     ):
         super().__init__(rows)
         self.status = status
@@ -57,10 +57,7 @@ class Records(list):
         self.retry_at = retry_at
         self.unsafe_response = unsafe_response
         self.denied_status = denied_status
-
-
-class _OutsideDateWindow(Exception):
-    """A valid article whose publication date does not fit the local date range."""
+        self.date_stats = date_stats
 
 
 class _PageMismatch(Exception):
@@ -206,7 +203,7 @@ def _author(row):
     return name
 
 
-def _record(item, selected, query, start, end):
+def _record(item, selected, query):
     from molweave.literature.journal import journal_code
 
     kind = {"article": "journal-article", "review": "review"}.get(item.get("type"))
@@ -249,16 +246,11 @@ def _record(item, selected, query, start, end):
         return None
     journal = selected[issn]
     journal_codes = [code for code in journal["issns"] if code in reported]
-    day = item.get("publication_date") or str(year)
-    if day != str(year):
-        if date.fromisoformat(day).isoformat() != day or not day.startswith(str(year) + "-"):
-            return None
-        # OpenAlex can supply Jan 1 as a placeholder for a year-only record.
-        if day.endswith("-01-01"):
-            day = str(year)
-    if len(day) == 4 and (start > f"{day}-01-01" or end < f"{day}-12-31"):
-        return None
-    if not start[: len(day)] <= day <= end[: len(day)]:
+    day = item.get("publication_date")
+    # OpenAlex can supply Jan 1 as a placeholder for a year-only record.
+    if day is None or day == f"{year}-01-01":
+        day = str(year)
+    if type(day) is not str or not day.startswith(str(year)):
         return None
     title = _text(item["title"])
     if not title or re.match(r"(?i)^(?:retract(?:ed|ion)\b|撤稿|撤回声明)", title):
@@ -310,17 +302,22 @@ def _record(item, selected, query, start, end):
     }
 
 
-def _doaj_record(item, selected, query, start, end):
+def _doaj_record(item, selected, query):
     # Use the identical article parser for both DOAJ views. A journal entry is not a paper.
     from molweave.literature.doaj import parse_article
     from molweave.literature.journal import article_issns
 
+    # A non-empty day without a month is malformed. The common DOAJ reader
+    # otherwise stops at the missing component and would reduce this to a year.
+    bib = item["bibjson"]
+    if bib.get("month") in (None, "") and bib.get("day") not in (None, ""):
+        return None
     row = parse_article(item)
     if not row or not row["source_id"]:
         return None
     # Match the queried journal field itself. A matching loose identifier must not
     # override a different publication's journal.issns or a malformed country.
-    reported = item["bibjson"]["journal"]
+    reported = bib["journal"]
     codes = reported.get("issns")
     if not isinstance(codes, list) or not 1 <= len(codes) <= 12:
         return None
@@ -343,15 +340,6 @@ def _doaj_record(item, selected, query, start, end):
         or not title_matches(journal, row["journal"])
     ):
         return None
-    # DOAJ filters years. Require the complete reported interval to fit the local date window.
-    day = row["date"]
-    first, last = day, day
-    if len(day) == 4:
-        first, last = day + "-01-01", day + "-12-31"
-    elif len(day) == 7:
-        first, last = day + "-01", day + f"-{monthrange(row['year'], int(day[5:]))[1]:02d}"
-    if not start <= first <= last <= end:
-        raise _OutsideDateWindow
     title = _text(row["title"])
     row.update(
         source="cn_doaj",
@@ -371,7 +359,9 @@ def _doaj_record(item, selected, query, start, end):
     return row
 
 
-def retrieve(query, start, end, *, openalex_api_key=None):
+def retrieve(query, start, end, *, openalex_api_key=None, include_partial_dates=False):
+    if type(include_partial_dates) is not bool:
+        raise ValueError("是否保留日期不确定的候选须为布尔值。")
     if openalex_api_key is not None:
         if query["source"] != "cnjournals":
             raise ValueError("仅国内 OpenAlex 检索允许使用一次性密钥。")
@@ -407,40 +397,62 @@ def retrieve(query, start, end, *, openalex_api_key=None):
         )
     except (OSError, HTTPException, ValueError, TypeError, RuntimeError, AttributeError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
-    selected = {code: j for j in catalog() for code in j["issns"]}
-    rows, seen = [], set()
-    excluded_by_date = 0
-    for position, item in enumerate(items, 1):
-        try:
-            row = parse_item(item, selected, query, start, end)
-        except _OutsideDateWindow:
-            excluded_by_date += 1
-            continue
-        except (AttributeError, KeyError, TypeError, ValueError, OverflowError, IndexError):
-            continue
-        if not row:
-            continue
-        key = row["doi"] or row["source_id"]
-        if key not in seen:
-            # A position in the upstream page survives local filtering and reordering.
-            row.update(page=query["page"], limit=query["limit"], position=position)
-            rows.append(row)
-            seen.add(key)
+    rows = _filter_page(items, parse_item, query, start, end, include_partial_dates)
     if _openalex.reflected(rows, openalex_api_key):
         return Records(status="error", message=_openalex.UNSAFE_MESSAGE, unsafe_response=True)
-    if not rows and items and excluded_by_date == len(items):
-        return Records(status="empty", message="本页的发表日期在范围外或精度不足，未请求下一页。")
-    if not rows and items:
+    return rows
+
+
+def _filter_page(items, parse_item, query, start, end, include_partial_dates):
+    selected = {code: j for j in catalog() for code in j["issns"]}
+    phrase = query.get("title_phrase")
+    unmatched = 0
+    stats = {"checked": 0, "excluded": 0, "partial": 0}
+    unique = {}
+    for position, item in enumerate(items, 1):
+        try:
+            row = parse_item(item, selected, query)
+            if not row:
+                continue
+            first, last = date_bounds(row["date"])
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError, IndexError):
+            continue
+        # A missing Chinese title phrase is a normal local miss, not a date exclusion.
+        if phrase and phrase not in row["title_hits"]:
+            unmatched += 1
+            continue
+        # Count eligible upstream positions before deduplication. The dates in
+        # the citation remain the values supplied by the provider.
+        stats["checked"] += 1
+        published_by = row.pop("_published_by", last)
+        partial = first < start or last > end
+        if published_by < start or first > end or (partial and not include_partial_dates):
+            stats["excluded"] += 1
+            continue
+        if partial:
+            stats["partial"] += 1
+            row["relevance"] += " 发表日期不确定，可能落在检索范围内，须核对原文。"
+        key = row["doi"] or row["source_id"]
+        # An extra boundary candidate must never displace the strict hit for the same work.
+        if key in unique:
+            if partial or not unique[key][0]:
+                continue
+            del unique[key]
+        row.update(page=query["page"], limit=query["limit"], position=position)
+        unique[key] = (partial, row)
+    rows = [row for _, row in unique.values()]
+    reason = "在范围外" if include_partial_dates else "在范围外或精度不足"
+    if not rows and stats["excluded"]:
+        return Records(
+            status="empty",
+            message=f"本页有 {stats['excluded']} 条发表日期{reason}，未请求下一页。",
+            date_stats=stats,
+        )
+    if not rows and items and not unmatched:
         return Records(status="error", message="本次返回的记录均未通过主刊、日期或题录完整性检查。")
     if not rows:
-        return Records(status="empty")
-    skipped = len(items) - len(rows)
-    if phrase := query.get("title_phrase"):
-        # Crossref may match just one Chinese character of a phrase. This is a local filter,
-        # not an upstream failure, and does not authorize fetching another page.
-        rows = [row for row in rows if phrase in row["title_hits"]]
-        if not rows:
-            return Records(status="empty")
+        return Records(status="empty", date_stats=stats)
+    skipped = len(items) - len(rows) - unmatched
     prefer_zh = any(_CJK.search(t) for t in query["topics"])
     if query["topics"]:
         rows.sort(
@@ -452,8 +464,8 @@ def retrieve(query, start, end, *, openalex_api_key=None):
             reverse=True,
         )
     if skipped:
-        note = f"已跳过 {skipped} 条重复或不匹配的记录。"
-        if excluded_by_date:
-            note += f"其中 {excluded_by_date} 条发表日期在范围外或精度不足。"
-        return Records(rows, status="partial", message=note)
-    return Records(rows)
+        note = f"本页已跳过 {skipped} 条记录。"
+        if stats["excluded"]:
+            note += f"其中 {stats['excluded']} 条发表日期{reason}。"
+        return Records(rows, status="partial", message=note, date_stats=stats)
+    return Records(rows, date_stats=stats)

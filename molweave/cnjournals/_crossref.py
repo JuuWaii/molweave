@@ -1,11 +1,10 @@
 """Crossref journal metadata with an independent local check of both ISSN and container name."""
 
 import re
-from calendar import monthrange
-from datetime import date
 from urllib.parse import quote
 
 from ._catalog import edition_matches, title_matches
+from ._dates import date_bounds
 from ._online import _doi, _text
 from ._query import _CJK, _key
 
@@ -16,10 +15,10 @@ _NOTICE = re.compile(
 )
 
 
-def _published(item, start, end):
-    # Match the general Crossref provider's earliest publication rule. Never substitute an
-    # indexing date, invent a day, or include a partial year/month straddling a date boundary.
-    dates = []
+def _published(item):
+    # An earliest publication cannot be later than any dated edition. For example,
+    # a year-only deposit plus a March print issue cannot be a first release in May.
+    dates = {}
     for field in ("published", "published-online", "published-print"):
         if field not in item:
             continue
@@ -29,18 +28,9 @@ def _published(item, start, end):
         values = parts[0]
         if not 1 <= len(values) <= 3 or not all(type(n) is int for n in values):
             return None
-        dates.append((date(*(values + [1] * (3 - len(values)))), len(values)))
-    if not dates:
-        return None
-    first, precision = min(dates)
-    last = first
-    if precision == 1:
-        last = date(first.year, 12, 31)
-    elif precision == 2:
-        last = first.replace(day=monthrange(first.year, first.month)[1])
-    if not start <= first.isoformat() <= last.isoformat() <= end:
-        return None
-    return first.isoformat()[: (4, 7, 10)[precision - 1]]
+        day = "-".join(f"{n:02d}" for n in values)
+        dates[day] = date_bounds(day)[1]
+    return (min(dates), min(dates.values())) if dates else None
 
 
 def _journal(item, catalog, allowed, year):
@@ -76,7 +66,7 @@ def _author(row):
     return family + ", " + given if given else family
 
 
-def parse_item(item, catalog, query, start, end):
+def parse_item(item, catalog, query):
     if (
         item.get("type") != "journal-article"
         or item.get("update-to")
@@ -85,9 +75,10 @@ def parse_item(item, catalog, query, start, end):
     ):
         return None
     doi = _doi(item.get("DOI"))
-    day = _published(item, start, end)
-    if not doi or not day:
+    publication = _published(item)
+    if not doi or not publication:
         return None
+    day, published_by = publication
     year = int(day[:4])
     match = _journal(item, catalog, query["issns"], year)
     titles = item.get("title")
@@ -106,6 +97,7 @@ def parse_item(item, catalog, query, start, end):
         "title": title,
         "year": year,
         "date": day,
+        "_published_by": published_by,
         # Keep the reported journal title for RIS/EndNote, including English publication names.
         "journal": _text(item["container-title"][0]),
         "issn": codes[0],
