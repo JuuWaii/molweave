@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.14.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.15.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -42,6 +42,12 @@
 
 - 用 `xtb.source_run_id` 核对原轨迹，`xtb.run_id` 核对批次。逐行核对 `source_index` 和 `frame_index`。JSON 行内 `project_id`、`run_id` 对应 CSV 的 `pbe0_project_id`、`pbe0_run_id`。有权读取原件时，按两侧摘要核对计算任务、原始输出和日志。仅限同一气相、同组成、电子态与原子顺序，实际输入坐标逐分量最大差 ≤ `5.01e-9 Å`。不要用对齐或松弛构型替换。
 - 报告 `matched_count/frame_count`。对 `rows` 中同一组选定构型，分别用 `xtb_energy_eh` 和 `pbe0_energy_eh` 减各列最小值再乘 2625.49964，复核 `*_relative_kj_mol` 和 `*_zero_source_index`。子集要重新归零，不能照抄全批相对能。禁止跨方法相减总能，不能据排序推断自由能、构型稳定性或方法准确性。
+
+## 帮研究者换用英文检索词
+
+中文检索为零时，先核对索引、日期、页码和刊号。可指导用户在“在线扩展”的[中英检索词助手](README.md#中英检索词助手)核对公开词。例如保留《有机化学》，将整行 `羰基 氧化加成` 对照 `carbonyl oxidative addition`。不要拆换未知片段、猜缩写或用相关扩展替代原意。只由用户选择改词，另行预览和授权查询。助手在本机查词，不需要模型、项目正文或密钥。
+
+历史和报告的 `metadata/searches.json` 记录实际检索条件。不能据此推断用户看过或采用过哪条本机建议，也不能把查词结果当作论文、分区或方法依据。
 
 ## 复核一个项目 ZIP
 
@@ -85,4 +91,4 @@
 .venv/bin/python -m pytest -q tests/core/test_report.py tests/platform/test_bundle.py
 ```
 
-`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`report.py` 生成报告，`li_comparison.py` 核对独立项目并生成一次性对照包。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。
+`molweave/server.py` 处理本机接口，`models.py` 校验请求，`workflow.py` 编排方案与结果，`consent.py` 管预览授权，`term_helper.py` 校验本机查词输入与建议，`report.py` 生成报告，`li_comparison.py` 核对独立项目并生成一次性对照包。详见[方案](molweave/chemistry/README.md)、[计算](molweave/compute/README.md)、[文献](molweave/literature/README.md)和[前端](web/README.md)。源码中的 `contract.md` 记录接口，`tests/` 提供回归用例，`packaging/bundle.py` 控制分发范围。交接时分列实际通过、跳过与未测项目，保留可复现步骤。

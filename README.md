@@ -22,7 +22,9 @@
 
 Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。缺少运行库时请从微软获取并安装后再启动。
 
-**0.14.0 同构型能量对照**　从已算完的轨迹批次选一个原帧，带入新项目复算 PBE0。已有两帧以上结果时，可离线核对原件、并排看两种方法的相对能并下载对照包。[试用聚醚锂三帧](#核对原帧与-pbe0-结果)
+**0.15.0 中英检索词助手**　用中文查期刊没有结果时，可以先在本机核对英文表达，保留刊名和日期，改好一行再预览。无需 AI 或密钥。[试改《有机化学》的主题词](#中英检索词助手)
+
+**同构型能量对照**　从已算完的轨迹批次选一个原帧，带入新项目复算 PBE0。已有两帧以上结果时，可离线核对原件、并排看两种方法的相对能并下载对照包。[试用聚醚锂三帧](#核对原帧与-pbe0-结果)
 
 **单锂簇气相单点**　选“二甘醇二甲醚与锂离子”即可预览独立的 PySCF 任务。既能用原始几何，也能从已收敛的 xTB 记录带入构型。[试算与复核](#单锂含氧簇的气相单点复算)
 
@@ -61,11 +63,11 @@ Windows x64 便携版依赖系统的 [Microsoft Visual C++ v14 x64 运行库](ht
 
 ### 在论文或演示中引用
 
-用实际运行的版本填写方法或致谢。以下示例适用于 0.14.0。
+用实际运行的版本填写方法或致谢。以下示例适用于 0.15.0。
 
-> 本工作使用 MolWeave 机理谱 0.14.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.15.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.14.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.15.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 项目根目录的 [CITATION.cff](CITATION.cff) 按 [GitHub 的软件引用约定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) 记录团体作者、版本、来源与许可链接。工作台可单独下载 `MolWeave.ris` 或 `MolWeave.enw`，按下文的 EndNote 方式任选一种导入。使用 `MolWeave.bib` 时请选择识别 `@software` 的文献样式，旧式 BibTeX 样式可能不支持这一类型。软件记录不含虚构的出版日期或 DOI。
 
@@ -304,6 +306,18 @@ export MOLWEAVE_PYSCF_PYTHON="$PWD/.venv-pyscf/bin/python"
 - **DOI 精确补录**每次输入 1–8 个 DOI 或规范的 doi.org 链接，每行一项。确认本地规范化、去重后的清单和目标地址后，单独授权向 Crossref（默认）或 OpenAlex 逐条查询。相同 DOI 的不同来源与冲突字段分别保留，作者顺序需按原文核对。不会打开原文网站或改搜题名。补录不限年份，失败和不完整项单列，命中只增加候选或补充已有来源。取得 DOI 不能代替方法、期刊分区和 SCIE 核对。
 - 目录与上游的覆盖均有限，检索不提供知网、万方或维普全库访问。部分来源失败时保留其他来源的命中。重复题录按 DOI 或保守的书目信息合并。
 - **本地导入**适用于用户有权使用的知网、万方、维普等导出文件。选择文件或粘贴题录，支持 RIS、EndNote Tagged、NoteExpress、RefWorks、BibTeX 和 CSL-JSON。每批最多 500 条、200 万字符。检查中文编码与预览。来源、语种和期刊归属是独立字段，中文或国内数据库命中本身不能证明是国内期刊。导入过程不会访问题录内的链接。
+
+### 中英检索词助手
+
+同一篇文章在不同索引中可能只收录英文题名。以下步骤可以完全离线试到预览。
+
+1. 在“文献与导出”打开“在线扩展”，只选国内期刊 Crossref。把主题词写成一行 `羰基 氧化加成`，另选《有机化学》。把日期设为 2025-01-01 至 2026-12-24。
+2. 打开“中英检索词助手”，点“逐行建议”。在 `carbonyl oxidative addition` 旁选“替换此行”，核对原词和改后内容，点“确认改词”。刊名仍独占一行。点“撤销改词”可恢复刚才的词。
+3. 重新预览，核对英文短语、刊号 `0253-2786`、日期和页码。到这里还没有联系期刊索引。确需查询时再单独确认。切换语言可能改变结果，无法保证命中。
+
+**等义表达**可替换整行或另加一行。**相关扩展**会改变范围，只能另加。例如“电解液”对应 `electrolyte solution`，范围更广的 `electrolyte` 只供扩展。也可点“查词表”，按中英文、别名或分组查找，如 `diglyme`（二甘醇二甲醚，也称二乙二醇二甲醚），再选“加中文”或“加英文”。
+
+每次只核对 1–12 行公开检索词，每行最多 96 字。未收录的组合、刊名、ISSN 或 `CO` 与 `Co` 等易混写法请保留原词并人工核对。词表只供检索，不翻译全文，不作为文献证据。打开助手会清除本次查询的预览、确认和一次性密钥。查词、改词和撤销都不会调用 AI、写入检索历史或改动已选文献。
 
 ### 国内期刊的日期边界
 
