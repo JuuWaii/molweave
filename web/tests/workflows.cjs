@@ -328,6 +328,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_TERMS==='1') {
+      await require('./terms.cjs')({page,el,click,go,shot,resize,post,latest,plan,writes,act,base})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_LI_COMPARISON==='1') {
       await require('./li-comparison.cjs').exercise({page,el,click,shot,resize,post,latest,plan,writes,act,env,boot,work,python,type,base})
       assert.deepEqual(failures,[])

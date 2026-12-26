@@ -58,6 +58,7 @@ async function api(url,body,zip=false) {
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
     response=await fetch(url,{method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
+      credentials:url==='/api/terms'||url==='/api/terms/suggest'?'omit':'same-origin',
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
       body:body?JSON.stringify(body):undefined})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}

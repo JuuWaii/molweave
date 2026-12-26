@@ -54,7 +54,7 @@ export function dateReport(record,sourceName) {
   return `<div class="date-report">${datePolicy(record)}
     ${rows.map(row=>`<small><b>${esc(sourceName(row.source))}</b> · ${reportRow(row,record)}</small>`).join('')}
     ${rows.some(r=>r.date_stats?.checked)?'<small>按来源列出去重前的条数，可能与新增数不同。</small>':''}
-    ${suggest?'<small>中文题名未命中时，可手动改用英文主题词，或按 DOI 补录。不会自动翻译或重试。</small>':''}
+    ${suggest?'<small>中文题名未命中时，可在「中英检索词助手」查英文主题词，或按 DOI 补录。不会自动翻译或重试。</small>':''}
   </div>`
 }
 

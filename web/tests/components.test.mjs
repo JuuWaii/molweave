@@ -1417,3 +1417,92 @@ test('read-only same-geometry comparison checks the selected subset, two indepen
   bad(x=>{x.xtb.tblite='other'})
   bad(x=>{x.projects[0].name='another record'})
 })
+
+import { publicLines, termCatalog, termAdvice, termEdit, findTerms } from '../assets/terms.js'
+
+const termData={version:'1',warnings:[],entries:[
+  {id:'carbonyl',zh:'羰基',en:'carbonyl',group:'反应',aliases:[]},
+  {id:'addition',zh:'氧化加成',en:'oxidative addition',group:'反应',aliases:[]},
+  {id:'diglyme',zh:'二甘醇二甲醚',en:'diglyme',group:'溶剂',aliases:['二乙二醇二甲醚']},
+  {id:'cluster',zh:'水簇',en:'water cluster',group:'团簇',aliases:[]},
+  {id:'water',zh:'水',en:'water',group:'团簇',aliases:['H2O']},
+  {id:'solution',zh:'电解液',en:'electrolyte solution',group:'溶剂',aliases:[]},
+  {id:'electrolyte',zh:'电解质',en:'electrolyte',group:'溶剂',aliases:[]}
+]}
+const pairedWord={kind:'equivalent',text:'carbonyl oxidative addition',ids:['carbonyl','addition']}
+const oneTerm=(item=pairedWord)=>({version:'1',warnings:[],rows:[{index:0,reason:'',suggestions:[item]}]})
+
+test('public line indexes preserve whitespace, protected terms and ordering through a single replacement',()=>{
+  const raw='  有机化学  \r\n\r\n  羰基 氧化加成   \r\n0253-2786\n  \n'
+  const lines=publicLines(raw)
+  assert.deepEqual(lines.map(x=>x.line),[1,3,4])
+  assert.deepEqual(lines.map(x=>x.term),['有机化学','羰基 氧化加成','0253-2786'])
+  const skip=index=>({index,reason:'保留',suggestions:[]})
+  const advice={version:'1',rows:[skip(0),{...oneTerm().rows[0],index:1},skip(2)],warnings:[]}
+  const results=termAdvice(advice,termCatalog(termData),lines,[{name:'有机化学'}])
+  const entry=results[1].suggestions[0]
+  const edit=termEdit(raw,entry,true)
+  assert.equal(edit.before,raw)
+  assert.equal(edit.after,raw.replace('羰基 氧化加成',pairedWord.text))
+  assert.equal(edit.count,3)
+  assert.equal(edit.source.line,3)
+  assert.equal(termEdit(raw,entry,false).after,raw+pairedWord.text)
+  assert.throws(()=>termEdit('  '+raw,entry,true),/变化/)
+  assert.throws(()=>termEdit(edit.after,entry,true),/变化/)
+  const reverse=oneTerm({...pairedWord,text:'羰基 氧化加成'})
+  assert.equal(termAdvice(reverse,termCatalog(termData),publicLines('Carbonyl OXIDATIVE ADDITION'))[0].suggestions[0].text,'羰基 氧化加成')
+})
+
+test('dictionary search respects groups, aliases, exact formula spelling and ambiguous short words',()=>{
+  const terms=termCatalog(termData)
+  assert.deepEqual(findTerms(terms,' 二乙二醇二甲醚 ','溶剂').map(x=>x.en),['diglyme'])
+  assert.deepEqual(findTerms(terms,'DIGLYME','反应'),[])
+  assert.equal(findTerms(terms,'DIGLYME','')[0].zh,'二甘醇二甲醚')
+  const item={text:'水',kind:'equivalent',ids:['water']}
+  assert.equal(termAdvice(oneTerm(item),terms,publicLines('H₂O'))[0].suggestions[0].text,'水')
+  for(const word of ['CO','Co','No','NO','C','C++']) {
+    assert.deepEqual(findTerms(terms,word,''),[])
+    assert.throws(()=>termAdvice(oneTerm(item),terms,publicLines(word)))
+  }
+  for(const word of ['h2o','H²O','H2O other','氧化加成 羰基','《有机化学》','0253-2786','ISSN 0253-2786'])
+    assert.throws(()=>termAdvice(oneTerm(item),terms,publicLines(word)))
+  assert.throws(()=>termAdvice(oneTerm(item),terms,publicLines('H2O'),[{name:'H2O'}]))
+})
+
+test('a related term can only be appended, never substituted or silently duplicated',()=>{
+  const data=oneTerm({kind:'equivalent',text:'electrolyte solution',ids:['solution']})
+  data.rows[0].suggestions.push({kind:'related',text:'electrolyte',ids:['electrolyte']})
+  const [equiv,expanded]=termAdvice(data,termCatalog(termData),publicLines('电解液'))[0].suggestions
+  assert.equal(termEdit('电解液',equiv,true).after,'electrolyte solution')
+  assert.throws(()=>termEdit('电解液',expanded,true))
+  assert.equal(termEdit('电解液',expanded,false).after,'电解液\nelectrolyte')
+  assert.throws(()=>termEdit('ELECTROLYTE\n电解液',expanded,false),/重复/)
+  assert.throws(()=>termEdit('电解液\n electrolyte   solution  ',equiv,true),/重复/)
+  assert.throws(()=>termEdit('氢键\n'.repeat(12),expanded,false),/12/)
+  assert.equal(termEdit('',{text:'water',kind:'entry'},false).after,'water')
+  data.rows[0].suggestions[1].kind='equivalent'
+  assert.throws(()=>termAdvice(data,termCatalog(termData),publicLines('电解液')),/不一致/)
+})
+
+test('the assistant keeps the public 12 by 96 limit, no structure/file/credential-like test values',()=>{
+  const text='铬'.repeat(96)
+  assert.equal(publicLines((text+'\n').repeat(12)).length,12)
+  for(const raw of [' ','\n\n',text+'氢','水\n'.repeat(13),'C 0.1 1 2','TEST-only.xyz','/demo/test',
+    'TEST@invalid','水\u200b','SMILES TEST','TEST api_key','Bearer TEST-only','https://test.invalid',
+    '0000-0000-0000-0000','TEST password']) {
+    assert.throws(()=>publicLines(raw))
+  }
+})
+
+test('bad catalog or response cannot introduce free text, shifted rows, unrecognized IDs or unverified term joins',()=>{
+  const entries=termCatalog(termData),lines=publicLines('羰基 氧化加成')
+  for(const change of [{version:1},{entries:[]},{entries:[termData.entries[0],termData.entries[0]]},{warnings:null},
+    ...[{id:'../test'},{en:'<img src=x>'},{group:''},{aliases:[null]},{zh:'水\n氢键'}].map(x=>({entries:[{...termData.entries[0],...x}]}))])
+    assert.throws(()=>termCatalog({...termData,...change}),/不一致/)
+  for(const change of [{text:'extra words'},{kind:'other'},{ids:[]},{ids:['missing']},{text:'<img>'},
+    {ids:['addition','carbonyl']},{text:'羰基 oxidative addition'}])
+    assert.throws(()=>termAdvice(oneTerm({...pairedWord,...change}),entries,lines))
+  for(const change of [{index:'0'},{index:1},{reason:'',suggestions:[]},{suggestions:Array(7).fill(pairedWord)}])
+    assert.throws(()=>termAdvice({...oneTerm(),rows:[{...oneTerm().rows[0],...change}]},entries,lines))
+  assert.throws(()=>termAdvice(oneTerm(),entries,[...lines,...lines]))
+})

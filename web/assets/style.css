@@ -1211,3 +1211,45 @@ dialog.li-modal {width:min(725px,95vw);scroll-padding-top:84px}
   .li-energy td strong {font-size:14px}
   #li-output .row.end button {width:100%}
 }
+
+/* Offline bilingual terms are part of the editor, separate from both AI and the send panel. */
+#query-undo:empty {display:none}
+.term-tool {margin-top:-5px}
+.term-tool>.row {gap:4px 10px}
+[data-act=termOpen] {padding:5px 9px;background:var(--aqua);color:var(--active);border-radius:7px}
+[data-act=termOpen]:after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0 5px}
+[data-act=termOpen][aria-expanded=true]:after {transform:rotate(225deg);margin-top:3px}
+#term-helper {background:var(--bg);border-radius:10px;padding:14px;margin-top:8px}
+#term-helper [hidden] {display:none}
+#term-helper :is(button,select,input):focus-visible {outline:2px solid var(--teal);outline-offset:1px}
+#term-helper .outline {font-weight:500;font-size:13px;padding:6px 10px;min-height:34px}
+#term-helper [aria-pressed=true] {color:var(--active);background:var(--aqua);border-color:var(--teal)}
+.term-tools {margin-bottom:7px}
+.term-guidance,.term-guidance small,#term-message:not(:empty) {margin-top:8px}
+#term-message {color:var(--active)}
+#term-results ul {list-style:none;margin:8px 0 0;padding:0}
+.term-line,.term-pair {border-top:1px solid var(--line);padding-block:11px}
+.term-line:last-child,.term-pair:last-child {padding-bottom:0}
+.term-line>.row+small,.term-pair small {margin-top:3px}
+.term-line .term-pair {border-top:0;padding:7px 0 0 12px}
+.term-pair {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px}
+.term-pair .row {justify-content:flex-end;gap:6px}
+.term-pair b {font-weight:600}
+.term-pair .badge {margin-right:4px;vertical-align:1px}
+.term-filter {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px;margin-block:12px 5px}
+.term-filter select {display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.term-filter label {font-size:13px;overflow:clip;overflow-clip-margin:4px}
+.term-pages {gap:6px}
+.term-pages .row {gap:2px}
+#term-review {border-radius:6px;outline-offset:5px;scroll-margin-block:90px 10px}
+#term-review>*+* {margin-top:9px}
+.term-diff {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 15px;background:var(--paper);padding:12px;border-radius:8px}
+.term-diff strong {color:var(--active)}
+@media(max-width:575px) {
+  #term-helper {padding:12px}
+  .term-pair,.term-filter {grid-template-columns:minmax(0,1fr)}
+  .term-pair .row {justify-content:flex-start}
+  .term-line .term-pair {padding-left:0}
+  #term-review .outline {min-height:40px}
+  .term-filter :is(input,select) {font-size:16px}
+}

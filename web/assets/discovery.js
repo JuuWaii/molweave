@@ -1,3 +1,4 @@
+import { termAssistant, termEntry } from './terms.js'
 import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, datePolicy, dateReport } from './domestic-dates.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
 import { chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
@@ -54,11 +55,13 @@ export function journalTerms(text,item) {
   if(!selected&&values.length>=12) throw Error('最多 12 个检索词，请先删除一项。')
   return (selected?values.filter(v=>v!==item.name):[...values,item.name]).join('\n')
 }
+const undoControl=undo=>undo?btn('undoQuery',Object.hasOwn(undo,'termText')?'撤销改词':'撤销替换','reset','text'):''
 function queryEditor(d,undo,catalog=[]) {
   return `<div class="stack" id="query-editor">
     <div class="row between wrap"><label for="terms">检索词 <span class="optional">一行一项，最多 12 项</span></label>
-      <div class="row">${undo?btn('undoQuery','撤销替换','reset','text'):''}${btn('defaultQuery','按体系与方案生成','molecule','text')}</div></div>
+      <div class="row wrap"><span id="query-undo">${undoControl(undo)}</span>${btn('defaultQuery','按体系与方案生成','molecule','text')}</div></div>
     <textarea rows="4" id="terms" spellcheck="false" autocomplete="off" placeholder="可编辑或删除系统建议词">${esc(d.text)}</textarea>
+    ${termEntry()}
     <div class="row wrap"><strong>来源</strong>${Object.entries(providers).map(([id,title])=>
       `<label class="check"><input name="provider" type="checkbox" value="${id}" ${d.sources.includes(id)?'checked':''}>${title}</label>`).join('')}</div>
     <small class="shared-source" ${domesticSources.some(id=>d.sources.includes(id))?'':'hidden'}>${sharedHint}</small>
@@ -270,7 +273,27 @@ function aiAnswer(answer,p) {
 export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
   let ticket=null,activeRun=null
   const plan=()=>({plan_id:state.project.selected_plan_id})
+  const helper=termAssistant({
+    api,journals:()=>state.boot.cnjournals||[],
+    discard() {
+      invalidate()
+      $('#query-preview').innerHTML=noPreview()
+      syncPage(readDraft())
+    },
+    apply(edit) {
+      const el=$('#terms')
+      el.value=edit.after
+      input(el)
+      state.undoQuery={termText:edit.before}
+      $('#query-undo').innerHTML=undoControl(state.undoQuery)
+      $('#term-status').textContent=(edit.source?'已替换第 '+edit.source.line+' 行':'已另加一行')+' · 请重新预览'
+      const start=edit.source?edit.source.start:edit.after.length-edit.text.length
+      el.focus()
+      el.setSelectionRange(start,start+edit.text.length)
+    }
+  })
   function invalidate() {
+    helper.destroy()
     ticket=null
     clearAlex()
     const key=$('#single-key')
@@ -479,7 +502,15 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     }
     if(ticket?.kind==='doi') alexConsent(el,ticket.mode,'doi-consent','submitDoi')
     if(['journal-text','journal-language'].includes(el.id)) return filterCatalog(state.boot.cnjournals)
+    if(el.closest('#term-helper')) return helper.input(el)
     if(el.closest('#query-editor')) {
+      if(el.id==='terms') {
+        $('#term-status').textContent='本机词表 · 无需 AI'
+        if(state.undoQuery&&Object.hasOwn(state.undoQuery,'termText')) {
+          state.undoQuery=null
+          $('#query-undo').replaceChildren()
+        }
+      }
       if(el.id==='query-period') {
         $('#query-dates').hidden=el.value!=='custom'
         if(el.value==='custom'&&$('#date-from').value==='1000-01-01') $('#date-from').value=''
@@ -512,6 +543,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(el.name==='suggestion') $('[data-act=useTerms]').disabled=!$('[name=suggestion]:checked')
   }
   const actions={
+    ...helper.actions,
     lookup:openQuery,previewQuery:async()=>{
       await previewQuery()
       const panel=$('#query-preview .request-preview')
@@ -557,6 +589,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     doiOpen:()=>openDoi(),previewDoi:()=>previewDoi(),submitDoi,
     alexMode:()=>switchAlex(ticket?.mode,ticket?.kind==='doi'?previewDoi:use=>previewQuery(false,use)),
     undoQuery:()=>{
+      if(state.undoQuery&&Object.hasOwn(state.undoQuery,'termText')) {
+        const el=$('#terms')
+        el.value=state.undoQuery.termText
+        input(el)
+        $('#term-status').textContent='已撤销改词 · 请重新预览'
+        el.focus()
+        return
+      }
       state.query=state.undoQuery
       state.undoQuery=null
       editQuery()
