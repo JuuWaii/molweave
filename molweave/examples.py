@@ -1,5 +1,7 @@
 """Small illustrative inputs for local use. None represents a computed result."""
 
+from hashlib import sha256
+
 from .chemistry import xtb_alpb_example, xtb_distance_example, xtb_frequency_example, xtb_relax_example
 
 CSL_EXAMPLE = """[
@@ -258,8 +260,14 @@ def glyme_trajectory(text):
         "system_id": "s1",
         "text": text,
         "measurements": [{"atoms": [24, oxygen]} for oxygen in (2, 5, 8)],
+        "neighbors": {
+            "trajectory_sha256": sha256(text.encode()).hexdigest(),
+            "center": 24,
+            "element": "O",
+            "cutoffs": [2.1, 2.3, 2.5],
+        },
         "description": (
             "三帧手工初猜，仅移动 Li24。可追踪它到 O2、O5 和 O8 的距离，"
-            "再按 3、1、2 的顺序预览固定几何单点。未做动力学模拟或优化。"
+            "在结果中按距离统计近邻，或按 3、1、2 的顺序预览固定几何单点。未做动力学模拟或优化。"
         ),
     }

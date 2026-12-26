@@ -27,6 +27,7 @@ from . import (
     library,
     literature,
     lithium,
+    neighbors,
     records,
     relaxation,
     solvation,
@@ -142,6 +143,11 @@ def guard(req, token):
             return error(411, "请求缺少有效的内容长度")
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
+        if "/neighbors/" in req.url.path:
+            if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
+                return error(422, "近邻统计只接受当前轨迹的本机 JSON 选项，无需外部密钥。")
+            if int(length) > 4096:
+                return error(413, "近邻统计请求上限为 4 KiB。请只选择已保存轨迹与统计参数。")
         if int(length) > MAX_REQUEST:
             return error(413, "请求上限为 24 MiB")
     return None
@@ -193,6 +199,11 @@ def create_app(home=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(req, exc):
+        if "/neighbors/" in req.url.path:
+            return error(
+                422,
+                "请核对当前轨迹、中心编号、实际元素和 1–3 个递增正截断距离（≤ 1000000 Å），以及明细页码。",
+            )
         if req.url.path.endswith("/assistant"):
             return error(422, "请检查解释请求、密钥格式和预览编号")
         if req.url.path.endswith(SEARCH_ROUTES):
@@ -289,6 +300,7 @@ def create_app(home=None):
     library.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
     li_comparison.register(app, route, store, jobs, previews)
+    neighbors.register(app, route, store, jobs)
 
     @app.get(route)
     def project(pid: str):
