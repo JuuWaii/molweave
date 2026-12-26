@@ -4,7 +4,7 @@ type: software
 title: "MolWeave 机理谱"
 authors:
   - name: "MolWeave contributors"
-version: "0.9.0"
+version: "0.10.0"
 repository-code: "https://github.com/JuuWaii/molweave"
 url: "https://github.com/JuuWaii/molweave"
 license-url: "https://github.com/JuuWaii/molweave/blob/main/LICENSE"

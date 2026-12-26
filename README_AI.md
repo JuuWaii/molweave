@@ -4,7 +4,7 @@
 
 原创部分采用 `LicenseRef-MolWeave-NC-Attribution-1.0`。非商业免费，商用须事先另获书面许可。下载、使用、修改和分发须保留来源、版权、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。再分发须随附两文件并显著标明来源，改版说明差异，公开成果注明软件。第三方材料各依其许可。
 
-本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.9.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
+本指南供外部 AI 助手和编程智能体使用。内置 AI 的设置见[用户手册](README.md)。以下按 0.10.0 编写。运行版本看启动行，发行包看 `BUILD.json`，报告看 `manifest.json` 的 `version`。三者可能不同，勿用当前版本补写旧记录。
 
 | 用户交给你什么 | 从哪里开始 |
 | --- | --- |
@@ -28,6 +28,12 @@
 4. 对照同目录 `trajectory.xyz` 与 `s1-trajectory-measurements.csv`，按 `frame` 和 `measurement`（均从 1 起）匹配 `results[].measurements`。O1–O4 从 2.90 增至 3.22 Å，H2–O1–H3 约 104.46°，H3–O1–O4–H5 为 0°。这是手工平移的几何变化，没有时间轴，也未运行 PBE0。不能据此断定氢键或报告动力学速率、最低能构型和结合自由能。
 
 未选测量或旧记录可能没有 `measurements`。若有，按 `atoms` 原顺序报告 `unit`、`valid_count` 和 `undefined_count`。`series` 中的 null 对应 CSV 空值及 `defined=0`，不能填零。二面角按第二个原子指向第三个原子的右手方向读，±180° 等价，勿作普通算术平均。
+
+### 轨迹选帧后的单点比较
+
+用户选择 GFN2-xTB 后，可在二甘醇二甲醚与锂离子示例导入三帧手工初猜，核对 Li24 到 O2、O5、O8 的距离。在该条结果点“选帧比较单点能”，填 `3,1,2`，点“预览批次”。未运行时只可说明所选几何，可下载规范 XYZ。真实计算和后续松弛都须用户另行确认。
+
+遇到 `batch_source="trajectory"`，从 `source_run_id` 找原始轨迹。按 `indices` 将 `input/frames.xyz` 与原始 `trajectory.xyz` 对照，勿用对齐文件。以 `records/trajectory-comparison.csv` 关联批次帧 `frame_index` 和原帧 `source_index`，例如上述批内第 2 帧对应原帧 1。按原帧号核对测量与单位，未定义值留空。仅当 `complete=true` 且各帧均成功时，才能报告相对所选最低点的电子能差。不得把说明中的示例数值写进用户结果。
 
 ## 复核一个项目 ZIP
 

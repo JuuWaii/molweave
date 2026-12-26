@@ -1,6 +1,31 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.9.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.10.0 优先。旧项目在读取时不做破坏性迁移。浏览器只能传递输入文本和已声明的选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.10.0 · 从已有多帧记录选择原帧做气相单点
+
+保持现有导入、XYZ 全帧批次、RDKit 代表构象和刚性距离接口。`GET /api/bootstrap` 额外返回 `xtb_trajectory_example`，格式同 `trajectory_example`。聚醚锂三帧原文来自 `xtb_batch_example`，预设测量为 Li24 到 O2、O5 和 O8 的距离。演示仅移动锂离子。
+
+| 路由 | 约定 |
+| --- | --- |
+| `POST /api/projects/{pid}/trajectory` | 同 0.9。当前方案为 `xtb-gfn2` 时，随原文额外保留 `source.json`，把本项目、原始运行、输入指纹、电荷、多重度和统计摘要关联。旧项目可用原有记录复核，不改写原始材料 |
+| `POST /api/projects/{pid}/xtb/preview` | 仅提交下方四个字段，选择一条本项目唯一、已成功保存的 `trajectory`。不得附加文本、路径、测量结果或扫描参数。原帧号为 1 起的 2–8 个互异整数，保留指定次序 |
+| `POST /api/projects/{pid}/xtb/run` | 在同一请求上加入 `preview_id`、`consent:true`。同一预览仅用于一次执行，绑定项目版本、方案、来源、选帧和计算输入。授权与出队时分别重建。配置改变或预览失效需重新确认 |
+
+```js
+const selection = {
+  plan_id: "xtb-gfn2",
+  source: "trajectory",
+  source_run_id: trajectory.run_id,
+  indices: [3, 1, 2]
+}
+```
+
+- 须为当前已就绪的单体系 s1，非周期非生物普通分子或显式有限簇，原始输入和已保存的 xTB 任务、总电荷和单重态均须吻合。复用 `ensemble.prepare_xtb_frames(project, text=raw, source="trajectory", indices=...)`。全轨迹限 2–2000 帧、25 万个原子位置和 16 MiB，逐帧核对格式、元素与电子态说明。所选帧每帧 2–256 个原子，总计最多 1024 个位置，最小间距 0.50 Å。需人工核实原子身份、电子态和周期边界展开。仅用原始 XYZ，不读取对齐结果，不插值或优化。
+- 预览含 `source_run_id`、`indices`、`available_count`、`frame_count`、`source_sha256`（原文）、`origin_sha256`（来源核对记录）、`sha256`（所选规范输入）和 `preview_frames`。将字符串数组按顺序无分隔拼接即为可下载的所选 XYZ，不含原始注释。无引擎时 `ready=false` 仍可预览和下载。原测量按所选顺序投影到 `selected_measurements`，每项含 `kind, atoms, elements, label, unit, series`。没有测量则为空数组，未定义的单元为 null。
+- 复用 600 秒串行 xTB 作业。结果 `source=engine="xtb-batch"` 且 `batch_source="trajectory"`。由 `source_run_id` 回查原始导入记录。每项 `frames[].frame_index` 表示批内帧，`source_index` 表示原始帧，均从 1 开始。任一失败则保留逐帧状态和可核查数据，不给批次排序、相对能或最低点。
+- ZIP 的 `results/<批次编号>/xtb-batch/` 内含 `input/snapshot.json`、`input/frames.xyz`、`records/frames.json`、`records/trajectory.json` 和 `records/trajectory-comparison.csv`。对照表每行对应一个批内帧，依次记录批次与原始运行编号、两套帧号、状态、总能 Eh、相对能 kJ/mol、最大原子力 Eh/bohr 和原有几何测量。列名结尾 A 表示 Å、deg 表示度，未定义留空。原文仍在来源记录的 `trajectory/trajectory.xyz`。`manifest.json` 用 `xtb_trajectory_batch_count` 统计此类批次。
+- 报告和下游再次从已核对的原始轨迹重建所选输入，核对批次顺序、快照、逐帧计算、表格及记录。仅完整成功时可另行选择批次的 `frame_index` 预览松弛。解读只可独立预览和授权受控汇总，含方法、状态、帧数、电子能跨度、全批最大原子力、单位和限制。不含原文、逐帧数据、机构或个人信息、结构、测量、标识或论文证据。
 
 ## 0.9.0 · 多帧 XYZ 原子测量
 
