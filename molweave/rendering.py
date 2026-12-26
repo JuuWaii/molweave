@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from . import lithium, visual
+from . import difference, lithium, visual
 from .storage import Conflict, safe_path
 from .visual.vmd import view_script
 
@@ -65,6 +65,7 @@ def grids(store, p, sid):
         return {}, None
     lithium.verify_project(store, p)
     rid = run["run_id"]
+    difference.verify(store, p, run_id=rid)
     fields = {}
     for f in p["files"]:
         if (
@@ -75,6 +76,8 @@ def grids(store, p, sid):
         ):
             continue
         quantity = f.get("quantity")
+        if quantity == "difference" and "density_difference" in run:
+            continue  # This signed field must never be presented as total density or a HOMO.
         attr = {"density": "density", "orbital": "homo"}.get(quantity)
         if (
             not attr

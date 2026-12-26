@@ -15,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from . import (
     __version__,
     batches,
+    difference,
     frequencies,
     literature,
     lithium,
@@ -151,7 +152,7 @@ class Document:
         self.line(name, "h1")
 
     def line(self, text, tag="p"):
-        prefix = {"h1": "# ", "h2": "## ", "h3": "### ", "aside": "> "}.get(tag, "")
+        prefix = {"h1": "# ", "h2": "## ", "h3": "### ", "h4": "#### ", "aside": "> "}.get(tag, "")
         self.h.append(f"<{tag}>{html(text)}</{tag}>")
         self.m.append(prefix + md(text))
 
@@ -313,6 +314,50 @@ def history_item(hit):
             elif provider.get("message") and provider["status"] not in ("ok", "partial"):
                 counts += " · " + provider["message"]
     return detail, f"{stamp} · {dates} · {counts}", []
+
+
+def difference_details(doc, result):
+    info = result.get("density_difference")
+    if not info:
+        if result.get("status") == "success" and "interaction_cp_kj_mol" in result:
+            doc.line(
+                "本次没有可复核的差分电子密度。总密度和 HOMO 不能替代。"
+                "如需差分场，请核对水分片及电子态后另行授权运行 PySCF。",
+                "aside",
+            )
+        return
+    doc.line("固定几何差分电子密度", "h4")
+    doc.line(
+        f"Δρ = ρ全簇 − Σρ片段。复用本次 system 和 {info['fragment_count']} 个 ghost_i 的收敛密度矩阵。"
+        "每片水为中性单重态，保留全簇原子位置与基函数。双精度矩阵相减后在同一网格取样。"
+        "正值表示相对片段之和电子密度增加，负值表示减少，单位 e/bohr³。"
+    )
+    doc.table(
+        ["量", "本次记录"],
+        [
+            ["全簇基函数数", info["basis_functions"]],
+            ["Tr(ΔD S) / e", f"{info['trace_delta']:+.6g}"],
+            ["网格 / 每侧边距", f"{info['grid']}³ · {info['margin_bohr']:g} bohr"],
+            ["X、Y、Z 步长 / bohr", "、".join(f"{x:.7g}" for x in info["step_bohr"])],
+            ["差分 CUBE 的 SHA-256", info["cube_sha256"]],
+        ],
+    )
+    doc.line(
+        "电子数核对采用重叠矩阵 S 与各步 Tr(D S)。有限网格不归一化，直接累加或积分不能代替此核对。"
+        "报告保留推荐截面，其他位置请在原项目选择 X、Y 或 Z。VMD 脚本须在完整解压并审阅后自行加载。"
+    )
+    base = f"results/{result['run_id']}"
+    fields = base + "/fields/s1-difference/"
+    doc.links(
+        [
+            (base + "/output/s1-pyscf-difference.cube", "带正负号的差分 CUBE"),
+            (base + "/output/s1-pyscf-difference.json", "逐步电子数与矩阵"),
+            (fields + "summary.json", "网格与等值面定义"),
+            (fields + "difference.csv", "推荐截面数值"),
+            (fields + "difference.svg", "矢量图"),
+            (fields + "difference.vmd", "VMD 双等值面脚本"),
+        ]
+    )
 
 
 def lithium_details(doc, result, files):
@@ -826,6 +871,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
         if plan["id"] == lithium.PLAN:
             lithium_details(doc, result, p["files"])
+        elif result["source"] == "pyscf" and plan["id"] in difference.PLANS:
+            difference_details(doc, result)
         elif result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])
         elif result["source"] == "xtb-relax":
@@ -956,6 +1003,7 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     lithium.verify_project(store, p)
+    difference.verify(store, p, full=True)
     measurements.verify(store, p, plan)
     for row in p["results"]:
         if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):
@@ -1042,6 +1090,7 @@ def make_archive(store, p):
                     "csl_counts": csl_counts,
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
                     "trajectory_measurement_count": sum(
                         len(r.get("measurements", [])) for r in p["results"]

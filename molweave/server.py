@@ -23,6 +23,7 @@ from . import (
     checklist,
     chemistry,
     cnjournals,
+    difference,
     frequencies,
     grid,
     li_comparison,
@@ -161,6 +162,11 @@ def guard(req, token):
             return error(413, term_helper.INVALID)
         if trace and int(length) > reference_trace.MAX_BYTES:
             return error(413, reference_trace.INVALID)
+        if req.url.path.endswith(difference.ACTION):
+            if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
+                return error(422, difference.INVALID)
+            if int(length) > 4096:
+                return error(413, difference.INVALID)
         if req.url.path.endswith(checklist.ACTIONS):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, checklist.INVALID)
@@ -335,12 +341,14 @@ def create_app(home=None):
     neighbors.register(app, route, store, jobs)
     checklist.register(app, route, store, jobs)
     reference_trace.register(app, route, store, jobs, previews)
+    difference.register(app, route, store, jobs)
     grid.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):
         p = store.load(pid)
         lithium.verify_project(store, p)
+        difference.verify(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
         return public_project(p)
@@ -516,6 +524,9 @@ def create_app(home=None):
     def artifact(pid: str, fid: str):
         p = store.load(pid)
         item = workflow.find(p["files"], check_id(fid))
+        if match := re.match(r"results/([a-f0-9]{12})/", item["path"]):
+            # Look up by the immutable scope of the artifact, even if its run tag was removed.
+            difference.verify(store, p, run_id=match[1])
         path = store.file(p, item)
         if path.suffix.lower() == ".png":
             return FileResponse(path, media_type="image/png")

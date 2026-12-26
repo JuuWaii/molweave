@@ -12,6 +12,7 @@ from . import (
     bibliography,
     chemistry,
     compute,
+    difference,
     ensemble,
     literature,
     lithium,
@@ -433,6 +434,10 @@ def assistant_preview(p, request, *, store=None):
         or (result.get("engine") == "xtb-batch" and result.get("complete") is not True)
     ):
         raise Conflict("只可解读当前方案内已完成的 xTB 或 PySCF 计算")
+    if "density_difference" in result:
+        if store is None:
+            raise Conflict(difference.MISMATCH)
+        difference.verify(store, p, run_id=request.run_id, full=True)
     if result["source"] == "xtb-alpb" or plan["id"] == "xtb-alpb":
         from .solvation import verified
 
@@ -924,6 +929,8 @@ def local_grids(p, bundle, rid, results):
 def run(store, p, request):
     plan = authorize(p, request)
     engine, rid = request.engine, uid()[:12]
+    if engine == "pyscf":
+        difference.preflight(store, p, plan)
     with store.transaction(p) as bundle:
         if engine in {"vmd", "pymol"}:
             rendering.render(store, p, engine, bundle, rid)
@@ -951,4 +958,6 @@ def run(store, p, request):
         if engine == "pyscf":
             local_grids(p, bundle, rid, results)
         record_results(p, plan, bundle, results, rid, engine)
+        if engine == "pyscf":
+            difference.save(store, p, bundle, rid)
     return bool(results) and all(r["status"] == "success" for r in results)
