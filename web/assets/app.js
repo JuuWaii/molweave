@@ -1,3 +1,4 @@
+import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
 import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
@@ -18,7 +19,7 @@ import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
 import { formatValue, download, plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
-import { evidenceView, referencePageSize, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
+import { evidenceView, referenceLocation, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
 
 const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
 const root=$('#app'), modal=$('dialog'), notice=$('#notice')
@@ -54,8 +55,9 @@ const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fres
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
-async function api(url,body,zip=false) {
+async function api(url,body,file=false) {
   let response
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
@@ -64,8 +66,12 @@ async function api(url,body,zip=false) {
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
       body:body?JSON.stringify(body):undefined})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
-  if(zip&&response.ok) {
-    if(!/^application\/zip(?:;|$)/i.test(response.headers.get('content-type')||'')) throw Error('未返回有效的 ZIP 文件。')
+  if(file&&response.ok) {
+    const mime=file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
+    if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==mime)
+      throw Error('未返回有效的 '+(file===true?'ZIP':String(file).toUpperCase())+' 文件。')
+    if((file==='csv'||file==='json')&&response.headers.get('content-disposition')!==`attachment; filename="MolWeave-checklist.${file}"`)
+      throw Error('未收到可下载的核对清单，请重新打开。')
     return response.blob()
   }
   const data=await response.json().catch(()=>null)
@@ -105,6 +111,8 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
+  const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  checklistUI.destroy()
   discoveryUI.invalidate()
   pairUI.destroy()
   neighborUI.destroy()
@@ -120,6 +128,7 @@ function closeModal() {
   afterConfirm=null
   modal.close()
   modal.replaceChildren()
+  if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
 }
 window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
 modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
@@ -148,7 +157,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{if(modal.open) closeModal()})
+window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else checklistUI.destroy()})
 window.addEventListener('beforeunload',e=>{if(hasChanges()){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -482,10 +491,7 @@ async function reviewChange(index,form=null) {
     s.ids.delete(ref.id)
     const i=next.literature.findIndex(r=>r.id===ref.id)
     const qualify=i>=0&&matches(next.literature[i],s)
-    s.view=qualify?'verified':'pending'
-    s.source=''
-    const pool=next.literature.filter(r=>matches(r,s)===qualify)
-    s.page=Math.max(0,Math.floor(pool.indexOf(next.literature[i])/referencePageSize))
+    Object.assign(s,i<0?{view:'pending',page:0,source:''}:referenceLocation(next,s,next.literature[i]))
     render()
     $(`[data-reference="${i}"]`)?.scrollIntoView({block:'start'})
     toast(form?(qualify?'核对记录已保存。符合当前筛选，请按需勾选。':'核对记录已保存，当前筛选下仍不符合条件。'):'已撤回用户核对记录。')
@@ -554,6 +560,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)
   if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
   if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action]()

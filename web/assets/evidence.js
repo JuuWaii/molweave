@@ -176,16 +176,32 @@ export function candidatePanel(p) {
     <small>${complete.length?`RIS、ENW 与 CSL-JSON 仅含 ${complete.length} 条可导出的候选。`:'暂无可导出的完整候选。'}</small>
   </div>`
 }
+function referencePool(s,books,good,other) {
+  const general=s.view==='library',tab=s.view==='verified'
+  const {filter,recent,restored}=s.library
+  const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
+  if(general&&restored) pool.sort((a,b)=>Number(restored===b.id)-Number(restored===a.id))
+  else if(recent?.size&&!tab) pool.sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id)))
+  return pool
+}
+// Follow the same order and source filter as the existing cards, including recent imports.
+export function referenceLocation(p,s,ref) {
+  const books=ordinaryRecords(p),index=p.literature.indexOf(ref)
+  const view=index<0?'library':matches(ref,s)?'verified':'pending'
+  const source=view!=='library'&&origin(ref).includes(s.source)?s.source:''
+  const pool=referencePool({...s,view},books,p.literature.filter(r=>matches(r,s)),p.literature.filter(r=>!matches(r,s)))
+  const pos=(source?pool.filter(r=>origin(r).includes(source)):pool).indexOf(ref)
+  if(pos<0) return null
+  return {view,source,page:Math.floor(pos/referencePageSize)}
+}
 export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const {scheme,view}=s, chosen=s.byScheme[scheme]
   const saved=!changed(p,s),count=searchPayload(p,s).ids.length
   const good=p.literature.filter(r=>matches(r,s)),other=p.literature.filter(r=>!matches(r,s))
   const general=view==='library',tab=view==='verified'
-  const {filter,recent,restored}=s.library
+  const {filter}=s.library
   const books=ordinaryRecords(p)
-  const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
-  if(general&&restored) pool.sort((a,b)=>Number(restored===b.id)-Number(restored===a.id))
-  else if(recent?.size&&!tab) pool.sort((a,b)=>Number(recent.has(b.id))-Number(recent.has(a.id)))
+  const pool=referencePool(s,books,good,other)
   const sources=[...new Set(pool.flatMap(origin))]
   const items=s.source?pool.filter(r=>origin(r).includes(s.source)):pool
   const perPage=referencePageSize,total=Math.ceil(items.length/perPage)
@@ -209,6 +225,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         </div>
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
           <div class="row wrap book-add">
+            ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
             ${btn('doiOpen','按 DOI 补录','plus','text')}
             ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}
           </div></div>

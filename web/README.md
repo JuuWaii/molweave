@@ -41,6 +41,8 @@
 - `search-pages.js` 管理在线检索页码与历史条件，和本机文库的分页独立。默认第 1 页，可选第 1–10 页，每来源每页 1–50 条。Europe PMC 在本工作台仅支持第 1 页。混选后翻页会保留全部来源，请明确移除 Europe PMC 或返回第 1 页。同项目当前方案的完整在线检索记录可「恢复条件」，保留当时的检索词、来源、单刊条件、起止日期、数量和页码。旧记录缺省第 1 页。导入和 DOI 补录不参与分页。恢复和翻页只改变本机草稿，每页单独预览并授权，不继承网址、密钥或上次勾选。跨页排序可能变化，重复题录合并，未必每页都有新增结果。可在记录中展开各来源的状态和限制。
 - `result-ai.js` 仅为当前方案成功的本机 PySCF、GFN2-xTB 单点、完整批次、通过检查的松弛和谐振频率结果显示可选解读入口。预览逐项显示实际发送的数值、单位、方法和限制，可展开完整消息。解读与方案建议独立，含结果的请求单独授权。完整 ALPB 配对、距离序列、松弛与频率解读不附加体系名称、方向、坐标、文献或书目。配对摘要只含方法与状态、规范溶剂、约定、能量差（kJ/mol）和限制，不发总能或逐原子数据。距离序列只提交方法和状态等批次汇总、帧数、能量跨度、最大力、最低采样能是否出现于端点、单位与限制，不含锚点、片段和逐帧数据。频率摘要仅含方法、状态、力与阈值、差分步长、各类振型计数、单位及限制，不发送逐项波数或位移向量。失败、导入、外部对照和 RDKit 力场结果不提供此操作。
 - `library.js` 与 `evidence.js` 管理本机题录导入、筛选与分层导出。中文数据库为手动站外入口，不自动传词或登录。可将有权使用的 RIS、EndNote、NoteExpress、RefWorks、BibTeX 导入合并。导入网址只作文本。一般文库默认不限时间与分区，只勾选可导出记录，可含无 DOI 题录。严格筛选单独保存，近两年、SCIE、方法及题录核实、JCR JIF Q1/Q2 或中科院大类 1/2 区均由后端复查。中科院分区仅采用截至 2025 年的历史版本。一般文库与严格筛选的 RIS / ENW 分开导出，ZIP 分目录保存。待核实候选可另下 CSV 及可导出项的 RIS / ENW，建议导入临时库。
+- `checklist.js` 在「文献与导出」的三个标签页都提供「文献核对清单」。可用「水二聚体」示例选择「含色散的几何与振动」试用。点击后请求本机 `/references/checklist`，以服务端当天复核的当前方案和已保存严格选择为准。点统计数字、待补项或证据类型组合筛选，也可按题名、DOI、期刊、方法和基组查找。每页 10 条，展开可见全部缺项、各学科分区出处与下一步，按题录标识定位原卡片。清单不会保存筛选或勾选。正式文库仍由「交付资料」另行导出。
+  - 「下载整份清单」使用 `/references/checklist/download` 单独取得带 BOM 的 UTF-8 CSV 或结构化 JSON，包含方案内全部题录。清单检索词不外发，原文核对的自由文本与受信表原始出处仅留本机。10 分钟内重新核验快照，改动、过期或重启后需重新打开。两套分区独立判断，多个阻碍可能出现在同一篇题录，严格合格仅支持核实的具体步骤。
 - `curation.js` 在一般文库通过 `/curation/preview` 与 `/curation/save` 手工录入或校补未核实的普通候选。作者一人一行，核实全部姓名与顺序。带 DOI 的候选可通过 `/curation/compare/preview` 核对两处目标，单次授权 `/curation/compare` 后逐字段取用，支持撤销。关闭弹窗时，编辑草稿仅在当前页面和当前方案暂存。核对依据必填，请勿填写私人信息。保存的副本需另行勾选，选入 ZIP 后报告保留依据，书目详情保留对照字段。`/curation/remove` 撤回副本时恢复原候选。切换方案保留该方案已保存的副本，原勾选会清空。
 - 「复用本机书目」仅从明确选择的其他本机项目读取可用书目，`/curation/reuse/list`、`/curation/reuse/preview`、`/curation/reuse` 依次列出、预览、确认。每次最多 50 条，复制公开题录字段与来源，不转移旧项目标识、私人说明、核验结论和分区。所有人工或复用副本仅进入一般文库。
 
@@ -120,6 +122,7 @@ MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_CHECKLIST=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DATES=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LITHIUM=1 node web/tests/workflows.cjs chromium webkit
@@ -138,6 +141,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_LITHIUM=1` 在内置 24 原子聚醚锂上验证原始结构新建草稿、独立 PySCF 方案、窄屏及取消预览。仅另设 `MW_WEB_PYSCF_PYTHON` 时才以四原子合成水合锂实算。若同时设置 `MW_WEB_XTB_PYTHON`，先做本机气相松弛并比对收敛点及新项目的 XYZ 摘要。不会启动 24 原子 PySCF 任务。
 
 `MW_WEB_DATES=1` 运行 `domestic-dates.cjs`。仅在回环测试服务中替换国内 Crossref 上游响应，用合成题录和工作台实际解析、筛选与合并流程核对默认和可选策略、闰日、无效日期、来源超时、中文题名未命中、混合渠道、授权失效、历史恢复、重开后本地筛选及报告。另比对一般文库 RIS、ENW、CSL-JSON 与 ZIP。未配置 WebKit 时可只传 `chromium`。
+
+`MW_WEB_CHECKLIST=1` 运行 `checklist.cjs`，用隔离的水二聚体示例和 27 条合成题录在本机核对多项筛选、分页与原卡片定位、模拟用户原文核对、两套合成分区、普通副本、草稿保留、撤回、附件内容与旧快照拒绝。空集、错方案、非附件和页面离开后的迟到响应使用浏览器故障注入。
 
 `MW_WEB_CSL=1` 运行 `csl.cjs`。仅在隔离测试服务中把文献窗口基准日固定为 2026-12-21，使用内置公开样例验证严格文献，合成题录用于一般文库和候选。检查文件与粘贴、取消和预览失效、错误返回、键盘、320 像素暗色与 1380 像素亮色、来源隔离、日期及作者精度、三类直接下载与 ZIP 同字节、重载复用和 GB18030 旧文件。生产服务仍按实际日期复核。可按已安装的浏览器只传 `chromium`。
 

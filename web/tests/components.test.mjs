@@ -1716,3 +1716,91 @@ test('a dense end-on view retains center and focus labels, with bounded label co
     assert.doesNotMatch(structureSVG(s,camera,boot),/NaN|Infinity|undefined/)
   }
 })
+
+import { checklistHTML, checklistItem, checklistMatch, checklistController } from '../assets/checklist.js'
+import { referenceLocation } from '../assets/evidence.js'
+const clRow={
+  id:'reference-test',title:'示例 · 非真实论文',journal:'模拟中文期刊',doi:'10.5555/demo',date:'2025',date_precision:'year',
+  method_verified:false,cited_method:'RMSD',cited_basis:'几何统计不适用轨道基组',locator:'合成定位',coverage:'candidate',evidence_type:'builtin',
+  rankings:{jcr:[{rank:'Q3',origin:'user',category:'测试学科',year:2025,source:'TEST ONLY',index:'ESCI'}],cas:[]},
+  eligible:{jcr:false,cas:false,saved:false},selected:false,
+  issues:[{code:'date_incomplete',scope:'common',label:'日期待核',action:'核对发表日'},
+    {code:'jcr_outside',scope:'jcr',label:'档位不足',action:'独立核实分区'}]
+}
+test('checklist accepts only a same-row conjunction and never promotes method, rank or ordinary status',()=>{
+  const good={...clRow,method_verified:true,evidence_type:'user',eligible:{jcr:true,cas:true,saved:false}}
+  const only={...clRow,ordinary_only:true,evidence_type:'unverified'}
+  assert.ok(checklistMatch(good,{metric:'both',kind:'user',query:' DeMO '}))
+  assert.ok(!checklistMatch(good,{metric:'saved'}))
+  assert.ok(checklistMatch({...good,selected:true},{metric:'invalid'}))
+  assert.ok(!checklistMatch({...good,selected:true},{metric:'available'}))
+  assert.ok(!checklistMatch({...good,eligible:{jcr:true,cas:false,saved:true}},{metric:'both'}))
+  assert.ok(checklistMatch({...good,eligible:{jcr:true,cas:false,saved:true}},{metric:'available'}))
+  assert.ok(checklistMatch(only,{kind:'ordinary'})&&!checklistMatch(only,{kind:'unverified'}))
+  assert.ok(checklistMatch(clRow,{kind:'missing-method',issue:'jcr_outside',query:' rmsd '}))
+  assert.ok(!checklistMatch(clRow,{kind:'has-method'})&&!checklistMatch(clRow,{kind:'user'}))
+  assert.ok(!checklistMatch(clRow,{kind:'builtin',query:'模拟中文',issue:'missing_doi'}))
+  assert.ok(checklistMatch(clRow,{kind:'builtin',query:'模拟中文',issue:'date_incomplete'}))
+  assert.ok(!checklistMatch(clRow,{metric:'jcr'}))
+})
+test('checklist escapes all article, source and review text and shows all blockers without activating links',()=>{
+  const raw='<img src=x onerror=alert(1)> "demo" & <script>'
+  const html=checklistItem({...clRow,title:raw,cited_basis:raw,locator:raw,doi:'https://example.invalid/test',
+    scie_source:raw,relevance:raw,rankings:{...clRow.rankings,jcr:[...clRow.rankings.jcr,{category:raw,source:raw,rank:'Q4',year:2025}]}},0,{method:'演练方法',basis:'演练基组'})
+  assert.doesNotMatch(html,/<img|<script|href=|<a /)
+  assert.ok(html.includes(esc(raw)))
+  for(const token of ['演练方法','演练基组','精度至年','ESCI','Q3','Q4','分区不在前两档','测试学科','2025','用户受信表','日期待核','核对发表日','档位不足','独立核实分区','暂无可核实分区'])
+    assert.ok(html.includes(token),token)
+})
+test('checklist scope always shows saved selection and distinct draft, empty lists have no exports',()=>{
+  const s=resetSearch(p)
+  s.scheme='cas'
+  const data={notes:[],plan,saved_filter:{scheme:'jcr',ranks:['Q1']},summary:{total:0,jcr:0,cas:0,both:0,saved:0,
+    selected:0,selected_valid:0,selected_invalid:0,issues:[]}}
+  const state={project:p,search:s}
+  const empty=checklistHTML(data,state)
+  assert.match(empty,/暂无题录/)
+  assert.doesNotMatch(empty,/checklistDownload|cl-query/)
+  const full=checklistHTML({...data,summary:{...data.summary,total:1,selected:1,selected_invalid:1}},state)
+  for(const label of ['JCR JIF Q1','中科院大类','尚未保存','已失效 1 篇','下载整份清单','全部 1 条','用户核对自由文本'])
+    assert.ok(full.includes(label),label)
+  assert.equal(s.scheme,'cas')
+  assert.equal(s.ids.size,0)
+  const old={...p,literature:[{...paper,in_window:false}],selected_literature_ids:[paper.id]}
+  const aged=checklistHTML({...data,summary:{...data.summary,total:1,selected:1,selected_invalid:1}},
+    {project:old,search:resetSearch(old)})
+  assert.match(aged,/已失效 1 篇/)
+  assert.doesNotMatch(aged,/尚未保存/)
+})
+test('reference jump uses stable recent-first order without rewriting the active search',()=>{
+  const first={id:'source',sources:['local']}
+  const recent=Array.from({length:18},(_,idx)=>({id:'new'+idx,sources:['import']}))
+  const book={id:'bib-extra',plan_id:'demo',curation:{kind:'manual'}}
+  const project={...p,literature:[first,...recent],curated:[book]}
+  const s=resetSearch(project)
+  s.library.recent=new Set(recent.map(r=>r.id))
+  s.library.restored=book.id
+  assert.deepEqual(referenceLocation(project,s,first),{view:'pending',source:'',page:1})
+  assert.deepEqual(referenceLocation(project,s,book),{view:'library',source:'',page:0})
+  s.source='local'
+  assert.deepEqual(referenceLocation(project,s,first),{view:'pending',source:'local',page:0})
+  assert.deepEqual(referenceLocation(project,s,recent[16]),{view:'pending',source:'',page:1})
+  assert.equal(s.source,'local')
+  s.library.filter.selected=true
+  assert.equal(referenceLocation(project,s,book),null)
+  assert.equal(s.library.ids.size,0)
+})
+test('late checklist responses cannot reopen a dismissed modal or show a previous project',async()=>{
+  let done
+  const state={project:p,step:4}
+  const ui=checklistController({state,busy:(_,fn)=>fn(),api:()=>new Promise(resolve=>{done=resolve}),
+    endpoint:x=>x,dialog:()=>assert.fail('stale modal')})
+  const opened=ui.actions.checklistOpen()
+  ui.destroy()
+  done({})
+  await opened
+  const other=ui.actions.checklistOpen()
+  state.project={...p,id:'other'}
+  done({})
+  await other
+})
