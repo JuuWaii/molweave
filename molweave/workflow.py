@@ -14,6 +14,7 @@ from . import (
     distance,
     ensemble,
     literature,
+    measurements,
     records,
     rendering,
     retrieval,
@@ -724,10 +725,16 @@ def import_cube(store, p, request):
 
 def trajectory(store, p, request):
     plan = _import_plan(p)
+    if request.plan_id is not None:
+        same_plan(p, request)
     sid = request.system_id
     st = find(p["structures"], sid)
     if st.get("cell") or st.get("periodic") or st["role"] in {"surface", "macromolecule", "bulk"}:
         raise ValueError("多帧统计仅支持已展开的非周期普通分子及聚合物结构")
+    count = len(st["atoms"])
+    for i, item in enumerate(request.measurements, 1):
+        if max(item.atoms) > count:
+            raise ValueError(f"第 {i} 项测量的原子编号超出当前体系的范围（1–{count}）")
     if not hasattr(ensemble, "analyze_trajectory"):
         raise RuntimeError("多帧结构统计未安装")
     raw = request.text.encode()
@@ -736,7 +743,12 @@ def trajectory(store, p, request):
     rid = uid()[:12]
 
     def analyze(out):
-        info = ensemble.analyze_trajectory(p, plan, out, system_id=sid, text=request.text)
+        options = {}
+        if request.measurements:
+            options["measurements"] = [item.model_dump() for item in request.measurements]
+        info = ensemble.analyze_trajectory(p, plan, out, system_id=sid, text=request.text, **options)
+        if request.measurements:
+            measurements.bind(info, request, raw)
         with (out / "trajectory.xyz").open("xb") as file:
             file.write(raw)
         info["files"].append(
@@ -744,7 +756,11 @@ def trajectory(store, p, request):
         )
         info["warnings"].append("多帧 XYZ 来自导入。请核对是否已展开周期边界，不根据几何序列推断速率。")
         if "Illustrative geometry 1 - manual displacement, not MD" in request.text:
-            info["warnings"].append("这是手工位移演示，未进行分子动力学模拟。")
+            warning = "这是手工位移演示，未进行分子动力学模拟。"
+            if request.measurements:
+                info["results"][0]["warnings"].append(warning)
+                warning = f"多帧记录 {rid} 含手工位移演示帧，未进行分子动力学模拟。"
+            info["warnings"].append(warning)
         return info
 
     with store.transaction(p) as bundle:

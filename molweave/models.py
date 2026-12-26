@@ -187,9 +187,33 @@ class ImportCube(Payload):
     slice_index: int | None = Field(default=None, ge=1, le=2_000_000)
 
 
+class Measurement(Payload):
+    atoms: list[Annotated[int, Field(ge=1, le=20_000)]] = Field(min_length=2, max_length=4)
+
+    @field_validator("atoms")
+    @classmethod
+    def distinct_atoms(cls, atoms):
+        if len(set(atoms)) != len(atoms):
+            raise ValueError("同一测量中的原子编号不能重复")
+        return atoms
+
+
 class Trajectory(Payload):
     system_id: str = Field(pattern="^s[1-8]$")
     text: str = Field(min_length=1, max_length=16 * 1024**2)
+    plan_id: str | None = Field(default=None, min_length=1, max_length=128)
+    measurements: list[Measurement] = Field(default_factory=list, max_length=6)
+
+    @field_validator("measurements")
+    @classmethod
+    def unique_measurements(cls, items):
+        seen = set()
+        for item in items:
+            key = tuple(item.atoms)
+            if key in seen or key[::-1] in seen:
+                raise ValueError("测量项重复，整组倒序也表示同一几何量")
+            seen.add(key)
+        return items
 
 
 class StartJob(Payload):

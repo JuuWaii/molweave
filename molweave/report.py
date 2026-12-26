@@ -11,7 +11,16 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import __version__, distance, frequencies, literature, records, relaxation, solvation
+from . import (
+    __version__,
+    distance,
+    frequencies,
+    literature,
+    measurements,
+    records,
+    relaxation,
+    solvation,
+)
 from .attribution import (
     ATTRIBUTION,
     CREDIT,
@@ -50,6 +59,7 @@ details small{font-size:.82rem}a.external{font-size:.9rem;margin-right:1.4em}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
 td,th{overflow-wrap:break-word;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th{background:#e8f2f0;color:#255453}tr:nth-child(even){background:#f8fbfb}
+@media screen{.readings{white-space:nowrap}}
 figure{border:1px solid var(--line);padding:18px;margin:18px 0;border-radius:8px;break-inside:avoid}
 img{width:100%;max-height:450px;object-fit:contain}figcaption{font-weight:600}
 @media (max-width:650px){main{margin:0;padding:5%}body{font-size:14px}td,th{padding:8px 5px}}
@@ -149,12 +159,14 @@ class Document:
         self.h.append(f"<{tag}>" + "".join(f"<li>{html(t)}</li>" for t in lines) + f"</{tag}>")
         self.m.append("\n".join(("1. " if ordered else "- ") + md(t) for t in lines))
 
-    def table(self, columns, rows):
+    def table(self, columns, rows, *, readings=False):
         def row(cells, t="td"):
             return "<tr>" + "".join(f"<{t}>{html(v)}</{t}>" for v in cells) + "</tr>"
 
+        wrapper = '<div class="scroll readings" tabindex="0">' if readings else '<div class="scroll">'
         self.h.append(
-            '<div class="scroll"><table><thead>'
+            wrapper
+            + "<table><thead>"
             + row(columns, "th")
             + "</thead><tbody>"
             + "".join(row(r) for r in rows)
@@ -342,6 +354,75 @@ def solvation_details(doc, result, files):
             links[stem + suffix] = name + what
     paths = {f["path"] for f in files}
     doc.links([(prefix + key, text) for key, text in links.items() if prefix + key in paths])
+
+
+def measurement_table(doc, result, files):
+    kinds = {"distance": "距离", "angle": "夹角", "dihedral": "有符号二面角"}
+    rows = result["measurements"]
+    n = result["frame_count"]
+    doc.line("指定原子的逐帧几何测量", "h3")
+    doc.line(
+        f"按原始 XYZ 的原子顺序和输入帧号测量，共 {n} 帧，编号均从 1 开始。"
+        "几何接近不足以判定氢键。帧号不代表时间，无法据此推断自由能或速率。",
+        "aside",
+    )
+    summary = []
+    for i, item in enumerate(rows, 1):
+        if not item["valid_count"]:
+            span = "全未定义"
+        elif item["kind"] == "dihedral":
+            span = "不作线性统计"
+        elif item["valid_count"] == 1:
+            span = "仅一帧有效"
+        elif item["minimum"] == item["maximum"]:
+            span = f"{item['minimum']:.6g}（恒定）"
+        else:
+            span = f"{item['minimum']:.6g} 至 {item['maximum']:.6g}"
+        summary.append(
+            [
+                i,
+                item["label"],
+                kinds[item["kind"]],
+                item["unit"],
+                item["valid_count"],
+                item["undefined_count"],
+                span,
+                "—" if item["mean"] is None else f"{item['mean']:.6g}",
+            ]
+        )
+    doc.table(
+        ["项", "原子顺序", "测量", "单位", "有效帧", "未定义帧", "范围", "均值"],
+        summary,
+        readings=True,
+    )
+    if any(m["kind"] == "dihedral" for m in rows):
+        doc.line(
+            "二面角按 ABCD 的顺序取 B→C 为正轴，从 BA 的垂直投影右手旋转到 CD 的垂直投影。"
+            "−180° 与 +180° 等价，跨界跳变不表示实际翻转。"
+        )
+    indices = range(n) if n <= 12 else [*range(4), *range(n - 4, n)]
+    doc.line(
+        ("下表列出全部帧。" if n <= 12 else "下表仅列开头和末尾各 4 帧，完整序列见 CSV。")
+        + "距离与夹角只对有效帧等权统计。未定义值在 CSV 中留空，defined 为 0。",
+        "small",
+    )
+    doc.table(
+        ["帧", *(f"第 {i} 项 / {m['unit']}" for i, m in enumerate(rows, 1))],
+        [
+            [i + 1, *("未定义" if m["series"][i] is None else f"{m['series'][i]:.6g}" for m in rows)]
+            for i in indices
+        ],
+        readings=True,
+    )
+    sid = result["system_id"]
+    prefix = f"results/{result['run_id']}/trajectory/"
+    paths = {f["path"] for f in files}
+    links = {
+        prefix + measurements.table_name(sid): "逐帧测量 CSV",
+        prefix + "trajectory.xyz": "原始多帧 XYZ",
+        f"structures/{sid}/{sid}-atoms.csv": "体系原子编号表",
+    }
+    doc.links([(path, label) for path, label in links.items() if path in paths])
 
 
 def batch_table(doc, result, files):
@@ -606,6 +687,7 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             "标记为外部对照的图表按日志原方法与基组生成，不计作所选方案的结果。下方文献仅对应所选方案。",
             "aside",
         )
+    measured_runs = set()
     for i, result in enumerate(p["results"], 1):
         origin = RUN_NAMES[result["source"]]
         if result["source"] == "import":
@@ -634,9 +716,15 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=()):
             relaxation_details(doc, result, p["files"])
         elif result["source"] == "xtb-frequencies":
             frequency_details(doc, result, p["files"])
+        elif result["source"] == "trajectory" and result.get("measurements"):
+            measurement_table(doc, result, p["files"])
+            measured_runs.add(result["run_id"])
+            for fig in p["figures"]:
+                if fig.get("run_id") == result["run_id"]:
+                    doc.figure(fig)
         doc.items(result.get("warnings", []))
     for fig in p["figures"]:
-        if fig["scope"] != "structure":
+        if fig["scope"] != "structure" and fig["run_id"] not in measured_runs:
             doc.line("关联记录 " + fig["run_id"], "small")
             doc.figure(fig)
     doc.line("04　文献与分区证据", "h2")
@@ -739,6 +827,7 @@ def snapshot(p, refs, time):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
+    measurements.verify(store, p, plan)
     for row in p["results"]:
         if solvation.ENGINE in (plan["id"], row.get("source"), row.get("plan_id"), row.get("engine")):
             solvation.verified(store, p, row)
@@ -817,6 +906,10 @@ def make_archive(store, p):
                     "candidate_count": data["candidate_count"],
                     "search_count": len(p.get("search_history", [])),
                     "result_count": len(p["results"]),
+                    "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
+                    "trajectory_measurement_count": sum(
+                        len(r.get("measurements", [])) for r in p["results"]
+                    ),
                     "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_distance_count": sum(

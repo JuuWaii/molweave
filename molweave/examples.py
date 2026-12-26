@@ -223,4 +223,5 @@ TRAJECTORY = {
     "description": "与水二聚体示例配套，手动平移第二个水分子。只演示帧统计，未进行分子动力学计算。",
     "system_id": "s1",
     "text": illustrative_frames(),
+    "measurements": [{"atoms": [1, 4]}, {"atoms": [2, 1, 3]}, {"atoms": [3, 1, 4, 5]}],
 }
