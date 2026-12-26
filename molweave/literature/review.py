@@ -144,6 +144,19 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         raise ValueError("请具体说明文中方法、基组及其与所选方案的关联和差异")
     if plan["id"].startswith("clarify-"):
         raise ValueError("请先明确研究目标并选择分析方案")
+    if plan["id"] == "li-cp-pbe0-svp":
+        if "builtin" in reference.get("sources", []):
+            raise ValueError("内置方法参照未覆盖所需分片和反平衡步骤，不能升级为严格证据")
+        if (
+            review.get("li_counterpoise") is not True
+            or method.upper() != "RKS PBE0"
+            or basis.lower() != "def2-svp"
+        ):
+            raise ValueError(
+                "须核实 Li⁺ 与中性配体整体的气相固定几何反平衡校正，方法填 RKS PBE0，基组填 def2-SVP"
+            )
+    elif review.get("li_counterpoise"):
+        raise ValueError("单锂反平衡声明与当前方案不符")
     if plan["id"] == "li-pbe0-svp":
         if "builtin" in reference.get("sources", []):
             raise ValueError("内置对照方法不支持单锂簇步骤，不能改列为严格证据")
@@ -192,6 +205,11 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
     if plan["id"] == "li-pbe0-svp":
         updated["user_review"]["li_gas_single_point"] = True
         relevance = "用户确认单锂含氧簇气相整簇固定几何单点。" + relevance
+    if plan["id"] == "li-cp-pbe0-svp":
+        updated["user_review"]["li_counterpoise"] = True
+        relevance = (
+            "用户确认气相 Li⁺ 与中性配体整体的单重态固定几何反平衡步骤。差分密度须另核。" + relevance
+        )
     updated.update(
         coverage="user_review",
         method_verified=True,

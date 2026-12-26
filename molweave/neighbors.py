@@ -178,7 +178,8 @@ def _source(store, p, plan, q):
         and event["plan_id"] == row["plan_id"] == q.plan_id
         and not row.get("comparison")
         and not row.get("association")
-        and plan["id"] not in {"xtb-alpb", "li-pbe0-svp", "macro-shape", "macro-ensemble"}
+        and plan["id"]
+        not in {"xtb-alpb", "li-pbe0-svp", "li-cp-pbe0-svp", "macro-shape", "macro-ensemble"}
         and sid in plan["system_ids"]
         and re.fullmatch(r"\d{1,4}\.\d{1,4}\.\d{1,4}", p["version"], re.ASCII)
     )

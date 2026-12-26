@@ -59,6 +59,7 @@ from .models import (
     ImportLog,
     ImportPreview,
     ImportTable,
+    LithiumCPRun,
     LithiumRun,
     Lookup,
     NewProject,
@@ -162,6 +163,17 @@ def guard(req, token):
             return error(413, term_helper.INVALID)
         if trace and int(length) > reference_trace.MAX_BYTES:
             return error(413, reference_trace.INVALID)
+        if req.url.path.endswith(lithium.CP_ROUTES):
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, lithium.BAD_REQUEST)
+            if int(length) > 4096:
+                return error(413, lithium.BAD_REQUEST)
         if req.url.path.endswith(difference.ACTION):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, difference.INVALID)
@@ -370,7 +382,7 @@ def create_app(home=None):
     @app.post(route + "/select")
     def select(pid: str, request: Selection):
         with jobs.writing(pid) as p:
-            if p["selected_plan_id"] == lithium.PLAN == request.plan_id:
+            if p["selected_plan_id"] == request.plan_id and request.plan_id in lithium.PLANS:
                 lithium.verify_project(store, p)
             return public_project(workflow.select(store, p, request, previews=previews))
 
@@ -481,6 +493,21 @@ def create_app(home=None):
     def lithium_run(pid: str, request: LithiumRun):
         return jobs.submit(pid, request, previews=previews)
 
+    def issue_cp(pid, request):
+        p = store.load(pid)
+        single = lithium.prepare(store, p, request, expected=lithium.CP)
+        return previews.issue(lithium.CP, p, single.view)
+
+    @app.post(route + lithium.CP_ROUTES[0])
+    async def lithium_cp_preview(pid: str, request: Request):
+        query = lithium.cp_request(await request.body(), PlanChoice)
+        return await run_in_threadpool(issue_cp, pid, query)
+
+    @app.post(route + lithium.CP_ROUTES[1])
+    async def lithium_cp_run(pid: str, request: Request):
+        query = lithium.cp_request(await request.body(), LithiumCPRun)
+        return await run_in_threadpool(jobs.submit, pid, query, previews=previews)
+
     @app.post(route + "/xtb/alpb/preview")
     def alpb_preview(pid: str, request: AlpbPreview):
         p = store.load(pid)
@@ -524,6 +551,8 @@ def create_app(home=None):
     def artifact(pid: str, fid: str):
         p = store.load(pid)
         item = workflow.find(p["files"], check_id(fid))
+        if p["selected_plan_id"] == lithium.CP:
+            lithium.verify_project(store, p)
         if match := re.match(r"results/([a-f0-9]{12})/", item["path"]):
             # Look up by the immutable scope of the artifact, even if its run tag was removed.
             difference.verify(store, p, run_id=match[1])

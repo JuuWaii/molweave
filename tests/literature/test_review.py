@@ -217,3 +217,61 @@ def test_lithium_step_needs_separate_attestation_and_exact_level(monkeypatch):
             ),
             as_of=TODAY,
         )
+
+
+def test_li_cp_requires_own_attestation_and_proof_after_rank_changes(monkeypatch):
+    plan = {
+        "id": "li-cp-pbe0-svp",
+        "method": "PBE0",
+        "basis": "def2-SVP",
+        "keywords": ["counterpoise correction"],
+    }
+    methods = search_literature({}, plan, online=False, as_of=TODAY)
+    assert methods and all(
+        r["coverage"] == "candidate" and not r["verified"] and "未核实" in r["relevance"]
+        for r in methods
+    )
+    tables = {"jcr": import_rankings(TABLE, scheme="jcr"), "cas": []}
+    item = dict(candidate(monkeypatch), plan_id=plan["id"])
+    body = dict(
+        evidence(item), plan_id=plan["id"], method="RKS PBE0", basis="def2-SVP", li_counterpoise=True
+    )
+    for bad in (
+        {"li_counterpoise": False},
+        {"li_gas_single_point": True},
+        {"method": "PBE0"},
+        {"basis": "def2-TZVP"},
+    ):
+        with pytest.raises(ValueError):
+            review_reference(item, plan, body | bad, as_of=TODAY)
+    with pytest.raises(ValueError, match="内置"):
+        r = methods[0]
+        review_reference(
+            r,
+            plan,
+            dict(body, doi=r["doi"], reference_id=r["id"], source_url="https://doi.org/" + r["doi"]),
+            as_of=TODAY,
+        )
+    checked = review_reference(item, plan, body, as_of=TODAY)
+    assert checked["method_verified"] and not checked["verified"]
+    assert "差分密度须另核" in checked["relevance"]
+    (accepted,) = apply_rankings([checked], tables, as_of=TODAY)
+    assert accepted["verified"] and accepted["eligible"] == {"jcr": True, "cas": False}
+    for edit in (
+        {"li_counterpoise": 1},
+        {"confirmed": False},
+        {"reference_id": "wrong"},
+        {"doi": "10.5555/wrong"},
+        {"plan_id": "li-pbe0-svp"},
+        {"method": "RKS B3LYP"},
+        {"li_gas_single_point": True},
+    ):
+        changed = deepcopy(accepted)
+        changed["user_review"].update(edit)
+        (rejected,) = apply_rankings([changed], tables, as_of=TODAY)
+        assert not (
+            rejected["verified"] or rejected["method_verified"] or any(rejected["eligible"].values())
+        )
+    other = dict(candidate(monkeypatch))
+    with pytest.raises(ValueError, match="单锂反平衡"):
+        review_reference(other, PLAN, dict(evidence(other), li_counterpoise=True), as_of=TODAY)

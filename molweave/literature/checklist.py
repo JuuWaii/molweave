@@ -8,6 +8,7 @@ from datetime import date
 
 from .journal import journal_code
 from .online import doi_key
+from .rankings import confirms_li_cp
 from .records import LABELS, TYPES, ordinary_only
 from .search import window_start
 
@@ -80,6 +81,11 @@ _ISSUES = {
         "common",
         "单锂簇气相单点未核实",
         "需另核单锂含氧簇气相整簇固定几何 RKS PBE0 / def2-SVP 单点，内置方法参照不能替代。",
+    ),
+    "li_cp_gate": (
+        "common",
+        "单锂反平衡未核实",
+        "需核实气相 Li⁺ 与中性配体整体的 RKS PBE0 / def2-SVP 反平衡校正。差分电子密度仍须另核。",
     ),
     "strict_gate": ("common", "未通过方案严格核验", "请返回原条目查看方案限定及完整证据，重新核对。"),
 }
@@ -204,6 +210,8 @@ def _issues(row, ref, saved, start, end):
         or row["cited_basis"].lower() != "def2-svp"
     ):
         yield "plan_gate"
+    if ref.get("plan_id") == "li-cp-pbe0-svp" and not confirms_li_cp(ref):
+        yield "li_cp_gate"
     if not journal:
         return
     if row["scie_evidence"].startswith("刊名与已知 ISSN 不一致"):

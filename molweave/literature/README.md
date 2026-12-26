@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.23.0，兼容 0.1–0.22.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.24.0，兼容 0.1–0.23.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 文献核对清单
 
@@ -19,11 +19,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.23.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.24.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.23.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.24.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.23.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.24.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -35,6 +35,10 @@
 | `CITATION.cff` | 采用 [CFF 1.2.0](https://citation-file-format.github.io/1.2.0/schema.json)，作者为一个团队实体。用 `license-url` 指向[自定义许可](https://github.com/JuuWaii/molweave/blob/main/LICENSE) |
 
 不同导入过滤器的版本字段映射可能不同，RIS 与 ENW 在备注中也保留版本。未填写软件 DOI、机构或发布日期，备注中的版权年份不代表发布日期。
+
+## Li⁺ 与中性配体两片段反平衡
+
+`li-cp-pbe0-svp` 单独查询 PBE0、def2-SVP 与反平衡等，内置相关论文仅作候选。愿意核对原文时，需逐条确认 gas-phase Li⁺ 与中性配体整体均为单重态、固定几何下以 RKS PBE0/def2-SVP 做两片段反平衡校正，提交 `li_counterpoise=true`，说明原文定位与差异。该项不证明差分密度步骤，不接受整簇单点的声明替代。手动核实仍需滚动时间窗、SCIE 与相应分区独立满足条件。
 
 ## 单锂簇方法证据
 
@@ -111,7 +115,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 ## 离线复用多篇追溯清单
 
-浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0 与 0.23.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
+浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0 与 0.24.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
 
 ## 从一篇论文追溯它引用的文献
 

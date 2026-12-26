@@ -235,6 +235,10 @@ class LithiumRun(PlanChoice):
     consent: bool
 
 
+class LithiumCPRun(LithiumRun):
+    confirm_fragments: bool
+
+
 class AlpbPreview(PlanChoice):
     solvent: str = Field(min_length=1, max_length=24, pattern="^[a-z]+$")
 
@@ -442,6 +446,7 @@ class ReuseSave(ReusePreview):
 
 class ArticleReview(ReviewKey):
     li_gas_single_point: bool = False
+    li_counterpoise: bool = False
     doi: str = Field(min_length=1, max_length=256)
     source_url: str = Field(min_length=1, max_length=2048)
     method: str = Field(min_length=1, max_length=500)

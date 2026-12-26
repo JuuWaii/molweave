@@ -24,6 +24,8 @@ from . import (
     trajectory_batch,
     visual,
 )
+from .chemistry import li_cp
+from .literature.rankings import confirms_li_cp
 from .models import Molecule, NewProject, References
 from .storage import Conflict, Forbidden, Missing, encode, safe_path, timestamp, uid
 
@@ -101,8 +103,17 @@ def create(store, data):
         p["structures"].append(structure)
         p["warnings"].extend(structure.get("warnings", []))
     p["plans"] = chemistry.propose_plans(p)
-    # Additional single point only. Preserve the original ranking and legacy plan limits.
+    # Preserve the ordinary ranking unless a two-fragment goal was explicitly requested.
     if len(p["structures"]) == 1 and any(a.get("element") == "Li" for a in p["structures"][0]["atoms"]):
+        try:
+            cp = chemistry.li_cp_plan(p)
+        except ValueError as exc:
+            p["li_cp_reason"] = str(exc)
+        else:
+            if li_cp.requested(p["direction"]):
+                p["plans"].insert(0, cp)
+            else:
+                p["plans"].append(cp)
         try:
             p["plans"].append(chemistry.li_pbe0_plan(p))
         except ValueError as exc:
@@ -224,9 +235,9 @@ def select(store, p, request, *, previews=None):
     )
     with store.transaction(p) as bundle:
         if plan["ready"]:
-            if plan["id"] == lithium.PLAN:
+            if plan["id"] in lithium.PLANS:
                 bundle.collect(
-                    f"inputs/{lithium.PLAN}", "plan", lambda out: lithium.write_input(p, plan, out)
+                    f"inputs/{plan['id']}", "plan", lambda out: lithium.write_input(p, plan, out)
                 )
             elif plan["id"] == "xtb-alpb":
                 bundle.collect(
@@ -418,8 +429,8 @@ def assistant_preview(p, request, *, store=None):
     current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
     if request.run_id is None:
         return assistant.preview(current, plan, include_system=request.include_system)
-    if plan["id"] == lithium.PLAN:
-        raise Conflict("单锂簇单点尚未开放 AI 结果解读，请核对本机原始记录与报告")
+    if plan["id"] in lithium.PLANS:
+        raise Conflict("单锂簇计算尚未开放 AI 结果解读，请核对本机原始记录与报告")
     results = [r for r in p["results"] if r.get("run_id") == request.run_id]
     if len(results) != 1:
         raise Conflict("请重新选择本项目中可核对的单次计算记录")
@@ -613,6 +624,7 @@ def matching_references(p, selection=None):
                     or "builtin" in ref.get("sources", [])
                 )
             )
+            or (p["selected_plan_id"] == lithium.CP and not confirms_li_cp(ref))
             or ref.get("verified") is not True
             or ref["eligible"][scheme] is not True
             or not matches
@@ -751,8 +763,8 @@ def validate_comparison(p, plan, result):
 
 def _import_plan(p):
     plan = selected(p)
-    if plan["id"] == lithium.PLAN:
-        raise Conflict("单锂簇方案仅接受本机 PySCF 单点，请在其他方案导入外部文件")
+    if plan["id"] in lithium.PLANS:
+        raise Conflict("单锂簇方案仅接受本机 PySCF 作业，请在其他方案导入外部文件")
     if plan["id"] == "xtb-alpb":
         raise Conflict("溶剂对照只接受本方案的配对单点，请在其他方案下导入外部文件")
     return plan
@@ -890,7 +902,7 @@ def authorize(p, request):
         raise Conflict("当前方案已变更，请刷新并重新确认")
     if not plan["ready"] or (
         engine not in {"vmd", "pymol"}
-        and (plan["id"] in {"xtb-alpb", lithium.PLAN} or engine not in plan["engines"])
+        and (plan["id"] in {"xtb-alpb", *lithium.PLANS} or engine not in plan["engines"])
     ):
         raise Conflict("计划条件尚未满足，或此引擎与所选方案不匹配")
     if not capabilities()[engine]["available"]:

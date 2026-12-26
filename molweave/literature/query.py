@@ -470,6 +470,10 @@ def build_preview(
         warnings.append(
             "请逐篇核对单锂含氧簇的气相 RKS 单点与基组。相同方法用于其他体系仅可作为阅读候选。"
         )
+    if plan.get("id") == "li-cp-pbe0-svp":
+        warnings.append(
+            "请核实气相 Li⁺ 与中性配体整体的固定几何反平衡校正。仅有 PBE0 单点或不同分片的论文不足以支持这一步。"
+        )
     if known_method == "ETKDGv3 + MMFF94s":
         known_method = "ETKDGv3"
     if terms is None:
@@ -478,6 +482,14 @@ def build_preview(
             suggested = _unique([*systems[:3], "ALPB", known_method, solvent, "implicit solvation"])
         if plan.get("id") == "li-pbe0-svp":
             suggested = ["lithium ion", "gas phase", "single point energy", "PBE0", "def2-SVP"]
+        if plan.get("id") == "li-cp-pbe0-svp":
+            suggested = [
+                "lithium ion",
+                "counterpoise correction",
+                "interaction energy",
+                "PBE0",
+                "def2-SVP",
+            ]
         if known_method == "HSE06" or "defect" in topics:
             focus = [
                 *defect_terms,

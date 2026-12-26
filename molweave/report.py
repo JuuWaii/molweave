@@ -326,10 +326,15 @@ def difference_details(doc, result):
                 "aside",
             )
         return
+    fragment_state = (
+        "A 为 Li⁺，B 为其余全部中性配体，两者均为单重态。"
+        if result.get("plan_id") == lithium.CP
+        else "每片水为中性单重态。"
+    )
     doc.line("固定几何差分电子密度", "h4")
     doc.line(
         f"Δρ = ρ全簇 − Σρ片段。复用本次 system 和 {info['fragment_count']} 个 ghost_i 的收敛密度矩阵。"
-        "每片水为中性单重态，保留全簇原子位置与基函数。双精度矩阵相减后在同一网格取样。"
+        f"{fragment_state}保留全簇原子位置与基函数。双精度矩阵相减后在同一网格取样。"
         "正值表示相对片段之和电子密度增加，负值表示减少，单位 e/bohr³。"
     )
     doc.table(
@@ -356,6 +361,47 @@ def difference_details(doc, result):
             (fields + "difference.csv", "推荐截面数值"),
             (fields + "difference.svg", "矢量图"),
             (fields + "difference.vmd", "VMD 双等值面脚本"),
+        ]
+    )
+
+
+def lithium_cp_details(doc, r, files):
+    prefix = f"results/{r['run_id']}"
+    doc.line("Li⁺ 与中性配体整体 · 冻结相互作用", "h4")
+    if r["status"] == "success":
+        doc.line(
+            f"PySCF {r['versions']['pyscf']}，5 次 RKS 均收敛。A 为 Li⁺，B 包括其余全部原子。"
+            "带 ghost 的单点在另一片段的位置保留基函数，不放该片段的核或电子。"
+        )
+        doc.table(
+            ["单点", "基函数位置", "电荷", "多重度", "电子数", "能量 / Eh"],
+            [
+                [s["label"], on, s["charge"], s["multiplicity"], s["electrons"], repr(s["energy_eh"])]
+                for s, on in zip(r["steps"], ("AB", "A", "AB", "B", "AB"), strict=True)
+            ],
+        )
+        doc.line(
+            f"换算用 1 Eh = {r['eh_to_kj_mol']} kJ/mol。未校正为 system − fragment_1 − fragment_2，"
+            f"得 {r['interaction_kj_mol']:+.6f} kJ/mol。CP 值使用 system − ghost_1 − ghost_2，"
+            f"得 {r['interaction_cp_kj_mol']:+.6f} kJ/mol。CP 减未校正为 {r['bsse_kj_mol']:+.6f} kJ/mol。"
+        )
+        doc.line(
+            "负值表示该几何下相对指定参考片段电子能降低。B 中的配体彼此保持在原位置。"
+            "差值不含形变、熵或溶剂效应，不能当作结合自由能、逐个配体的解离能或离子输运证据。",
+            "aside",
+        )
+        doc.links([(prefix + "/fields/s1-difference/cp-energies.csv", "5 次单点的原子、基组与能量")])
+    else:
+        doc.line(
+            "本次未完成五次单点或差分场复核。请核对诊断，不能给出可信的相互作用能或差分图。", "aside"
+        )
+    doc.line("本次输入 SHA-256 · " + r["input_sha256"], "small")
+    doc.links(
+        [
+            (f["path"], f["label"])
+            for f in files
+            if f["path"].startswith(prefix + "/output/")
+            and f["path"].endswith(("snapshot.json", "-result.json", ".out"))
         ]
     )
 
@@ -786,18 +832,31 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
     doc.table(["方法", "基组或表示", "相对成本"], [[plan["method"], plan["basis"], plan["cost"]]])
     doc.line(plan["rationale"])
     doc.items(plan["tradeoffs"])
-    if plan["id"] == lithium.PLAN:
+    if plan["id"] in lithium.PLANS:
+        sources = [("PBE0 杂化泛函", "10.1063/1.478522"), ("def2 基组系列", "10.1039/B508541A")]
+        if plan["id"] == lithium.CP:
+            doc.table(
+                ["拟用片段", "原始序号", "电荷", "多重度", "电子数"],
+                [
+                    [
+                        label,
+                        "、".join(map(str, f["atoms"])),
+                        f["charge"],
+                        f["multiplicity"],
+                        f["electrons"],
+                    ]
+                    for label, f in zip(("A · Li⁺", "B · 其余全部"), plan["cp_fragments"], strict=True)
+                ],
+            )
+            sources.append(("Boys–Bernardi 反平衡校正", "10.1080/00268977000101561"))
         doc.line("方法与基组出处 · 不计入近两年严格文献", "h3")
         doc.entries(
             [
                 (title, "仅说明方法来源，点击 DOI 将联网。", list(article_links({"doi": doi})))
-                for title, doi in (
-                    ("PBE0 杂化泛函", "10.1063/1.478522"),
-                    ("def2 基组系列", "10.1039/B508541A"),
-                )
+                for title, doi in sources
             ]
         )
-        doc.links([(f"inputs/{lithium.PLAN}/{lithium.JOB}", "PySCF 固定几何任务 JSON")])
+        doc.links([(f"inputs/{plan['id']}/{lithium.JOB}", "PySCF 固定几何任务 JSON")])
     doc.line("操作顺序与核验要点", "h3")
     doc.items(plan["steps"], ordered=True)
     if plan["warnings"] or p["warnings"]:
@@ -872,6 +931,8 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
         if plan["id"] == lithium.PLAN:
             lithium_details(doc, result, p["files"])
         elif result["source"] == "pyscf" and plan["id"] in difference.PLANS:
+            if plan["id"] == lithium.CP:
+                lithium_cp_details(doc, result, p["files"])
             difference_details(doc, result)
         elif result["source"] == "xtb-batch":
             batch_table(doc, result, p["files"])

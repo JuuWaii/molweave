@@ -59,7 +59,13 @@ def test_builtin_additive_plan_without_executable(service, monkeypatch):
     c, boot = service
     ex = next(x for x in boot["examples"] if x["name"] == "二甘醇二甲醚与锂离子")
     base, p = choose(c, {k: v for k, v in ex.items() if k != "description"})
-    assert [x["id"] for x in p["plans"]] == ["xtb-gfn2", "cluster-wb97xd", "ion-shell-md", lithium.PLAN]
+    assert [x["id"] for x in p["plans"]] == [
+        "xtb-gfn2",
+        "cluster-wb97xd",
+        "ion-shell-md",
+        lithium.CP,
+        lithium.PLAN,
+    ]
     plan = p["plans"][-1]
     assert plan["task"] == "pyscf-sp" and plan["engines"] == ["pyscf"]
     v, run = preview(c, base)

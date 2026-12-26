@@ -273,6 +273,26 @@ def _matched(rows, ref, scheme, today):
     return result
 
 
+def confirms_li_cp(ref):
+    """A verified whole-cluster single point says nothing about the two-fragment CP step."""
+    review = ref.get("user_review")
+    return (
+        isinstance(review, dict)
+        and review.get("li_counterpoise") is True
+        and review.get("confirmed") is True
+        and not review.get("li_gas_single_point")
+        and review.get("plan_id") == ref.get("plan_id") == "li-cp-pbe0-svp"
+        and review.get("reference_id") == ref.get("id")
+        and review.get("doi") == ref.get("doi")
+        and ref.get("coverage") == "user_review"
+        and "builtin" not in ref.get("sources", [])
+        and ref.get("cited_method") == review.get("method")
+        and str(ref.get("cited_method")).upper() == "RKS PBE0"
+        and ref.get("cited_basis") == review.get("basis")
+        and str(ref.get("cited_basis")).lower() == "def2-svp"
+    )
+
+
 def classify(ref, rankings, today):
     """Set rank fields from independent sources on a fresh reference."""
     public = JOURNALS.get(ref["issn"], {})
@@ -295,6 +315,8 @@ def classify(ref, rankings, today):
         rows = {"jcr": [], "cas": []}
         scie, origin = "", "未确认为期刊论文，不作期刊分区核验"
     ref.update(scie=bool(scie), scie_source=scie, rankings=rows)
+    if ref.get("plan_id") == "li-cp-pbe0-svp" and not confirms_li_cp(ref):
+        ref["method_verified"] = False
     ok = bool(
         scie
         and ref["method_verified"]

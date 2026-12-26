@@ -1,4 +1,4 @@
-"""Local, read-only sections of a verified full-basis water-cluster density difference."""
+"""Local, read-only sections of a verified full-basis counterpoise density difference."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from fastapi import Request
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, compute, difference_plot
+from . import __version__, compute, difference_plot, lithium
 from .attribution import AUTHOR, LICENSE, NAME, SOURCE
 from .models import PlanChoice
 from .storage import Conflict, Missing, encode, safe_path
@@ -24,8 +24,12 @@ from .visual.formats import xyz_text
 ACTION = "/pyscf/difference"
 INVALID = "请选择本项目的 PySCF 差分电子密度记录、截面方向 X/Y/Z 和层号 1–65。"
 MISMATCH = "差分电子密度与本次计算的输入、片段、日志或图表不一致。请核对原件并重新计算。"
-ABSENT = "这次计算没有可复核的差分场。请核对水分片后另行授权运行 PySCF。"
-PLANS = {"hf-sto3g": ("HF", "STO-3G"), "pbe0-svp": ("PBE0", "def2-SVP")}
+ABSENT = "这次计算没有可复核的差分场。请核对方案、分片与电子态后另行授权运行 PySCF。"
+PLANS = {
+    "hf-sto3g": ("HF", "STO-3G"),
+    "pbe0-svp": ("PBE0", "def2-SVP"),
+    lithium.CP: ("PBE0", "def2-SVP"),
+}
 SIZE = 65
 AXES = "xyz"
 _ADDED = ("run_id", "plan_id", "source", "recorded_at")
@@ -60,6 +64,10 @@ def _sha(data):
 def _source(store, p):
     """Check both the full-precision structure and, for coordinate inputs, the submitted bytes."""
     (st,) = p["structures"]
+    if p["selected_plan_id"] == lithium.CP:
+        # A view only. Keep the original system unfragmented and preserve atom order.
+        task = lithium._inputs(store, p)
+        return dict(st, fragments=[f["atoms"] for f in task.view["cp_fragments"]])
     (s,) = p["systems"]
     _require(st["id"] == s["id"] == "s1" and st["format"] == s["format"])
     _require(not st.get("cell") and not st.get("periodic") and not any(st.get("pbc", [])))
@@ -107,8 +115,13 @@ def _atoms(st):
 
 
 def contact(atoms):
-    """Closest cross-fragment H⋯O and the H's own oxygen. No chemical assignment."""
+    """Nearest Li/O pair or a cross-fragment H/O pair plus the H fragment oxygen."""
     oxygens = [a for a in atoms if a["element"] == "O"]
+    if ions := [a for a in atoms if a["element"] == "Li"]:
+        (li,) = ions
+        return li, min(
+            oxygens, key=lambda o: (math.dist(li["xyz_angstrom"], o["xyz_angstrom"]), o["index"])
+        )
     _, h, o = min(
         (
             (math.dist(h["xyz_angstrom"], o["xyz_angstrom"]), h, o)
@@ -139,7 +152,7 @@ def _section(r, st, field, axis=None, index=None):
     _require(np.all(xyz >= origin) and np.all(xyz <= origin + (SIZE - 1) * step))
     sites = np.array([a["xyz_angstrom"] for a in contact(atoms)])
     if axis is None:
-        # Prefer the plane showing all atoms when several planes contain the same O⋯H⋯O triad.
+        # Prefer the plane showing all atoms for tied contact spreads.
         normal = min(range(3), key=lambda i: (np.ptp(sites[:, i]), np.ptp(xyz[:, i]), -i))
         axis = AXES[normal]
     normal = AXES.index(axis)
@@ -158,6 +171,7 @@ def _section(r, st, field, axis=None, index=None):
         }
 
     return {
+        **({"cp_fragments": r["cp_fragments"]} if r["plan_id"] == lithium.CP else {}),
         **{k: r[k] for k in ("plan_id", "run_id", "system_id", "method", "basis", "input_sha256")},
         **{k: info[k] for k in ("grid", "fragment_count", "trace_delta", "unit", "cube_sha256")},
         "axis": axis,
@@ -213,6 +227,16 @@ def _record(p, rid):
         result["system_id"] == "s1" and result["status"] == "success" and not result.get("comparison")
     )
     _require(event["statuses"] == ["success"] and "density_difference" in result)
+    if plan["id"] == lithium.CP:
+        _require(
+            event["recorded_at"] == result["recorded_at"]
+            and event["input_sha256"] == result["input_sha256"]
+        )
+        _require(
+            encode(plan["cp_fragments"])
+            == encode(result["cp_fragments"])
+            == encode(event["confirmed_fragments"])
+        )
     return result, event, plan
 
 
@@ -282,6 +306,10 @@ def _field(store, p, r, plan, items, *, bundle=None):
         ("-difference.json", info["evidence_sha256"]),
     ):
         _require(_sha(outputs["s1-pyscf" + suffix]) == expected)
+    if plan["id"] == lithium.CP:
+        single = lithium._inputs(store, p)
+        _require(outputs.pop("snapshot.json") == lithium._snapshot(single, r["run_id"]))
+        _require(r["input_sha256"] == single.view["input_sha256"])
     return compute.verify_density_difference(p, plan, system_id=r["system_id"], files=outputs)
 
 
