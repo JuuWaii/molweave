@@ -170,7 +170,7 @@ def guard(req, token):
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
         if grid_upload:
             if headers.getlist("content-type") != ["application/zip"]:
-                return error(415, "请选择 MolWeave 导出的原始网格结果 ZIP。")
+                return error(415, "请选择 MolWeave 导出的原始 CP2K 实验结果 ZIP。")
         elif headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
             return error(415, "仅接受 JSON 请求")
         if "transfer-encoding" in headers or "content-encoding" in headers:
@@ -266,8 +266,9 @@ def guard(req, token):
             if req.scope["query_string"] or "authorization" in headers or "x-api-key" in headers:
                 return error(422, grid.INVALID)
             if grid_upload:
-                if int(length) > grid.UPLOAD_LIMIT:
-                    return error(413, "网格结果 ZIP 上限为 48 MiB。")
+                limit = grid.upload_limit(req.url.path)
+                if int(length) > limit:
+                    return error(413, f"本实验结果 ZIP 上限为 {limit // 1024**2} MiB。")
                 return None
             if int(length) > 4096:
                 return error(413, grid.INVALID)

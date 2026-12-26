@@ -8,7 +8,7 @@ from hashlib import sha256
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from . import __version__
+from . import __version__, volume, volume_report
 from .attribution import ATTRIBUTION, notices, software_files
 from .storage import Conflict, encode, safe_path
 
@@ -23,7 +23,11 @@ KPOINT_MEMBER = re.compile(
     r"(?:[abc]/(?:input\.inp|output\.out|stderr\.txt|forces\.csv)|"
     r"kpoints\.json|(?:points|comparisons|force-deltas)\.csv)"
 )
-DAMAGED = "网格实验原件、参数或记录无法一致核验。已停用对照与下载，请检查原项目或重新预览。"
+VOLUME_MEMBER = re.compile(
+    r"(?:[a-g]/(?:input\.inp|output\.out|stderr\.txt|forces\.csv)|"
+    r"volume\.(?:json|svg)|points\.csv)"
+)
+DAMAGED = "CP2K 实验原件、参数或记录无法一致核验。已停用对照与下载，请检查原项目或重新预览。"
 
 
 def digest(raw):
@@ -36,16 +40,23 @@ def require(condition):
 
 
 def member_pattern(source):
+    if source.get("experiment") == "volume":
+        return VOLUME_MEMBER
     return KPOINT_MEMBER if source.get("experiment") == "kpoints" else MEMBER
 
 
 def capture(folder, decks):
     """Take a bounded snapshot. Do not follow files that were not part of this experiment."""
     data = {}
-    require(set(decks) in (set("abc"), set("abcd")))
-    kpoints = set(decks) == set("abc")
-    member = KPOINT_MEMBER if kpoints else MEMBER
-    remaining = MAX_SIZE - 65536
+    scopes = {
+        frozenset("abc"): "kpoints",
+        frozenset("abcd"): "grid",
+        frozenset(volume.RATIOS): "volume",
+    }
+    require(frozenset(decks) in scopes)
+    scope = scopes[frozenset(decks)]
+    member = member_pattern({"experiment": scope})
+    remaining = (volume.LIMIT if scope == "volume" else MAX_SIZE) - 65536
     for directory in ("", *decks):
         root = safe_path(folder, directory, regular=False) if directory else folder
         for item in root.iterdir():
@@ -56,7 +67,10 @@ def capture(folder, decks):
             require(member.fullmatch(name) and len(data) < MAX_COUNT - 1)
             path = safe_path(folder, name)
             size = path.stat().st_size
-            require(0 <= size <= min(remaining, 10 * 1024**2))
+            limit = 10 * 1024**2
+            if scope == "volume" and item.name != "output.out":
+                limit = 1024**2 if item.name == "stderr.txt" else 256 * 1024
+            require(0 <= size <= min(remaining, limit))
             with path.open("rb") as stream:
                 raw = stream.read(size + 1)
             require(len(raw) == size)
@@ -64,7 +78,7 @@ def capture(folder, decks):
             data[name] = raw
     for key, deck in decks.items():
         require(data.get(f"{key}/input.inp") == deck)
-    require({"kpoints.json" if kpoints else "grid.json", "points.csv"} <= data.keys())
+    require({scope + ".json", "points.csv"} <= data.keys())
     return data
 
 
@@ -136,6 +150,8 @@ def _force_tables(data, points):
 
 
 def _instructions(source, summary, version, data):
+    if source.get("experiment") == "volume":
+        return volume_report.instructions(source, summary, version)
     origin = summary and summary.get("origin")
     heading = "外部导入的一致性复核" if origin else "实验记录" if summary else "四点输入，未执行"
     kpoints = source.get("experiment") == "kpoints"
@@ -375,7 +391,7 @@ def members(source, data, summary, provenance, *, version=__version__):
     """Rebuild even the non-scientific attachments, including the previous release's credits."""
     software = software_files()
     if version != __version__:
-        # Both supported releases use the same credits and one versioned BibTeX key.
+        # Supported releases use the same credits and one versioned BibTeX key.
         software = {
             k: v.replace(__version__.encode(), version.encode()).replace(
                 __version__.replace(".", "_").encode(), version.replace(".", "_").encode()
@@ -388,13 +404,16 @@ def members(source, data, summary, provenance, *, version=__version__):
         **{f"software/{k}": v for k, v in software.items()},
         "README.md": _instructions(source, summary, version, data),
     }
-    prefix = "cp2k-kpoints-" if source.get("experiment") == "kpoints" else "cp2k-grid-"
+    prefix = "cp2k-" + source.get("experiment", "grid") + "-"
     kind = prefix + "inputs"
     if summary is not None:
         kind = prefix + ("review" if "origin" in summary else "results")
         files["summary.json"] = encode(summary)
         if summary["status"] == "success":
-            files["comparison.svg"] = _figure(source, summary, version)
+            if source.get("experiment") == "volume":
+                files["report.html"] = volume_report.html(source, summary, version)
+            else:
+                files["comparison.svg"] = _figure(source, summary, version)
     files["manifest.json"] = encode(
         {
             "schema_version": 1,
@@ -419,8 +438,12 @@ def checksums(files):
 def archive(source, data, summary=None, provenance=None):
     """Never include private project JSON, paths, previews or unrelated single-point files."""
     files = members(source, data, summary, provenance)
+    if source.get("experiment") == "volume" and sum(map(len, files.values())) > volume.LIMIT:
+        raise Conflict("体积扫描包超过 80 MiB 上限。")
     output = io.BytesIO()
     with ZipFile(output, "w") as z:
         for name, raw in sorted(files.items()):
             z.writestr(ZipInfo(name), raw, compress_type=ZIP_DEFLATED)
+    if source.get("experiment") == "volume" and output.tell() > volume.LIMIT:
+        raise Conflict("体积扫描包超过 80 MiB 上限。")
     return output.getvalue()

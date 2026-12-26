@@ -94,6 +94,7 @@ class Context:
     pre_v08: bool = False
     solvent_input: str = ""
     grid_experiment: bool = False
+    volume_experiment: bool = False
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -302,6 +303,9 @@ def context(project: dict) -> Context:
         "水溶液|水相中|溶液中|溶剂中|aqueous|in solution", query, re.IGNORECASE
     ):
         blocks.append("方向指定了溶液环境，请在溶剂栏明确介质，不能直接作为气相单点。")
+    release = (
+        tuple(map(int, version)) if len(version) == 2 and all(v.isdecimal() for v in version) else ()
+    )
     return Context(
         systems,
         query,
@@ -316,8 +320,6 @@ def context(project: dict) -> Context:
         pre_v07,
         pre_v08,
         value,
-        version[0].isdigit()
-        and len(version) == 2
-        and version[1].isdigit()
-        and tuple(map(int, version)) >= (0, 19),
+        release >= (0, 19),
+        release >= (0, 36),
     )

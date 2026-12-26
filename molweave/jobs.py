@@ -47,8 +47,9 @@ class Jobs:
                 or query.scope != batch.query.scope
                 or not batch.cancel()
             ):
-                raise Conflict("未找到此项目可取消的网格任务，或已进入最终核验。")
-            item["message"] = "正在取消网格实验，等待清理并保存可核验的诊断"
+                raise Conflict("未找到此项目可取消的 CP2K 批次，或已进入最终核验。")
+            label = "体积扫描" if query.scope == "volume" else "网格实验"
+            item["message"] = f"正在取消{label}，等待清理并保存可核验的诊断"
             return item.copy()
 
     def cancel_conformer(self, pid, query):
@@ -167,7 +168,8 @@ class Jobs:
                 message = f"构象复算{reason}。已保存诊断，不提供相对能或排序。"
             elif isinstance(request, grid.Experiment):
                 reason = "已取消" if request.stop.is_set() else "未完整成功"
-                message = f"网格实验{reason}，请在计算页核对本批次的诊断。"
+                label = "体积扫描" if request.query.scope == "volume" else "网格实验"
+                message = f"{label}{reason}，请在计算页核对本批次的诊断。"
             elif isinstance(request, solvation.Pair):
                 message = "配对未完整收敛。已保存单点诊断，不提供两侧差值。"
             elif isinstance(request, relaxation.Relaxation):

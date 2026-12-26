@@ -143,7 +143,7 @@ def selection_preview(p, request):
         "curated": len(p.get("curated", [])),
     }
     # Earlier projects may contain retrieved articles without a separate search history.
-    for name in ("grid_runs", "kpoint_runs", "conformer_batches", "gaussian_batches"):
+    for name in ("grid_runs", "kpoint_runs", "volume_runs", "conformer_batches", "gaussian_batches"):
         if p.get(name):
             counts[name] = len(p[name])
     external = any(
@@ -163,6 +163,8 @@ def selection_preview(p, request):
             warnings.append("重置会删除 Gaussian 09 外部核对记录和交接文件，请先下载或导出。")
         if p.get("conformer_batches"):
             warnings.append("重置会删除构象复算历史和逐帧文件，请先下载批次或导出报告。")
+        if p.get("volume_runs"):
+            warnings.append("重置会删除七点体积扫描。请先单独下载所需批次，常规报告不含这些文件。")
         if p.get("grid_runs") or p.get("kpoint_runs"):
             warnings.append(
                 "重置将删除当前方案的网格敏感性实验。请先单独下载所需批次，常规报告不含这些文件。"
@@ -223,6 +225,7 @@ def select(store, p, request, *, previews=None):
     p.pop("gaussian_batches", None)
     p.pop("grid_runs", None)
     p.pop("kpoint_runs", None)
+    p.pop("volume_runs", None)
     # Manually curated copies can be costly to recreate. Keep each set local to
     # its original plan and clear the export selection whenever plans change.
     if p.get("curated"):

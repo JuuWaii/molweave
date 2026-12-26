@@ -1,4 +1,4 @@
-"""Isolated CP2K real-space and k-point series. Neither contributes to single-point results."""
+"""Isolated CP2K series. No batch contributes to single-point results."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from pydantic import Field, PrivateAttr
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__, chemistry, grid_files, grid_import, solid, visual, workflow
+from . import volume as volume_scan
 from .chemistry.context import context
 from .chemistry.periodic import cp2k_text, mesh
 from .grid_files import DAMAGED, digest, require
@@ -35,7 +36,8 @@ from .storage import (
     usage,
 )
 
-SCOPES = ("grid", "kpoints")
+INDEX = {"grid": "grid_runs", "kpoints": "kpoint_runs", "volume": "volume_runs"}
+SCOPES = tuple(INDEX)
 UPLOADS = {
     f"/cp2k/{scope}/import/{action}": (scope, action == "save")
     for scope in SCOPES
@@ -46,7 +48,7 @@ UPLOAD_LIMIT = grid_files.MAX_SIZE
 PLANS = ("cp2k-pbe", "cp2k-pbe-d3")
 POINTS = {"a": (500, 60), "b": (650, 60), "c": (500, 80), "d": (650, 80)}
 TIMEOUT = 1200
-INVALID = "网格实验只接受当前方案和对应预览、授权或记录编号。"
+INVALID = "CP2K 实验只接受当前方案和对应预览、授权或记录编号。"
 BAD_SOURCE = "无法核对原始晶胞、原子顺序或已保存的 CP2K 输入。请保留原项目并在新项目中核对重建。"
 TICKET = r"^[A-Za-z0-9_-]{32}$"
 IDENTIFIER = r"^[0-9a-f]{32}$"
@@ -60,6 +62,10 @@ BAD_DATA = (
     IndexError,
     ArithmeticError,
 )
+
+
+def upload_limit(path):
+    return volume_scan.LIMIT if "/cp2k/volume/" in path else UPLOAD_LIMIT
 
 
 class Choice(PlanChoice):
@@ -77,7 +83,7 @@ class Choice(PlanChoice):
 
     @property
     def index(self):
-        return "kpoint_runs" if self.scope == "kpoints" else "grid_runs"
+        return INDEX[self.scope]
 
 
 class Inputs(Choice):
@@ -166,7 +172,9 @@ def _check_kpoints(original, decks, points):
         require(n == 1 and decks[key] == expected.replace(default, line))
 
 
-def _source(store, p, plan, *, kpoints=False):
+def _source(store, p, plan, *, scope="grid"):
+    kpoints = scope == "kpoints"
+    scanning = scope == "volume"
     if (
         plan["id"] not in PLANS
         or not plan["ready"]
@@ -174,7 +182,7 @@ def _source(store, p, plan, *, kpoints=False):
         or len(p["systems"]) != 1
         or len(p["structures"]) != 1
     ):
-        raise Conflict("网格实验只接受一个已就绪的 CP2K PBE 或 PBE-D3 周期晶胞。")
+        raise Conflict("CP2K 实验只接受一个已就绪的 PBE 或 PBE-D3 周期晶胞。")
     s, st = p["systems"][0], p["structures"][0]
     ctx = context(p)
     if (
@@ -194,22 +202,23 @@ def _source(store, p, plan, *, kpoints=False):
         raise Conflict("只支持中性单重态、三维周期的体相 POSCAR 或 CIF。表面、金属与磁性体系不适用。")
     count = len(st["atoms"])
     if not 1 <= count <= 32:
-        raise Conflict("网格实验限 1–32 个原子，较大体系请另评估计算资源。")
+        raise Conflict("CP2K 实验限 1–32 个原子，较大体系请另评估计算资源。")
     # Old plans retain their original wording. Recheck current chemistry eligibility as well.
     current = chemistry.propose_plans({**p, "version": __version__})
-    if not any(q["id"] == plan["id"] and q["ready"] for q in current):
+    canonical = next((q for q in current if q["id"] == plan["id"] and q["ready"]), None)
+    if canonical is None:
         raise Conflict("当前模型不适合此晶胞。请复核周期性、金属性、占据、自旋和数据文件。")
     cell = st["cell"]
     volume = float(np.dot(cell[0], np.cross(cell[1], cell[2])))
     k_mesh = mesh(cell)
+    if scanning or kpoints:
+        require(all(plan[k] == canonical[k] for k in ("method", "basis")))
     if kpoints:
         if not 0 < volume <= 1000:
             raise Conflict("k 点实验限晶胞体积不超过 1000 Å³。")
         points = _meshes(cell)
         require(k_mesh == points[1]["k_mesh"])
-        canonical = next(q for q in current if q["id"] == plan["id"] and q["ready"])
-        require(all(plan[k] == canonical[k] for k in ("method", "basis")))
-    elif not 0 < volume <= 1000 or math.prod(k_mesh) > 512:
+    elif not scanning and (not 0 < volume <= 1000 or math.prod(k_mesh) > 512):
         raise Conflict("四点实验限晶胞体积不超过 1000 Å³ 且初始 k 网格乘积不超过 512。")
     raw = _original(store, p, "structure", f"structures/s1/s1-original.{s['format']}")
     require(raw == s["text"].encode() == st["original"].encode())
@@ -234,7 +243,11 @@ def _source(store, p, plan, *, kpoints=False):
     # Same renderer as write_periodic_inputs. Neither reading the source nor
     # previewing an external archive should create files in the project.
     require(original == cp2k_text(ctx.systems[0], plan["id"] == "cp2k-pbe-d3").encode("ascii"))
-    if kpoints:
+    if scanning:
+        volume, points, expected = volume_scan.prepare(ctx, plan["id"].endswith("-d3"), original)
+        decks = solid.volume_inputs(p, plan)
+        require(decks == expected and decks["d"] == original)
+    elif kpoints:
         decks = solid.kpoint_inputs(p, plan)
         _check_kpoints(original, decks, points)
     else:
@@ -257,8 +270,8 @@ def _source(store, p, plan, *, kpoints=False):
         "max_scf": 120,
         "eps_scf": 1e-7,
         "points": points,
-        **({"experiment": "kpoints"} if kpoints else {}),
-        "timeout": 900 if kpoints else TIMEOUT,
+        **({"experiment": scope} if scope != "grid" else {}),
+        "timeout": volume_scan.TIMEOUT if scanning else 900 if kpoints else TIMEOUT,
         "point_timeout": 300,
         "source_sha256": digest(raw),
         "base_input_sha256": digest(original),
@@ -270,7 +283,7 @@ def _source(store, p, plan, *, kpoints=False):
 def source_for(store, p, query):
     plan = workflow.same_plan(p, query)
     try:
-        return _source(store, p, plan, kpoints=query.scope == "kpoints")
+        return _source(store, p, plan, scope=query.scope)
     except BAD_DATA as exc:
         raise Conflict(BAD_SOURCE) from exc
 
@@ -279,22 +292,30 @@ def preview(store, p, query):
     source, decks = source_for(store, p, query)
     cap = solid.grid_capability(d3=source["d3"])
     budget, count = usage(p)
-    space = budget + grid_files.MAX_SIZE <= MAX_TOTAL and count + grid_files.MAX_COUNT <= MAX_FILES
+    limit = volume_scan.LIMIT if query.scope == "volume" else grid_files.MAX_SIZE
+    space = budget + limit <= MAX_TOTAL and count + grid_files.MAX_COUNT <= MAX_FILES
     view = {
         **source,
         "system_name": p["systems"][0]["name"],
         "ready": cap["available"] and space,
-        "detail": cap["detail"] if space else "项目需预留 48 MiB 和 32 个文件的配额。请在新项目尝试。",
+        "detail": cap["detail"]
+        if space
+        else f"项目需预留 {limit // 1024**2} MiB 和 32 个文件的配额。请在新项目尝试。",
         "warnings": [
             "固定几何、晶胞和 k 网格，假设非磁性且整数占据。请先确认体系不是金属或开壳层。",
             "四点串行计算，每点最多 300 秒，总计最多 1200 秒。失败或取消后停止，不提供整批差值。",
             "高对称结构受力可能接近零。仍需独立检查 k 点、轨道基组和目标能差。",
         ],
     }
-    if query.scope == "kpoints":
+    if query.scope in ("kpoints", "volume"):
+        view["decks"] = {k: v.decode("ascii") for k, v in decks.items()}
+    if query.scope == "volume":
+        if view["ready"]:
+            view["detail"] = "已核对程序和数据文件。确认后才在本机串行执行七个固定几何单点。"
+        view["warnings"] = list(volume_scan.WARNINGS)
+    elif query.scope == "kpoints":
         if cap["available"] and space:
             view["detail"] = "已核对程序和数据文件。确认后才启动 CP2K 三档计算。"
-        view["decks"] = {k: v.decode("ascii") for k, v in decks.items()}
         view["warnings"] = [
             "固定晶胞、几何、CUTOFF 500 Ry 与 REL_CUTOFF 60 Ry。仅适用于三维非磁性整数占据体相，金属和开壳层不适用。",
             "三档串行，每档最多 300 秒，合计 900 秒。失败或取消后停止，整批不提供差值。",
@@ -343,8 +364,15 @@ def authorize(store, p, request, previews):
 
 
 def _verify(store, p, data, fingerprint, source):
-    kpoints = source.get("experiment") == "kpoints"
-    verify = solid.verify_kpoints if kpoints else solid.verify_grid
+    scope = source.get("experiment", "grid")
+    kpoints = scope == "kpoints"
+    verify = (
+        solid.verify_volume
+        if scope == "volume"
+        else solid.verify_kpoints
+        if kpoints
+        else solid.verify_grid
+    )
     # Solid reads only an immutable copy of the bytes that will be archived.
     with TemporaryDirectory(dir=store.project_dir(p["id"])) as temp:
         for name, raw in data.items():
@@ -352,8 +380,11 @@ def _verify(store, p, data, fingerprint, source):
             target.parent.mkdir(exist_ok=True)
             target.write_bytes(raw)
         summary = verify(p, workflow.selected(p), Path(temp))
-    report = json.loads(data["kpoints.json" if kpoints else "grid.json"])
+    report = json.loads(data[scope + ".json"])
     require(report["timeout_s"] == source["timeout"] and report["fingerprint"] == fingerprint)
+    if scope == "volume":
+        volume_scan.validate(source, summary, report, data)
+        return summary
     points = summary["points"]
     require(len(points) == len(source["points"]))
     for point, expected in zip(points, source["points"], strict=True):
@@ -413,12 +444,10 @@ def _record(store, p, bundle, source, data, summary, fingerprint, *, origin=None
         count=len(data) + 1,
     )
     _check_current(store, p)
-    p.setdefault("kpoint_runs" if source.get("experiment") == "kpoints" else "grid_runs", []).insert(
-        0, record
-    )
+    p.setdefault(INDEX[source.get("experiment", "grid")], []).insert(0, record)
     size, count = usage(p)
     if size > MAX_TOTAL or count > MAX_FILES:
-        raise Conflict("项目空间不足，网格实验未保存。")
+        raise Conflict("项目空间不足，CP2K 实验未保存。")
     return record["id"]
 
 
@@ -431,7 +460,10 @@ def run(store, p, experiment):
     with store.transaction(p) as bundle:
         folder = bundle.root / experiment.query.scope
         folder.mkdir()
-        execute = solid.run_kpoints if experiment.query.scope == "kpoints" else solid.run_grid
+        if experiment.query.scope == "volume":
+            execute = solid.run_volume
+        else:
+            execute = solid.run_kpoints if experiment.query.scope == "kpoints" else solid.run_grid
         summary = execute(
             p,
             plan,
@@ -669,14 +701,14 @@ def _register_uploads(app, route, store, jobs, previews):
         query, ticket = _upload_options(request, save)
         query._scope = scope
         if not gate.acquire(blocking=False):
-            raise Conflict("已有网格结果包正在核验，请稍后再试。")
+            raise Conflict("已有 CP2K 结果包正在核验，请稍后再试。")
         try:
             body = bytearray()
             total = int(request.headers["content-length"])
             try:
                 async with asyncio.timeout(30):
                     async for part in request.stream():
-                        if len(body) + len(part) > min(total, UPLOAD_LIMIT):
+                        if len(body) + len(part) > min(total, upload_limit(request.url.path)):
                             raise ValueError("ZIP 实际大小超过申报长度或上限。")
                         body.extend(part)
             except TimeoutError as exc:

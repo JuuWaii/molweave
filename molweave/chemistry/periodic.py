@@ -146,6 +146,17 @@ def periodic(c: Context):
                 "检验更大轨道基组与同价电子 GTH-PBE 的配对。比较材料同一物理量在 PBE 和 PBE-D3 下的变化，不能把跨方法总能差直接当作吸附能或相稳定性。",
             ]
         )
+        if (
+            c.volume_experiment
+            and not (slab or adsorption or blocks)
+            and len(c.systems) == 1
+            and c.size <= 32
+            and not c.has(r"真空|簇|层状|vacuum|cluster|layered", all_text=True)
+        ):
+            steps.append(
+                "若要比较三维体相的均匀压缩和拉伸，可在计算页预览七点体积扫描。"
+                "固定晶胞形状、分数坐标和整数 k 网格，核对能量随体积的变化与未松弛的原子力。"
+            )
     shared_from = len(steps)
     if slab:
         steps += [
