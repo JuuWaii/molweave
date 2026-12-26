@@ -65,6 +65,30 @@ def test_approve_the_exact_two_message_body(settings, monkeypatch):
     assert len(sent) == 1
 
 
+@pytest.mark.parametrize("count", [2, 6])
+def test_preview_requires_every_title_even_when_only_some_match(settings, monkeypatch, count):
+    titles = [
+        *TITLES,
+        "聚醚薄膜中的离子",
+        "CP2K 与周期材料",
+        "CP2K for clusters",
+        "A CP2K calculation of silicon",
+    ][:count]
+    view = reading.preview("cp2k-pbe", titles)
+    system, user = view["messages"]
+    assert system == {
+        "role": "system",
+        "content": reading._TASK + f"本次必须排完全部 {count} 篇，哪怕无关也要保留，排在后面。"
+        f"输出前检查数组长度恰好是 {count}，没有遗漏或重复。",
+    }
+    assert len(json.loads(user["content"])["titles"]) == count
+    partial = ["L2"] if count == 2 else ["L4", "L5", "L6"]
+    reply = envelope(json.dumps({"order": partial}))
+    monkeypatch.setattr(_transport, "send", lambda *_args, **_kwargs: reply)
+    with pytest.raises(RuntimeError, match="已丢弃回复"):
+        reading.order(view, "cp2k-pbe", titles)
+
+
 def test_unknown_plan_uses_fixed_generic_scope(settings, monkeypatch):
     monkeypatch.setattr(_transport, "send", lambda *_a, **_kw: pytest.fail("no outgoing requests"))
     view = reading.preview("user content must never become a topic", TITLES)

@@ -87,7 +87,11 @@ def _messages(plan_id, titles):
         "topic": _TOPICS.get(plan_id, family),
         "titles": [{"label": f"L{i}", "title": t} for i, t in enumerate(titles, 1)],
     }
-    return [{"role": "system", "content": _TASK}, {"role": "user", "content": encode(data)}]
+    task = _TASK + (
+        f"本次必须排完全部 {len(titles)} 篇，哪怕无关也要保留，排在后面。"
+        f"输出前检查数组长度恰好是 {len(titles)}，没有遗漏或重复。"
+    )
+    return [{"role": "system", "content": task}, {"role": "user", "content": encode(data)}]
 
 
 def _view(target, preset, plan_id, titles):
