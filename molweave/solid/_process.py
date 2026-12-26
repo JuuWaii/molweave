@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import signal
 import subprocess
@@ -151,6 +152,20 @@ def _stop(process):
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        except PermissionError as exc:
+            # Darwin can return EPERM when the last group member exited between
+            # poll() and killpg(). Reap it and require the group to be gone.
+            if sys.platform != "darwin" or exc.errno != errno.EPERM or process.returncode is not None:
+                raise
+            try:
+                process.wait(timeout=0.1)
+            except subprocess.TimeoutExpired:
+                raise exc from None
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                return
+            raise
     process.wait(timeout=5)
 
 

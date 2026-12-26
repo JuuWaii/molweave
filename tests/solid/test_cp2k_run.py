@@ -1,5 +1,6 @@
 """Exercise actual subprocess isolation with a test-only Python stand-in, never a real engine."""
 
+import errno
 import json
 import os
 import subprocess
@@ -7,6 +8,7 @@ import sys
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -251,6 +253,41 @@ def test_failed_process_never_produces_success(project, playback, modern, mode, 
         assert "超时" in result["summary"]
     if mode == "limits":
         assert (out / (decks[0].stem + ".out")).stat().st_size == 128
+
+
+@pytest.mark.parametrize("state", ["gone", "live", "remaining_group", "denied", "linux"])
+def test_stop_only_absorbs_darwin_eperm_for_a_reaped_vanished_group(monkeypatch, state):
+    calls = []
+
+    def killpg(pid, signum):
+        assert pid == 123
+        if not signum:
+            assert proc.returncode == 0
+        calls.append(signum)
+        if signum or state == "denied":
+            raise PermissionError(errno.EPERM, "test")
+        if state == "gone":
+            raise ProcessLookupError
+
+    def wait(timeout):
+        assert timeout > 0
+        if state == "live":
+            raise subprocess.TimeoutExpired("stand-in", timeout)
+        proc.returncode = 0
+        return 0
+
+    monkeypatch.setattr(_process, "os", SimpleNamespace(name="posix", killpg=killpg))
+    monkeypatch.setattr(_process, "signal", SimpleNamespace(SIGKILL=9))
+    monkeypatch.setattr(
+        _process, "sys", SimpleNamespace(platform="linux" if state == "linux" else "darwin")
+    )
+    proc = SimpleNamespace(pid=123, returncode=None, wait=wait)
+    if state == "gone":
+        _process._stop(proc)
+    else:
+        with pytest.raises(PermissionError):
+            _process._stop(proc)
+    assert calls == ([9] if state in {"live", "linux"} else [9, 0])
 
 
 def test_output_collision_preserves_existing_and_removes_created(project, playback, modern):
