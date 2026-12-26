@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from . import (
@@ -29,6 +30,7 @@ from . import (
     records,
     relaxation,
     solvation,
+    term_helper,
     workflow,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
@@ -113,6 +115,17 @@ def guard(req, token):
         return error(403, "请直接打开本地工作台")
     if req.method not in {"GET", "HEAD", "POST"}:
         return error(405, "不支持该请求方法")
+    local_terms = req.url.path in {"/api/terms", "/api/terms/suggest"}
+    if local_terms and (
+        req.scope["query_string"]
+        or "authorization" in headers
+        or "x-api-key" in headers
+        or (
+            req.method == "GET"
+            and (headers.get("content-length", "0") != "0" or "transfer-encoding" in headers)
+        )
+    ):
+        return error(422, term_helper.INVALID)
     if req.method == "POST":
         if not secrets.compare_digest(headers.get("x-molweave-token", "").encode(), token.encode()):
             return error(403, "会话已变更，请刷新工作台")
@@ -127,6 +140,8 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
+        if local_terms and int(length) > term_helper.MAX_BYTES:
+            return error(413, term_helper.INVALID)
         if int(length) > MAX_REQUEST:
             return error(413, "请求上限为 24 MiB")
     return None
@@ -237,6 +252,14 @@ def create_app(home=None):
         )
 
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+    @app.get("/api/terms")
+    def public_vocabulary():
+        return term_helper.catalog()
+
+    @app.post("/api/terms/suggest")
+    async def suggest_terms(req: Request):
+        return await run_in_threadpool(term_helper.suggest, await req.body())
 
     @app.get("/api/bootstrap")
     def bootstrap():

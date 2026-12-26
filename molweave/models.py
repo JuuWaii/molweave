@@ -91,10 +91,12 @@ class Selection(PlanChoice):
     confirmed: bool = False
 
 
+SearchTerm = Annotated[str, Field(min_length=1, max_length=96)]
+SearchTerms = Annotated[list[SearchTerm], Field(min_length=1, max_length=12)]
+
+
 class SearchOptions(Payload):
-    terms: list[Annotated[str, Field(min_length=1, max_length=96)]] | None = Field(
-        default=None, min_length=1, max_length=12
-    )
+    terms: SearchTerms | None = None
     sources: (
         list[
             Literal[
