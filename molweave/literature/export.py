@@ -3,15 +3,40 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
-from .online import doi_key
+from .online import UPSTREAMS, doi_key
 from .records import LABELS, ordinary_only, reference_key
 
 
 def _line(value):
     # Untrusted CSV and external title data must never start a new tag.
     return " ".join(str(value or "").replace("\x00", "").split())
+
+
+def _published(row):
+    """Export only a supplied, valid month or day consistent with the record's year."""
+    raw = row.get("date")
+    if not isinstance(raw, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?", raw):
+        return ""
+    try:
+        date.fromisoformat(raw + "-01" if len(raw) == 7 else raw)
+    except ValueError:
+        return ""
+    return raw if raw[:4] == _line(row["year"]) else ""
+
+
+def _stored_provider(row):
+    """Shared exports identify the selected public channel, never the local audit snapshot."""
+    audit = row.get("curation")
+    if not isinstance(audit, dict) or audit.get("kind") != "corrected":
+        return ""
+    stored = audit.get("stored_source")
+    source = stored.get("source") if isinstance(stored, dict) else None
+    if isinstance(source, str) and source in UPSTREAMS and row.get("sources") == [source, "manual"]:
+        return LABELS[source]
+    return ""
 
 
 def _record(r, doi, *, candidate=False, general=False):
@@ -35,6 +60,8 @@ def _record(r, doi, *, candidate=False, general=False):
     }.get(typ, ("JOUR", "Journal Article", "JF", "J"))
     note = " · ".join(filter(None, [_line(r.get(k)) for k in ("plan_id", "relevance", "evidence")]))
     marker = "MolWeave 待核实候选" if candidate else ""
+    stored = _stored_provider(r) if general else ""
+    published, language = "", ""
     if candidate:
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
     if general:
@@ -53,11 +80,23 @@ def _record(r, doi, *, candidate=False, general=False):
             ]
             if compared:
                 note += " · 比对来源 " + " / ".join(compared)
+            if stored:
+                note += " · 校补采用已存来源 " + stored
+                # Preserve only the final, explicitly confirmed precision. Year
+                # alone is already encoded by PY / %D and must stay year-only.
+                published = _published(r)
+                if r.get("language") in ("zh", "en"):
+                    language = r["language"]
         else:
             status = "另有经核查的方法步骤" if r.get("verified") else "未核实或不符合严格筛选"
             note = f"{marker}，{status}。此处为独立书目，不作为严格引用。{note}"
-    if r.get("sources"):
-        note += " · 来源 " + " / ".join(r["sources"])
+    sources = r.get("sources") or []
+    if ordinary_only(r):
+        sources = [
+            s for s in sources if isinstance(s, str) and (s in LABELS or s in ("manual", "reuse"))
+        ]
+    if sources and not stored:
+        note += " · 来源 " + " / ".join(sources)
     if r.get("search_terms") and not ordinary_only(r):
         note += " · 检索词 " + " | ".join(r["search_terms"])
         note += " · 检索时间 " + _line(r.get("searched_at"))
@@ -66,6 +105,8 @@ def _record(r, doi, *, candidate=False, general=False):
         ("TY", ris_type),
         *(("AU", a) for a in authors),
         ("PY", r["year"]),
+        ("DA", published),
+        ("LA", language),
         ("TI", r["title"]),
         (ris_field, r["journal"]),
         ("VL", r.get("volume")),
@@ -84,6 +125,8 @@ def _record(r, doi, *, candidate=False, general=False):
         ("0", enw_type),
         *(("A", a) for a in authors),
         ("D", r["year"]),
+        ("8", published),
+        ("G", language),
         ("T", r["title"]),
         (enw_field, r["journal"]),
         ("V", r.get("volume")),

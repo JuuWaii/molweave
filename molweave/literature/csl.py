@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-import re
-from datetime import date
 from hashlib import sha256
 
-from .export import _line, _selection
+from .export import _line, _published, _selection, _stored_provider
 from .journal import journal_code
 from .records import LABELS, csl_names, ordinary_only, partial_date_note
 
@@ -30,18 +28,8 @@ _SOURCES = {**LABELS, "manual": "人工录入或校补", "reuse": "书目复用"
 
 def _issued(row):
     # Legacy records can have a complete year but no month/day. Never use January 1 as a default.
-    year = int(_line(row["year"]))
-    raw = row.get("date")
-    if isinstance(raw, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?", raw):
-        parts = list(map(int, raw.split("-")))
-        if parts[0] == year:
-            try:
-                date.fromisoformat(raw + "-01" if len(parts) == 2 else raw)
-            except ValueError:
-                pass
-            else:
-                return {"date-parts": [parts]}
-    return {"date-parts": [[year]]}
+    raw = _published(row) or _line(row["year"])
+    return {"date-parts": [list(map(int, raw.split("-")))]}
 
 
 def _byline(row):
@@ -71,6 +59,8 @@ def _item(row, key, doi, kind):
     }
     if row.get("document_type") == "review":
         item["genre"] = "Review article"
+    if kind == "bibliography" and (provider := _stored_provider(row)):
+        item["note"] += f"人工校补采用已存来源 {provider}。"
     if kind != "references" and not ordinary_only(row) and partial_date_note(row):
         item["note"] += "国内期刊来源含日期不确定的边界记录，请核对发表日。"
     if doi:
