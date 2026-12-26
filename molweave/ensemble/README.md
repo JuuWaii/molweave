@@ -29,14 +29,21 @@
 
 ## 批量 GFN2-xTB 单点
 
-1. 在已就绪的 `xtb-gfn2` 方案提供同一体系的 2–8 帧四列 XYZ，或在 `rdkit-conformers` 方案选一轮筛查已有的代表构象。可用内置聚醚锂示例的三帧人工初猜试用第一种方式。每帧 2–256 原子，合计不超过 1024 个，限单体系、明确总电荷、闭壳层单重态、气相或给定的非周期有限簇。
-2. `prepare_xtb_frames(project, *, text, source="xyz", indices=None)` 调用 `chemistry.batch_xtb_plan` 复核准入，返回 `frames, indices, frame_count, available_count, atom_count, warnings`。XYZ 限 100 万字符，每帧须含原子数和注释行。坐标为 Å，绝对值小于 100000，任意两原子距离至少 0.50 Å。检查元素和顺序，拒绝明确的电子态冲突、非 Å 单位或周期注释，重新生成固定标题。坐标按双精度浮点往返，不对齐、不重排。同元素互换、未声明的边界、电子态与成键变化仍须人工核实。
+1. 在已就绪的 `xtb-gfn2` 方案提供同一体系的 2–8 帧四列 XYZ，或从已存轨迹中选取 2–8 帧。也可以在 `rdkit-conformers` 方案选一轮筛查已有的代表构象。每帧 2–256 原子，合计不超过 1024 个，限单体系、明确总电荷、闭壳层单重态、气相或给定的非周期有限簇。
+2. `prepare_xtb_frames(project, *, text, source="xyz", indices=None)` 调用 `chemistry.batch_xtb_plan` 复核准入，返回 `frames, indices, frame_count, available_count, atom_count, warnings`。普通 XYZ 限 100 万字符，每帧须含原子数和注释行。坐标为 Å，绝对值小于 100000，任意两原子距离至少 0.50 Å。检查元素和顺序，拒绝明确的电子态冲突、非 Å 单位或周期注释，重新生成固定标题。坐标按双精度浮点往返，不对齐、不重排。同元素互换、未声明的边界、电子态与成键变化仍须人工核实。
 3. `source="rdkit"` 时，服务端按项目、方案、运行编号和文件摘要读取该轮的 `s1-conformers.xyz`。新记录用 `representative_count`，旧记录可读 `values` 中“代表构象数”。仅使用校验通过的代表，原采样部分完成时保留提示。最多读取 24 个代表。`indices` 从 1 开始且互异，按指定顺序取 2–8 个，省略时提示并默认取前 8 个或全部可用代表。普通 XYZ 不传 `indices`。例如 `[3, 1, 2]` 的批次第 2 帧对应原代表 1。仅复用几何，MMFF94s 势能不参与 xTB 能量差。
 4. 授权后由 `compute.run_xtb_batch` 串行实算。`compare_xtb(project, plan, out_dir, *, frames, results, indices, source)` 使用同一子计划和独立空目录，核对本批帧号、坐标和摘要、方法、电荷、自旋、温度、收敛、力和梯度。返回 `{files, figures, results, warnings}`，仅一条 `engine="xtb-batch"` 汇总。逐帧原始记录另由上层留存。
 
 `s1-xtb-batch.csv` 按输入顺序保留来源序号、规范帧 SHA-256、状态、总能、最大原子力及原子编号、全部 3N 个力分量的均方根。力按负梯度取值，最大力为各原子力矢量模长的最大值。任何缺帧、失败、重复或核对不通过时，只有状态与诊断表，成功帧保留原始数值，整批相对能和名次空缺。
 
 全批通过时按 `(Eᵢ − min E) × 2625.49964` 换算相对能（kJ/mol），内部采用 [NIST CODATA 2022](https://physics.nist.gov/cuu/Constants/Table/allascii.txt) 的 Hartree 焦耳值乘阿伏伽德罗常数再除以 1000。表中 `energy_rank` 仅按数值排序。`closest_gap_kj_mol` 给出与其他帧最小能差，`close_pair_le_1_kj_mol=1` 提醒复核相差不超过 1 kJ/mol 的帧。此阈值仅用于提示，无法估算方法误差或判定稳定性。另导出相对能与力的 PNG/SVG 图、`s1-xtb-batch-lowest.xyz`、正交双视图及几何测量表。精确并列时导出首个同能帧。最低帧仅限所选固定输入几何，未经 xTB 优化或频率验证，不能据此推断全局最低点、自由能、布居或速率。
+
+### 从已存轨迹选取原始帧
+
+- 服务端核实本项目 `xtb-gfn2` 轨迹记录、来源文件及摘要、体系与电子态后，将完整的原始 `trajectory.xyz` 作为 `text` 传给 `prepare_xtb_frames`，指定 `source="trajectory"`。只接受 2–8 个互异的整数 `indices`，从 1 起，按选择顺序取帧。预览不计算能量。用户确认后再由服务端发起本批计算。
+- 全部原帧均按统计入口的 16 MiB、2–2000 帧和 25 万个原子位置上限读取，核对元素顺序、坐标、重合原子和注释声明的单位与电子态。仅选中的帧执行 0.50 Å 最小间距、坐标绝对值小于 100000 Å 及 1024 个位置的计算限制。`available_count` 是整条轨迹帧数，`frame_count` 是选中帧数。
+- 例如内置二甘醇二甲醚与锂离子的三帧手工初猜，选择 `[3, 1, 2]`，图中 `1 / T3` 对应 CSV 的批内序号 `frame_index=1` 和原帧号 `source_index=3`。服务端另存 `records/trajectory-comparison.csv`，可将 Li24 到 O2、O5、O8 的实测距离与能量、力逐帧对照。未定义的角度留空，有符号二面角跨 ±180° 时不能按普通差值解读。旧轨迹没有测量时不补造数据。这些单点不代表时间演化，也不能给出结合自由能。
+- 继续松弛按批内序号取原始未对齐坐标。服务端复核轨迹原件和选帧记录，本模块核对来源编号、原帧数、整批规范坐标和每帧摘要、双编号与成功状态。标准松弛收敛后精修仍核对原批次与起点编号。
 
 ## 两片段刚性距离序列
 
@@ -123,6 +130,8 @@
 逐帧测量测试见 `tests/ensemble/test_measurements.py`。用 RDKit 独立几何函数核对 64 组四点坐标，另测镜像、刚体运动、退化阈值、正负角跨界、空值、CSV 顺序、图中断线、2000 帧和旧调用兼容。测试坐标只用于几何核对。
 
 批次测试见 `tests/ensemble/test_batch.py`。数值故障测试使用合成数据。安装并配置独立 tblite 环境后，明确设置 `MOLWEAVE_TEST_XTB=1` 才运行两项真实批次测试，覆盖聚醚锂三帧与正丁烷原代表 3、1、2。两项均已在本机 macOS arm64 的 tblite 0.8.0 环境通过。
+
+轨迹选帧测试见 `tests/ensemble/test_trajectory_batch.py`，使用内置聚醚锂几何核对距离，覆盖原始帧 513 和 2000、选帧预算、异常原件、未定义角、乱序、失败与松弛追溯。该文件用合成能量和力检查比较逻辑与图表，不启动模拟器。
 
 配对测试见 `tests/ensemble/test_alpb.py`。同一开关下实算聚醚锂与乙腈、水二聚体与水，逐原子核对导出电荷、负梯度和力矢量差，检查交换输入、日志或原始结果时拒绝回读。合成记录另测正负及零能差、单位缺失、失败和等模长力的方向变化。
 

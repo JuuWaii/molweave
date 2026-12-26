@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from ..visual.output import Output
-from . import _batch, _distance, _sample, _trajectory
+from . import _batch, _distance, _trajectory
 from ._batch import BASIS, METHOD
 from ._common import fit, selected_structure, value, vmd
 from ._comparison import KJ_MOL_PER_EH, _number, _vectors
@@ -132,7 +132,11 @@ def _valid_digest(value):
 
 
 def _batch_origin(project, batch, index, elements, charge):
-    origins = ("rdkit",) if project["selected_plan_id"] == "rdkit-conformers" else ("xyz", "distance")
+    origins = (
+        ("rdkit",)
+        if project["selected_plan_id"] == "rdkit-conformers"
+        else ("xyz", "distance", "trajectory")
+    )
     if (
         not _identity(batch, "xtb-batch", len(elements), charge)
         or batch.get("source") != "xtb-batch"
@@ -156,9 +160,22 @@ def _batch_origin(project, batch, index, elements, charge):
         or len(rows) != n
     ):
         raise ValueError("请核对成功批次的实际帧数和从 1 开始的帧号。")
-    _batch.validate_indices(indices, _sample.COUNT if origin == "rdkit" else n, len(elements))
-    if len(indices) != n or (origin != "rdkit" and indices != list(range(1, n + 1))):
-        raise ValueError("批次序号与原来源不一致。")
+    available = None
+    if origin == "trajectory":
+        available = batch.get("available_count")
+        rid = batch.get("source_run_id")
+        if (
+            available is None
+            or not isinstance(rid, str)
+            or not re.fullmatch("[0-9a-f]{12}", rid)
+            or rid == batch.get("run_id")
+            or not _valid_digest(batch.get("source_sha256"))
+            or ("origin_sha256" in batch and not _valid_digest(batch["origin_sha256"]))
+        ):
+            raise ValueError("无法核实原始轨迹的来源编号、帧数或原文摘要。")
+    elif "selected_measurements" in batch or "origin_sha256" in batch:
+        raise ValueError("轨迹选帧记录不能改标为其他来源。")
+    _batch.validate_mapping(origin, indices, n, len(elements), available=available)
     for i, (row, original) in enumerate(zip(rows, indices, strict=True), 1):
         if (
             not isinstance(row, dict)
@@ -312,6 +329,11 @@ def prepare_relaxation(
             d = batch["distances_angstrom"][frame_index - 1]
             warnings = [
                 f"起点为距离序列第 {frame_index} 帧，实测锚距 {d:.5f} Å。松弛将解除刚性距离条件，所有原子均可移动，重新评估起点能量与力。"
+            ]
+        elif batch["batch_source"] == "trajectory":
+            warnings = [
+                f"起点为批内第 {frame_index} 帧，对应原始轨迹帧 {original}。",
+                "仅复用未经对齐的坐标，重新计算能量与力。松弛步骤不代表轨迹时间。",
             ]
         else:
             label = "RDKit 代表" if batch["batch_source"] == "rdkit" else "XYZ 帧"

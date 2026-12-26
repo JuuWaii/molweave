@@ -11,7 +11,7 @@ from pathlib import Path
 from ..visual import prepare_structure
 from ..visual.output import Output
 from ..visual.views import draw_structure
-from . import _batch, _distance, _plots, _sample, _trajectory
+from . import _batch, _distance, _plots, _trajectory
 from ._batch import BASIS, METHOD
 from ._common import value
 
@@ -26,16 +26,14 @@ def _inputs(project, plan, frames, indices, source, scan):
         raise ValueError("请提供本轮核准的子方案和独立 XYZ 列表。")  # noqa: TRY004 - workbench input contract
     system, elements = _batch.context(project, source, plan)
     n = len(frames)
-    _batch.validate_indices(indices, _sample.COUNT if source == "rdkit" else n, len(elements))
-    if len(indices) != n or (source != "rdkit" and indices != list(range(1, n + 1))):
-        raise ValueError("批次输入与来源序号不一致。")
+    _batch.validate_mapping(source, indices, n, len(elements))
     if source == "distance":
         prepared = _distance.generate(project, system, elements, scan)
         if frames != prepared["frames"]:
             raise ValueError("本批坐标、帧数或顺序与原始两片段距离序列不一致。")
         return system, elements, prepared
     if scan is not None:
-        raise ValueError("普通 XYZ 或 RDKit 批次不能附带片段间距离参数。")
+        raise ValueError("仅片段间距离序列可以附带距离参数。")
     for i, frame in enumerate(frames, 1):
         if not isinstance(frame, str) or not 1 <= len(frame) <= 131072:
             raise ValueError(f"第 {i} 帧需要完整的独立 XYZ 文本。")
@@ -146,7 +144,7 @@ def _verify(row, r, frame, elements, charge):
     return None
 
 
-def _audit(frames, results, indices, elements, charge, warnings):
+def _audit(frames, results, indices, elements, charge, warnings, source):
     records = {}
     n = len(frames)
     unexpected = not isinstance(results, list)
@@ -177,6 +175,15 @@ def _audit(frames, results, indices, elements, charge, warnings):
             row["summary"] = "同一帧有重复计算记录，无法唯一对应。"
         else:
             record = records[i]
+            if source == "trajectory" and (
+                record.get("batch_source", source) != source
+                or type(record.get("source_index", original)) is not int
+                or record.get("source_index", original) != original
+                or "distance_angstrom" in record
+                or "scan" in record
+            ):
+                row["summary"] = "单点记录与原始轨迹帧的来源或编号不符。"
+                continue
             issue = _verify(row, record, frame, elements, charge)
             if issue:
                 row["summary"] = issue
@@ -258,6 +265,8 @@ def _table(out, rows, source, charge, scan):
 def _origin(source, row):
     if source == "distance":
         return f"实测锚距 {row['distance_angstrom']:.5f} Å"
+    if source == "trajectory":
+        return f"原始轨迹帧 {row['source_index']}"
     origin = "原 RDKit 代表" if source == "rdkit" else "原 XYZ 帧"
     return f"{origin} {row['source_index']}"
 
@@ -282,6 +291,8 @@ def _figures(out, system, frames, rows, source, minimum, summary, scan):
     )
     if source == "rdkit":
         caption += "R 对应本次选取的原始代表序号，未引用力场势能。"
+    elif source == "trajectory":
+        caption += "每个刻度先列批内序号，T 后列原始轨迹帧号。仅比较所选帧，未对齐、插值或优化。"
     if any(row["close_pair_le_1_kj_mol"] for row in rows):
         caption += "本批存在相差不超过 1 kJ/mol 的几何，表中顺序仅按数值排列，需复核方法和几何敏感性。"
     out.figure(
@@ -325,7 +336,7 @@ def compare_xtb(
     if any(out.folder.iterdir()):
         raise ValueError("请为本批比较提供独立空目录，避免混入其他批次的图表或最低帧。")
     charge = system["charge"]
-    rows, complete = _audit(frames, results, indices, elements, charge, out.warnings)
+    rows, complete = _audit(frames, results, indices, elements, charge, out.warnings, source)
     extra = {}
     if prepared is not None:
         extra = _distance.metadata(system, scan, prepared)
@@ -364,9 +375,12 @@ def compare_xtb(
     else:
         summary = f"本批 {count} 帧，{successes} 帧有可核对的成功记录。批次不完整，仅保留逐帧原始数值与状态，不给出排名或相对能。"
         out.warnings.append(summary)
-        out.warnings.extend(
-            f"第 {r['frame_index']} 帧，{r['summary']}" for r in rows if r["status"] == "failed"
-        )
+        for row in rows:
+            if row["status"] == "failed":
+                label = f"第 {row['frame_index']} 帧"
+                if source == "trajectory":
+                    label = f"批内{label}（{_origin(source, row)}）"
+                out.warnings.append(f"{label}，{row['summary']}")
     _table(out, rows, source, charge, scan)
     out.warnings.append(
         "仅比较本批同组成、同电子态和同设置的气相输入几何。未做优化、频率、热力学或溶剂修正。受力小也不能证明极小值，单点能差不能推断自由能、布居或速率。"
@@ -374,6 +388,11 @@ def compare_xtb(
     if source == "rdkit":
         out.warnings.append(
             "沿用原代表几何和序号，力场势能不参与本批单点比较。有限采样无法保证找到全局最低构象。"
+        )
+    elif source == "trajectory":
+        out.warnings.append(
+            "frame_index 为批内序号，source_index 为原始轨迹帧号。"
+            "本批只包含选中的固定几何，不能推断整段轨迹的最低能、结合自由能或动力学过程。"
         )
     result = {
         "engine": "xtb-batch",

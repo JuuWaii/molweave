@@ -49,8 +49,8 @@ def context(project, source, plan=None):
     # Lazy import keeps the chemistry planner free to call ensemble.rdkit_ready.
     from ..chemistry import batch_xtb_plan
 
-    if not isinstance(project, dict) or source not in ("xyz", "rdkit", "distance"):
-        raise ValueError("批次只支持多帧 XYZ、项目内 RDKit 代表构象或片段间距离序列。")
+    if not isinstance(project, dict) or source not in ("xyz", "rdkit", "distance", "trajectory"):
+        raise ValueError("批次只支持多帧 XYZ、已存轨迹、项目内 RDKit 代表构象或片段间距离序列。")
     expected = "rdkit-conformers" if source == "rdkit" else "xtb-gfn2"
     if project.get("selected_plan_id") != expected:
         raise ValueError("批次来源与已选方案不匹配，请重新选择并预览。")
@@ -65,6 +65,7 @@ def context(project, source, plan=None):
             not isinstance(candidate, dict)
             or candidate.get("ready") is not True
             or (candidate.get("batch_source") == "distance") != (source == "distance")
+            or (source == "trajectory" and candidate.get("batch_source", source) != source)
             or any(candidate.get(k) != v for k, v in _PLAN.items())
         ):
             raise ValueError("批次必须使用已核准的气相 GFN2-xTB 固定几何单点方案。")
@@ -87,6 +88,11 @@ def context(project, source, plan=None):
         raise ValueError("批次需单体系、2–256 个原子，已准备结构与原输入的明确电荷和单重态须一致。")
     if system["format"] == "xyz":
         check_header(None, system["text"].strip("\r\n").splitlines()[1], charge)
+    if source == "trajectory":
+        from ..visual.formats import xyz_text
+
+        if structure.get("original") != system["text"] or structure.get("xyz") != xyz_text(structure):
+            raise ValueError("当前已准备结构与原输入不符，请重新核对轨迹来源。")
     return system, elements
 
 
@@ -143,22 +149,40 @@ def validate_indices(indices, available, n_atoms):
         raise ValueError("批次总原子数不得超过 1024，请减少帧数。")
 
 
+def validate_mapping(source, indices, count, n_atoms, *, available=None):
+    """The host checks the archive. A comparison may know only its selected frame numbers."""
+    limit = count
+    if source == "trajectory":
+        limit = min(_trajectory.MAX_FRAMES, _trajectory.MAX_POSITIONS // n_atoms)
+        if available is not None:
+            if type(available) is not int or not count <= available <= limit:
+                raise ValueError("原始轨迹帧数与批次或轨迹上限不符。")
+            limit = available
+    elif source == "rdkit":
+        limit = _sample.COUNT
+    validate_indices(indices, limit, n_atoms)
+    if len(indices) != count or (
+        source not in ("rdkit", "trajectory") and indices != list(range(1, count + 1))
+    ):
+        raise ValueError("批次输入与来源序号不一致。")
+
+
 def prepare_xtb_frames(
     project: dict, *, text: str, source: str = "xyz", indices: list[int] | None = None
 ) -> dict:
-    """Lead resolves the authenticated RDKit run and verifies its stored artifact hash."""
+    """The host resolves the original trajectory or RDKit run and verifies the file digest."""
     if source == "distance":
         raise ValueError("距离序列须从项目原始两片段几何生成，不接收多帧文本。")
-    if (
-        not isinstance(text, str)
-        or not 1 <= len(text) <= MAX_TEXT
-        or re.search(r"[\ud800-\udfff]", text)
-    ):
+    from_trajectory = source == "trajectory"
+    limit = _trajectory.MAX_BYTES if from_trajectory else MAX_TEXT
+    if not isinstance(text, str) or not 1 <= len(text) <= limit or re.search(r"[\ud800-\udfff]", text):
+        if from_trajectory:
+            raise ValueError("请核对已存原始轨迹，须为不超过 16 MiB 的 UTF-8 多帧 XYZ。")
         raise ValueError("请输入非空的标准 XYZ 文本，限 100 万字符。")
     system, elements = context(project, source)
     n = len(elements)
     from_rdkit = source == "rdkit"
-    if not from_rdkit and indices is not None:
+    if not from_trajectory and not from_rdkit and indices is not None:
         raise ValueError("普通 XYZ 按全体原始帧顺序计算，请勿另外指定序号。")
     mol = _sample.validated_molecule(system) if from_rdkit else None
     if mol is not None and [a.GetSymbol() for a in mol.GetAtoms()] != elements:
@@ -170,20 +194,33 @@ def prepare_xtb_frames(
             if not marker or int(marker[1]) != index:
                 raise ValueError(f"第 {index} 个代表构象的原始序号或格式不符，请重做 RDKit 筛查。")
         else:
+            if from_trajectory and re.fullmatch(r"Frame \d+ aligned to frame 1 \(angstrom\)", title):
+                raise ValueError(f"第 {index} 帧含工作台对齐标记，请使用原始轨迹。")
             check_header(index, title, system["charge"])
 
+    frame_limit = _sample.COUNT if from_rdkit else MAX_FRAMES
     positions, _ = _trajectory._read(
-        text, elements, limit=_sample.COUNT if from_rdkit else MAX_FRAMES, check_header=header
+        text, elements, limit=None if from_trajectory else frame_limit, check_header=header
     )
-    for number, coords in enumerate(positions, 1):
+    available = len(positions)
+    # All original frames passed the parser and state checks above. Only selected
+    # trajectory frames count against the xTB budget and stricter geometry checks.
+    if from_trajectory:
+        validate_indices(indices, available, n)
+    checked = indices if from_trajectory else range(1, available + 1)
+    for number in checked:
+        coords = positions[number - 1]
         validate_positions(coords, number)
         if mol is not None and not _sample.stereo_matches(mol, _conformer(coords)):
             raise ValueError(f"第 {number} 个代表与 SMILES 的立体化学不一致。")
-    available = len(positions)
     warnings = [
         "已核对元素序列，无法辨别同元素原子互换、断键或未声明的电子态变化。请确认编号、总电荷和单重态相同，并已展开周期边界。",
     ]
-    if from_rdkit:
+    if from_trajectory:
+        warnings.append(
+            "批内序号从 1 开始，原始轨迹帧号保留所选顺序。仅所选帧检查 0.50 Å 最小间距并计入计算预算。"
+        )
+    elif from_rdkit:
         warnings.append("仅复用 RDKit 代表构象的几何与编号。重新计算 GFN2-xTB 单点，不使用力场能量。")
         if indices is None:
             count = min(MAX_FRAMES, available, MAX_POSITIONS // n)
@@ -193,7 +230,8 @@ def prepare_xtb_frames(
             )
     else:
         indices = list(range(1, available + 1))
-    validate_indices(indices, available, n)
+    if not from_trajectory:
+        validate_indices(indices, available, n)
     frames = [frame_text(elements, positions[i - 1], system["charge"]) for i in indices]
     if len(set(frames)) < len(frames):
         warnings.append("所选帧含完全相同的坐标，请核实是否需要重复计算。")

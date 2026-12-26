@@ -108,7 +108,8 @@ def trajectory(rmsd, rg):
 def batch(rows, source):
     """Two independent scales. Discrete, input-ordered frames do not imply a pathway."""
     c = Canvas()
-    c.header("GFN2-xTB   /   Fixed-geometry single points", "GAS PHASE    ·    INPUT ORDER")
+    order = "SELECTION ORDER" if source == "trajectory" else "INPUT ORDER"
+    c.header("GFN2-xTB   /   Fixed-geometry single points", "GAS PHASE    ·    " + order)
     n = len(rows)
     step = (RIGHT - LEFT) / n
     for key, label, top, accent in (
@@ -145,8 +146,12 @@ def batch(rows, source):
         code = str(row["frame_index"])
         if source == "rdkit":
             code += "  /  R" + str(row["source_index"])
-        c.text(x, 470, code, 16, align="middle")
+        elif source == "trajectory":
+            code += " / T" + str(row["source_index"])
+        c.text(x, 470, code, 15 if source == "trajectory" else 16, align="middle")
     footer = "R = original RDKit representative" if source == "rdkit" else "Frame = original XYZ index"
+    if source == "trajectory":
+        footer = "Batch index / T = original trajectory frame"
     c.text(36, 526, footer, 16, MUTED)
     c.text(RIGHT, 526, "No relaxation or thermal corrections", 16, MUTED, "end")
     return c
