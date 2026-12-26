@@ -1944,6 +1944,10 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
   assert.ok(validOrigin({...o,run_version:'0.21.0',archive_version:'0.21.0'}))
   assert.ok(validOrigin({...o,run_version:'0.19.0',archive_version:'0.21.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.21.0',archive_version:'0.20.0'}))
+  for(const run_version of ['0.19.0','0.20.0','0.21.0','0.22.0'])
+    assert.ok(validOrigin({...o,run_version,archive_version:'0.22.0'}))
+  assert.ok(!validOrigin({...o,run_version:'0.22.0',archive_version:'0.21.0'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.23.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}
@@ -2073,4 +2077,73 @@ test('Missing, invalid and empty reference lists do not establish an absence of 
     assert.doesNotMatch(traceSummary(x),/零引用|0 条引用|<a /)
     assert.deepEqual(selectedTrace(x,new Set()),[])
   }
+})
+
+import { readTraces, traceExample } from '../assets/trace-files.js'
+import { prepareReview, reviewHTML, reviewRows, reviewRowHTML } from '../assets/trace-review.js'
+
+test('A reopened single trace keeps original numbers, gaps and repeated positions distinct from selectable DOI',async()=>{
+  const {v}=traceFixture()
+  const record={...v,selected:[{index:6,doi:v.references[5].doi}]}
+  const view=await readTraces([new File([JSON.stringify(record)],'test.json')])
+  const review=prepareReview(view)
+  const c={review,ids:new Set(view.original),keyword:'',scope:review.initial}
+  assert.equal(c.scope,'paper-0')
+  const positions=rows=>rows.flatMap(r=>r.hits.map(h=>h.index))
+  assert.deepEqual(positions(reviewRows(c)),[1,2,3,4,5,6])
+  assert.deepEqual(positions(reviewRows({...c,scope:'excluded'})),[4,5])
+  assert.deepEqual(positions(reviewRows({...c,scope:'original'})),[6])
+  assert.deepEqual(positions(reviewRows({...c,keyword:' 合成期刊 '})),[4])
+  assert.deepEqual(positions(reviewRows({...c,scope:'all',keyword:'  Carbonyl  '})),[1,2])
+  assert.match(reviewHTML(c),/声明与列表条数不同/)
+  assert.doesNotMatch(reviewHTML(c),/TEST|test\.json|href=/)
+  const rows=reviewRows(c).map(r=>reviewRowHTML(r,c))
+  assert.deepEqual(rows.map(s=>s.includes('data-review-doi')),[true,false,false,false,false,true])
+  assert.match(rows[5],/原选/)
+  assert.match(rows[5],/checked/)
+  assert.match(rows[1],/与 #1 重复/)
+  assert.match(rows[2],/指回本篇/)
+})
+
+test('Local review filters by parent, matches every hint and keeps original selection independent from edits',()=>{
+  const view=traceExample(),before=JSON.stringify(view)
+  const review=prepareReview(view),c={review,ids:new Set(),keyword:'',scope:'common'}
+  const rows=reviewRows(c)
+  assert.equal(rows.length,1)
+  assert.deepEqual(rows[0].hits.map(h=>[h.source,h.index]),[[0,1],[1,2],[1,3]])
+  assert.equal(rows[0].parents.size,2)
+  assert.equal(review.overlap,1)
+  assert.equal(reviewRows({...c,scope:'single'}).length,2)
+  assert.equal(reviewRows({...c,scope:'original'}).length,2)
+  assert.equal(reviewRows({...c,scope:'only-1'}).length,1)
+  assert.equal(reviewRows({...c,scope:'only-0',keyword:'2022'}).length,0)
+  assert.equal(reviewRows({...c,scope:'paper-0'}).length,3)
+  assert.equal(reviewRows({...c,scope:'all',keyword:' 轨道基组 '}).length,1)
+  assert.equal(reviewRows({...c,chosen:true}).length,0)
+  c.ids.add(rows[0].doi)
+  assert.deepEqual(reviewRows({...c,chosen:true,scope:'single',keyword:'2022'}),rows)
+  const html=reviewHTML({...c,keyword:'"><img src=x>'})
+  assert.doesNotMatch(html,/<img|<a |<script/)
+  assert.match(html,/不可引用或补录/)
+  assert.equal(JSON.stringify(view),before)
+})
+
+test('Repeated hints stay discoverable when a single parent lists one DOI many times',async()=>{
+  const {v}=traceFixture()
+  const references=Array.from({length:1000},(_,i)=>({...v.references[i?1:0],index:i+1,journal:i===999?'Last test hint':''}))
+  const record={...v,references,selected:[],declared:1000,provided:1000,
+    counts:{unique:1,duplicate:999,missing:0,self:0,invalid:0}}
+  const view=await readTraces([new File([JSON.stringify(record)],'repeat.json')])
+  const review=prepareReview(view),c={review,ids:new Set(),keyword:'',scope:'all'}
+  const [row]=reviewRows(c)
+  assert.equal(row.parents.size,1)
+  const folded=reviewRowHTML(row,c)
+  assert.match(folded,/999 个重复编号/)
+  assert.doesNotMatch(folded,/ open>/)
+  c.keyword=' LAST TEST '
+  assert.deepEqual(reviewRows(c),[row])
+  const expanded=reviewRowHTML(row,c)
+  assert.match(expanded,/review-repeat" open>/)
+  assert.match(expanded,/A #1000/)
+  assert.equal((expanded.match(/data-review-doi=/g)||[]).length,1)
 })

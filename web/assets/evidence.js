@@ -228,6 +228,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <div class="row wrap book-add">
             ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
             ${btn('traceOpen','追溯参考文献','search','text','aria-haspopup="dialog"')}
+            ${btn('traceReview','离线比对追溯清单','layers','text','aria-haspopup="dialog"')}
             ${btn('doiOpen','按 DOI 补录','plus','text')}
             ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}
           </div></div>

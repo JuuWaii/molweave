@@ -95,7 +95,8 @@ def sample_trace(identifier):
 
 
 def sample_doi(identifier, deadline):
-    if os.getenv("MW_WEB_TRACE") == "1" and identifier.startswith("10.5555/trace-"):
+    tracing = os.getenv("MW_WEB_TRACE") == "1" or os.getenv("MW_WEB_TRACE_REVIEW") == "1"
+    if tracing and identifier.startswith("10.5555/trace-"):
         return sample_trace(identifier)
     if identifier != "10.5555/mw-test":
         raise TimeoutError
