@@ -248,6 +248,23 @@ class Document:
         }
 
 
+_EDITED = {
+    "title": "题名",
+    "journal": "刊名或载体",
+    "date": "出版日期",
+    "authors": "署名",
+    "volume": "卷",
+    "issue": "期",
+    "pages": "页码",
+    "article_number": "文章号",
+    "issn": "ISSN",
+    "document_type": "文献类型",
+    "language": "语种",
+    "keywords": "关键词",
+    "classifications": "主题分类",
+}
+
+
 def reading_item(ref):
     authors = "、".join(ref["authors"][:3]) + (" 等" if len(ref["authors"]) > 3 else "")
     source = " / ".join(records.PROVIDERS.get(s, s) for s in ref.get("sources", []))
@@ -261,6 +278,13 @@ def reading_item(ref):
         parts.append("人工校补" if copy["kind"] == "corrected" else "手工录入")
         if copy.get("options"):
             parts.append("曾比对 Crossref 与 OpenAlex，完整来源差异见书目详情")
+        if version := copy.get("stored_source"):
+            changed = "、".join(_EDITED[k] for k in version["changed_fields"])
+            parts.append(
+                f"采用本机已存来源第 {version['index']} 条 {records.PROVIDERS[version['source']]}（{version['searched_at']}）"
+            )
+            parts.append("带入后人工修改了" + changed if changed else "带入后未改动题录字段")
+            parts.append("原件、来源字段及摘要见 bibliography/records.json")
         parts.append("核对依据为" + copy["basis"])
     if not ref.get("doi"):
         parts.append("未提供 DOI")

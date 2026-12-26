@@ -9,8 +9,9 @@ from molweave.literature.export import bibliography_exportable
 from molweave.literature.records import LABELS, domestic_directory, journal_origin, ordinary_only
 
 from ._fields import FIELDS, identifier, plain, project_fields, validate
+from .stored import apply_stored, check_stored, view
 
-__all__ = ["compare", "make_record", "reuse_record"]
+__all__ = ["apply_stored", "check_stored", "compare", "make_record", "reuse_record", "stored_view"]
 
 _PROVIDERS = {"crossref": "Crossref", "openalex": "OpenAlex"}
 
@@ -55,6 +56,10 @@ def _candidate(reference):
     ):
         raise ValueError("仅可校补未核实的原始候选，不能改动内置、已核实或已校补的记录。")
     return project_fields(reference, partial=True)
+
+
+def stored_view(reference):
+    return view(reference, _candidate(reference))
 
 
 def _option(source, record):
@@ -213,6 +218,7 @@ def reuse_record(reference: dict, *, plan_id: str) -> dict:
         or reference.get("metadata_conflict")
     ):
         raise ValueError("仅可复用字段完整、可导出普通书目的记录。")
+    check_stored(reference)
     values = project_fields(reference)
     year = values["date"][:4]
     if str(reference.get("year", year)) != year or not bibliography_exportable(

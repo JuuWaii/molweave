@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
+from hashlib import sha256
 
 from . import curation, literature, records, retrieval, workflow
 from .models import (
@@ -17,11 +18,13 @@ from .models import (
     ReuseList,
     ReusePreview,
     ReuseSave,
+    ReviewKey,
 )
 from .storage import Conflict, Forbidden, encode, public_project, timestamp
 
 SOURCES = ("crossref", "openalex")
 LIMIT = 500
+COMPARISON_TTL = 600
 
 
 class Comparisons:
@@ -32,23 +35,41 @@ class Comparisons:
         self.rows = OrderedDict()
 
     @staticmethod
-    def binding(p, ref):
-        return p["id"], p["selected_plan_id"], p["updated_at"], ref["id"]
+    def binding(p, ref, *, stored):
+        identity = (p["id"], p["selected_plan_id"], p["updated_at"], ref["id"])
+        # A local snapshot is a separate operation, bound even to changes in source order
+        # or completeness that do not affect the displayed original or ordinary selection.
+        if stored:
+            return (*identity, sha256(encode(ref)).digest())
+        return identity
 
-    def put(self, p, ref, comparison):
+    def put(self, p, ref, comparison, *, stored=False):
         if len(encode(comparison)) > 256 * 1024:
             raise ValueError("比对结果过大，请对照题录离线校补")
-        key = secrets.token_urlsafe(24)
+        key = secrets.token_hex(16) if stored else secrets.token_urlsafe(24)
         with self.lock:
             while len(self.rows) >= 48:
                 self.rows.popitem(last=False)
-            self.rows[key] = (time.monotonic() + 600, self.binding(p, ref), comparison)
+            self.rows[key] = (
+                time.monotonic() + COMPARISON_TTL,
+                self.binding(p, ref, stored=stored),
+                comparison,
+            )
+        if stored:
+            return {**comparison, "snapshot_id": key, "expires_in": COMPARISON_TTL}
         return {**comparison, "comparison_id": key}
 
-    def get(self, p, ref, key):
+    def get(self, p, ref, key, *, stored=False):
         with self.lock:
             row = self.rows.get(key)
-            if not row or row[0] <= time.monotonic() or not ref or row[1] != self.binding(p, ref):
+            if (
+                not row
+                or row[0] <= time.monotonic()
+                or not ref
+                or row[1] != self.binding(p, ref, stored=stored)
+            ):
+                if stored:
+                    raise Conflict("已存来源快照已失效或与当前题录不符，请重新查看本机来源")
                 raise Conflict("双源比对已失效或不属于本条题录，请重新比对")
             return row[2]
 
@@ -151,6 +172,7 @@ def edit_preview(p, request, cache):
     workflow.same_plan(p, request)
     ref = _candidate(p, request) if request.reference_id else None
     checked = cache.get(p, ref, request.comparison_id) if request.comparison_id else None
+    snapshot = cache.get(p, ref, request.snapshot_id, stored=True) if request.snapshot_id else None
     row = curation.make_record(
         request.fields.model_dump(exclude_unset=True),
         plan_id=request.plan_id,
@@ -158,12 +180,18 @@ def edit_preview(p, request, cache):
         comparison=checked,
         basis=request.basis,
     )
+    warnings = ["仅生成普通书目。请核对题名、作者姓名与顺序、出处和年份，保存后需另行勾选导出。"]
+    if snapshot:
+        warnings.extend(curation.apply_stored(row, snapshot, request.source_index))
+        warnings.append("以一个已存来源为底稿，空白字段不会从原件补入。请核对日期精度和所有人工改动。")
+        # The same DOI can be corrected again after removal. Stale remove/select operations
+        # must not target the next copy. DOI deduplication remains in _check_duplicates.
+        row["id"] = "bib-" + sha256(request.snapshot_id.encode()).hexdigest()[:20]
     if checked:
         row["curation"].update(
             compared_at=checked["compared_at"], source_status=checked["source_status"]
         )
     _check_duplicates(p, [row], exclude=request.reference_id)
-    warnings = ["仅生成普通书目。请核对题名、作者姓名与顺序、出处和年份，保存后需另行勾选导出。"]
     if request.reference_id in p.get("selected_bibliography_ids", []):
         warnings.append("原候选将保留，普通选集将取消原条目的勾选。")
     return {"record": row, "warnings": warnings}
@@ -227,6 +255,12 @@ def register(app, base, store, jobs, previews):
     route = base + "/curation"
     cache = Comparisons()
 
+    @app.post(route + "/stored")
+    def stored(pid: str, request: ReviewKey):
+        p = store.load(pid)
+        ref = _candidate(p, request)
+        return cache.put(p, ref, curation.stored_view(ref), stored=True)
+
     @app.post(route + "/compare/preview")
     def compare_preview(pid: str, request: ComparePreview):
         p = store.load(pid)
@@ -240,17 +274,26 @@ def register(app, base, store, jobs, previews):
     @app.post(route + "/preview")
     def preview(pid: str, request: CurationPreview):
         p = store.load(pid)
-        return previews.issue("curate", p, edit_preview(p, request, cache))
+        scope = ("curate", pid, request.snapshot_id) if request.snapshot_id else None
+        if scope:
+            previews.discard_scope(scope)
+        return previews.issue("curate", p, edit_preview(p, request, cache), scope=scope)
 
     @app.post(route + "/save")
     def save(pid: str, request: CurationSave):
         if not request.confirmed:
+            if request.snapshot_id:
+                previews.discard(request.preview_id)
             raise Forbidden("请确认已核对题录和署名顺序")
         with jobs.writing(pid) as p:
-            view = edit_preview(p, request, cache)
-            previews.consume("curate", p, view, request.preview_id)
+            try:
+                view = edit_preview(p, request, cache)
+                previews.consume("curate", p, view, request.preview_id)
+            finally:
+                if request.snapshot_id:
+                    previews.discard(request.preview_id)
             result = _save(store, p, [view["record"]])
-            cache.discard(request.comparison_id)
+            cache.discard(request.snapshot_id or request.comparison_id)
             return result
 
     @app.post(route + "/remove")

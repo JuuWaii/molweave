@@ -7,7 +7,7 @@ import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import literature
+from . import curation, literature
 from .storage import Conflict, Missing, safe_path, timestamp
 
 CSL_LIBRARIES = {
@@ -294,6 +294,8 @@ def selected_bibliography(project):
         raise Conflict("普通书目选择无效，请检查当前方案、重复项及题录的完整性")
     if len({literature.reference_key(available[i]) for i in ids}) != len(ids):
         raise Conflict("普通书目含重复的 DOI 或题录，请为同一文献只保留一个版本")
+    for identifier in ids:
+        curation.check_stored(available[identifier])
     return [available[i] for i in ids]
 
 

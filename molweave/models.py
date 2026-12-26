@@ -422,6 +422,18 @@ class CurationPreview(PlanChoice):
     basis: str = Field(min_length=1, max_length=1000)
     reference_id: str | None = Field(default=None, min_length=1, max_length=128)
     comparison_id: str | None = Field(default=None, min_length=1, max_length=128)
+    snapshot_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    source_index: int | None = Field(default=None, ge=1, le=32)
+
+    @model_validator(mode="after")
+    def stored_source(self):
+        if self.snapshot_id is None and self.source_index is None:
+            return self
+        if not self.snapshot_id or not self.source_index or not self.reference_id or self.comparison_id:
+            raise ValueError("请在同一条原题录中选择一个已存版本，不可混用在线对照。")
+        if self.fields.model_fields_set != CitationFields.model_fields.keys():
+            raise ValueError("请完整提交所选版本的题录，包括需要清空的字段。")
+        return self
 
 
 class CurationSave(CurationPreview):
