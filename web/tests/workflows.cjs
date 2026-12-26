@@ -327,7 +327,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
   }
   try {
-    console.log(type,browser.version(),reopen?'restarted without PySCF':calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
+    console.log(type,browser.version(),reopen?'restarted without test engines':calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
@@ -349,6 +349,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return
+    }
+    if(env.MW_WEB_KPOINTS==='1') {
+      const result=await require('./kpoints.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
     }
     if(env.MW_WEB_GRID==='1'||env.MW_WEB_GRID_IMPORT==='1') {
       const checkGrid=env.MW_WEB_GRID_IMPORT==='1'?require('./grid-import.cjs'):require('./grid.cjs')
@@ -597,7 +603,10 @@ async function main(){
     if(env.MW_WEB_LI_COMPARISON==='1'&&env.MW_WEB_LI_QA) require('./li-comparison.cjs').seed(env)
     async function run(reopen) {
       const runtime={...env}
-      if(reopen) delete runtime.MOLWEAVE_PYSCF_PYTHON
+      if(reopen) {
+        delete runtime.MOLWEAVE_PYSCF_PYTHON
+        delete runtime.MW_WEB_KPOINTS
+      }
       const server=start(runtime)
       try {
         const [chunk]=await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Server exited')})])
@@ -611,7 +620,10 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1')&&replay) await run(replay)
+    if((env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_KPOINTS==='1')&&replay) {
+      const received=await run(replay)
+      if(env.MW_WEB_KPOINTS==='1'&&received?.foreign) await run(received)
+    }
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

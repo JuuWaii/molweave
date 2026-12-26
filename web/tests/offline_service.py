@@ -184,13 +184,15 @@ def sample_dates(params):
 @contextmanager
 def synthetic_grid():
     """Use the real local service, grid checks and storage. Never execute any CP2K process."""
-    if os.getenv("MW_WEB_GRID") != "1":
+    sampling = os.getenv("MW_WEB_KPOINTS") == "1"
+    if not sampling and os.getenv("MW_WEB_GRID") != "1":
         yield
         return
     from molweave import solid
     from molweave.solid import _process
 
-    output = runpy.run_path("tests/solid/grid_fixture.py")["output"]
+    kind = "kpoint" if sampling else "grid"
+    output = runpy.run_path(f"tests/solid/{kind}_fixture.py")["output"]
     original_config = _process.configuration
     original_capability = solid.grid_capability
     calls = 0
@@ -214,12 +216,13 @@ def synthetic_grid():
             assert (program, directory) == (exe, data)
             calls += 1
             # One complete batch, one interrupted at B, then allow cancellation.
-            for _ in range(7 if calls <= 6 else 200):
+            failed_at = 5 if sampling else 6
+            for _ in range(7 if calls <= failed_at else 200):
                 if cancelled():
                     return b"", b"", "测试取消"
                 time.sleep(0.025)
             raw = output((work / "input.inp").read_bytes())
-            if calls == 6:
+            if calls == failed_at:
                 raw = raw.replace(b"SCF run converged", b"SCF run NOT converged")
             return raw, b"", ""
 
@@ -251,8 +254,9 @@ def grid_package():
         plan = "cp2k-pbe-d3"
         workflow.select(store, project, PlanChoice(plan_id=plan))
         previews = Previews()
-        view, fingerprint, _ = grid.preview(store, project, grid.Choice(plan_id=plan))
-        key = previews.issue(grid.KIND, project, grid._binding(view, fingerprint))["preview_id"]
+        choice = grid.Choice(plan_id=plan)
+        view, fingerprint, _ = grid.preview(store, project, choice)
+        key = previews.issue(choice.kind, project, grid._binding(view, fingerprint))["preview_id"]
         request = grid.Run(plan_id=plan, preview_id=key, consent=True)
         experiment = grid.authorize(store, project, request, previews)
         success = grid.run(store, project, experiment)

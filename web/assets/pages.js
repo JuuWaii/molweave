@@ -147,7 +147,7 @@ export function runView({project:p,boot,job,advice}) {
       ${liCpNext(p)}
       ${pair?pairPlan(p,plan):''}
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
-      ${engines.includes('cp2k')&&plan.ready?'<p>可单独运行 CP2K 单点，也可在下方预览网格敏感性实验。运行前请核对周期边界、基组与赝势。</p>':''}
+      ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方两项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。保留至少两个代表构象后，可在「计算记录」中选择构象复算 GFN2-xTB。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
@@ -160,7 +160,7 @@ export function runView({project:p,boot,job,advice}) {
         ${cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
-        ${gridEntry(p)}
+        ${gridEntry(p)}${gridEntry(p,true)}
         ${plan.ready?batchEntry(p,boot)+relaxEntry(p):''}
         ${p.structures.length&&drawTools.length?`<details class="renderer">
           <summary>外部渲染 · ${drawTools.map(engineName).join(' / ')}</summary>
@@ -283,8 +283,8 @@ export function resultView({project:p,figure,resultAdvice}) {
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
   return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','三维结构','cube','outline')+primary('go','文献与导出','data-i="4"'),`
-    ${gridRuns(p).length?`<div class="cg-shortcut row between wrap">
-      <span>CP2K 网格实验单独保存在「计算与导入」，不计入主单点结果。</span>${go(2,'查看网格批次')}</div>`:''}
+    ${gridRuns(p).length||gridRuns(p,true).length?`<div class="cg-shortcut row between wrap">
+      <span>CP2K 网格与 k 点实验单独保存在「计算与导入」，不计入主单点结果。</span>${go(2,'查看网格批次')}</div>`:''}
     <div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>

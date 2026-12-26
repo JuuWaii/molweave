@@ -1485,8 +1485,8 @@ dialog.checklist-modal {width:min(1020px,95vw)}
 }
 
 /* CP2K grid sensitivity is an independent experiment with its own records. */
-.cg-entry {border-top:1px solid var(--line);margin-top:18px;padding-top:16px;scroll-margin-top:12px}
-.cg-entry p,.cg-entry>small,.cg-run small,.cg-consent small,.cg-input small {margin-top:5px}
+.cg-entry,.kg-entry {border-top:1px solid var(--line);margin-top:18px;padding-top:16px;scroll-margin-top:12px}
+.cg-entry p,.kg-entry p,.cg-entry>small,.cg-run small,.cg-consent small,.cg-input small {margin-top:5px}
 .cg-history {display:grid;gap:6px;margin-top:14px;border-radius:9px;background:var(--bg);padding:13px;font-size:13px}
 .cg-run {padding:6px 0}
 .cg-run strong {font-weight:550}
@@ -1508,9 +1508,9 @@ dialog.cg-modal {width:min(700px,95vw)}
 .cg-origin p {font-size:13px}
 .cg-origin code {font-size:12px;word-break:break-all}
 .cg-different {color:var(--warning)}
-#grid-import-panel:empty {display:none}
-#grid-import-panel .cg-consent {border-top:1px solid var(--line);padding-top:10px}
-#grid-import-panel .cg-consent label {padding-block:4px 10px}
+:is(#grid-import-panel,#kpoints-import-panel):empty {display:none}
+:is(#grid-import-panel,#kpoints-import-panel) .cg-consent {border-top:1px solid var(--line);padding-top:10px}
+:is(#grid-import-panel,#kpoints-import-panel) .cg-consent label {padding-block:4px 10px}
 .cg-setup,.cg-consent {display:grid;gap:7px}
 .cg-setup {font-size:13px;color:var(--body);margin-top:5px}
 .cg-setup strong,.cg-setup b {color:var(--ink)}
@@ -1929,4 +1929,37 @@ dialog.li-cp-modal {width:min(704px,95vw)}
   .jr-transfer .outline,.jr-transfer .text {padding-inline:5px}
   .jr-transfer .outline svg {display:none}
   #journal-preview .jr-filter select {font-size:14px}
+}
+
+/* CP2K k-point sampling. Use one row per mesh, including on narrow screens. */
+.cg-deltas .kg-labels {display:flex;gap:5px 15px;flex-wrap:wrap;font-weight:500;margin-top:5px;color:var(--dim)}
+.kg-sampling>small {margin-top:7px;font-size:12px}
+.kg-mesh,.kg-energies {border-collapse:collapse}
+.kg-sampling .cg-raw,.kg-energies+.cg-raw {margin-top:7px}
+.kg-mesh :is(th,td),.kg-energies :is(th,td) {text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.kg-mesh :is(td,th) small {font-size:12px;font-weight:400}
+.kg-mesh th:first-child,.kg-energies th:first-child {width:21%}
+.kg-mesh thead th:nth-child(2),.kg-energies thead th:nth-child(2) {width:25%}
+.kg-mesh tbody small {margin-top:3px}
+.kg-mesh tbody b {color:var(--active);margin-right:6px}
+.kg-mesh .kg-default {background:var(--aqua)}
+.kg-spacing {display:flex;gap:3px 16px;flex-wrap:wrap;margin-left:-3px}
+.kg-spacing span {white-space:nowrap}
+.kg-spacing em {display:none}
+.kg-decks summary {color:var(--teal);font-size:14px}
+.kg-decks details {padding-top:9px}
+.kg-decks pre {font:12px/1.6 ui-monospace,monospace;padding:10px 12px;max-height:260px;overflow:auto;
+  color:var(--body);background:var(--bg);border-radius:8px;margin:9px 0 0;white-space:pre-wrap}
+.kg-energies tr>:last-child {text-align:right}
+@media(max-width:650px) {
+  .kg-spacing {display:grid;margin:0}
+  .kg-spacing em {display:inline-block;font-style:normal;color:var(--dim);width:1.3em}
+  .kg-mesh :is(th,td),.kg-energies :is(th,td) {padding:7px 3px}
+  .kg-mesh th:first-child {width:25%}
+  .kg-mesh thead th:nth-child(2) {width:30%}
+  .kg-mesh :is(td,th) small {font-size:11px}
+  .kg-mesh tbody b {margin-right:2px}
+  .kg-energies thead th:first-child {width:14%}
+  .kg-energies thead th:nth-child(2) {width:30%}
+  .kg-energies td:last-child {overflow-wrap:anywhere}
 }
