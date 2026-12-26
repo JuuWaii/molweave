@@ -346,6 +346,20 @@ def sign(data):
     return dict(data, snapshot_sha256=citing_report._digest(page))
 
 
+def test_030_report_keeps_original_version_checksum_and_selection(service, wire):
+    book = Books(service)
+    report = book.post(ROUTE, args(book))
+    previous = dict(report, software={**report["software"], "version": "0.30.0"}, selected_dois=[CHILD])
+    old = sign(previous)
+    assert report["snapshot_sha256"] != old["snapshot_sha256"]
+    book.post(RESTORE, {"text": json.dumps(previous)}, 422)
+    assert book.post(RESTORE, {"text": json.dumps(old)}) == old
+    for bad in (None, "0.30.1", "0.3.0", "0.32.0", [], 30):
+        invalid = sign(dict(old, software={**old["software"], "version": bad}))
+        book.post(RESTORE, {"text": json.dumps(invalid)}, 422)
+    assert len(wire.calls) == 2 and book.project() == book.before
+
+
 def test_edited_or_inconsistent_files_cannot_seed_a_lookup(service, wire, tmp_path):
     book = Books(service)
     initial = disk(tmp_path)

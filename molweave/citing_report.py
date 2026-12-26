@@ -13,7 +13,7 @@ from .literature import citing
 KIND = "citing-works"
 FILE_LIMIT = 128 * 1024
 BAD_FILE = (
-    "请打开本版“谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
+    "请打开 0.30.0 或 0.31.0 “谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
     "请勿混用合成示例、参考文献追溯、题录文件或经改写的清单。"
 )
 # The page is immutable. Only the reader's selection may change after the query.
@@ -23,13 +23,14 @@ _HEADER = {
     "kind": KIND,
     "source": "openalex",
     "schema_version": 1,
-    "software": {
-        "name": NAME,
-        "authors": AUTHOR,
-        "version": __version__,
-        "license": LICENSE,
-        "url": SOURCE,
-    },
+}
+# Schema 1 reports follow the producing version, even after reopening and downloading.
+_VERSIONS = tuple(f"0.{minor}.0" for minor in range(30, 32))
+_SOFTWARE = {
+    "name": NAME,
+    "authors": AUTHOR,
+    "license": LICENSE,
+    "url": SOURCE,
 }
 
 
@@ -39,12 +40,18 @@ def _digest(page):
     return sha256(data.encode("utf-8")).hexdigest()
 
 
-def _report(data, when, *, demo=False, selected=()):
-    page = {**_HEADER, "demo": demo, "queried_at": when, **data}
+def _report(data, when, *, demo=False, selected=(), version=__version__):
+    page = {
+        **_HEADER,
+        "software": {**_SOFTWARE, "version": version},
+        "demo": demo,
+        "queried_at": when,
+        **data,
+    }
     return {**page, "snapshot_sha256": _digest(page), "selected_dois": list(selected)}
 
 
-def checked(data, when, *, expected=None, selected=()):
+def checked(data, when, *, expected=None, selected=(), version=__version__):
     if type(data) is not dict or set(data) != _FIELDS:
         raise ValueError
     if expected is not None and any(data[k] != expected[k] for k in CONDITIONS):
@@ -58,7 +65,7 @@ def checked(data, when, *, expected=None, selected=()):
         or len(set(selected)) != len(selected)
     ):
         raise ValueError
-    return _report(verified, when, selected=selected)
+    return _report(verified, when, selected=selected, version=version)
 
 
 def unique(pairs):
@@ -77,8 +84,13 @@ def restore(text):
         if (
             not isinstance(data, dict)
             or set(data)
-            != _FIELDS | _HEADER.keys() | {"demo", "queried_at", "snapshot_sha256", "selected_dois"}
+            != _FIELDS
+            | _HEADER.keys()
+            | {"software", "demo", "queried_at", "snapshot_sha256", "selected_dois"}
             or type(data["schema_version"]) is not int
+            or not isinstance(data["software"], dict)
+            or data["software"].get("version") not in _VERSIONS
+            or data["software"] != {**_SOFTWARE, "version": data["software"]["version"]}
             or any(data[k] != value for k, value in _HEADER.items())
             or data["demo"] is not False
         ):
@@ -95,7 +107,13 @@ def restore(text):
             or checksum != _digest(data)
         ):
             raise ValueError
-        return checked({k: v for k, v in data.items() if k in _FIELDS}, when, selected=selected)
+        # An offline reopen preserves the version and checksum of the original query.
+        return checked(
+            {k: v for k, v in data.items() if k in _FIELDS},
+            when,
+            selected=selected,
+            version=data["software"]["version"],
+        )
     except (ValueError, TypeError, OverflowError, RecursionError, KeyError):
         raise ValueError(BAD_FILE) from None
 

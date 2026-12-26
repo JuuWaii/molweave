@@ -16,8 +16,8 @@ from .grid_files import MAX_SIZE, MEMBER, digest
 from .storage import Conflict, encode
 
 END = struct.Struct("<4s4H2IH")
-VERSIONS = tuple(f"0.{minor}.0" for minor in range(19, 31))
-KPOINT_VERSIONS = tuple(f"0.{minor}.0" for minor in range(27, 31))
+VERSIONS = tuple(f"0.{minor}.0" for minor in range(19, 32))
+KPOINT_VERSIONS = tuple(f"0.{minor}.0" for minor in range(27, 32))
 HEX = r"[0-9a-f]{64}"
 ATTACHMENTS = frozenset(
     (
@@ -37,11 +37,11 @@ ATTACHMENTS = frozenset(
 )
 INVALID = "无法核对结果包的文件、格式或校验值。请使用执行端直接下载的完整 ZIP，不要改写或重新打包。"
 NATIVE = (
-    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0 或 0.30.0 本机运行成功的四点结果 ZIP。"
+    "只接受 MolWeave 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0 或 0.31.0 本机运行成功的四点结果 ZIP。"
     "输入包、诊断包和外部复核包不能导入。"
 )
 DIFFERENT = "原包与当前晶胞、原子顺序或计算输入不一致。请用执行端相同结构和方案新建项目后再核验。"
-KPOINT_NATIVE = "只接受 MolWeave 0.27.0、0.28.0、0.29.0 或 0.30.0 本机运行成功的三档 k 点结果 ZIP。请勿使用输入、诊断或派生包。"
+KPOINT_NATIVE = "只接受 MolWeave 0.27.0、0.28.0、0.29.0、0.30.0 或 0.31.0 本机运行成功的三档 k 点结果 ZIP。请勿使用输入、诊断或派生包。"
 MISMATCH = "各档输入、原始日志或重算结果不一致。请在执行端复核成功后重新下载结果 ZIP。"
 BAD = (
     ValueError,
