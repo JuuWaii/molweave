@@ -1094,3 +1094,42 @@ dialog.track-modal:has(.scene.empty) {width:min(615px,95vw)}
   .track-modal .batch-confirm {padding:12px}
   .track-modal .batch-confirm>.row {gap:5px}
 }
+
+/* Offline bibliography exchange. The sample and preview never replace one another's controls. */
+#import-refs [hidden],#csl-preview:empty,#csl-status:empty,#ref-decoded:empty {display:none}
+#import-refs .row.between {gap:4px 12px}
+#import-refs .text {font-size:13px}
+#import-refs textarea {font-size:13px;font-family:"SFMono-Regular",Consolas,monospace}
+#ref-file-note,#ref-decoded {margin-top:5px}
+#ref-decoded,#csl-status {color:var(--active)}
+.ref-format,.ref-summary {padding:13px 15px;border-radius:10px;background:var(--bg);font-size:13px}
+.ref-format strong,.ref-summary strong {font-size:14px}
+.ref-format small,.ref-format details,.ref-format p {margin-top:5px}
+#import-refs .portal-links {padding-bottom:10px;border-bottom:1px solid var(--line)}
+#csl-preview {scroll-margin-top:9px;border-radius:10px;outline-offset:2px}
+#csl-preview .warning {max-height:160px;overflow:auto;margin-top:9px}
+.ref-summary dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.ref-summary dl div {background:var(--paper);border-radius:7px;padding:8px 10px}
+.ref-summary dt {font-size:12px;color:var(--dim)}
+.ref-summary dd {font-size:18px;color:var(--active);font-weight:600}
+.ref-summary ol {padding-left:21px;margin:9px 0}
+.ref-summary li {margin-block:6px}
+.ref-summary li b {font-weight:600}
+.package .library-download,.candidate-panel .row {gap:9px 16px}
+.package .strict-file {display:flex;width:fit-content}
+.package .writing-guide {border-block:1px solid var(--line);padding-block:12px;margin-top:15px}
+.writing-guide summary {font-size:13px;color:var(--teal)}
+.writing-guide small+small {margin-top:7px}
+#csl-snapshot {margin-top:14px;font-size:13px}
+#csl-snapshot .row {gap:5px 14px}
+#csl-snapshot .text {margin-top:6px}
+@media(max-width:520px) {
+  .ref-import .modal-body {padding:14px}
+  .ref-import #modal-title {font-size:16px}
+  #import-refs .line {grid-template-columns:1fr;gap:9px}
+  #import-refs :is(select,textarea) {font-size:16px}
+  #import-refs textarea {height:144px}
+  .ref-summary dl {grid-template-columns:1fr 1fr}
+  .ref-summary dl div {padding:6px 9px}
+  .ref-summary dd {font-size:16px}
+}

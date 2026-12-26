@@ -10,8 +10,9 @@ const root=path.resolve(__dirname,'../..')
 const local=path.join(root,'.local','web')
 const {chromium}=require(require.resolve('playwright',{paths:[local,__dirname]}))
 const python=process.env.MW_WEB_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
-fs.mkdirSync(local,{recursive:true})
-const out=fs.mkdtempSync(path.join(local,'browser-'))
+const output=process.env.MW_WEB_OUTPUT||local
+fs.mkdirSync(output,{recursive:true})
+const out=fs.mkdtempSync(path.join(output,'browser-'))
 const env={...process.env,MOLWEAVE_HOME:path.join(out,'home'),PYTHONDONTWRITEBYTECODE:'1'}
 for(const key of Object.keys(env)) if(key.startsWith('MOLWEAVE_')&&key!=='MOLWEAVE_HOME') delete env[key]
 if(process.env.MW_WEB_XTB_PYTHON) env.MOLWEAVE_XTB_PYTHON=process.env.MW_WEB_XTB_PYTHON

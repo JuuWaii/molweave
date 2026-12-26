@@ -1,0 +1,292 @@
+// Loopback only. Built-in water project and synthetic records. Fixture pins bibliography window to 2026-12-21.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const path=require('node:path')
+const {execFileSync}=require('node:child_process')
+module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,boot,type,work,python,env})=>{
+  page.setDefaultTimeout(12000)
+  const count=selector=>page.locator(selector).count()
+  const visible=s=>el(s).isVisible()
+  const field='#ref-text',format='#import-refs [name=format]',source='#import-refs [name=source]'
+  const preview=act('cslPreview'),confirm='#import-refs button[type=submit]',authorized='[name=authorized]'
+  const route='/literature/import',check=route+'/preview'
+  const button=(kind,ext='csl.json')=>act(kind)+'[data-ext="'+ext+'"]'
+  const close=async()=>{
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog',{state:'hidden'})
+  }
+  const screen=async(sel,name)=>{
+    await el(sel).evaluate(e=>e.scrollIntoView({block:'center'}))
+    await shot('csl-'+name)
+  }
+  async function download(sel,name,keyboard=false) {
+    const [d]=await Promise.all([page.waitForEvent('download'),keyboard?el(sel).press('Enter'):click(sel)])
+    const to=path.join(work,type+'-'+name)
+    await d.saveAs(to)
+    if(name.endsWith('.csl.json')) assert.equal(d.suggestedFilename(),name.replace(/^(?:snapshot|reopened)-/,''))
+    await wait()
+    return fs.readFileSync(to)
+  }
+  const selected=await plan('水二聚体','binding-wb97xd')
+  console.log('Test only: literature window pinned to 2026-12-21')
+  await go(4)
+  await click(act('library'))
+  assert.equal(await count(button('bibliography')),0)
+  await el(act('importRefs')).press('Enter')
+  await shot('csl-import')
+  assert.equal(await count('.portal-links a[rel="noopener noreferrer"][referrerpolicy="no-referrer"]'),4)
+  const n=writes.length
+  await page.selectOption(source,'cnki')
+  await el(act('cslExample')).press('Enter')
+  assert.equal(await page.inputValue(field),boot.csl_example)
+  assert.equal(await page.inputValue(format),'csl-json')
+  assert.equal(await page.inputValue(source),'import')
+  assert.ok(await el(source).isDisabled())
+  assert.ok(!await visible(authorized)&&!await visible(confirm))
+  const sample=JSON.parse(boot.csl_example)
+  assert.equal(sample.length,2)
+  for(const invalid of ['{}','[]','[null]','[[]]','[{"id":"a"}',JSON.stringify(Array(501).fill({}))]){
+    await page.fill(field,invalid)
+    await click(preview)
+    assert.equal(await count('#csl-preview li'),0)
+    assert.ok(!await visible(confirm))
+    assert.ok(await count('.modal-notice.error'))
+  }
+  assert.equal(writes.length,n)
+  await page.fill(field,boot.csl_example)
+  const first=await post(preview,check)
+  assert.equal(first.total,2)
+  assert.equal(first.exportable,2)
+  assert.equal(first.added,2)
+  assert.equal(await count('#csl-preview ol li'),2)
+  assert.ok(await count('#csl-preview:focus'))
+  await shot('csl-demo')
+  assert.ok(await el(confirm).isDisabled())
+  await el(authorized).press('Space')
+  assert.ok(await el(confirm).isEnabled())
+  await page.fill(field,boot.csl_example+' ')
+  assert.ok(!await visible(confirm)&&!await page.isChecked(authorized))
+  await close()
+  assert.ok(!latest(route))
+  await click(act('importRefs'))
+  assert.equal(await page.inputValue(field),'')
+  await page.fill(field,JSON.stringify(sample[0]))
+  await click(preview)
+  assert.match(await page.innerText('.modal-notice'),/数组/)
+  await page.fill(field,boot.csl_example)
+  for(const key of ['total','request_sha256']) {
+    await page.route('**/literature/import/preview',async r=>{
+      const response=await r.fetch({maxRedirects:0})
+      const data=await response.json()
+      data[key]=key==='total'?3:'f'.repeat(64)
+      await r.fulfill({response,json:data})
+    },{times:1})
+    await post(preview,check)
+    assert.ok(!await visible(authorized))
+    assert.match(await page.innerText('.modal-notice'),/不符/)
+  }
+  await page.fill(field,'[{"id":1,"id":2}]')
+  await post(preview,check,422)
+  assert.equal(await page.inputValue(field),'[{"id":1,"id":2}]')
+  assert.ok(!await visible(authorized))
+  await close()
+  console.log('PASS sample, object/array/duplicate key rejection, changed or corrupt preview and cancellation')
+  const unsafe={...sample[0],id:'do-not-inherit',title:'合成题录 & "测试"（非论文）',author:[{literal:'示例丙'}],
+    verified:true,eligible:{jcr:true,cas:true},scie:true,rankings:{jcr:[{rank:'Q1'}]},URL:'https://example.invalid/not-a-link',
+    note:'private-test-only',issued:{'date-parts':[[2000,2,29]]},DOI:'10.5555/synthetic-only-csl'}
+  const rows=[...sample,unsafe,{...sample[1],title:'Missing author (synthetic)',id:'missing',author:[]},
+    {...unsafe,id:'markup',title:'<img src=x>'},
+    {id:'ignored',type:'software',title:'unsupported synthetic data'}]
+  const input=JSON.stringify(rows)
+  await page.emulateMedia({colorScheme:'dark'})
+  await resize(320)
+  await click(act('importRefs'))
+  await page.selectOption(format,'ris')
+  await page.setInputFiles('#ref-file',{name:'Synthetic.CSL.JSON',buffer:Buffer.from('\uFEFF'+input),mimeType:'application/json'})
+  await page.waitForFunction(()=>document.querySelector('#ref-text').value.startsWith('['))
+  assert.equal(await page.inputValue(format),'csl-json')
+  assert.ok(await el(act('cslExample')).isDisabled())
+  await screen(preview,'file-mobile')
+  const view=await post(preview,check)
+  assert.deepEqual([view.total,view.accepted,view.skipped,view.exportable],[6,4,2,3])
+  assert.equal(await count('#csl-preview img,#csl-preview a'),0)
+  assert.equal(await count('#csl-preview ol li'),4)
+  const top=await el('#csl-preview').boundingBox(),header=await el('dialog>header').boundingBox()
+  assert.ok(top.y>=header.y+header.height-1)
+  await shot('csl-preview-mobile')
+  await page.check(authorized)
+  const imported=await post(confirm,route)
+  assert.deepEqual(latest(route),{...latest(check),consent:true,preview_id:view.preview_id})
+  assert.equal(latest(route).source,'import')
+  assert.equal(latest(route).text,input)
+  assert.equal(latest(route).plan_id,selected.selected_plan_id)
+  assert.deepEqual(imported.selected_bibliography_ids,[])
+  assert.deepEqual(imported.selected_literature_ids,[])
+  assert.equal(imported.search_history.at(-1).format,'csl-json')
+  assert.equal(await count('article.ref img,article.ref a[href*="example.invalid"]'),0)
+  const added=imported.literature.filter(r=>r.import_format==='csl-json')
+  assert.equal(added.length,4)
+  for(const r of added) {
+    assert.ok(!r.verified&&!r.eligible.jcr&&!r.eligible.cas)
+    assert.ok(!JSON.stringify(r).includes('private-test-only'))
+    assert.ok(!JSON.stringify(r).includes('do-not-inherit'))
+    assert.ok(!JSON.stringify(r).includes('example.invalid'))
+  }
+  const paper=title=>page.locator('article.ref').filter({hasText:title}).first()
+  assert.equal(await paper('Missing author').locator('[data-book]').count(),0)
+  await screen('article.ref','books-mobile')
+  for(const x of sample) await paper(x.title).locator('[data-book]').check()
+  assert.equal(await count(button('bibliography')),0)
+  await el(act('package')).press('Enter')
+  assert.ok(await count('.package h2:focus'))
+  const [selection]=await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/bibliography')&&r.request().method()==='POST'),
+    el(act('saveLibrary')).press('Enter')
+  ])
+  assert.equal(selection.status(),200)
+  const saved=await selection.json()
+  await wait()
+  assert.ok(await count(button('bibliography','ris')+':focus'))
+  assert.equal(saved.selected_bibliography_ids.length,2)
+  assert.deepEqual(saved.selected_literature_ids,[])
+  await shot('csl-saved-mobile')
+  await resize(1380)
+  await page.emulateMedia({colorScheme:'light'})
+  await screen(button('bibliography'),'saved')
+  console.log('PASS .json with BOM, 320 dark, source/metadata isolation and ordinary selection')
+  const outputs={}
+  const direct=async kind=>{
+    const filename=kind+'.csl.json'
+    outputs[kind]=await download(button(kind),filename,kind==='bibliography')
+    return JSON.parse(outputs[kind])
+  }
+  let invalidDownloads=0
+  const trap=()=>invalidDownloads++
+  page.on('download',trap)
+  await page.route('**/bibliography.csl.json',r=>r.fulfill({status:200,contentType:'application/vnd.citationstyles.csl+json',body:'[]'}),{times:1})
+  await click(button('bibliography'))
+  await page.waitForSelector('#notice.error')
+  assert.match(await page.innerText('#notice'),/题录选择不符/)
+  page.off('download',trap)
+  assert.equal(invalidDownloads,0)
+  const ordinary=await direct('bibliography')
+  assert.equal(ordinary.length,2)
+  for(const paper of sample) {
+    const output=ordinary.find(x=>x.title===paper.title)
+    assert.ok(output&&output.id!==paper.id)
+    assert.equal(output.DOI,undefined)
+    assert.deepEqual(output.issued,paper.issued)
+    assert.deepEqual(output.author,paper.author)
+    assert.equal(output.page,paper.page)
+    assert.equal(output.number,paper.number)
+    assert.match(output.note,/普通书目/)
+  }
+  for(const ext of ['ris','enw']){
+    const data=await download(button('bibliography',ext),'ordinary.'+ext)
+    assert.match(data.toString(),/普通书目/)
+    assert.ok(data.includes(sample[0].title))
+  }
+  await click(act('pending'))
+  await screen('.candidate-panel','candidates')
+  const candidates=await direct('candidates')
+  assert.ok(candidates.every(x=>x.note.includes('待核实候选')&&x.author.length>0))
+  const leap=candidates.find(x=>x.title===unsafe.title)
+  assert.equal(leap.DOI,unsafe.DOI)
+  assert.deepEqual(leap.issued,unsafe.issued)
+  assert.ok(!outputs.candidates.includes('example.invalid')&&!outputs.candidates.includes('private-test-only'))
+  await click(act('verified'))
+  assert.equal(await count(button('references')),0)
+  assert.equal(await paper(sample[0].title).count(),0)
+  assert.ok(await count('input[data-ref]'))
+  await click('input[data-ref]')
+  assert.equal(await count(button('references')),0)
+  const official=await post(act('saveRefs'),'/references')
+  const strict=await direct('references')
+  assert.equal(strict.length,1)
+  assert.match(strict[0].note,/严格文献/)
+  const chosen=official.literature.find(r=>r.id===official.selected_literature_ids[0])
+  assert.equal(strict[0].DOI,chosen.doi)
+  assert.ok(!candidates.some(r=>r.DOI===chosen.doi))
+  await page.check('[name=scheme][value=cas]')
+  assert.equal(await count(button('references')),0)
+  await page.check('[name=scheme][value=jcr]')
+  if(!await count('input[data-ref]:checked')) await click('input[data-ref]')
+  if(await el(act('saveRefs')).isEnabled()) await post(act('saveRefs'),'/references')
+  const archive=await post(act('endnote'),'/export')
+  assert.equal(archive.files.length,2)
+  assert.equal(archive.csl_files.length,3)
+  for(const ext of ['ris','enw']){
+    const data=await download('a[href$="/'+ext+'"]','strict.'+ext)
+    assert.ok(data.includes(chosen.doi))
+  }
+  await screen('#csl-snapshot','strict')
+  const zip=await download(act('export'),'writing.zip')
+  assert.equal(zip.toString('utf8',0,2),'PK')
+  for(const kind of Object.keys(outputs)) {
+    const file=await download('#csl-snapshot a[data-kind="'+kind+'"]','snapshot-'+kind+'.csl.json')
+    assert.ok(file.equals(outputs[kind]))
+  }
+  execFileSync(python,['-c',`import sys,zipfile
+from pathlib import Path
+folder,tag=Path(sys.argv[1]),sys.argv[2]+'-'
+with zipfile.ZipFile(folder/(tag+'writing.zip')) as z:
+    assert not z.testzip()
+    for kind in ('bibliography','candidates','references'):
+        filename=kind+'.csl.json'
+        item=kind+'/'+filename
+        assert z.read(item)==(folder/(tag+filename)).read_bytes()
+        assert item.encode() in z.read('report.html')
+        for ext in ('.ris','.enw'):
+            if kind!='candidates':
+                stem='strict' if kind=='references' else 'ordinary'
+                assert z.read(kind+'/'+kind+ext)==(folder/(tag+stem+ext)).read_bytes()`,work,type],{env})
+  console.log('PASS dates, literal and structured names, independent strict/ordinary/candidate CSL, RIS/ENW and ZIP byte equality')
+  await click(act('history'))
+  await click(act('open')+'[data-i="0"]')
+  await go(4)
+  for(const [kind,tab] of [['references','verified'],['bibliography','library'],['candidates','pending']]){
+    await click('.book-tabs '+act(tab))
+    assert.equal(await count('#csl-snapshot'),0)
+    const again=await download(button(kind),'reopened-'+kind+'.csl.json')
+    assert.ok(again.equals(outputs[kind]))
+  }
+  await click(act('importRefs'))
+  await page.fill(field,outputs.bibliography.toString())
+  const roundtrip=await post(preview,check)
+  assert.equal(roundtrip.accepted,2)
+  assert.equal(roundtrip.added,0)
+  await page.check(authorized)
+  await page.setInputFiles('#ref-file',{name:'wrong.json',buffer:Buffer.from('\uFEFF[]','utf16le'),mimeType:'application/json'})
+  await page.waitForSelector('.modal-notice.error')
+  assert.match(await page.innerText('.modal-notice'),/UTF-8/)
+  assert.equal(await page.inputValue(field),outputs.bibliography.toString())
+  assert.equal(await page.inputValue('#ref-file'),'')
+  assert.ok(!await visible(authorized)&&!await page.isChecked(authorized))
+  await close()
+  await click(act('importRefs'))
+  await page.selectOption(source,'cnki')
+  await page.setInputFiles('#ref-file',{name:'first.json',buffer:Buffer.from(boot.csl_example),mimeType:'application/json'})
+  await page.waitForFunction(()=>document.querySelector('#ref-text').value.startsWith('['))
+  assert.equal(await page.inputValue(source),'import')
+  const tagged='{Reference Type}: Journal Article\n{Title}: 离线格式示例（非论文）\n{Author}: 示例甲\n{Journal}: 示例学刊\n{Year}: 1995\n'
+  await page.fill(field,tagged)
+  await page.selectOption(format,'auto')
+  assert.ok(!await visible(preview)&&await visible(authorized))
+  assert.equal(await page.inputValue(source),'cnki')
+  await page.fill(field,'')
+  await page.setInputFiles('#ref-file',{name:'synthetic.net',mimeType:'text/plain',
+    buffer:execFileSync(python,['-c','import sys;sys.stdout.buffer.write(sys.argv[1].encode("gb18030"))',tagged],{env})})
+  await page.waitForFunction(()=>document.querySelector('#ref-text').value.includes('离线格式示例'))
+  assert.match(await page.innerText('#ref-decoded'),/GB18030/)
+  assert.equal(await page.inputValue(field),tagged)
+  await page.check(authorized)
+  const legacy=await post(confirm,route)
+  assert.deepEqual(legacy.selected_bibliography_ids,saved.selected_bibliography_ids)
+  assert.deepEqual(legacy.selected_literature_ids,official.selected_literature_ids)
+  assert.equal(latest(route).source,'cnki')
+  assert.equal(latest(route).preview_id,undefined)
+  assert.equal(latest(route).consent,undefined)
+  assert.equal(await paper('离线格式示例').count(),1)
+  assert.ok(!writes.some(x=>x.path.endsWith('/literature')||x.path.endsWith('/assistant')))
+  console.log('PASS persisted downloads, no implicit reimport, duplicate preview, UTF-8 rejection and GB18030 NoteExpress')
+}

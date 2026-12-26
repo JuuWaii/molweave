@@ -5,8 +5,8 @@ import { dateRange, periods, periodPicker, sourceName } from './discovery.js'
 export const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'语种未知'}
 const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
 export const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
-const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'其他来源'}
-const formats={auto:'自动识别',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
+const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
+const formats={auto:'自动识别','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
 const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
 const schemes={jcr:'JCR JIF',cas:'中科院大类'}
 export const portals={cnki:'https://www.cnki.net/',wanfang:'https://www.wanfangdata.com.cn/',vip:'https://qikan.cqvip.com/',opaj:'https://opaj.napstic.cn/periodicals'}
@@ -118,30 +118,55 @@ export function libraryChanged(p,library) {
 }
 export function libraryPanel(p,library) {
   const saved=!libraryChanged(p,library),count=libraryIds(p,library).length
-  return `<h3>一般文库 · EndNote</h3>
+  return `<h3>一般文库 · 普通书目</h3>
     <p>跨页已选 ${count} 篇。可包含无 DOI 或未核实题录，独立保存为普通书目，不授予严格引用资格。</p>
     ${btn('saveLibrary',saved?'书目选择已保存':'保存书目选择','check','outline',saved?'disabled':'')}
-    ${saved&&count?`<div class="row library-download">${['ris','enw'].map(ext=>btn('bibliography',ext.toUpperCase(),'download','text',`data-ext="${ext}"`)).join('')}</div>`:''}
+    ${saved&&count?`<div class="row wrap library-download">${['ris','enw','csl.json'].map(ext=>libraryButton('bibliography',ext)).join('')}</div>`:''}
     <div class="row between">
       ${btn('restoreLibrary','撤销未保存选择','reset','text',saved?'disabled':'')}
       ${btn('emptyLibrary','取消全部选择','','text',count?'':'disabled')}
     </div>`
 }
 
-export function importForm() {
+export const collectionTitles={references:'严格文献',bibliography:'普通书目',candidates:'待核实候选'}
+export function libraryButton(kind,ext) {
+  const name=ext==='csl.json'?'CSL-JSON':ext.toUpperCase()
+  return btn(kind,name,'download','text',`data-ext="${ext}" aria-label="下载${collectionTitles[kind]} · ${name}"`)
+}
+
+export function importForm(example=false) {
   return `<form class="stack" id="import-refs" autocomplete="off">
-    <div class="demo portal-links">
-      <strong>站外数据库 · 手动检索</strong>
+    <div class="line">${select('导出格式','format',formats,'auto',false)}${select('题录来源','source',origins,'auto',false)}</div>
+    <label>选择导出文件<input type="file" id="ref-file" accept=".json,.ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain,application/json,application/vnd.citationstyles.csl+json"></label>
+    <div>
+      <div class="row between wrap"><label for="ref-text">或粘贴、编辑题录文本</label>
+        ${example?btn('cslExample','填入中英示例 · CSL-JSON','layers','text'):''}</div>
+      <textarea id="ref-text" name="text" required maxlength="2000000" spellcheck="false" rows="6" aria-describedby="ref-file-note"
+        placeholder="CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
+      <small id="ref-file-note">最多 500 条、200 万字符。CSL-JSON 用 UTF-8，旧格式也支持 GB18030 或带 BOM 的 UTF-16。</small>
+      <small id="ref-decoded" role="status"></small>
+    </div>
+    <div class="ref-format">
+      <strong>CSL-JSON（.json）</strong> · 仅限题录数组
+      <small>支持 Zotero 等工具导出的部分题录字段。普通 JSON、项目档案和单个对象无法直接导入。</small>
+      <details><summary>字段要求与导入限制</summary>
+        <p>使用方括号包围 1–500 条记录。期刊论文使用 article-journal，提供 id、type、title、container-title、issued.date-parts。日期仅限单组年、年月或年月日。</p>
+        <p>综述用 article-journal 并设置 genre 为 Review article。paper-conference、document 也需 container-title。book、thesis 则使用 publisher。</p>
+        <p>author 为数组。已知姓与名时使用 family 和 given，中文整名或机构可用 literal。无 DOI 也可导入。缺作者需补录，缺题名、载体、年份或不支持的类型可能跳过。</p>
+        <p>卷期、页码和文章号请分别核对 volume、issue、page 和 number。导入不会沿用原 ID、链接、分区或审核状态，也不会访问题录网址。</p>
+      </details>
+    </div>
+    <details class="portal-links">
+      <summary>国内数据库 · 站外手动检索</summary>
       <div class="row wrap">${Object.entries(portals).map(([id,url])=>
         `<a class="text" href="${url}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${id==='opaj'?'国家科技期刊平台':origins[id]}${icon('external',14)}</a>`).join('')}</div>
       <small>仅在点击后打开对应网站，不附带检索词。登录与导出权限由各平台管理，工作台不接入这些平台的账号或 API。</small>
-    </div>
-    <div class="line">${select('题录来源','source',origins,'auto',false)}${select('导出格式','format',formats,'auto',false)}</div>
-    <label>选择导出文件<input type="file" id="ref-file" accept=".ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain"></label>
-    <label>或粘贴、编辑题录文本<textarea name="text" required maxlength="2000000" spellcheck="false" rows="6" placeholder="支持 RIS、EndNote、NoteExpress、RefWorks、BibTeX"></textarea></label>
-    <small id="ref-file-note">最多 500 条、200 万字符。优先按 UTF-8 解码，也支持 GB18030 和带 BOM 的 UTF-16。请核对中文姓名、刊名与格式。</small>
-    <label class="check"><input name="authorized" type="checkbox" required>我有权使用这些题录，同意在本机合并到当前方案。导入不会自动勾选或核实文献。</label>
-    <div class="row end">${btn('close','取消','','outline')}<button class="primary" type="submit" disabled>导入并合并</button></div>
+    </details>
+    <small id="csl-status" role="status"></small>
+    <div id="csl-preview" tabindex="-1"></div>
+    <label class="check" id="ref-permission"><input name="authorized" type="checkbox" required><span></span></label>
+    <div class="row end wrap">${btn('close','取消','','outline')}${btn('cslPreview','本机预览','eye','primary','hidden')}
+      <button class="primary" type="submit" disabled>导入并合并</button></div>
   </form>`
 }
 export function decodeBibliography(raw) {

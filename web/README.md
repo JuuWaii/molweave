@@ -44,9 +44,17 @@
 - `curation.js` 在一般文库通过 `/curation/preview` 与 `/curation/save` 手工录入或校补未核实的普通候选。作者一人一行，核实全部姓名与顺序。带 DOI 的候选可通过 `/curation/compare/preview` 核对两处目标，单次授权 `/curation/compare` 后逐字段取用，支持撤销。关闭弹窗时，编辑草稿仅在当前页面和当前方案暂存。核对依据必填，请勿填写私人信息。保存的副本需另行勾选，选入 ZIP 后报告保留依据，书目详情保留对照字段。`/curation/remove` 撤回副本时恢复原候选。切换方案保留该方案已保存的副本，原勾选会清空。
 - 「复用本机书目」仅从明确选择的其他本机项目读取可用书目，`/curation/reuse/list`、`/curation/reuse/preview`、`/curation/reuse` 依次列出、预览、确认。每次最多 50 条，复制公开题录字段与来源，不转移旧项目标识、私人说明、核验结论和分区。所有人工或复用副本仅进入一般文库。
 
+## 离线交换 CSL-JSON 题录
+
+1. 在已选方案的「文献与导出」打开「导入题录」。选择 UTF-8 的 `.json` 或 `.csl.json` 文件，或直接粘贴 CSL-JSON 数组。空白文本框可「填入中英示例」，两条均为虚构练习记录，请勿引用。普通 JSON 对象、项目文件、CSL 样式文件不适用。原有中文题录仍可使用 GB18030、UTF-8 或带 BOM 的 UTF-16。
+2. 每次 1–500 条，最多 200 万字符。期刊论文用 `article-journal`，综述加 `genre: "Review article"`，独立评论 `review` 跳过。每条需 `id`、`type`、`title` 和单组 `issued.date-parts`，可精确到年、月或日。期刊、`paper-conference`、`document` 使用 `container-title`，`book`、`thesis` 使用 `publisher`。作者按作者数组顺序，已知姓名结构可用 `family` 和 `given`，整名或机构可用 `literal`。无 DOI 可导入，缺作者需校补。页码 `page` 和文章号 `number` 分开。
+3. `csl.js` 先在本机预览。核对接纳、跳过、预计新增、可入普通书目的数量和前五条接纳项。预览仅列年份，合并后可在一般文库展开题录查看保存的日期与卷期页码。修改内容、切换文件或关闭窗口会清除确认。勾选有权使用后才合并到当前方案。原始 ID、任意链接、审核和分区结论不随导入传递，导入不会自动勾选。
+4. 普通书目在「一般文库」勾选，在「交付资料」保存并下载 `bibliography.csl.json`。严格文献在近两年严格筛选中独立保存，下载 `references.csl.json`。待核实候选在「其他与候选」下载 `candidates.csl.json`，包含当前方案完整可导出的候选，建议单独使用临时库。没有可用记录时不提供对应文件。原有 RIS、ENW 和候选 CSV 可继续使用。
+5. 交付 ZIP 中每类文件在同名子目录内，如 `bibliography/bibliography.csl.json`。生成后也可从「此 ZIP 内的 CSL-JSON」分别下载。使用 Zotero 的文件导入或将文件指定为 Pandoc 的参考书目，例如 `pandoc manuscript.md --bibliography=bibliography.csl.json --citeproc -o manuscript.docx`。引用键使用导出文件中的 `id`，不沿用来源 ID。导入工作台时仍需预览并确认。
+
 ## 复测
 
-开发测试可用 Node 22.18+ 和本机 Chrome。仅在测试环境安装 Playwright。服务使用仓库 `.venv` 或 `MW_WEB_PYTHON` 指定的解释器。临时测试项目、下载和截图默认位于 `.local/web/`。可用 `MW_WEB_OUTPUT` 指定 `workflows.cjs` 的隔离测试目录。可用 `MW_CHROMIUM_BUNDLED=1` 改用已安装的 Playwright Chromium。
+开发测试可用 Node 22.18+ 和本机 Chrome。仅在测试环境安装 Playwright。服务使用仓库 `.venv` 或 `MW_WEB_PYTHON` 指定的解释器。临时测试项目、下载和截图默认位于 `.local/web/`。可用 `MW_WEB_OUTPUT` 指定 `workflows.cjs`、`browser.cjs` 的隔离测试目录。可用 `MW_CHROMIUM_BUNDLED=1` 改用已安装的 Playwright Chromium。
 
 ```sh
 node --test web/tests/components.test.mjs
@@ -62,7 +70,10 @@ MW_WEB_ALPB=1 node web/tests/workflows.cjs chromium
 MW_WEB_OPENALEX=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
+MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 ```
+
+`MW_WEB_CSL=1` 运行 `csl.cjs`。仅在隔离测试服务中把文献窗口基准日固定为 2026-12-21，使用内置公开样例验证严格文献，合成题录用于一般文库和候选。检查文件与粘贴、取消和预览失效、错误返回、键盘、320 像素暗色与 1380 像素亮色、来源隔离、日期及作者精度、三类直接下载与 ZIP 同字节、重载复用和 GB18030 旧文件。生产服务仍按实际日期复核。可按已安装的浏览器只传 `chromium`。
 
 默认不启动外部引擎。`browser.cjs` 拦截运行、联网检索、AI 发送和人工核对。`referrer.cjs` 可选 `MW_WEB_FIXTURE=1` 使用回环模拟模型、四来源模拟题录及超时。`workflows.cjs` 每种浏览器使用独立本机服务和项目目录，测试未配置引擎、五个模拟检索来源、DOI 补录及部分超时。设 `MW_WEB_ADVANCED=1` 改测人工书目、来源超时、双源差异、草稿、撤回、复用、一般文库 RIS / ENW、勾选前后的 ZIP 与松弛预览。`MW_WEB_FREQUENCIES=1` 单独运行七来源模拟检索、DOAJ 期刊与文章语种区分、方案切换确认和独立试算。`MW_WEB_REFINEMENT=1` 单独测试检索恢复、跨页合并、空页、Europe PMC 边界和精度切换。`MW_WEB_DISTANCE=1` 单独测试刚性片段预览、碰撞拒绝、自定义分片、ISSN 混选、日期与翻页、模拟题录来源记录和清空。`MW_WEB_ALPB=1` 单独测试当前版本署名、剪贴板替身和失败全选、四种真实本机下载、ZIP 独立引文、八种介质选择、错误指纹与混合溶剂拒绝。`MW_WEB_OPENALEX=1` 用合成测试值、回环服务和模拟题录检查四个 OpenAlex 入口、默认匿名、旧预览、错误授权、限流时间、窄屏键盘操作及清理。无需配置密钥。`MW_WEB_TRAJECTORY=1` 使用内置示例和合成 XYZ，覆盖三维点选、键盘编辑、未定义帧、跨界、2000 帧分页、历史恢复、切换体系与 CSV / ZIP。`MW_WEB_TRAJECTORY_BATCH=1` 另测锂配位手工初猜的选帧顺序、原始坐标、预览篡改拒绝、授权撤销、规范 XYZ 下载、无测量记录、2000 帧合成序列的跨页选帧及未定义二面角。`offline_service.py` 仅供测试，禁止其连接非本机地址。
 
@@ -71,4 +82,4 @@ MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 - `MW_WEB_XTB_PYTHON` 让 `browser.cjs` 实算一次聚醚锂单点，并让 `workflows.cjs` 实算聚醚锂单点、三帧比较及丁烷 RDKit 采样、构象复算和指定代表构象的局部松弛。高级测试实际运行聚醚锂一步超限、指定批次第 2 帧松弛及四水合锂初始结构松弛，检查图谱、摘要、回填和独立建项。与 `MW_WEB_FREQUENCIES=1` 同用时改测四水合锂与线性二氧化碳的松弛、双步长核验、振型播放、位移草稿、切换保护和两类 ZIP。与 `MW_WEB_REFINEMENT=1` 同用则实算标准松弛、末态精修、频率核验和负向位移后新项目的直接精修，检查 ZIP 清单及指定批次帧的步数超限。与 `MW_WEB_DISTANCE=1` 同用时运行水二聚体 7 帧单点与末帧限一步松弛，检查距离图表、未收敛限制、回环模拟解读及 ZIP。与 `MW_WEB_ALPB=1` 同用时运行聚醚锂气相与 ALPB 乙腈配对，核对单点、能差、两图、逐原子数据和回环解读。另以浏览器临时响应模拟第二侧失败，并重新读取实际结果。与 `MW_WEB_TRAJECTORY_BATCH=1` 同用时实算锂配位轨迹的原帧 3、1、2，对照总能、相对能和读数，核对所选 XYZ 与对照 CSV 均和 ZIP 一致，只预览松弛与 AI 消息。
 - `MW_WEB_PYSCF_PYTHON` 让 `workflows.cjs` 增测水二聚体 HF/STO-3G。结果 AI 经真实工作台接口调用无密钥本机模拟服务。
 
-已在 macOS 无头 Chrome 检查 320、390、820、901、1024、1280、1440 像素宽度，验证结构与文件操作、真实本机 GFN2-xTB、导入统计、合成中文测试题录及各文库导出。0.10 在 macOS 无头 Chrome 159 通过已存轨迹的未配置引擎和真实本机三帧计算测试，含键盘、320 像素暗色及 1380 像素亮色。0.9 在 macOS 无头 Chrome 159 实测手工轨迹与 2000 帧合成序列，6 项测量导出 12000 行，核对窄屏暗色和桌面亮色。0.8.1 在 macOS 无头 Chrome 159 通过 OpenAlex 离线回归，涵盖 320 像素暗色和桌面亮色，未向真实上游验证密钥、额度或实际重试时间。0.8 在 macOS 无头 Chrome 159 完成上述软件署名与乙腈配对检查，验证 320 像素暗色预览与数值表、键盘焦点、0.1–0.7 合成项目副本只读回归。剪贴板成功和权限拒绝均用替身，未操作系统剪贴板。下拉选择用 Playwright 逐项验证，原生下拉菜单的方向键未在无头 macOS 验证。0.7 在 macOS 无头 Chrome 159 复测水二聚体距离序列、选帧、聚醚锂自定义分片预览、ISSN 搜索条件、320 像素暗色与键盘操作，使用本岗 0.1–0.6 测试项目副本检查旧档。0.6 在 macOS 无头 Chrome 159 验证两档松弛、精修来源、后续频率核验与手动分页。用 0.1–0.5 的独立历史测试项目副本验证文献页、检索恢复、0.4–0.5 标准末态预览和 0.5 已存振型读取。0.5 另在 macOS 无头 Chrome 159 检查频率、桌面和窄屏明暗模式、键盘控制、模拟七来源检索及未配置引擎时读取旧版 0.4 测试项目副本。0.4 曾用 WebKit 26 与 Chrome 验证同源 POST、预览、回环模拟服务、严格筛选、暗色与键盘操作，并在启用隔离引擎后核实 GFN2-xTB 几何松弛及 PySCF 水二聚体。未使用真实模型凭据或实际向在线文献服务发送数据。本轮未验证原生 Windows、Linux、WebKit、Firefox、实体移动设备、VMD 执行和 EndNote 客户端。
+已在 macOS 无头 Chrome 检查 320、390、820、901、1024、1280、1440 像素宽度，验证结构与文件操作、真实本机 GFN2-xTB、导入统计、合成中文测试题录及各文库导出。0.11 在 macOS 无头 Chrome 159 验证上述 CSL-JSON 交换流程，未启动真实 Zotero、Pandoc 或 EndNote。0.10 在 macOS 无头 Chrome 159 通过已存轨迹的未配置引擎和真实本机三帧计算测试，含键盘、320 像素暗色及 1380 像素亮色。0.9 在 macOS 无头 Chrome 159 实测手工轨迹与 2000 帧合成序列，6 项测量导出 12000 行，核对窄屏暗色和桌面亮色。0.8.1 在 macOS 无头 Chrome 159 通过 OpenAlex 离线回归，涵盖 320 像素暗色和桌面亮色，未向真实上游验证密钥、额度或实际重试时间。0.8 在 macOS 无头 Chrome 159 完成上述软件署名与乙腈配对检查，验证 320 像素暗色预览与数值表、键盘焦点、0.1–0.7 合成项目副本只读回归。剪贴板成功和权限拒绝均用替身，未操作系统剪贴板。下拉选择用 Playwright 逐项验证，原生下拉菜单的方向键未在无头 macOS 验证。0.7 在 macOS 无头 Chrome 159 复测水二聚体距离序列、选帧、聚醚锂自定义分片预览、ISSN 搜索条件、320 像素暗色与键盘操作，使用本岗 0.1–0.6 测试项目副本检查旧档。0.6 在 macOS 无头 Chrome 159 验证两档松弛、精修来源、后续频率核验与手动分页。用 0.1–0.5 的独立历史测试项目副本验证文献页、检索恢复、0.4–0.5 标准末态预览和 0.5 已存振型读取。0.5 另在 macOS 无头 Chrome 159 检查频率、桌面和窄屏明暗模式、键盘控制、模拟七来源检索及未配置引擎时读取旧版 0.4 测试项目副本。0.4 曾用 WebKit 26 与 Chrome 验证同源 POST、预览、回环模拟服务、严格筛选、暗色与键盘操作，并在启用隔离引擎后核实 GFN2-xTB 几何松弛及 PySCF 水二聚体。未使用真实模型凭据或实际向在线文献服务发送数据。本轮未验证原生 Windows、Linux、WebKit、Firefox、实体移动设备、VMD 执行和 EndNote 客户端。

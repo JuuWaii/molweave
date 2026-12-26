@@ -4,11 +4,12 @@ import json
 import os
 import sys
 from datetime import date
+from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from unittest.mock import patch
 
-from molweave import cnjournals
+from molweave import cnjournals, literature
 from molweave.__main__ import main
 from molweave.literature import _openalex, doi, online
 
@@ -97,6 +98,10 @@ def sample_openalex(identifier, deadline, *, openalex_api_key=None):
 
 def serve():
     sys.addaudithook(block_remote)
+    if os.getenv("MW_WEB_CSL") == "1":
+        # Match tests/core/conftest.py. Exercise the shipped strict sample without aging out.
+        for name in ("search_literature", "apply_rankings", "normalize_references"):
+            setattr(literature, name, partial(getattr(literature, name), as_of=date(2026, 12, 21)))
     os.environ.pop("MOLWEAVE_AI_API_KEY", None)
     with HTTPServer(("127.0.0.1", 0), LocalModel) as model:
         os.environ["MOLWEAVE_AI_BASE_URL"] = f"http://127.0.0.1:{model.server_port}/v1"

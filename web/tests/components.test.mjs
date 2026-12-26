@@ -1114,3 +1114,93 @@ test('trajectory mapping gates ranking, relaxation, AI and incomplete results wi
   assert.throws(()=>verify({},{system:'test'}))
   assert.throws(()=>verify({},{evidence:['test']}))
 })
+
+import {isCSL,cslCount,cslPreviewHTML,cslArchive,cslFile} from '../assets/csl.js'
+import {libraryPanel} from '../assets/library.js'
+
+test('CSL-JSON detection preserves legacy tagged imports and keeps the sample optional',()=>{
+  const markup=importForm(true)
+  assert.match(markup,/accept="\.json,\.ris,\.enw/)
+  assert.match(markup,/data-act="cslExample"/)
+  assert.doesNotMatch(importForm(),/data-act="cslExample"/)
+  for(const item of ['article-journal','container-title','date-parts','literal','number','publisher']) assert.ok(markup.includes(item))
+  for(const legacy of ['{Reference Type}: Journal Article','{题名}: 示例','TY  - JOUR','%0 Journal Article','@article{example,']) {
+    assert.equal(isCSL('auto',legacy),false)
+    assert.equal(isCSL('csl-json',legacy),true)
+  }
+  for(const json of ['\uFEFF [ ]',' {}','{ \n "id":1}','[malformed']) assert.equal(isCSL('auto',json),true)
+})
+
+test('CSL-JSON paste rejects generic JSON, non-object items and more than 500 records',()=>{
+  assert.equal(cslCount('\uFEFF [{}] '),1)
+  assert.equal(cslCount(JSON.stringify(Array(500).fill({}))),500)
+  assert.throws(()=>cslCount('{}'),/数组/)
+  assert.throws(()=>cslCount('not JSON'),/无法解析/)
+  assert.throws(()=>cslCount(' '.repeat(2_000_001)),/200 万/)
+  for(const text of ['[]','[[{}]]','[0]','[null]','["test"]',JSON.stringify(Array(501).fill({}))]) assert.throws(()=>cslCount(text))
+})
+
+test('CSL preview verifies counts and provenance, limits details and escapes titles, DOI and warnings',()=>{
+  const unsafe='<img src=x onerror=alert(1)>'
+  const item={title:unsafe,authors:[unsafe],journal:'synthetic',doi:unsafe,year:2000}
+  const preview={preview_id:'test',plan_id:'demo',format:'csl-json',source:'import',total:7,accepted:6,
+    skipped:1,added:2,exportable:4,warnings:[unsafe],items:[{...item,authors:[],doi:''},...Array(4).fill(item)]}
+  const html=cslPreviewHTML(preview,'demo',7)
+  assert.match(html,/仅列前 5 条/)
+  assert.match(html,/作者待补/)
+  assert.match(html,/无 DOI/)
+  assert.match(html,/&lt;img/)
+  assert.doesNotMatch(html,/<img|<a /)
+  for(const change of [{preview_id:''},{plan_id:'other'},{source:'cnki'},{format:'ris'},{accepted:5},{accepted:0},
+    {skipped:-1},{added:7},{added:2.5},{exportable:7},{warnings:[{}]},{items:[item]},{items:Array(5).fill({...item,authors:'unknown'})}])
+    assert.throws(()=>cslPreviewHTML({...preview,...change},'demo',7),/不符/)
+  assert.throws(()=>cslPreviewHTML(preview,'demo',6),/不符/)
+})
+
+test('strict and ordinary CSL files require valid saved choices, candidate files require complete unverified records',()=>{
+  const verified={...paper,plan_id:'demo',title:'Synthetic',bibliography_exportable:true}
+  const sample={...p,literature:[verified],selected_literature_ids:['a'],selected_bibliography_ids:['a']}
+  const search=resetSearch(sample)
+  const strict=()=>evidenceView({project:sample,search})
+  const general=()=>libraryPanel(sample,search.library)
+  assert.match(strict(),/下载严格文献 · CSL-JSON/)
+  assert.match(general(),/下载普通书目 · CSL-JSON/)
+  assert.doesNotMatch(candidatePanel(sample),/data-ext=/)
+  search.scheme='cas'
+  assert.doesNotMatch(strict(),/下载严格文献/)
+  assert.match(general(),/下载普通书目 · CSL-JSON/)
+  search.library.ids.clear()
+  assert.doesNotMatch(general(),/data-ext=/)
+  const candidate={...verified,verified:false,eligible:{},candidate_exportable:true}
+  const candidates=(patch)=>candidatePanel({...sample,literature:[{...candidate,...patch}]})
+  assert.match(candidates({}),/下载待核实候选 · CSL-JSON/)
+  for(const patch of [{candidate_exportable:false},{plan_id:'other'},{eligible:{jcr:true}}]) {
+    assert.doesNotMatch(candidates(patch),/csl\.json/)
+  }
+})
+
+test('CSL snapshot links only include known, unambiguous files under the current local export',()=>{
+  const project={id:'a'.repeat(32)},url='/api/projects/'+project.id+'/exports/'+'b'.repeat(32)
+  const item={kind:'bibliography',url:url+'/bibliography.csl.json',path:'bibliography/bibliography.csl.json',label:'<img>'}
+  const html=(...csl_files)=>cslArchive({url,csl_files},project)
+  assert.match(html(item),/download="bibliography.csl.json"/)
+  assert.doesNotMatch(html(item),/<img>/)
+  for(const change of [{kind:'references'},{path:'../bibliography.csl.json'},{url:'https://example.invalid/'},{url:item.url+'?x'}])
+    assert.equal(html({...item,...change}),'')
+  assert.equal(html(item,item),'')
+  assert.equal(html(),'')
+  assert.equal(cslArchive({url,csl_files:[item]},{id:'c'.repeat(32)}),'')
+  assert.equal(cslArchive({url,files:[]},project),'')
+})
+
+test('direct CSL download preserves valid bytes and rejects empty, mismatched, malformed or duplicate items',async()=>{
+  const item={type:'article-journal',id:'mw-test',title:'示例'}
+  const response=(body,type='application/vnd.citationstyles.csl+json; charset=utf-8')=>new Response(body,{headers:{'content-type':type}})
+  const body=JSON.stringify([item],null,2)
+  assert.equal(await (await cslFile(response(body),1)).text(),body)
+  await assert.rejects(cslFile(response(body,'text/html'),1),/不符/)
+  await assert.rejects(cslFile(response(body),2),/不符/)
+  await assert.rejects(cslFile(response('['),1),/不符/)
+  for(const data of [[],{},[null],[item,item],[{...item,title:' '}],[{...item,id:{}}]])
+    await assert.rejects(cslFile(response(JSON.stringify(data)),data.length),/不符/)
+})

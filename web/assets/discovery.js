@@ -177,7 +177,7 @@ export function historyPanel(p) {
       const settings=saved(r)
       return `<article>
         <div class="row between wrap"><strong>${providerList(r.sources)}</strong>
-        ${r.kind==='import'?`<span class="badge neutral">导入 · ${esc(r.format)}</span>`:
+        ${r.kind==='import'?`<span class="badge neutral">导入 · ${r.format==='csl-json'?'CSL-JSON':esc(r.format)}</span>`:
           r.kind==='doi'&&Array.isArray(r.dois)&&r.dois.length?btn('repeatQuery','带入 DOI 补录','edit','text',`data-i="${i}"`):
           historyActions(i,settings)}</div>
         <small>${esc(historyTime(r))} · ${r.kind==='online'?pageStats(r):`新增 ${esc(r.added??'—')} 篇`}</small>

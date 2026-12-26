@@ -8,7 +8,8 @@ import { switchPrompt } from './switch.js'
 import { curation } from './curation.js'
 import { relaxation } from './relax.js'
 import { batchController } from './batch.js'
-import { importForm, decodeBibliography, libraryForm, libraryChanged, libraryIds, ordinaryRecords, readLibraryFilter } from './library.js'
+import { referenceImporter, cslFile } from './csl.js'
+import { collectionTitles, libraryForm, libraryChanged, libraryIds, ordinaryRecords, readLibraryFilter } from './library.js'
 import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './ui.js'
 import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
@@ -26,7 +27,7 @@ let keyboard=false,focusKey='',nextFocus=null
 // Retain keyboard position across a re-render without persisting any user-entered values.
 function focusSelector(el) {
   if(!root.contains(el)) return ''
-  const keys=['data-act','data-i','data-book','data-ref','data-frame','data-engine','data-mode','data-mode-list','data-scheme','data-system','data-field']
+  const keys=['data-act','data-i','data-book','data-ref','data-frame','data-engine','data-mode','data-mode-list','data-ext','data-scheme','data-system','data-field']
   if(el.matches('[name=scheme],[name=rank]')) keys.push('name','value')
   const attrs=keys.filter(k=>el.hasAttribute(k)).map(k=>`[${k}="${CSS.escape(el.getAttribute(k))}"]`)
   return attrs.length?el.localName+attrs.join(''):el.id?'#'+CSS.escape(el.id):''
@@ -41,6 +42,7 @@ document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) fo
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
+const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
@@ -103,6 +105,7 @@ function closeModal() {
   relaxUI.destroy()
   frequencyUI.destroy()
   booksUI.destroy()
+  importUI.destroy()
   trajectoryUI.destroy()
   dialogScene?.destroy()
   dialogScene=null
@@ -478,29 +481,14 @@ function downloadPath(url,filename) {
   a.download=filename
   a.click()
 }
-async function readRefs(file,form) {
-  if(!file) return
-  if(file.size>8_000_000) throw Error('题录文件过大，请分批导入。')
-  const {text,encoding}=decodeBibliography(new Uint8Array(await file.arrayBuffer()))
-  if(!form.isConnected||$('#ref-file').files[0]!==file) return
-  form.elements.text.value=text
-  $('#ref-file-note').textContent=`已按 ${encoding.toUpperCase()} 解码，共 ${text.length} 字符。请检查上方文本，按当前编辑内容合并。`
-}
-async function importReferences(form) {
-  if(!form.reportValidity()||!form.elements.authorized.checked) return
-  const {source,format,text}=form.elements
-  const body={plan_id:state.project.selected_plan_id,source:source.value,format:format.value,text:text.value}
-  form.elements.authorized.checked=false
-  $('button[type=submit]',form).disabled=true
-  await busy('正在本机解析并合并题录…',async()=>{
-    const next=await api(endpoint('/literature/import'),body)
-    keepSelection(next,true)
-    state.search.library.filter={}
-    Object.assign(state.search,{view:'library',page:0,source:''})
-    const record=next.search_history?.at(-1)
-    render()
-    toast(`导入完成，新增 ${record?.added??'—'} 篇。${record?.warnings?.length?'请查看记录中的提示。':''}`,Boolean(record?.warnings?.length))
-  })
+function finishImport(next) {
+  keepSelection(next,true)
+  state.search.library.filter={}
+  Object.assign(state.search,{view:'library',page:0,source:''})
+  const record=next.search_history?.at(-1)
+  render()
+  const csl=record?.format==='csl-json',hasNotes=Boolean(record?.warnings?.length)
+  toast(`导入完成，新增 ${record?.added??'—'} 篇。${hasNotes?'请查看记录中的提示。':''}${csl?'在「交付资料」保存勾选后可下载。':''}`,hasNotes&&!csl)
 }
 function filterBooks(filter) {
   state.search.library.filter=filter
@@ -509,10 +497,15 @@ function filterBooks(filter) {
   $('.book-tabs').scrollIntoView({block:'nearest'})
 }
 async function downloadLibrary(kind,ext) {
-  const general=kind==='bibliography'
-  if(general&&(libraryChanged(state.project,state.search.library)||!state.search.library.ids.size)) return
-  if(!['ris','enw','csv'].includes(ext)) return
-  return busy(general?'正在生成一般文库…':'正在生成独立候选清单…',async()=>{
+  const p=state.project,s=state.search
+  const general=kind==='bibliography',strict=kind==='references',json=ext==='csl.json'
+  if(!Object.hasOwn(collectionTitles,kind)||!(json||!strict&&['ris','enw'].includes(ext)||kind==='candidates'&&ext==='csv')) return
+  if(general&&libraryChanged(p,s.library)||strict&&changed(p,s)) throw Error('请先保存这类书目的选择。')
+  const count=strict?searchPayload(p,s).ids.length:general?libraryIds(p,s.library).length:
+    p.literature.filter(r=>r.plan_id===p.selected_plan_id&&r.verified===false&&
+      (ext==='csv'||r.candidate_exportable===true&&!r.eligible?.jcr&&!r.eligible?.cas)).length
+  if(!count) throw Error('当前没有可下载的题录。')
+  return busy(`正在生成${collectionTitles[kind]}…`,async()=>{
     const response=await fetch(endpoint('/'+kind+'.'+ext),{
       mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store'
     }).catch(()=>null)
@@ -521,10 +514,10 @@ async function downloadLibrary(kind,ext) {
       const data=await response.json().catch(()=>null)
       throw Error(data?.error||'无法导出，请重新核对题录完整性。')
     }
-    const url=URL.createObjectURL(await response.blob())
+    const url=URL.createObjectURL(json?await cslFile(response,count):await response.blob())
     downloadPath(url,kind+'.'+ext)
     setTimeout(()=>URL.revokeObjectURL(url),30000)
-    toast(general?'已生成普通书目，不包含严格文库的遴选结论。':'待核实候选已单独生成。建议导入临时库。')
+    toast(strict?'已生成本次保存的严格文献。':general?'已生成普通书目，不包含严格文库的遴选结论。':'待核实候选已单独生成。建议导入临时库。')
   })
 }
 async function exportZip(endnoteOnly=false) {
@@ -546,6 +539,7 @@ async function act(button) {
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
+  if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action]()
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
@@ -605,7 +599,7 @@ async function act(button) {
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
       ${citationEntry(boot)}
       <p>从左上角机理谱标识打开「引用本软件」，可复制中英文署名并离线下载软件引用。软件引用与论文分开。</p>
-      <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。</p>
+      <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。CSL-JSON 供 Zotero、Pandoc 等使用，三类题录请分别导入。</p>
     </div>`);return
     case 'citation':
       dialog('引用本软件',citationHTML(boot),'credit-modal')
@@ -714,7 +708,6 @@ async function act(button) {
       dialog(f.title,`<img class="lightbox" alt="${esc(f.title)}" src="${esc(localURL(f.url))}"><p>${esc(f.caption)}</p>`,'wide')
       return
     }
-    case 'importRefs':dialog('中文数据库与题录导入',importForm(),'discovery');return
     case 'filterLibrary':dialog('筛选一般文库',libraryForm(p,s.library.filter),'discovery');return
     case 'resetLibrary':filterBooks({});return
     case 'selectedBooks':
@@ -744,6 +737,7 @@ async function act(button) {
       keepSelection(updated)
       s.library.ids=new Set(updated.selected_bibliography_ids)
       render(true)
+      if(keyboard) nextFocus=$('.library-download button')||$('.package h2')
       toast(`一般文库已保存，共 ${s.library.ids.size} 篇。`)
     })
     case 'library':case 'pending':case 'verified':
@@ -790,7 +784,7 @@ async function act(button) {
       render(true)
       toast('筛选条件和选择已保存。')
     })
-    case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
+    case 'references':case 'candidates':case 'bibliography':return downloadLibrary(action,button.dataset.ext)
     case 'export':return exportZip()
     case 'endnote':return exportZip(true)
     case 'trajectoryDetail': {
@@ -809,7 +803,10 @@ async function act(button) {
       $('.package').scrollIntoView({block:'start'})
       if(keyboard) $('[data-act=export]').focus()
       return
-    case 'package':$('.package').scrollIntoView({block:'start'});return
+    case 'package':
+      if(keyboard) $('.package h2').focus({preventScroll:true})
+      $('.package').scrollIntoView({block:'start'})
+      return
   }
 }
 
@@ -828,7 +825,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='library-filter') {
     try {filterBooks(readLibraryFilter(new FormData(e.target)))} catch(error){report(error)}
   }
-  if(e.target.id==='import-refs') importReferences(e.target).catch(report)
+  if(e.target.id==='import-refs') importUI.save(e.target).catch(report)
   if(e.target.id==='input') create().catch(report)
   if(e.target.id==='review-form') reviewChange(Number(e.target.dataset.i),e.target).catch(report)
 })
@@ -840,10 +837,7 @@ document.addEventListener('input',e=>{
   relaxUI.input(el)
   frequencyUI.input(el)
   discoveryUI.input(el)
-  if(el.form?.id==='import-refs') {
-    if(el.name!=='authorized') el.form.elements.authorized.checked=false
-    $('button[type=submit]',el.form).disabled=!el.form.elements.authorized.checked
-  }
+  importUI.input(el)
   if(el.form?.id==='review-form') {
     if(el.name!=='confirmed') el.form.elements.confirmed.checked=false
     $('button[type=submit]',el.form).disabled=!el.form.elements.confirmed.checked
@@ -881,8 +875,8 @@ document.addEventListener('change',e=>{
     else trajectoryUI.destroy()
   }
   if(el.id==='ref-file') {
-    const file=el.files[0],form=el.form
-    if(file) busy('正在本机解码…',()=>readRefs(file,form)).catch(report)
+    const file=el.files[0]
+    if(file) busy('正在本机解码…',()=>importUI.read(file)).catch(error=>{importUI.readError(el);report(error)})
   }
   if(el.name==='period') $('#custom-dates').hidden=el.value!=='custom'
   if(el.name==='zone') $$('[data-zone]').forEach(box=>box.hidden=box.dataset.zone!==el.value)

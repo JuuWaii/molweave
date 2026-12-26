@@ -1,7 +1,8 @@
+import { cslArchive } from './csl.js'
 import { citationEntry } from './citation.js'
 import { doajInfo } from './catalog.js'
 import { curatedCard, editable } from './curation.js'
-import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, rankingRows } from './library.js'
+import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, libraryButton, rankingRows } from './library.js'
 import { aiButton, historyPanel, sourceName } from './discovery.js'
 import { esc, icon, btn, warnings, option } from './ui.js'
 import { download, page, selected } from './pages.js'
@@ -114,14 +115,15 @@ function reference(ref,s,i,bookIndex) {
       <label>${general?bookCheck:ok?`<input type="checkbox" data-ref="${i}" ${s.ids.has(ref.id)?'checked':''}>`:''}<strong>${esc(ref.title)}</strong></label>
       <span class="badge ${(general?ref.verified:ok)?'':'amber'}">${badge}</span>
     </div>
-    <small>${esc(ref.authors?.join(', '))} · ${esc(ref.journal)} · ${esc(ref.date||ref.year)}</small>
+    <small>${esc(ref.authors?.join('、')||'作者待补')} · ${esc(ref.journal)} · ${esc(ref.date||ref.year)}</small>
     <div class="ref-meta chips">${general&&s.library.restored===ref.id?'<span class="badge">已恢复原题录</span>':recent?'<span class="badge">本次新增</span>':''}${origin(ref).map(id=>`<span class="badge neutral">${esc(sourceName(id))}</span>`).join('')}
       ${general?Object.entries(schemes).map(([scheme,name])=>{
         const rows=rankingRows(ref,scheme)
         const labels=[...new Set(rows.map(r=>r.year+' '+label(scheme,r.rank)))]
         return labels.length?`<span class="badge neutral">${name} ${esc(labels.join(' / '))}</span>`:''
       }).join(''):''}
-      ${ref.in_window===false?'<span class="badge amber">日期未通过</span>':''}
+      ${ref.import_format==='csl-json'||ref.source_records?.some(x=>x.import_format==='csl-json')?'<span class="badge neutral">CSL-JSON</span>':''}
+      ${ref.in_window===false?'<span class="badge amber">未通过严格日期筛选</span>':''}
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
@@ -141,7 +143,7 @@ function reference(ref,s,i,bookIndex) {
     }).join('')}
     <div><b>SCIE</b><div>${ref.scie===true?'已收录　':''}<span class="provenance">${scie}</span></div></div></div>
     <details class="sources"><summary>展开题录、方法与分区依据</summary>
-      <p>${esc(ref.journal)} · ${esc(ref.date||ref.year)}　卷 ${esc(ref.volume||'待核')}　页码或文号 ${esc(ref.pages||ref.article_number||'待核')}</p>
+      <p>${esc(ref.journal)} · ${esc(ref.date||ref.year)}　卷 ${esc(ref.volume||'待核')}　期 ${esc(ref.issue||'待核')}　页码 ${esc(ref.pages||'待核')}　文章号 ${esc(ref.article_number||'待核')}</p>
       ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}${x.journal_issn?' · 限定 ISSN '+esc(x.journal_issn):''}${Number.isInteger(x.page)?
         ` · 检索第 ${x.page} 页${Number.isInteger(x.position)&&x.position>0?' · 第 '+x.position+' 条':''}${Number.isInteger(x.limit)?' · 每页上限 '+x.limit:''}`:''}　${esc(x.date)}　${esc(x.metadata_url)}</p>`).join('')}
       ${ref.search_terms?.length?`<p>检索词　${esc(ref.search_terms.join(' · '))}</p>`:''}
@@ -162,12 +164,12 @@ export function candidatePanel(p) {
   const pending=p.literature.filter(r=>r.plan_id===p.selected_plan_id&&r.verified===false)
   if(!pending.length) return ''
   const complete=pending.filter(r=>r.candidate_exportable===true&&!r.eligible?.jcr&&!r.eligible?.cas)
-  const button=ext=>btn('candidates',ext.toUpperCase(),'download','text',`data-ext="${ext}"`)
+  const button=ext=>libraryButton('candidates',ext)
   return `<div class="candidate-panel">
     <strong>待核实候选 · 独立下载</strong>
     <small>建议单独导入临时库，不属于合格参考文献。CSV 含本方案全部 ${pending.length} 条候选，不随页面筛选变化。</small>
-    <div class="row wrap">${button('csv')}${complete.length?button('ris')+button('enw'):''}</div>
-    <small>${complete.length?`RIS / ENW 仅含 ${complete.length} 条可导出的候选。`:'暂无题录完整、可单独导入 EndNote 的候选。'}</small>
+    <div class="row wrap">${button('csv')}${complete.length?button('ris')+button('enw')+button('csl.json'):''}</div>
+    <small>${complete.length?`RIS、ENW 与 CSL-JSON 仅含 ${complete.length} 条可导出的候选。`:'暂无可导出的完整候选。'}</small>
   </div>`
 }
 export function evidenceView({project:p,search:s,archive,boot,advice}) {
@@ -193,7 +195,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const allChecked=visible.length&&visible.every(r=>s.library.ids.has(r.id))
   const librarySaved=!libraryChanged(p,s.library)
   const files=archive?.files||[]
-  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','中文与题录导入','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料','archive','outline compact'),`
+  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · CSL-JSON 等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料','archive','outline compact'),`
     <div class="columns literature">
       <section class="pane">
         <div class="tabs book-tabs">
@@ -214,7 +216,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
             ${btn('pageLibrary',allChecked?'取消本页选择':'选择本页可导出项','check','text',visible.length?'':'disabled')}
           </div>
           <small>${items.length} 条 · ${filter.selected?'仅看已选书目':esc(filterTitle(filter))}</small>
-          <small>本机可搜题名、作者或 DOI。「题名含汉字」可与全文语种、期刊归属、分区等条件叠加。未核实题录仅供查阅。</small>
+          <small>本机可搜题名、作者或 DOI。「题名含汉字」可与全文语种、期刊归属、分区等条件叠加。勾选后在「交付资料」保存并下载。未核实题录仅供查阅。</small>
         </div>`:`<div class="filters">
         ${Object.entries(schemes).map(([key,title])=>`<div class="filter ${key===scheme?'current':''}">
           <label><input type="radio" name="scheme" value="${key}" ${key===scheme?'checked':''}>${title}</label>
@@ -234,25 +236,30 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
       ${pageLinks}
       </section>
       <aside class="pane package">
-        <div class="row between wrap"><h2>交付资料</h2>${citationEntry(boot)}</div>
+        <div class="row between wrap"><h2 tabindex="-1">交付资料</h2>${citationEntry(boot)}</div>
         ${general?libraryPanel(p,s.library):`<p>已选 ${count} 篇 · ${schemes[scheme]} ${chosen.map(r=>label(scheme,r)).join(' / ')}</p>
         ${btn('saveRefs',saved?'选择已保存':'保存筛选与选择','check','outline',saved?'disabled':'')}
         <div class="separator"></div>
-        <h3>正式文库 · EndNote</h3>
-        <p>${count?'选中且核验通过的题录将写入 RIS 与 ENW。':'尚未勾选符合条件的文献，资料包不含正式文库题录。'}</p>
+        <h3>严格文献 · 正式文库</h3>
+        <p>${count?'仅导出已保存且通过当前严格筛选的题录。':'尚未勾选符合条件的文献，资料包不含正式文库题录。'}</p>
+        ${count&&saved?libraryButton('references','csl.json'):''}
         ${count&&!files.length?btn('endnote','生成 RIS 与 ENW','book','outline',saved&&librarySaved?'':'disabled'):''}
-        ${files.map(f=>download(f,f.label||f.path)).join('')}
+        ${files.map(f=>download(f,f.label||f.path,'file-link strict-file')).join('')}
         ${tab&&p.literature.some(r=>!r.verified)?btn('pending','转到候选独立下载','download','text'):''}
         `}
         ${!saved&&general?btn('verified','去保存严格筛选','next','text'):''}
         ${!librarySaved&&!general?btn('library','去保存一般文库','next','text'):''}
+        <details class="writing-guide"><summary>导入写作工具</summary>
+          <small>EndNote 可导入 RIS 或 ENW。Zotero 可导入 CSL-JSON，Pandoc 可用它作参考书目。请按文件名区分 references（严格）、bibliography（普通）与 candidates（待核实）。</small>
+          <small>CSL-JSON 仅交换书目信息。普通书目与待核实候选不代表严格证据，候选建议另放临时库。</small>
+        </details>
         <h3>项目 ZIP</h3>
         <p>报告、结构、方案、图片、可用输入及记录。${p.results.some(r=>r.comparison)?'外部对照单独列示，不计入所选方案。':p.results.length?'包含已有计算或导入结果。':'当前没有计算结果。'}</p>
         ${p.curated?.some(r=>s.library.ids.has(r.id)&&r.curation?.basis)?
           '<small>已选书目含人工记录。ZIP 与报告将保留核对依据和对照字段，请核查内容后再分享。</small>':''}
         ${btn('export','导出 ZIP','archive','primary',saved&&librarySaved?'':'disabled')}
         ${saved&&librarySaved?'':'<small>请先保存两套文献选择的更改。</small>'}
-        ${archive?download(archive,'重新下载 ZIP'):''}
+        ${archive?download(archive,'重新下载 ZIP')+cslArchive(archive,p):''}
       </aside>
     </div>`)
 }
