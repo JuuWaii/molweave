@@ -25,6 +25,10 @@
 - `frequency.js` 和 `vibrations.js` 在「结果图谱」中提供按需核验。从指定的已收敛松弛记录点「核验谐振频率」，限服务端验证通过的 2–32 个原子、非周期、气相单重态单体系。可从「四水合锂离子」或「线性二氧化碳」开始。`/xtb/frequencies/preview` 先核对末点、电子态与计算预算，勾选本次授权后 `/xtb/frequencies/run` 启动本机计算。中心点一次，两种中心差分步长 ±0.005、±0.010 Å，共 `12 × 原子数 + 1` 次评估，最多 385 次、600 秒。两档松弛末态均独立复查频率中心力，阈值固定为 0.0005 Eₕ/bohr。频率检查局部曲率，力收敛不能保证没有负频。负值表示虚频，低频按主波数绝对值小于 100 cm⁻¹ 计，两类可能重叠。两步分别排序，同序不保证同一物理振型。数值敏感性、低频和负频需复核，计数不能单独判断极小值或过渡态，不提供光谱强度、自由能或反应路径。
 - 选定振型后 `/xtb/frequencies/mode` 按需生成本机轨迹与方向图。播放默认关闭，滑块可用方向键控制，随时可复位。可下载 XYZ 或通过 `/xtb/frequencies/download` 单独下载含 VMD 脚本的 ZIP。解压并保留相对路径，在已配置的 VMD 中自行加载。原项目 ZIP 保留全套数值和方向表。负向与正向按任意相位区分，最大单原子位移均为 0.1 Å，与时间、温度和反应方向无关。`/xtb/frequencies/displace/preview` 核对一侧坐标后再确认填写独立草稿。切换帧或播放会撤销此次位移确认。核对片段和电子态后再新建。要精修位移构型，请重新选择 GFN2-xTB，从初始结构松弛并手动选择精细档。已存振型的查看、下载和草稿预览无需再次运行引擎。
 - `switch.js` 在切换方案前通过 `/select/preview` 检查影响。优先使用「在新项目尝试」，`/fork` 只带原始输入、研究方向和溶剂，核对后手动新建并选择目标方案。原地更换需展开明细并另行确认，会重置原方案计算记录、检索及原文核对和选中书目。请先导出所需资料。
+- `grid.js` 在「计算与导入」提供独立的 CP2K 网格敏感性实验。选「晶体硅」和 CP2K · PBE 或 PBE-D3 周期方案，点「预览四点」。矩阵横向只改 CUTOFF（500 → 650 Ry），纵向只改 REL_CUTOFF（60 → 80 Ry）。核对晶胞、k 点和固定条件后，可下载四份输入及说明，不需引擎。仅限单个中性单重态、非磁性且假定整数占据的三维体相晶胞，最多 32 个原子、1,000 Å³，k 网格乘积不超过 512。
+  - 配置本机 `MOLWEAVE_CP2K_EXE` 和 `MOLWEAVE_CP2K_DATA` 后重新预览，逐批勾选授权才启动四个串行 ENERGY_FORCE 单点。每点最多 300 秒，整批最多 1,200 秒。点击「请求取消本批」后等待实际任务状态。轮询中断时可继续查询原任务，不重复提交。
+  - 重开历史项目后，在「计算与导入」的批次记录中点「复核批次」。服务端核对原件后才展示结果。完整批次按箭头终点减起点显示有符号的 ΔE（meV/原子）和逐原子力向量差的最大二范数（eV/Å），可展开查看数值。两列使用独立横轴，不能跨方案、跨晶体或跨批次相减。高对称结构力接近零不能证明普适收敛。轨道基组、k 点、SCF 等须独立检验。
+  - 独立 ZIP 包含结构、输入、实际保存的输出及来源，完整批次另含逐原子力差与对照 CSV。日志可能包含本机信息，分享前请检查。失败或取消只提供可核验的诊断，原件损坏须先检查。批次单独保存，不写入主单点结果，不送入 AI。切换方案前须确认影响，可改在新项目尝试。
 - Gaussian、CP2K 日志、单场 Cube 和多帧 XYZ 按当前方案绑定。Gaussian 外部对照需单独指定，与所选方案结果隔离。VMD 与 PyMOL 使用输入或 SMILES 初猜，PyMOL 场只用后端确认的同体系本轮成功 PySCF 输出。
 - `trajectory.js` 在「计算与导入 → 多帧 XYZ」读取非周期、非生物普通分子或聚合物序列。只做本地几何统计。需匹配所选体系和方案，坐标单位为 Å，2–2000 帧，最多 16 MiB、累计 25 万个原子位置。请先展开周期边界，逐帧核对原子顺序。同元素原子互换无法自动辨认。
   - 选择水二聚体示例和 HF/STO-3G，打开「多帧 XYZ → 用示例统计」。默认保留 RMSD、Rg、RMSF 原有流程。点「填入示例测量」可附加三项，手工位移仅用于演示。用自己的文件时，点「导入多帧 XYZ」后再「选择原子」。可在参考结构上点选、再次点击取消，或按顺序输入从 1 起的编号，用空格或逗号分隔。按 Enter 添加一项，最多 6 项。2 个编号测距离，3 个测夹角（中间为顶点），4 个测有符号二面角（第二个指向第三个为正轴）。同项不可重复原子，整组反序按同一项处理。确认后才把编号和 XYZ 提交至本机 `/trajectory`。切换体系或关闭会清空选择。
@@ -122,6 +126,7 @@ MW_WEB_TRAJECTORY=1 node web/tests/workflows.cjs chromium
 MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_GRID=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CHECKLIST=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CSL=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DATES=1 node web/tests/workflows.cjs chromium webkit
@@ -141,6 +146,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_LITHIUM=1` 在内置 24 原子聚醚锂上验证原始结构新建草稿、独立 PySCF 方案、窄屏及取消预览。仅另设 `MW_WEB_PYSCF_PYTHON` 时才以四原子合成水合锂实算。若同时设置 `MW_WEB_XTB_PYTHON`，先做本机气相松弛并比对收敛点及新项目的 XYZ 摘要。不会启动 24 原子 PySCF 任务。
 
 `MW_WEB_DATES=1` 运行 `domestic-dates.cjs`。仅在回环测试服务中替换国内 Crossref 上游响应，用合成题录和工作台实际解析、筛选与合并流程核对默认和可选策略、闰日、无效日期、来源超时、中文题名未命中、混合渠道、授权失效、历史恢复、重开后本地筛选及报告。另比对一般文库 RIS、ENW、CSL-JSON 与 ZIP。未配置 WebKit 时可只传 `chromium`。
+
+`MW_WEB_GRID=1` 运行 `grid.cjs`。隔离的 PBE 示例验证无引擎预览及输入 ZIP。PBE-D3 用 `tests/solid/grid_fixture.py` 生成合成日志，`offline_service.py` 仅在这组测试内替换 CP2K 配置及进程调用。服务、任务锁、取消、存储、复核与 ZIP 来自实际本机应用。测试包括一次性授权、成功、未收敛、掉线后恢复查询、取消、重开、修改隔离日志后拒绝复核、切方案提醒、键盘与窄屏。没有调用真实 CP2K，合成数值不可作科研结果。
 
 `MW_WEB_CHECKLIST=1` 运行 `checklist.cjs`，用隔离的水二聚体示例和 27 条合成题录在本机核对多项筛选、分页与原卡片定位、模拟用户原文核对、两套合成分区、普通副本、草稿保留、撤回、附件内容与旧快照拒绝。空集、错方案、非附件和页面离开后的迟到响应使用浏览器故障注入。
 

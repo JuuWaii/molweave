@@ -1804,3 +1804,114 @@ test('late checklist responses cannot reopen a dismissed modal or show a previou
   done({})
   await other
 })
+
+import { gridController, gridEntry, gridPreviewHTML, gridResultHTML, gridRuns, validGridPreview, validGridResult } from '../assets/grid.js'
+
+function gridCase() {
+  const cp={id:'cp2k-pbe',ready:true,engines:['cp2k'],method:'PBE',basis:'Synthetic orbitals'}
+  const cell=[[10,0,0],[0,10,0],[0,0,10]]
+  const system={name:'Test only',id:'s1',role:'bulk',format:'poscar',charge:0,multiplicity:1}
+  const run={id:'a'.repeat(32),status:'success',plan_id:cp.id,created_at:'2026-01-12T00:00:00Z'}
+  const project={id:'synthetic',selected_plan_id:cp.id,plans:[cp],systems:[system],grid_runs:[run],
+    structures:[{periodic:true,atoms:[{element:'Si'},{element:'O'}],cell}]}
+  const base={plan_id:cp.id,atom_count:2,source_sha256:'c'.repeat(64),
+    method:cp.method,basis:cp.basis,volume_a3:1000,k_mesh:[8,8,8],warnings:[]}
+  const points=Array.from('abcd',(id,i)=>({id,cutoff_ry:i%2?650:500,rel_cutoff_ry:i<2?60:80}))
+  const preview={...base,system_id:'s1',system_name:system.name,cell,preview_id:'b'.repeat(32),points,
+    ready:false,point_timeout:300,timeout:1200,detail:'TEST ONLY <script>',elements:['Si','O']}
+  const result={...base,status:'success',run_id:run.id,created_at:run.created_at,snapshot_id:'c'.repeat(32),
+    points:points.map(t=>({...t,status:'success',energy_eh:-8.000001,message:'synthetic'})),
+    comparisons:['ab','cd','ac','bd'].map(([from,to],i)=>({from,to,parameter:i<2?'CUTOFF':'REL_CUTOFF',
+      delta_mev_per_atom:0,max_force_delta_ev_a:i?0:1.234567890123e-14,atom:1,element:'Si'}))}
+  return {project,preview,result}
+}
+
+test('CP2K grid preview keeps the no-engine route offline and rejects conflicting settings',()=>{
+  const {project:p,preview:v}=gridCase()
+  assert.ok(validGridPreview(p,v))
+  const html=gridPreviewHTML(v)
+  assert.match(html,/gridInputs/)
+  assert.doesNotMatch(html,/grid-consent|gridRun|<script>/)
+  assert.match(gridPreviewHTML({...v,ready:true}),/data-act="gridRun" disabled/)
+  for(const patch of [{method:'PBE-D3'},{d3:true},{basis:'mismatch'},{system_id:'s2'},{ready:1},{atom_count:3},
+    {elements:['O','Si']},{volume_a3:1000.000001},{k_mesh:[8,9,8]},{k_mesh:[1,1,0]},
+    {points:[...v.points].reverse()},{points:v.points.slice(1)},{preview_id:''},{source_sha256:'x'},
+    {cell:v.cell.toReversed()},{point_timeout:301},{timeout:1199}])
+    assert.equal(validGridPreview(p,{...v,...patch}),false)
+  for(const patch of [{role:'surface'},{format:'xyz'},{charge:1},{multiplicity:2}])
+    assert.equal(validGridPreview({...p,systems:[{...p.systems[0],...patch}]},v),false)
+})
+test('CP2K independent index supports older projects, never declares rows verified and counts switch losses',()=>{
+  const {project:p}=gridCase()
+  const old={...p,grid_runs:undefined}
+  assert.deepEqual(gridRuns(old),[])
+  assert.match(gridEntry(old),/gridPreview/)
+  assert.doesNotMatch(gridEntry(old),/gridResult/)
+  assert.match(gridEntry(p),/待复核/)
+  assert.doesNotMatch(gridEntry(p),/四点复核通过/)
+  assert.equal(gridEntry({...p,selected_plan_id:'hf-sto3g'}),'')
+  assert.equal(gridEntry({...p,plans:[{...p.plans[0],ready:false}]}),'')
+  const target={id:'cp2k-pbe-d3'}
+  const change={preview_id:'test',plan_id:target.id,current_plan_id:p.selected_plan_id,requires_confirmation:true,
+    counts:{results:0,files:0,selected_literature:0,selected_bibliography:0,searches:0,reviews:0,curated:0,grid_runs:1}}
+  assert.match(switchPrompt(p,target,change,false),/网格实验 1 批/)
+  assert.throws(()=>switchPrompt(p,target,{...change,requires_confirmation:false},false))
+  assert.throws(()=>switchPrompt(old,target,change,false))
+})
+test('CP2K grid comparison requires the same experiment, all four directed edges and ordered atom identity',()=>{
+  const {project:p,result:v}=gridCase()
+  const valid=x=>validGridResult(p,x,v.run_id)
+  assert.ok(valid(v))
+  assert.ok(!validGridResult({...p,grid_runs:[...p.grid_runs,...p.grid_runs]},v,v.run_id))
+  for(const patch of [{status:'failed'},{plan_id:'other'},{run_id:'a'},{created_at:'wrong'},{snapshot_id:''},
+    {points:v.points.slice(0,-1)},{points:v.points.map(t=>({...t,energy_eh:Infinity}))},{comparisons:v.comparisons.slice(1)}])
+    assert.ok(!valid({...v,...patch}))
+  for(const patch of [{to:'d'},{parameter:'REL_CUTOFF'},{element:'O'},{atom:0},{atom:3},
+    {max_force_delta_ev_a:-1},{delta_mev_per_atom:NaN},{max_force_delta_ev_a:Infinity}])
+    assert.ok(!valid({...v,comparisons:[{...v.comparisons[0],...patch},...v.comparisons.slice(1)]}))
+  const html=gridResultHTML(v)
+  assert.match(html,/1\.234567890123e-14/)
+  assert.match(html,/Si1/)
+  assert.doesNotMatch(html,/NaN|Infinity/)
+})
+test('CP2K logs retain printed precision and reject inconsistent displayed values',()=>{
+  const {project:p,result:v}=gridCase()
+  const point=v.points[0]
+  point.energy_eh=-80
+  point.energy_eh_printed='-80.000000000000001'
+  point.scf_steps=120
+  assert.ok(validGridResult(p,v,v.run_id))
+  assert.match(gridResultHTML(v),/-80\.000000000000001 Eh · SCF 120 步/)
+  for(const patch of [{energy_eh_printed:'-81'}, {energy_eh_printed:'<i>0</i>'}, {scf_steps:0}, {scf_steps:true}])
+    assert.ok(!validGridResult(p,{...v,points:[{...point,...patch},...v.points.slice(1)]},v.run_id))
+})
+test('CP2K failure and cancellation have diagnostic downloads but never show incomplete comparisons',()=>{
+  for(const status of ['failed','cancelled']) {
+    const {project:p,result:v}=gridCase()
+    v.status=p.grid_runs[0].status=status
+    v.points=v.points.map((t,i)=>i?{...t,status:i===1?status:'skipped',energy_eh:null}:t)
+    assert.ok(!validGridResult(p,v,v.run_id))
+    v.comparisons=[]
+    assert.ok(validGridResult(p,v,v.run_id))
+    assert.match(gridResultHTML(v),/下载诊断 ZIP/)
+    assert.doesNotMatch(gridResultHTML(v),/cg-deltas|cg-scale|复核通过/)
+    v.points[3]={...v.points[0],...{id:'d',rel_cutoff_ry:80,cutoff_ry:650}}
+    assert.ok(!validGridResult(p,v,v.run_id))
+  }
+})
+test('late grid preview cannot survive a project switch, navigate away or reuse consent',async()=>{
+  const {project,preview}=gridCase(),state={project,step:2}
+  let resolve
+  const requests=[]
+  const ui=gridController({state,endpoint:p=>p,busy:(_,fn)=>fn(),api:(url,body)=>{
+    requests.push([url,body])
+    return new Promise(accept=>{resolve=accept})
+  },dialog:()=>assert.fail('unexpected dialog')})
+  const pending=ui.actions.gridPreview({dataset:{act:'gridPreview'}})
+  state.project={...project,id:'different'}
+  resolve(preview)
+  await pending
+  ui.destroy()
+  ui.actions.gridRun({dataset:{act:'gridRun'}})
+  assert.deepEqual(requests,[['/cp2k/grid/preview',{plan_id:project.selected_plan_id}]])
+})

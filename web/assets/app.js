@@ -1,3 +1,4 @@
+import { gridController } from './grid.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
@@ -31,7 +32,7 @@ let keyboard=false,focusKey='',nextFocus=null
 // Retain keyboard position across a re-render without persisting any user-entered values.
 function focusSelector(el) {
   if(!root.contains(el)) return ''
-  const keys=['data-act','data-i','data-book','data-ref','data-frame','data-engine','data-mode','data-mode-list','data-ext','data-scheme','data-system','data-field']
+  const keys=['data-act','data-i','data-book','data-ref','data-frame','data-engine','data-mode','data-mode-list','data-ext','data-scheme','data-grid-id','data-system','data-field']
   if(el.matches('[name=scheme],[name=rank]')) keys.push('name','value')
   const attrs=keys.filter(k=>el.hasAttribute(k)).map(k=>`[${k}="${CSS.escape(el.getAttribute(k))}"]`)
   return attrs.length?el.localName+attrs.join(''):el.id?'#'+CSS.escape(el.id):''
@@ -55,6 +56,7 @@ const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fres
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
 async function api(url,body,file=false) {
@@ -75,7 +77,11 @@ async function api(url,body,file=false) {
     return response.blob()
   }
   const data=await response.json().catch(()=>null)
-  if(!response.ok||!data) throw Error(data?.error||`工作台返回异常（HTTP ${response.status}）`)
+  if(!response.ok||!data) {
+    const error=Error(data?.error||`工作台返回异常（HTTP ${response.status}）`)
+    error.httpStatus=response.status
+    throw error
+  }
   return data
 }
 function toast(message,error=false,persist=false) {
@@ -111,7 +117,9 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
+  const gridTrigger=modal.open&&keyboard&&!locked&&gridUI.trigger
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  gridUI.destroy()
   checklistUI.destroy()
   discoveryUI.invalidate()
   pairUI.destroy()
@@ -129,6 +137,7 @@ function closeModal() {
   modal.close()
   modal.replaceChildren()
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
+  if(gridTrigger?.isConnected) gridTrigger.focus({preventScroll:true})
 }
 window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
 modal.oncancel=e=>{e.preventDefault();if(!locked) closeModal()}
@@ -157,8 +166,8 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else checklistUI.destroy()})
-window.addEventListener('beforeunload',e=>{if(hasChanges()){e.preventDefault();e.returnValue=true}})
+window.addEventListener('pagehide',()=>{if(modal.open) closeModal();else {checklistUI.destroy();gridUI.destroy()}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -560,6 +569,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(checklistUI.actions,action)) return checklistUI.actions[action](button)
   if(Object.hasOwn(neighborUI.actions,action)) return neighborUI.actions[action](button)
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
@@ -614,6 +624,7 @@ async function act(button) {
       <h3>方案、文件与计算</h3>
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
+      <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
       <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>

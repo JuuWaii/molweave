@@ -10,7 +10,11 @@ export function switchPrompt(p,target,view,dirty) {
     [...Object.keys(counters),'curated'].some(k=>!Number.isInteger(view.counts?.[k])||view.counts[k]<0))
     throw Error('未能核实目标方案和原项目记录，请刷新后重试。')
   const counts=view.counts
+  const grids=counts.grid_runs??p.grid_runs?.length??0
+  if(!Number.isSafeInteger(grids)||grids<0||grids!==(p.grid_runs?.length||0)||grids&&!view.requires_confirmation)
+    throw Error('网格实验记录与当前项目不一致，请重新打开项目再更换方案。')
   const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
+  if(grids) affected.push(`CP2K 网格实验 ${grids} 批（含原始输入和输出）`)
   return `<div class="stack plan-switch">
     <div><small>准备尝试</small><h3>${esc(target.title)}</h3><p>${esc(target.method)} · ${esc(target.basis)}</p></div>
     <div class="demo stack">

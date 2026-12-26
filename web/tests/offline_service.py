@@ -2,10 +2,15 @@
 
 import json
 import os
+import runpy
 import sys
+import time
+from contextlib import contextmanager
 from datetime import date
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
 
@@ -126,6 +131,56 @@ def sample_dates(params):
     return items
 
 
+@contextmanager
+def synthetic_grid():
+    """Use the real local service, grid checks and storage. Never execute any CP2K process."""
+    if os.getenv("MW_WEB_GRID") != "1":
+        yield
+        return
+    from molweave import solid
+    from molweave.solid import _process
+
+    output = runpy.run_path("tests/solid/grid_fixture.py")["output"]
+    original_config = _process.configuration
+    original_capability = solid.grid_capability
+    calls = 0
+    with TemporaryDirectory(prefix="grid-fixture-") as tmp:
+        data = Path(tmp).resolve()
+        exe = data / "not-an-executable.txt"
+        for name in (exe.name, "BASIS_MOLOPT", "GTH_POTENTIALS", "dftd3.dat"):
+            (data / name).write_bytes(b"SYNTHETIC TEST ONLY")
+
+        def configuration(*, d3=False):
+            return (exe, data) if d3 else original_config(d3=False)
+
+        def capability(*, d3):
+            info = original_capability(d3=d3)
+            if d3:
+                info["detail"] = "浏览器合成测试，未调用真实 CP2K。"
+            return info
+
+        def execute(program, directory, work, deadline, *, cancelled):
+            nonlocal calls
+            assert (program, directory) == (exe, data)
+            calls += 1
+            # One complete batch, one interrupted at B, then allow cancellation.
+            for _ in range(7 if calls <= 6 else 200):
+                if cancelled():
+                    return b"", b"", "测试取消"
+                time.sleep(0.025)
+            raw = output((work / "input.inp").read_bytes())
+            if calls == 6:
+                raw = raw.replace(b"SCF run converged", b"SCF run NOT converged")
+            return raw, b"", ""
+
+        with (
+            patch.object(_process, "configuration", configuration),
+            patch.object(_process, "execute", execute),
+            patch.object(solid, "grid_capability", capability),
+        ):
+            yield
+
+
 def serve():
     sys.addaudithook(block_remote)
     if os.getenv("MW_WEB_CSL") == "1":
@@ -178,6 +233,7 @@ def serve():
 
         date_test = os.getenv("MW_WEB_DATES") == "1"
         with (
+            synthetic_grid(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
