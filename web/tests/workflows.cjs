@@ -1,6 +1,7 @@
 // Real workbench requests. A local fake model and synthetic literature providers block internet access.
 // MW_WEB_XTB_PYTHON explicitly opts in to actual tblite and RDKit jobs with built-in examples only.
-// MW_WEB_PYSCF_PYTHON explicitly opts in to local water-cluster HF/PBE0 or MW_WEB_LITHIUM's 4-atom RKS job.
+// MW_WEB_PYSCF_PYTHON opts into water-cluster HF/PBE0 or the lithium suites' 4-atom RKS jobs.
+// MW_WEB_LI_CP_FULL additionally opts into a longer 24-atom test with MW_WEB_LI_CP.
 const assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
 const {once}=require('node:events')
@@ -19,11 +20,11 @@ for(const k of Object.keys(env)) if(k.startsWith('MOLWEAVE_')) delete env[k]
 const calculate=Boolean(env.MW_WEB_XTB_PYTHON)
 if(calculate) env.MOLWEAVE_XTB_PYTHON=env.MW_WEB_XTB_PYTHON
 if(env.MW_WEB_PYSCF_PYTHON) env.MOLWEAVE_PYSCF_PYTHON=env.MW_WEB_PYSCF_PYTHON
-const start=()=>spawn(python,['-c',"import runpy; runpy.run_path('web/tests/offline_service.py',run_name='__main__')",
-  '--port','0','--no-browser'],{cwd:root,env,stdio:['ignore','pipe','inherit']})
+const start=(runtime=env)=>spawn(python,['-c',"import runpy; runpy.run_path('web/tests/offline_service.py',run_name='__main__')",
+  '--port','0','--no-browser'],{cwd:root,env:runtime,stdio:['ignore','pipe','inherit']})
 const act=name=>`[data-act="${name}"]`
 
-async function check(type,base,boot) {
+async function check(type,base,boot,reopen) {
   const browser=await playwright[type].launch({env,...(type==='chromium'&&!env.MW_CHROMIUM_BUNDLED?{channel:'chrome'}:{})})
   const page=await browser.newPage({locale:'zh-CN',viewport:{width:1380,height:930}})
   page.setDefaultTimeout(12000)
@@ -94,7 +95,7 @@ async function check(type,base,boot) {
   async function job(p,button,expected='success') {
     assert.ok(calculate||env.MW_WEB_PYSCF_PYTHON)
     const [response]=await Promise.all([
-      page.waitForResponse(r=>r.url()===base+'/api/projects/'+p.id&&r.request().method()==='GET',{timeout:120000}),
+      page.waitForResponse(r=>r.url()===base+'/api/projects/'+p.id&&r.request().method()==='GET',{timeout:p.selected_plan_id==='li-cp-pbe0-svp'?630000:120000}),
       click(act(button))
     ])
     const recorded=await response.json()
@@ -326,10 +327,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
   }
   try {
-    console.log(type,browser.version(),calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
+    console.log(type,browser.version(),reopen?'restarted without PySCF':calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_LI_CP==='1') {
+      const result=await require('./li-cp.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work,python,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
+    }
     if(env.MW_WEB_DIFFERENCE==='1') {
       await require('./difference.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work})
       assert.deepEqual(failures,[])
@@ -582,17 +589,23 @@ async function main(){
     assert.ok(['chromium','webkit','firefox'].includes(type))
     env.MOLWEAVE_HOME=path.join(work,type+'-projects')
     if(env.MW_WEB_LI_COMPARISON==='1'&&env.MW_WEB_LI_QA) require('./li-comparison.cjs').seed(env)
-    const server=start()
-    try {
-      const [chunk]=await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Server exited')})])
-      const base=String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
-      assert.ok(base)
-      const boot=await (await fetch(base+'/api/bootstrap')).json()
-      assert.ok(boot.xtb_batch_example)
-      await check(type,base,boot)
-    } finally {
-      if(server.exitCode===null&&server.pid){server.kill('SIGTERM');await once(server,'exit')}
+    async function run(reopen) {
+      const runtime={...env}
+      if(reopen) delete runtime.MOLWEAVE_PYSCF_PYTHON
+      const server=start(runtime)
+      try {
+        const [chunk]=await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Server exited')})])
+        const base=String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+        assert.ok(base)
+        const boot=await (await fetch(base+'/api/bootstrap')).json()
+        assert.ok(boot.xtb_batch_example)
+        return await check(type,base,boot,reopen)
+      } finally {
+        if(server.exitCode===null&&server.pid){server.kill('SIGTERM');await once(server,'exit')}
+      }
     }
+    const replay=await run()
+    if(env.MW_WEB_LI_CP==='1'&&replay) await run(replay)
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

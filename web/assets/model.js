@@ -1,4 +1,5 @@
 import { esc, option, icon, btn, tool } from './ui.js'
+import { liCpDirection } from './li-cp.js'
 import { sceneHTML, legend, draftXYZ } from './scene.js'
 
 export const formats = {description:'文字描述',xyz:'XYZ',smiles:'SMILES',pdb:'PDB',cif:'CIF',poscar:'POSCAR'}
@@ -20,7 +21,7 @@ export const directions = [
   '离子输运与扩散','生物大分子的静态物化性质',
   '聚醚与锂离子配位 · GFN2-xTB 固定构型单点能与原子力初筛',
   'GFN2-xTB 气相与 ALPB 隐式溶剂配对单点对照',
-  '单锂含氧簇 · 气相固定几何单点复算'
+  '单锂含氧簇 · 气相固定几何单点复算',liCpDirection
 ]
 const opts = (items,value)=>Object.entries(items).map(([key,name])=>option(key,name,value)).join('')
 export const blankSystem = () => ({name:'',format:'description',role:'primary',text:'',fragments:'',charge:'',multiplicity:''})
@@ -104,7 +105,7 @@ function numeric(field,title,value,min) {
     <input type="number" data-system="${field}" min="${min}" max="999" value="${esc(value)}" placeholder="未知" aria-label="${title}">
     ${tool('decrease','减少'+title,'minus')}${tool('increase','增加'+title,'plus')}</span></label>`
 }
-export function inputView({draft,active,project,dirty,undo,draftOrigin,boot}) {
+export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,example}) {
   const s=draft.systems[active],multi=draft.systems.length>1
   const format=s.format
   return `<main class="workspace">${sceneHTML()}
@@ -143,6 +144,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot}) {
       <div class="separator"></div>
       <div class="row between"><label for="direction">研究方向</label>${btn('directions','常见方向'+icon('down',14),'','text')}</div>
       <textarea id="direction" data-field="direction" maxlength="1200" rows="2" required placeholder="写下想研究的机理或目标性质">${esc(draft.direction)}</textarea>
+      ${example&&draft.name==='二甘醇二甲醚与锂离子'?btn('direction','改为 Li⁺ 相互作用能与差分密度','layers','text','data-i="'+directions.indexOf(liCpDirection)+'" data-cp-direction'):''}
       <label for="project-solvent">溶剂环境 <span class="optional">可选</span></label>
       <div class="solvent-fields">
         <input id="project-solvent" data-field="solvent" maxlength="100" list="solvents" placeholder="可输入溶剂名称" value="${esc(draft.solvent)}">

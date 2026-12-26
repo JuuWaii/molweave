@@ -18,7 +18,16 @@ export function resetSearch(p) {
     ids:new Set(p.selected_literature_ids),view:p.selected_bibliography_ids&&!p.selected_literature_ids?.length?'library':'verified',
     library:{ids:new Set(p.selected_bibliography_ids),filter:{}},page:0,source:''}
 }
+function confirmedCP(ref) {
+  const review=ref.user_review
+  return review?.li_counterpoise===true&&review.confirmed===true&&!review.li_gas_single_point&&
+    review.plan_id===ref.plan_id&&review.reference_id===ref.id&&review.doi===ref.doi&&
+    !ref.sources?.includes('builtin')&&ref.coverage==='user_review'&&
+    review.method===ref.cited_method&&String(review.method).toUpperCase()==='RKS PBE0'&&
+    review.basis===ref.cited_basis&&String(review.basis).toLowerCase()==='def2-svp'
+}
 function eligible(ref,scheme) {
+  if(ref.plan_id==='li-cp-pbe0-svp'&&!confirmedCP(ref)) return false
   return ref.verified===true && ref.scie!==false && ref.in_window!==false &&
     ref.method_verified!==false && ref.metadata_verified!==false && ref.eligible?.[scheme]===true &&
     rankingRows(ref,scheme).some(r=>ranks[scheme].includes(String(r.rank)))
@@ -61,7 +70,7 @@ function citationLinks(ref,trace=false) {
   </div>`
 }
 export function canReview(ref) {
-  if(ref.plan_id==='li-pbe0-svp'&&ref.sources?.includes('builtin')) return false
+  if(['li-pbe0-svp','li-cp-pbe0-svp'].includes(ref.plan_id)&&ref.sources?.includes('builtin')) return false
   return !ref.user_review&&!ref.verified&&!ref.metadata_incomplete&&ref.method_verified===false&&ref.in_window===true&&
     Boolean(ref.id&&ref.plan_id&&!ref.plan_id.startsWith('clarify-'))&&
     Boolean(doiURL(ref.doi))&&/^\d{4}-\d\d-\d\d$/.test(ref.date)&&
@@ -78,6 +87,7 @@ export function reviewForm(ref,plan,index) {
     </div>
     <p>当前方案　${esc(plan.title)} · ${esc(plan.method)} / ${esc(plan.basis)}</p>
     ${plan.id==='li-pbe0-svp'?`<label class="check"><input type="checkbox" name="li_gas_single_point" required>我已核实原文为总电荷 +1、单重态的单锂含氧簇气相整簇固定几何单点，使用 RKS PBE0 和 def2-SVP。请分别在方法与基组栏如实填写这两项。其他体系可存入普通书目。</label>`:''}
+    ${plan.id==='li-cp-pbe0-svp'?`<label class="check"><input type="checkbox" name="li_counterpoise" required>我已核实原文为气相单锂含氧簇固定几何，Li⁺ 与中性配体整体均为单重态，以 RKS PBE0 和 def2-SVP 做两片段反平衡校正。方法栏请填 RKS PBE0，基组栏请填 def2-SVP，并说明实际差异。此声明不证明差分密度及其他步骤，缺少依据时请保留为普通书目。</label>`:''}
     <label>原文 HTTPS 链接<input name="source_url" required type="url" pattern="https://.+" placeholder="https://…" maxlength="2048"></label>
     <label>页码、章节或图表位置<input name="locator" maxlength="500" required placeholder="填写能定位到该方法的原文位置"></label>
     <label>原文实际使用的方法<input name="method" maxlength="500" required placeholder="请按原文填写"></label>
@@ -91,6 +101,7 @@ export function reviewForm(ref,plan,index) {
 function reviewInfo(ref,i) {
   const r=ref.user_review
   if(r) return `<details class="review"><summary>用户核对原文 · 查看记录</summary>
+    ${ref.plan_id==='li-cp-pbe0-svp'&&confirmedCP(ref)?'<small>用户已核对 Li⁺ 与中性配体整体的气相两片段反平衡校正。差分密度和分区仍需分别核查。</small>':''}
     <p>原文　${esc(r.source_url)}</p>
     <p>位置　${esc(r.locator)}</p>
     <p>方法与基组　${esc(r.method)} / ${esc(r.basis)}</p>

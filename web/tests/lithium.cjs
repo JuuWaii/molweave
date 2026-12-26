@@ -6,7 +6,7 @@ const id='li-pbe0-svp'
 module.exports=async({page,el,click,wait,shot,resize,post,latest,plan,writes,act,env,calculate,job})=>{
   const count=s=>page.locator(s).count()
   const p=await plan('二甘醇二甲醚与锂离子','xtb-gfn2')
-  assert.deepEqual(p.plans.map(x=>x.id),['xtb-gfn2','cluster-wb97xd','ion-shell-md',id])
+  assert.deepEqual(p.plans.map(x=>x.id),['xtb-gfn2','cluster-wb97xd','ion-shell-md','li-cp-pbe0-svp',id])
   const original=await post(act('liFork'),'/fork')
   assert.equal(original.project.systems[0].text,p.systems[0].text)
   const draft=await post('#generate','/projects')

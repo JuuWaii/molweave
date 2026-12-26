@@ -1,5 +1,7 @@
 // A plane of actual samples: u increases right, v increases up. Array and
 // canvas rows therefore run in opposite directions. Indices exposed are 1-based.
+import { liCpId, liCpGroups, liCpFormula, sameReferences, validLiCp } from './li-cp.js'
+
 export const axes={x:['y','z'],y:['x','z'],z:['x','y']}
 const n=65
 const dim=axis=>'xyz'.indexOf(axis)
@@ -21,6 +23,20 @@ export function nearestAtom(s,indices) {
   }
   return best
 }
+// Locate the nearest *sample*, not an interpolated value or a bond assignment.
+export function liCpSites(s) {
+  if(s.plan_id!==liCpId) return []
+  const li=s.atoms.find(a=>a.element==='Li')
+  const locate=(title,xyz)=>({title,indices:xyz.map((x,k)=>1+Math.round((x-s.origin_angstrom[k])/s.step_angstrom[k]))})
+  const oxygen=s.atoms.filter(a=>a.element==='O').map(a=>({
+    ...a,distance:Math.hypot(...a.xyz_angstrom.map((x,k)=>x-li.xyz_angstrom[k]))
+  })).sort((a,b)=>a.distance-b.distance||a.index-b.index)
+  return [
+    ...oxygen.map(a=>locate(`Li${li.index}–O${a.index} 中点 · ${a.distance.toFixed(3)} Å`,
+      a.xyz_angstrom.map((x,k)=>(x+li.xyz_angstrom[k])/2))),
+    ...[li,...oxygen].map(a=>locate(a.element+a.index+' 原子位置',a.xyz_angstrom))
+  ]
+}
 export const decimal=x=>Math.abs(x)<5e-6?'0':String(Number(x.toFixed(5)))
 export const signed=x=>x===0?'0':(x>0?'+':'')+x.toExponential(4)
 
@@ -37,7 +53,10 @@ export function differenceFiles(p,r) {
 // input and field. Server-side verification of jobs and original files is mandatory.
 export function correctSlice(s,q,p,r,boot,anchor) {
   const d=r?.density_difference,st=p.structures?.find(a=>a.id===r?.system_id)
-  const sys=p.systems?.find(a=>a.id===r?.system_id),groups=sys?.fragments
+  const sys=p.systems?.find(a=>a.id===r?.system_id)
+  const cp=r?.plan_id===liCpId,expected=cp&&liCpGroups(p)
+  if(cp?(!validLiCp(p,r)||!sameReferences(s?.cp_fragments,expected)):s?.cp_fragments!==undefined) return false
+  const groups=cp?expected.map(g=>g.atoms):sys?.fragments
   if(!s||!d||!st||!Array.isArray(groups)||r.status!=='success'||r.source!=='pyscf'||r.engine!=='pyscf'||
     p.selected_plan_id!==r.plan_id||!['run_id','system_id','plan_id'].every(k=>s[k]===q[k]&&s[k]===r[k])||
     s.method!==r.method||s.basis!==r.basis||s.grid!==n||d.grid!==n||s.unit!=='e/bohr^3'||s.unit!==d.unit||
@@ -58,7 +77,7 @@ export function correctSlice(s,q,p,r,boot,anchor) {
     !small(d.bohr_angstrom,0.5291772109)||!point(d.step_bohr)||!triple(d.origin_bohr,x=>Number.isFinite(x)&&Math.abs(x)<2e5)||
     s.step_angstrom.some((x,k)=>!small(x,d.step_bohr[k]*d.bohr_angstrom))||
     s.origin_angstrom.some((x,k)=>!small(x,d.origin_bohr[k]*d.bohr_angstrom))) return false
-  if(!Array.isArray(s.atoms)||s.atoms.length!==st.atoms?.length||s.atoms.length!==3*groups.length||
+  if(!Array.isArray(s.atoms)||s.atoms.length!==st.atoms?.length||(!cp&&s.atoms.length!==3*groups.length)||
     s.atoms.some((a,i)=>!a||a.index!==i+1||a.element!==st.atoms[i].element||
       a.fragment!==1+groups.findIndex(g=>g.includes(i+1))||!point(a.xyz_angstrom)||
       a.xyz_angstrom.some((x,k)=>!small(x,st.atoms[i]['xyz'[k]])||
@@ -87,11 +106,14 @@ export function correctSlice(s,q,p,r,boot,anchor) {
 
 export function differenceCSV(s) {
   const k=dim(s.axis),u=dim(s.axes[0]),v=dim(s.axes[1])
-  const lines=['slice_axis,slice_index,ix,iy,iz,x_angstrom,y_angstrom,z_angstrom,delta_rho_e_per_bohr3,method,basis,cube_sha256']
+  const cp=s.plan_id===liCpId
+  const columns=cp?'plan_id,li_plus_atom_index,reference_a,reference_b,':''
+  const source=cp?[liCpId,s.cp_fragments[0].atoms[0],'Li_plus_singlet','all_remaining_neutral_singlet']:[]
+  const lines=['slice_axis,slice_index,ix,iy,iz,x_angstrom,y_angstrom,z_angstrom,delta_rho_e_per_bohr3,method,basis,'+columns+'cube_sha256']
   const ijk=[1,1,1]
   ijk[k]=s.index
   for(ijk[v]=1;ijk[v]<=n;ijk[v]++) for(ijk[u]=1;ijk[u]<=n;ijk[u]++) {
-    lines.push([s.axis,s.index,...ijk,...locationAt(s,ijk),sample(s,ijk),s.method,s.basis,s.cube_sha256].join(','))
+    lines.push([s.axis,s.index,...ijk,...locationAt(s,ijk),sample(s,ijk),s.method,s.basis,...source,s.cube_sha256].join(','))
   }
   return lines.join('\r\n')+'\r\n'
 }
@@ -212,9 +234,9 @@ function drawScale(ctx,g,limit,local) {
   }
   label(ctx,`Δρ (e/bohr³)   ·   ${local?'本层':'全场'}对称平方根色标`,g.width/2,y+54,font,'center',muted)
 }
-function projections(ctx,g,s,indices) {
+function projections(ctx,g,s,{indices,sitesOnly}) {
   const font=g.width<470?12:15
-  const marks=s.atoms.map(a=>{
+  const marks=s.atoms.filter(a=>!sitesOnly||a.element==='Li'||a.element==='O').map(a=>{
     const x=g.x+((a.xyz_angstrom[g.u]-s.origin_angstrom[g.u])/s.step_angstrom[g.u]+.5)*g.dx
     const y=g.y+g.h-((a.xyz_angstrom[g.v]-s.origin_angstrom[g.v])/s.step_angstrom[g.v]+.5)*g.dy
     return {x,y,name:a.element+a.index}
@@ -255,17 +277,17 @@ function crosshair(ctx,g,indices) {
   }
 }
 function caption(ctx,s,view,g,omitted) {
-  const end=g.width-21,base=103+g.height
+  const end=g.width-21,base=103+g.height,cp=s.plan_id===liCpId
   label(ctx,'固定几何差分电子密度',22,28,25,'left',ink,true)
-  label(ctx,`${s.method}/${s.basis}   ·   ${s.fragment_count} 个水片段`,end,28,18,'right',muted)
-  label(ctx,`Δρ = ρ 整簇 − Σρ 中性单重态水片段（固定坐标，全簇基组）`,22,60,17)
+  label(ctx,`${s.method}/${s.basis}   ·   ${cp?'Li⁺ 与其余全部':s.fragment_count+' 个水片段'}`,end,28,18,'right',muted)
+  label(ctx,cp?liCpFormula+' · Li 编号 '+s.cp_fragments[0].atoms[0]+'，配体中性，均为单重态':'Δρ = ρ 整簇 − Σρ 中性单重态水片段（固定坐标，全簇基组）',22,60,17)
   label(ctx,`${s.axes.join('').toUpperCase()} 截面   ·   ${s.axis.toUpperCase()} = ${decimal(s.coordinate_angstrom)} Å   ·   第 ${s.index} / ${n} 层`,22,87,16)
-  label(ctx,view.atoms?`○ 原子投影${omitted?' · 省略 '+omitted+' 个标签':''}`:'未显示原子投影',end,87,15,'right',muted)
+  label(ctx,view.atoms?`○ ${view.sitesOnly?'仅 Li、O 投影':'原子投影'}${omitted?' · 省略 '+omitted+' 个标签':''}`:'未显示原子投影',end,87,15,'right',muted)
   const xyz=locationAt(s,view.indices).map(decimal).join(', ')
   label(ctx,`取样点 (X, Y, Z) = (${xyz}) Å    Δρ = ${signed(sample(s,view.indices))} e/bohr³`,22,base+21,16,'left',ink,true,false,end-22)
   const near=nearestAtom(s,view.indices)
   label(ctx,`格点 (${view.indices.join(', ')})    ·    最近原子 ${near.atom}    ·    三维距离 ${decimal(near.distance)} Å`,22,base+48,15)
-  label(ctx,'仅表示相对片段参考态的局部增减，不能据此判断电子迁移路径、键强或机理。',22,base+73,15)
+  label(ctx,cp?'相对两片段参考态的局部增减，不能据此判定键级、转移电荷量或迁移路径。':'仅表示相对片段参考态的局部增减，不能据此判断电子迁移路径、键强或机理。',22,base+73,15)
   label(ctx,`差分 CUBE · SHA-256   ${s.cube_sha256}`,22,base+100,13,'left',muted)
   line(ctx,22,base+119,end,base+119,'#c6d6df')
   label(ctx,`MolWeave 机理谱 ${s.software.version}   ·   MolWeave contributors   ·   非商业使用须署名，商用须另获许可`,22,base+142,14)
@@ -290,7 +312,7 @@ export function drawDifference(canvas,s,view,share=false) {
   drawHeatmap(ctx,g,s,limit)
   drawAxes(ctx,g,s)
   drawScale(ctx,g,limit,local)
-  const omitted=view.atoms?projections(ctx,g,s,view.indices):0
+  const omitted=view.atoms?projections(ctx,g,s,view):0
   crosshair(ctx,g,view.indices)
   ctx.restore()
   if(share) caption(ctx,s,view,g,omitted)

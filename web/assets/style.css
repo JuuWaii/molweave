@@ -1768,3 +1768,54 @@ dialog.diff-modal {width:min(1020px,96vw);height:min(880px,93dvh);max-height:95d
   #diff-canvas {margin-block:6px}
   #diff-sample {padding:7px 9px}
 }
+
+/* Frozen Li+ interaction. Keep the two different authorizations visible. */
+dialog.li-cp-modal {width:min(704px,95vw)}
+.li-cp-modal :is(p,.check),.cp-theory p {font-size:14px}
+.li-cp-modal .check {align-items:flex-start}
+.li-cp-modal .check input {flex:none;margin-top:3px}
+.li-cp-modal .stack {gap:13px}
+.li-cp-modal .warning {font-size:13px}
+.li-cp-modal .warning p {font-size:inherit}
+.cp-overview>small {margin-top:4px}
+.cp-groups {margin:12px 0;display:grid;grid-template-columns:minmax(150px,.82fr) minmax(0,1.3fr);gap:10px}
+.cp-groups>div {border-radius:10px;background:var(--bg);padding:12px 14px;border-left:3px solid var(--teal)}
+.cp-groups>div+div {border-left-color:var(--dim)}
+.cp-groups strong {font-size:15px}
+.cp-groups small {margin:4px 0}
+.cp-groups span {font-size:13px;word-spacing:3px;font-variant-numeric:tabular-nums}
+.cp-theory details,.cp-result details {margin-top:12px}
+.cp-theory summary,.cp-result summary {color:var(--teal);font-size:14px}
+.cp-result {margin-top:12px}
+.cp-result div.row small {margin-top:0}
+.cp-result>div:not(.row) {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:5px;font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cp-result>div b {font-variant-numeric:tabular-nums}
+.cp-result>div:nth-child(2) {color:var(--teal);font-weight:600}
+.cp-result>div:nth-child(2) b {font-size:21px}
+.cp-result .diff-table {margin-top:10px}
+.cp-result .diff-table :is(th,td) {padding-inline:5px}
+.cp-result .diff-table tbody th {text-align:left}
+.cp-result .diff-table tbody tr:nth-child(odd) {background:var(--bg)}
+.cp-result details p {font-size:14px}
+@media (max-width:540px) {
+  .cp-groups {grid-template-columns:1fr;gap:6px}
+  .cp-groups>div {padding:8px 10px}
+  .li-cp-modal .modal-body {padding:14px}
+  .li-cp-modal h2 {font-size:17px}
+  .li-cp-modal .check {font-size:13px}
+  .li-cp-modal>header {padding:11px 12px}
+  .cp-result .diff-table :is(th,td) {font-size:12px}
+}
+.diff-sites {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;margin:12px 0 5px}
+.diff-sites select {font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding-inline:7px}
+.diff-sites button {min-width:50px;padding-inline:10px}
+.cp-result {container-type:inline-size}
+@container (max-width:405px) {
+  .cp-result table,.cp-result tbody {display:block}
+  .cp-result thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .cp-result tbody tr {display:grid;grid-template-columns:1fr 1fr auto;align-items:baseline}
+  .cp-result tbody tr :is(td,th) {font-size:13px;border:0}
+  .cp-result td:nth-child(3)::after {content:' e'}
+  .cp-result td:last-child {grid-column:1/-1;font-variant-numeric:tabular-nums;display:flex;justify-content:space-between}
+  .cp-result td:last-child::before {content:'能量（Eh）';color:var(--dim)}
+}

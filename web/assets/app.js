@@ -4,6 +4,7 @@ import { gridController } from './grid.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
+import { liCpDraft, liCpId, liCpPreview, liCpDirection } from './li-cp.js'
 import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
 import { trajectorySource } from './trajectory-batch.js'
 import { showSeries } from './geometry-series.js'
@@ -122,6 +123,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   const returnTrigger=modal.open&&keyboard&&!locked&&(gridUI.trigger||traceUI.trigger||differenceUI.trigger)
+  const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   gridUI.destroy()
   traceUI.destroy()
@@ -142,6 +144,7 @@ function closeModal() {
   afterConfirm=null
   modal.close()
   modal.replaceChildren()
+  if(returnToCp) $('[data-act=liCpPreview]',root)?.focus({preventScroll:true})
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
@@ -262,6 +265,7 @@ function dirty() {
   state.undo=null
   $('.undo-row')?.remove()
   state.example=false
+  $('[data-cp-direction]')?.remove()
   state.dirty=true
   $$('.step:not(.current)').forEach(el=>el.disabled=true)
   if(state.project) $('#generate').innerHTML='新建项目并生成方案'+icon('next')
@@ -309,9 +313,9 @@ async function selectPlan() {
     afterConfirm=()=>apply({preview_id:view.preview_id,confirmed:true})
   })
 }
-function forkPlan(li=false) {
+function forkPlan(li=null) {
   const p=state.project,target=li?selected(p):p.plans[state.focus]
-  if(li&&!lithiumDraft(p)) throw Error('请先核对原始单锂簇坐标。')
+  if((li===liCpId&&!liCpDraft(p))||(li===lithiumPlan&&!lithiumDraft(p))) throw Error('请先核对原始单锂簇坐标。')
   return replaceDraft(()=>busy('正在本机准备独立草稿…',async()=>{
     const data=await api(endpoint('/fork'),{plan_id:target.id})
     if(data.plan_id!==target.id||data.project?.systems?.length!==p.systems.length)
@@ -320,8 +324,15 @@ function forkPlan(li=false) {
       const [s]=data.project.systems
       if(s.text!==p.systems[0].text||s.charge!==1||s.multiplicity!==1)
         throw Error('草稿与原始输入不符，请检查本机项目。')
-      data.project.direction='气相固定几何单点复算'
-      fresh(data.project,true,{planId:lithiumPlan,label:'原始输入构型 · 拟复算 PBE0'})
+      if(li===liCpId) {
+        if(s.fragments?.length||s.format!=='xyz'||s.role!==p.systems[0].role||data.project.solvent!==p.solvent)
+          throw Error('草稿与原始分片或环境不符，请核对项目。')
+        data.project.direction=liCpDirection
+        fresh(data.project,true,{planId:liCpId,label:'原始 XYZ · 拟算 Li⁺ 固定几何相互作用能'})
+      } else {
+        data.project.direction='气相固定几何单点复算'
+        fresh(data.project,true,{planId:lithiumPlan,label:'原始输入构型 · 拟复算 PBE0'})
+      }
     } else fresh(data.project,true,{planId:target.id,label:'新项目试算 · '+target.title})
     toast('原项目已保留。请核对输入与目标方案，新项目不沿用既有记录与授权。')
   }))
@@ -431,7 +442,7 @@ function importCube() {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    const route={pyscf:'/pyscf/li/run','xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
+    const route={pyscf:batch?.plan_id===liCpId?'/pyscf/li-cp/run':'/pyscf/li/run','xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
     let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const title=engine==='xtb-relax'&&batch?.precision==='tight'?'GFN2-xTB 精细松弛':engineName(engine)
@@ -495,7 +506,10 @@ async function reviewChange(index,form=null) {
       body[k]=form.elements[k].value.trim()
       if(!body[k]) throw Error('请填写全部核对字段。')
     }
-    if(form.elements.li_gas_single_point) body.li_gas_single_point=form.elements.li_gas_single_point.checked
+    if(p.selected_plan_id===liCpId) {
+      if(!form.elements.li_counterpoise?.checked) return
+      body.li_counterpoise=true
+    } else if(form.elements.li_gas_single_point) body.li_gas_single_point=form.elements.li_gas_single_point.checked
     body.confirmed=true
     form.elements.confirmed.checked=false
     $('button[type=submit]',form).disabled=true
@@ -571,6 +585,9 @@ async function exportZip(endnoteOnly=false) {
   })
 }
 
+function cpConfirmed() {
+  return Boolean($('#li-cp-fragments',modal)?.checked&&$('#consent',modal)?.checked)
+}
 async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
@@ -608,6 +625,7 @@ async function act(button) {
     case 'close': closeModal();return
     case 'confirm': {
       if($('#trajectory-confirm',modal)) return trajectoryUI.submit()
+      if(modal.classList.contains('li-cp-modal')&&!cpConfirmed()) return
       if($('#consent')&&!$('#consent').checked) return
       const fn=afterConfirm
       closeModal()
@@ -721,7 +739,19 @@ async function act(button) {
     case 'compare':dialog('并列阅读方案',compareContent(p),'wide');return
     case 'selectPlan':return selectPlan()
     case 'forkPlan':return forkPlan()
-    case 'liFork':return forkPlan(true)
+    case 'liFork':return forkPlan(lithiumPlan)
+    case 'liCpFork':return forkPlan(liCpId)
+    case 'liCpPreview':return busy('正在本机核对两片段与输入文件…',async()=>{
+      if(p.selected_plan_id!==liCpId||state.step!==2) return
+      const v=await api(endpoint('/pyscf/li-cp/preview'),{plan_id:liCpId})
+      if(p!==state.project||state.step!==2||p.selected_plan_id!==liCpId) return
+      dialog(v.ready?'核对两片段 · 本机 PySCF':'两片段预览 · 未启动',liCpPreview(p,v),'li-cp-modal')
+      if(v.ready===true) afterConfirm=()=>{
+        if(p!==state.project||state.step!==2||p.selected_plan_id!==liCpId) return
+        liCpPreview(p,v)
+        return job('pyscf',{plan_id:liCpId,preview_id:v.preview_id,confirm_fragments:true,consent:true})
+      }
+    })
     case 'liPreview':return busy('正在核对单锂簇与原始输入…',async()=>{
       const v=await api(endpoint('/pyscf/li/preview'),{plan_id:lithiumPlan})
       if(p!==state.project||state.step!==2) return
@@ -944,8 +974,8 @@ document.addEventListener('change',e=>{
     box.innerHTML=atomicTable(rows,el.value)
     box.scrollTop=0
   }
-  if(el.id==='consent') {
-    $('[data-act=confirm],[data-act=trust]',modal).disabled=!el.checked
+  if(el.id==='consent'||el.id==='li-cp-fragments') {
+    $('[data-act=confirm],[data-act=trust]',modal).disabled=modal.classList.contains('li-cp-modal')?!cpConfirmed():!el.checked
   }
   if(el.id==='rank-type'||el.id==='csv') {
     $('#consent').checked=false

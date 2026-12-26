@@ -1,9 +1,10 @@
 // One read-only viewer, one authenticated loopback request per plane. This
 // controller never submits a calculation or puts slice data into the project.
+import { liCpId, liCpGroups, liCpFormula, liCpCaution, validLiCp } from './li-cp.js'
 import { $, $$, btn, esc, icon, tool, warnings } from './ui.js'
 import {
   axes, correctSlice, decimal, differenceDownload, differenceFiles, drawDifference,
-  locationAt, movePoint, nearestAtom, pointAt, sample, signed
+  liCpSites, locationAt, movePoint, nearestAtom, pointAt, sample, signed
 } from './difference-plot.js'
 
 const route='/pyscf/difference'
@@ -18,6 +19,7 @@ const context='气相 · 固定几何 · 中性单重态水片段'
 const formula='Δρ = ρ 整簇 − Σρ 片段（全簇基组）'
 
 export function differencePlan(p,plan=chosen(p)) {
+  if(plan?.id===liCpId) return Boolean(liCpGroups(p,plan))
   if(!plan?.ready||!Object.hasOwn(method,plan.id)||!plan.engines?.includes('pyscf')||plan.solvent_model||
     p.systems?.length!==1||p.structures?.length!==1) return false
   const [m,b,max]=method[plan.id],s=p.systems[0],st=p.structures[0],groups=s.fragments
@@ -30,7 +32,7 @@ export function differencePlan(p,plan=chosen(p)) {
 }
 
 export function differenceNotice(p,confirm=false,configured=true) {
-  if(!differencePlan(p)) return ''
+  if(p.selected_plan_id===liCpId||!differencePlan(p)) return ''
   const n=p.systems[0].fragments.length
   const cost=`本次含整簇和 ${n} 个水片段各自的普通、虚基函数单点，共 ${1+2*n} 次 SCF，整批最长 300 秒。`
   return `<div class="diff-intro">
@@ -44,7 +46,7 @@ export function differenceNotice(p,confirm=false,configured=true) {
 
 function isRun(p,r) {
   const plan=chosen(p)
-  return differencePlan(p,plan)&&r?.engine==='pyscf'&&r.source==='pyscf'&&r.status==='success'&&
+  return (plan?.id===liCpId?validLiCp(p,r):differencePlan(p,plan))&&r?.engine==='pyscf'&&r.source==='pyscf'&&r.status==='success'&&
     r.system_id===p.systems[0].id&&r.plan_id===plan.id&&r.method===plan.method&&r.basis===plan.basis&&
     typeof r.run_id==='string'&&/^[a-z0-9_-]{1,64}$/i.test(r.run_id)&&
     p.results.filter(x=>x.run_id===r.run_id&&x.system_id===r.system_id).length===1
@@ -64,10 +66,11 @@ export function differenceFigure(p,r) {
 }
 
 function controls(r) {
+  const cp=r.plan_id===liCpId
   return `<div id="diff-root">
     <div class="row wrap between diff-top">
-      <div><strong>${esc(r.method)} / ${esc(r.basis)}</strong>　${esc(r.density_difference.fragment_count)} 个水片段</div>
-      <small>${formula}</small>
+      <div><strong>${esc(r.method)} / ${esc(r.basis)}</strong>　${cp?'Li⁺ 与其余全部':r.density_difference.fragment_count+' 个水片段'}</div>
+      <small>${cp?liCpFormula:formula}</small>
     </div>
     <div class="diff-controls">
       <div class="row wrap between">
@@ -89,7 +92,10 @@ function controls(r) {
       <div class="diff-columns">
         <section class="diff-plot">
           <div class="row wrap between"><h3 id="diff-plane"></h3>
-            <label class="check"><input type="checkbox" id="diff-atoms" checked autocomplete="off">原子投影</label></div>
+            <div class="row wrap">
+              <label class="check"><input type="checkbox" id="diff-atoms" checked autocomplete="off">原子投影</label>
+              ${cp?'<label class="check"><input type="checkbox" id="diff-sitesOnly" checked autocomplete="off">仅 Li、O</label>':''}
+            </div></div>
           <canvas id="diff-canvas" tabindex="0" aria-label="差分电子密度截面，可用方向键移动取样点" aria-describedby="diff-nav diff-sample"></canvas>
           <div id="diff-sample" role="status"></div>
           <small id="diff-nav">点击图中格点或用方向键取样。Shift 加方向键移动 5 格。圆圈为投影，原子可能位于截面外。</small>
@@ -106,6 +112,10 @@ function controls(r) {
             ${btn('differenceMin','最小值','','outline','id="diff-min"')}
           </div>
           <small>极值来自整个 65³ 网格。切换法向会经过当前取样点。</small>
+          ${cp?`<div class="diff-sites">
+            <select id="diff-site" aria-label="Li 或 O 原子及两者的中点"></select>
+            ${btn('differenceSite','定位','','outline')}
+          </div><small>取最近格点。距离为三维 Li–O 间距，不代表成键。</small>`:''}
           <div class="diff-save row wrap">
             ${btn('differencePNG','截面 PNG','download','primary')}
             ${btn('differenceCSV','截面 CSV','download','outline')}
@@ -114,7 +124,7 @@ function controls(r) {
           <small>下载前重新核对本层。CSV 保留 4,225 个网格点的坐标和有符号原值。</small>
         </section>
       </div>
-      <p class="diff-note">${caution}</p>
+      <p class="diff-note">${cp?liCpCaution:caution}</p>
       <details><summary>原子位置与离面距离（Å）</summary><div id="diff-positions"></div></details>
       <details><summary>参考态、电子数核对与网格来源</summary><div id="diff-info"></div></details>
     </div>
@@ -131,7 +141,7 @@ function positions(s) {
   return `<p>最后一列为原子沿 ${label(k)} 轴的坐标减去截面坐标。投影重叠时以表中坐标为准。</p>
     <div class="diff-table" tabindex="0" role="region" aria-label="各片段原子坐标和离面距离">
     <table><thead><tr><th>原子</th><th>片段</th><th>X</th><th>Y</th><th>Z</th><th>Δ${label(k)}</th></tr></thead>
-    <tbody>${s.atoms.map(a=>`<tr><th>${a.element}${a.index}</th><td>${a.fragment}</td>
+    <tbody>${s.atoms.map(a=>`<tr><th>${a.element}${a.index}</th><td>${s.plan_id===liCpId?(a.fragment===1?'A · Li⁺':'B · 其余全部'):a.fragment}</td>
       ${[...a.xyz_angstrom,a.xyz_angstrom[k]-s.coordinate_angstrom].map(x=>`<td title="${x}">${decimal(x)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>`
 }
@@ -139,7 +149,8 @@ function scfSteps(r) {
   if(!Array.isArray(r.steps)) return ''
   const rows=r.steps.map(step=>{
     const group=String(step.label).match(/^(fragment|ghost)_([1-8])$/)
-    const name=step.label==='system'?'整簇':group?`片段 ${group[2]}${step.ghost_basis?' <span>虚基函数</span>':''}`:'其他'
+    const part=group&&(r.plan_id===liCpId?(group[2]==='1'?'A · Li⁺':'B · 其余全部'):'片段 '+group[2])
+    const name=step.label==='system'?'整簇':group?`${part}${step.ghost_basis?' <span>虚基函数</span>':''}`:'其他'
     const role=step.label==='system'?'＋':step.ghost_basis?'−':'仅能量'
     return `<tr><th scope="row">${name}</th><td>${step.converged===true?'已收敛':'待核对'}</td>
       <td>${esc(step.electrons)}</td><td>${esc(step.basis_functions)}</td><td>${role}</td></tr>`
@@ -149,8 +160,10 @@ function scfSteps(r) {
     <tbody>${rows.join('')}</tbody></table></div>`
 }
 function audit(s,r,files,download) {
-  return `<p>${context}。片段保持原子位置，其余水分子的原子中心仅保留虚基函数。
-    先对同一原子轨道基组下的密度矩阵作差，再采样。普通单体单点只用于能量对照。</p>
+  const reference=s.plan_id===liCpId?'气相 · 固定几何 · A 为 Li⁺，B 为其余全部中性配体，均为单重态。另一片段的位置只保留虚基函数。':
+    context+'。片段保持原子位置，其余水分子的原子中心仅保留虚基函数。'
+  return `<p>${reference}
+    先对同一原子轨道基组下的密度矩阵作差，再采样。各片段的自有基组单点只用于能量对照。</p>
     ${scfSteps(r)}
     <p>Tr(ΔDS) = ${s.trace_delta} e，S 为重叠矩阵。各单点的 Tr(DS) 与残差见矩阵核对记录。有限网格积分不能代替电子数核对。
     ${s.method==='HF'?'HF 最小基组仅供教学，缺少动态相关和极化自由度。':'PBE0 用 3 级积分网格，def2-SVP 缺弥散函数。积分网格与展示网格不同。'}</p>
@@ -217,7 +230,11 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     c.s=s
     c.anchor??=s
     c.axis=s.axis
-    c.view.indices=indices?.slice()||[33,33,33]
+    if(s.plan_id===liCpId&&(!c.sites||!indices)) {
+      c.sites=liCpSites(s)
+      c.el('site').replaceChildren(...c.sites.map((item,i)=>new Option(item.title,String(i))))
+    }
+    c.view.indices=indices?.slice()||c.sites?.[0].indices.slice()||[33,33,33]
     c.view.indices[axisIndex(s.axis)]=s.index
     const files=differenceFiles(c.p,c.r)
     for(const b of $$('[data-axis]',c.root)) {
@@ -318,12 +335,14 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
     dialog('差分电子密度',controls(r),'diff-modal')
     const root=$('#diff-root')
     const c=active={root,p,r,i,trigger:button,serial:0,el:id=>$('#diff-'+id,root.parentElement),
-      view:{atoms:true,local:false,indices:[33,33,33]},
+      view:{atoms:true,sitesOnly:r.plan_id===liCpId,local:false,indices:[33,33,33]},
       query:{plan_id:r.plan_id,run_id:r.run_id,system_id:r.system_id}}
     c.el('index').oninput=e=>{if(live(c)) layer(c,e.target.valueAsNumber,180)}
-    for(const k of ['atoms','local']) c.el(k).onchange=e=>{
+    const options=r.plan_id===liCpId?['atoms','sitesOnly','local']:['atoms','local']
+    for(const k of options) c.el(k).onchange=e=>{
       if(!live(c)||!c.s) return
       c.view[k]=e.target.checked
+      if(k==='atoms'&&c.el('sitesOnly')) c.el('sitesOnly').disabled=!c.view.atoms
       paint(c)
     }
     const canvas=c.el('canvas')
@@ -358,6 +377,10 @@ export function differenceController({state,dialog,api,endpoint,download,downloa
       if(!Object.hasOwn(axes,axis)||axis===c.axis) return
       const indices=c.view.indices
       request(c,{axis,index:indices[axisIndex(axis)]},indices)
+    }),
+    differenceSite:action(c=>{
+      const target=c.s&&c.sites?.[c.el('site').selectedIndex]
+      if(target) request(c,{axis:c.axis,index:target.indices[axisIndex(c.axis)]},target.indices)
     }),
     differencePrev:action(c=>layer(c,c.el('index').valueAsNumber-1)),
     differenceNext:action(c=>layer(c,c.el('index').valueAsNumber+1)),
