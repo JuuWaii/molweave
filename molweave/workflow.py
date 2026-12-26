@@ -238,6 +238,8 @@ def same_plan(p, request):
 
 def search_preview(p, request):
     view = literature.preview_search(p, same_plan(p, request), **request.options())
+    if view.get("include_partial_dates", False) is not request.include_partial_dates:
+        raise Conflict("日期筛选与所选条件不一致，请重新预览")
     if request.journal_issn is not None:
         code = view.get("journal_issn")
         if (
@@ -268,8 +270,9 @@ def lookup(store, p, request, previews):
         params = {
             key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
         }
-        if "journal_issn" in view:
-            params["journal_issn"] = view["journal_issn"]
+        for option in ("journal_issn", "include_partial_dates"):
+            if option in view:
+                params[option] = view[option]
         refs = retrieval.fetch(literature.search_literature, p, plan, key, **params)
     result = records.add_search(p, refs, view)
     event(

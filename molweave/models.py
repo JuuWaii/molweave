@@ -105,6 +105,7 @@ class SearchOptions(Payload):
     ) = Field(default=None, min_length=1, max_length=7)
     date_from: str | None = Field(default=None, max_length=10)
     date_to: str | None = Field(default=None, max_length=10)
+    include_partial_dates: bool = False
     limit: int = Field(default=15, ge=1, le=50)
     page: int = Field(default=1, ge=1, le=10)
 

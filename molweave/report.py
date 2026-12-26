@@ -33,6 +33,7 @@ from .attribution import (
     software_citation,
     software_files,
 )
+from .literature.records import partial_date_note
 from .models import RelaxStructure
 from .rendering import COMPARISON
 from .storage import encode, public_project, safe_path, timestamp, uid
@@ -247,6 +248,8 @@ def reading_item(ref):
     authors = "、".join(ref["authors"][:3]) + (" 等" if len(ref["authors"]) > 3 else "")
     source = " / ".join(records.PROVIDERS.get(s, s) for s in ref.get("sources", []))
     parts = [authors, ref["journal"], str(ref.get("date") or ref.get("year") or ""), source]
+    if note := partial_date_note(ref):
+        parts.append(note)
     copy = ref.get("curation", {})
     if copy.get("kind") == "reused":
         parts.append("本机复用，仅保留普通题录和来源，未沿用核验结论")
@@ -294,6 +297,20 @@ def history_item(hit):
             counts += (
                 " · 已合并已有题录" if hit["returned"] else " · 本页无可加入的题录，请核对来源状态"
             )
+    if "include_partial_dates" in hit:
+        partial = hit["include_partial_dates"] is True
+        detail += " · 国内专查" + (
+            "保留日期不确定的边界候选" if partial else "只保留日期完全在范围内的题录"
+        )
+        for provider in hit.get("providers", []):
+            stats = provider.get("date_stats")
+            if stats:
+                name = records.PROVIDERS[provider["source"]]
+                counts += f" · {name} 去重前核对 {stats['checked']} 条，日期筛除 {stats['excluded']} 条"
+                if partial:
+                    counts += f"，边界保留 {stats['partial']} 条"
+            elif provider.get("message") and provider["status"] not in ("ok", "partial"):
+                counts += " · " + provider["message"]
     return detail, f"{stamp} · {dates} · {counts}", []
 
 
@@ -811,6 +828,12 @@ def documents(p, plan, refs, time, source_files, endnote, bibliography=(), *, cs
     if history := p.get("search_history"):
         doc.line("检索与导入记录", "h3")
         doc.entries(history_item(hit) for hit in history)
+        if any(hit.get("include_partial_dates") is True for hit in history):
+            doc.line(
+                "国内专查只筛选上游返回的本页。边界候选只有年或年月，所代表的全年或整月与检索期"
+                "仅部分重叠。请核对原始发表日，不能据此确认严格引用。通用入口规则不变。",
+                "small",
+            )
         doc.line(
             "新增数为题录去重后的增量，包含未核实项。实际查询参数与各来源返回状态见检索记录。", "small"
         )

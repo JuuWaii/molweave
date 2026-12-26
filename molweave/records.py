@@ -94,6 +94,7 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
             "queries",
             "date_from",
             "date_to",
+            "include_partial_dates",
             "limit",
             "page",
             "journal_issn",

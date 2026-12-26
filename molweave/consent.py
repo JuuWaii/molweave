@@ -33,6 +33,7 @@ class Previews:
                     "queries",
                     "date_from",
                     "date_to",
+                    "include_partial_dates",
                     "limit",
                     "page",
                     "journal_issn",
