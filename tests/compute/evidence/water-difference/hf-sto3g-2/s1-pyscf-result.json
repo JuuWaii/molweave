@@ -1,0 +1,194 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "HF",
+  "basis": "STO-3G",
+  "status": "success",
+  "summary": "PySCF HF/STO-3G（RHF）单点收敛。冻结几何相互作用能 -20.857，CP 校正后 -5.976 kJ/mol。",
+  "values": [
+    {
+      "label": "HF 总能",
+      "value": -149.93384653763985,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.35524343776610867,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.5673363238612554,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段自身基组能量和",
+      "value": -149.92590253347743,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段全体系基组能量和",
+      "value": -149.93157024736922,
+      "unit": "Eh"
+    },
+    {
+      "label": "未校正相互作用能",
+      "value": -20.85698006446845,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "BSSE 校正量",
+      "value": 14.880580779581996,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "CP 校正相互作用能",
+      "value": -5.976399284886453,
+      "unit": "kJ/mol"
+    }
+  ],
+  "warnings": [
+    "气相冻结几何单点。HF/STO-3G 忽略电子相关且基组很小，仅作教学对照，不能替代高精度结果。",
+    "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+  ],
+  "energy_eh": -149.93384653763985,
+  "cube_fields": {
+    "density": {
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "e/bohr³"
+    },
+    "homo": {
+      "orbital": 10,
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "bohr^(-3/2)"
+    }
+  },
+  "scf_history_eh": [
+    -149.84241215912738,
+    -149.93279652377703,
+    -149.93378410296395,
+    -149.93384642517583,
+    -149.933846529395,
+    -149.93384653756505,
+    -149.93384653763565
+  ],
+  "steps": [
+    {
+      "active": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 14,
+      "converged": true,
+      "electrons": 20,
+      "energy_eh": -149.93384653763985,
+      "ghost_basis": false,
+      "homo_eh": -0.35524343776610867,
+      "label": "system",
+      "lumo_eh": 0.5673363238612554,
+      "reference": "RHF"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 7,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -74.96295587693709,
+      "ghost_basis": false,
+      "label": "fragment_1",
+      "reference": "RHF"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 14,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -74.96309981878113,
+      "ghost_basis": true,
+      "label": "ghost_1",
+      "reference": "RHF"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 7,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -74.96294665654035,
+      "ghost_basis": false,
+      "label": "fragment_2",
+      "reference": "RHF"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 14,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -74.9684704285881,
+      "ghost_basis": true,
+      "label": "ghost_2",
+      "reference": "RHF"
+    }
+  ],
+  "threads": 1,
+  "versions": {
+    "numpy": "2.4.6",
+    "pyscf": "2.15.0",
+    "scipy": "1.17.1"
+  },
+  "interaction_kj_mol": -20.85698006446845,
+  "interaction_cp_kj_mol": -5.976399284886453,
+  "bsse_kj_mol": 14.880580779581996,
+  "eh_to_kj_mol": 2625.499639479163,
+  "density_difference": {
+    "basis_functions": 14,
+    "bohr_angstrom": 0.52917721092,
+    "cube_sha256": "6dacbfb8e8a9b96823a7183ec9366e81dccad6a282f55c0deb93e239c52fdcfa",
+    "fragment_count": 2,
+    "grid": 65,
+    "margin_bohr": 3.0,
+    "origin_bohr": [
+      -3.45164454377105,
+      -4.430522676295752,
+      -3.0
+    ],
+    "step_bohr": [
+      0.20373796584382586,
+      0.1434734186526182,
+      0.09375
+    ],
+    "trace_delta": -1.8318679906315083e-15,
+    "unit": "e/bohr^3",
+    "evidence_sha256": "4d7bac4d2f7fad3fa69ddb0d8ab604d47b880c714206fd69008ee489a1b5cbd5"
+  },
+  "input_sha256": "1cff23fd6d2dd51d922352a623735957822401b2a6bb5c67439e30ea478d52b3",
+  "output_sha256": "8dd4529af5489bf955a601cb568228b88e9ea884412439047606ebc980a126d5",
+  "job_label": "s1-pyscf"
+}

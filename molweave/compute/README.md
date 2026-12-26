@@ -13,6 +13,7 @@
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
+- `verify_density_difference(project, plan, *, system_id, files)` 用同一水簇作业的文件名至原始 bytes 映射离线复核，返回 `values`（NumPy float64，X/Y/Z）、`origin_bohr`、`step_bohr`、`bohr_angstrom`。不导入或启动 PySCF。资料缺失、错配或数值不符时抛 ValueError。主程序另核对项目、授权、运行记录和文件归属。
 - `li_pbe0_input(project, plan)` 仅为已选的 `li-pbe0-svp` 重建一份规范输入，返回 bytes。预览和归档无需启动 PySCF。
 - `verify_li_pbe0(project, plan, *, job, raw, log)` 用三个原始文件的 bytes 离线复核，返回规范成功记录。主程序另核对项目归属、运行编号、授权与 Cube 字节。复核失败抛 ValueError。
 - `parse_gaussian_log(text, *, system_id="s1")` 只读日志文本。工作台上限 10 MiB，模块上限 16 MiB、64 步。多步日志以 steps 分开记录，顶层仅汇总末步。evidence_lines 从 1 起算。success 表示已识别记录通过检查，外部导入仍需核对体系、方法、基组和物理意义。
@@ -137,7 +138,55 @@ PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10�
 
 分片仅对完整、不重叠、按组成和 O–H 距离核对的中性单重态水分子做 CP，PBE0 支持 2 至 8 组。总能和每步能量为 Eh。`interaction_kj_mol`、`interaction_cp_kj_mol`、`bsse_kj_mol` 分别为未校正、CP 校正相互作用能和两者之差，均为 kJ/mol。不含形变、零点、热力学和溶剂贡献。
 
-PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。文件 kind 为 cube，quantity 为 density（总密度）或 orbital（闭壳层 HOMO 振幅）。网格 49³，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。总密度（quantity=density）和闭壳层 HOMO 振幅（quantity=orbital）均为 49³ 网格，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+
+### 水簇差分电子密度
+
+从“水二聚体”示例选择 HF/STO-3G 教学对照或 PBE0/def2-SVP。检查原子顺序、质子归属、分片、总电荷 0 和多重度 1，明确同意本次 PySCF 运行。限气相、固定几何、中性闭壳层水片段，HF 仅两水，PBE0 支持 2–8 水且用 3 级积分网格。统一使用 PySCF 2.15.0 单线程，SCF 阈值 10⁻¹⁰，每步最多 80 轮，同批时限 300 秒。没有水分片的普通单点不生成此场。旧结果缺少矩阵时需另行授权重算。
+
+同次运行中，`system` 为全簇，`ghost_i` 保留第 i 份水分子的核与电子，其他原子位置只保留基函数。对这些步骤的自旋求和密度矩阵在共同原子轨道基组内以双精度相减。令 ΔD = D(全簇) − Σ D(ghost_i)，在点 r 上计算 Δρ(r) = χ(r)ᵀ ΔD χ(r)。`fragment_i` 是使用单体自身基组的反平衡能量参照，未参与密度相减。全程不增加 SCF 次数，不相减已有预览文件。HF 缺少电子相关，PBE0 未加额外色散，def2-SVP 缺弥散函数，解释细小特征前请检查结构、方法、基组和网格敏感性。
+
+- `s1-pyscf-difference.cube` 为带符号的差分电子密度，quantity=difference，单位 e/bohr³。以各轴最小原子坐标减 3 bohr 为原点，最大坐标加 3 bohr 为末点。三轴各 65 点，间距为各轴跨度除以 64，包含两端，X 最慢、Z 最快。界面第 i 点对应原点加 (i−1) 个步长。转换采用本引擎的 1 bohr = 0.52917721092 Å。按 4096 点分块采样并保留 17 位有效数字。
+- `s1-pyscf-difference.json` 记录输入摘要、PySCF 及依赖版本、原生 SCF 步骤、全电子数和矩阵。按 `calculation.steps` 顺序读取 `matrices`。每个 `density` 及 `overlap` 均为按行排列的 n×n 小端双精度数组，用 Base64 编码，n 取对应 `basis_functions`。ghost 与全簇逐项核对坐标、AO 顺序、径向基函数和重叠矩阵后共用全簇的 `overlap`。每个 `shells` 条目依次为角动量、指数与已归一化的径向收缩系数。
+- 使用重叠矩阵 S 核对 Tr(DS) 与电子数之差以及 Tr(ΔD S)，绝对值须小于 10⁻⁷ e。另查矩阵实对称性、闭壳层 DSD = 2D 和 SCF 收敛。离线按高斯乘积定理和三点 Gauss–Hermite 积分重建 S，再按实球谐函数展开逐点重建整个差分场。有限盒子和网格的数值积分有截断、离散和核区误差，不作守恒判断或强制归一化。
+
+正值表示相对上述参考态局部增加，负值表示局部减少。图像不能确定电子迁移轨迹、成键、强度、能垒或机理。在 VMD 中可加载差分 CUBE，采用同一绝对值和相反符号的 Isosurface，例如 +0.001 和 −0.001 e/bohr³，分别着暖橙色和深蓝色，检查阈值变化。VMD 需要另行安装并由用户主动打开。
+
+**独立复算**。从已核对的项目取得完整输入。以下代码在已设置可信 `MOLWEAVE_PYSCF_PYTHON` 的工作台源码环境中，用同样的引擎隔离设置实际重算内置二聚体。只在明确授权后执行。将 `water-output` 换为同次运行原始输出所在目录，复算生成的临时文件退出后清除。密度预览的文件头含日期，跨次应比较数值及几何。
+
+```python
+import json
+import tempfile
+import time
+from pathlib import Path
+import numpy as np
+from molweave.compute import _process, _water
+
+source = Path("water-output")
+payload = (source / "s1-pyscf-job.json").read_bytes()
+job = json.loads(payload)
+_water.validate_job(job)
+with tempfile.TemporaryDirectory() as temp:
+    work = Path(temp)
+    (work / "job.json").write_bytes(payload)
+    log, diag, failure = _process.execute(
+        "pyscf", _process.executable("pyscf"), work, time.monotonic() + 300
+    )
+    if failure:
+        raise RuntimeError(failure)
+
+    def field(path):
+        return np.fromstring(
+            b" ".join(path.read_bytes().splitlines()[6 + len(job["atoms"]) :]), sep=" "
+        )
+
+    new = field(work / "difference.cube")
+    old = field(source / "s1-pyscf-difference.cube")
+    assert new.size == old.size == 65**3
+    print("最大绝对差 e/bohr³", np.max(np.abs(new - old)))
+```
+
+### 其他计算和日志
 
 **单锂含氧簇复算**。使用一份明确的 XYZ，或将已收敛的 xTB 松弛末态坐标带入新项目，人工复核局部结构、电荷和闭壳层假设，再单独选择并授权 `li-pbe0-svp`。仅允许 Li/H/C/O，恰有一个 Li，至少一个 O。最近 Li–O 距离为 1.50–3.00 Å，每个 O 须邻近 H 或 C，整簇须通过接触距离和连通性筛查。筛查不能确认氧化态、化学键或配位数。拒绝分片、隐式介质和周期结构。运行参数为 `engine="pyscf", inputs=[], timeout=300`，不接收外部输入文件。
 

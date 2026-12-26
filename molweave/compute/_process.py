@@ -192,6 +192,8 @@ def execute(engine, exe, work, deadline):
             failure = messages.get(diag.strip(), failure)
         elif b"SCF_NOT_CONVERGED" in diag:
             failure = "SCF 未收敛，未采纳数值。"
+        elif b"WATER_PYSCF_VERSION_MISMATCH" in diag:
+            failure = "水簇差分电子密度需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"No module named 'pyscf'" in diag:
             failure = "指定的 Python 未安装 PySCF，请检查计算环境。"
     return log[:MAX_LOG], diag[:MAX_LOG], failure

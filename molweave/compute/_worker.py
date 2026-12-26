@@ -191,17 +191,31 @@ def _lithium_job(job):
     return False
 
 
+def _water_capture(job, payload):
+    # Isolated mode intentionally excludes both the workdir and PYTHONPATH.
+    # Load only this fixed sibling of the trusted entry point.
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    spec = spec_from_file_location("_water", Path(__file__).with_name("_water.py"))
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Capture(job, payload)
+
+
 def main():
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
     lithium = _lithium_job(job)
-    if lithium:
+    water = _water_capture(job, payload) if "density_difference" in job else None
+    if lithium or water:
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     import numpy
     import pyscf
     import scipy
     from pyscf import dft, gto, lib, scf
 
+    if water and pyscf.__version__ != "2.15.0":
+        raise RuntimeError("WATER_PYSCF_VERSION_MISMATCH")
     if lib.num_threads() != 1:
         lib.num_threads(1)
     level = (job["method"], job["basis"])
@@ -268,7 +282,7 @@ def main():
         mf.max_cycle = job["max_cycle"]
         mf.chkfile = None
         history = []
-        if label == "system":
+        if label == "system" or water:
             mf.callback = lambda env: history.append(float(env["e_tot"]))
         if lithium:
             _check_rks(job, mol, mf)
@@ -321,7 +335,7 @@ def main():
                 except (OSError, RuntimeError, ValueError, ImportError) as exc:
                     print(
                         f"Cube export failed: {type(exc).__name__}",
-                        file=sys.stderr if lithium else sys.stdout,
+                        file=sys.stderr if lithium or water else sys.stdout,
                         flush=True,
                     )
                     data["cube_fields"] = {}
@@ -331,6 +345,8 @@ def main():
                 if len(occupied) and len(empty):
                     step["homo_eh"] = float(max(occupied))
                     step["lumo_eh"] = float(min(empty))
+        if water:
+            water.observe(mol, mf, step, history)
         data["steps"].append(step)
         print(json.dumps(step, allow_nan=False), flush=True)
 
@@ -338,6 +354,8 @@ def main():
     for i, group in enumerate(job["fragments"], 1):
         point(f"fragment_{i}", group, False, 0, 1)
         point(f"ghost_{i}", group, True, 0, 1)
+    if water:
+        data["density_difference"] = water.finish(data)
     encoded = json.dumps(data, indent=2, allow_nan=False) + "\n"
     if lithium:
         raw = encoded.encode()

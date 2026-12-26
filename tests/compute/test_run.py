@@ -301,7 +301,10 @@ def test_real_pyscf(ident, tmp_path):
         info = run_calculation(p, plan, out, engine="pyscf", inputs=[])
         assert original == (p, plan) and not info["warnings"]
         [r] = info["results"]
-        assert {f["quantity"] for f in info["files"] if f["kind"] == "cube"} == {"density", "orbital"}
+        expected = {"density", "orbital"} | ({"difference"} if i == 2 else set())
+        assert {f["quantity"] for f in info["files"] if f["kind"] == "cube"} == expected
+        assert r["cube_fields"].keys() == {"density", "homo"}
+        assert ("density_difference" in r) == (i == 2)
         assert r["cube_fields"]["homo"]["orbital"] == 5 * i
         assert r["cube_fields"]["density"]["shape"] == [49, 49, 49]
         for name in ("density", "homo"):

@@ -1,0 +1,231 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（RKS）单点收敛。冻结几何相互作用能 -28.050，CP 校正后 -9.640 kJ/mol。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -228.83945174234685,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.2643802127794799,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.007219855020758725,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段自身基组能量和",
+      "value": -228.82876787780702,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段全体系基组能量和",
+      "value": -228.83578015523932,
+      "unit": "Eh"
+    },
+    {
+      "label": "未校正相互作用能",
+      "value": -28.050482497563653,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "BSSE 校正量",
+      "value": 18.410731870419383,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "CP 校正相互作用能",
+      "value": -9.639750627144272,
+      "unit": "kJ/mol"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。",
+    "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+  ],
+  "energy_eh": -228.83945174234685,
+  "cube_fields": {
+    "density": {
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "e/bohr³"
+    },
+    "homo": {
+      "orbital": 15,
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "bohr^(-3/2)"
+    }
+  },
+  "grid_level": 3,
+  "scf_history_eh": [
+    -228.62123837120055,
+    -228.49068999884702,
+    -228.83919178106044,
+    -228.83942692893544,
+    -228.83944356161942,
+    -228.83945171338564,
+    -228.83945174206457,
+    -228.83945174223106,
+    -228.8394517423426,
+    -228.83945174234736
+  ],
+  "steps": [
+    {
+      "active": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "basis_functions": 72,
+      "converged": true,
+      "electrons": 30,
+      "energy_eh": -228.83945174234685,
+      "ghost_basis": false,
+      "homo_eh": -0.2643802127794799,
+      "label": "system",
+      "lumo_eh": 0.007219855020758725,
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 24,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27625595926906,
+      "ghost_basis": false,
+      "label": "fragment_1",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 72,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27776773398072,
+      "ghost_basis": true,
+      "label": "ghost_1",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 24,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27625595926895,
+      "ghost_basis": false,
+      "label": "fragment_2",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 72,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27908497615817,
+      "ghost_basis": true,
+      "label": "ghost_2",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        7,
+        8,
+        9
+      ],
+      "basis_functions": 24,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27625595926901,
+      "ghost_basis": false,
+      "label": "fragment_3",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        7,
+        8,
+        9
+      ],
+      "basis_functions": 72,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27892744510042,
+      "ghost_basis": true,
+      "label": "ghost_3",
+      "reference": "RKS"
+    }
+  ],
+  "threads": 1,
+  "versions": {
+    "libxc": "7.1.2",
+    "numpy": "2.4.6",
+    "pyscf": "2.15.0",
+    "scipy": "1.17.1"
+  },
+  "xc": "PBE0",
+  "interaction_kj_mol": -28.050482497563653,
+  "interaction_cp_kj_mol": -9.639750627144272,
+  "bsse_kj_mol": 18.410731870419383,
+  "eh_to_kj_mol": 2625.499639479163,
+  "density_difference": {
+    "basis_functions": 72,
+    "bohr_angstrom": 0.52917721092,
+    "cube_sha256": "98ca928ff084b69dd1b46042cfad0516ddd82013b3c01a10f556a39ee3064c1e",
+    "fragment_count": 3,
+    "grid": 65,
+    "margin_bohr": 3.0,
+    "origin_bohr": [
+      -3.45164454377105,
+      -3.0,
+      -3.0
+    ],
+    "step_bohr": [
+      0.21765107443593612,
+      0.20970241392448435,
+      0.09375
+    ],
+    "trace_delta": -2.282896094385478e-15,
+    "unit": "e/bohr^3",
+    "evidence_sha256": "ffdd46590a822da02a58e40f47fa43b311ed54e07f0b6f77a5a7d24f19126ecf"
+  },
+  "input_sha256": "ffabb603f51bd576564c915542a6e25c099c0aeb179451a88e4f72fa76d729df",
+  "output_sha256": "3409de8a0e86e809babd4d28338ca881fb56c3b344b4938659b2777131de27b4",
+  "job_label": "s1-pyscf"
+}

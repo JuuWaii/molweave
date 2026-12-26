@@ -1,0 +1,199 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（RKS）单点收敛。冻结几何相互作用能 -28.704，CP 校正后 -19.745 kJ/mol。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -152.56344312780482,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.26970059173386085,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": 0.04119679846572488,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段自身基组能量和",
+      "value": -152.55251034747806,
+      "unit": "Eh"
+    },
+    {
+      "label": "片段全体系基组能量和",
+      "value": -152.5559227219935,
+      "unit": "Eh"
+    },
+    {
+      "label": "未校正相互作用能",
+      "value": -28.704010806399374,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "BSSE 校正量",
+      "value": 8.959188060078828,
+      "unit": "kJ/mol"
+    },
+    {
+      "label": "CP 校正相互作用能",
+      "value": -19.744822746320548,
+      "unit": "kJ/mol"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。",
+    "片段均按中性单重态处理。差值不含形变、热力学或溶剂贡献，不能解释为结合自由能。"
+  ],
+  "energy_eh": -152.56344312780482,
+  "cube_fields": {
+    "density": {
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "e/bohr³"
+    },
+    "homo": {
+      "orbital": 10,
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "unit": "bohr^(-3/2)"
+    }
+  },
+  "grid_level": 3,
+  "scf_history_eh": [
+    -152.4204769916696,
+    -152.3424221671172,
+    -152.56329015670804,
+    -152.56342723612107,
+    -152.56343802498907,
+    -152.563443113498,
+    -152.5634431275471,
+    -152.5634431278009,
+    -152.56344312780487
+  ],
+  "steps": [
+    {
+      "active": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 48,
+      "converged": true,
+      "electrons": 20,
+      "energy_eh": -152.56344312780482,
+      "ghost_basis": false,
+      "homo_eh": -0.26970059173386085,
+      "label": "system",
+      "lumo_eh": 0.04119679846572488,
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 24,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.27625595926906,
+      "ghost_basis": false,
+      "label": "fragment_1",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        1,
+        2,
+        3
+      ],
+      "basis_functions": 48,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.2767067608751,
+      "ghost_basis": true,
+      "label": "ghost_1",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 24,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.276254388209,
+      "ghost_basis": false,
+      "label": "fragment_2",
+      "reference": "RKS"
+    },
+    {
+      "active": [
+        4,
+        5,
+        6
+      ],
+      "basis_functions": 48,
+      "converged": true,
+      "electrons": 10,
+      "energy_eh": -76.2792159611184,
+      "ghost_basis": true,
+      "label": "ghost_2",
+      "reference": "RKS"
+    }
+  ],
+  "threads": 1,
+  "versions": {
+    "libxc": "7.1.2",
+    "numpy": "2.4.6",
+    "pyscf": "2.15.0",
+    "scipy": "1.17.1"
+  },
+  "xc": "PBE0",
+  "interaction_kj_mol": -28.704010806399374,
+  "interaction_cp_kj_mol": -19.744822746320548,
+  "bsse_kj_mol": 8.959188060078828,
+  "eh_to_kj_mol": 2625.499639479163,
+  "density_difference": {
+    "basis_functions": 48,
+    "bohr_angstrom": 0.52917721092,
+    "cube_sha256": "f60b7e875fbf1b79cc87e254a5cdcb293e63c187fd6ae830e086244b16054ae0",
+    "fragment_count": 2,
+    "grid": 65,
+    "margin_bohr": 3.0,
+    "origin_bohr": [
+      -3.45164454377105,
+      -4.430522676295752,
+      -3.0
+    ],
+    "step_bohr": [
+      0.20373796584382586,
+      0.1434734186526182,
+      0.09375
+    ],
+    "trace_delta": -2.581268532253489e-15,
+    "unit": "e/bohr^3",
+    "evidence_sha256": "68a9fbd9ea649e03043ccfe12cecc65b3160cce7ac1b2871d46f8271ba12ed93"
+  },
+  "input_sha256": "6564709b9abe4d8827c169a1fe386e90563bb3bc0961e400389ddf1399835a67",
+  "output_sha256": "226d689ea7fff39ea3876b00f8a0b9857b35f090ed76dac8085801829557d41e",
+  "job_label": "s1-pyscf"
+}

@@ -176,6 +176,41 @@ def _open_jobs(project, plan, structures):
         }
         if method == "PBE0":
             job["grid_level"] = 3
+        if groups:
+            from molweave.visual import prepare_structure
+
+            from . import _water
+
+            source = next(s for s in project["systems"] if s["id"] == sid)
+            structure = next(s for s in project["structures"] if s["id"] == sid)
+            if (
+                type(source.get("charge")) is not int
+                or type(source.get("multiplicity")) is not int
+                or _water.encode(source.get("fragments")) != _water.encode(groups)
+                or not isinstance(source.get("text"), str)
+                or not source["text"].strip()
+                or structure.get("original", source["text"]) != source["text"]
+                or any(
+                    s.get("cell")
+                    or s.get("periodic")
+                    or _water.encode(s.get("pbc", [False] * 3)) != _water.encode([False] * 3)
+                    or s.get("solvent_model")
+                    for s in (source, structure, project)
+                )
+            ):
+                raise ValueError("水簇原始输入、电子态或片段与准备结构不一致。")
+            if source["format"] in ("xyz", "pdb"):
+                parsed = prepare_structure(source)
+                if (
+                    parsed["periodic"]
+                    or parsed["cell"]
+                    or sites != [(a["element"], [a["x"], a["y"], a["z"]]) for a in parsed["atoms"]]
+                ):
+                    raise ValueError("水簇原始坐标与差分电子密度输入不一致。")
+            job["density_difference"] = _water.settings(
+                sid, sha256(source["text"].encode()).hexdigest()
+            )
+            _water.validate_job(job)
         jobs.append((sid, f"{sid}-pyscf", _json(job)))
     return jobs
 
@@ -417,13 +452,32 @@ def _worker_output(work):
     return data
 
 
-def _cube_bytes(cube):
+def _cube_bytes(cube, limit=4 * 1024**2):
     if cube.is_file() and not cube.is_symlink() and cube.stat().st_nlink == 1:
         with cube.open("rb") as stream:
-            content = stream.read(4 * 1024**2 + 1)
-        if 0 < len(content) <= 4 * 1024**2:
+            content = stream.read(limit + 1)
+        if 0 < len(content) <= limit:
             return content
     return None
+
+
+def _water_output(work, payload, log, data):
+    from . import _difference, _water
+
+    cube = _cube_bytes(work / "difference.cube", 8 * 1024**2)
+    evidence = _cube_bytes(work / "difference.json", 8 * 1024**2)
+    raw = json.loads(data)
+    _water.require(
+        data.replace(b"\r\n", b"\n") == (json.dumps(raw, indent=2, allow_nan=False) + "\n").encode()
+    )
+    previews = {
+        k: _cube_bytes(work / (k + ".cube")) for k in ("density", "homo") if k in raw["cube_fields"]
+    }
+    result, _ = _difference.validate(payload, log, evidence, cube, previews)
+    expected = json.loads(evidence)["calculation"]
+    expected["density_difference"] = result["density_difference"]
+    _water.require(_water.encode(expected) == _water.encode(raw))
+    return result, previews, cube, evidence
 
 
 def run_calculation(
@@ -441,6 +495,8 @@ def run_calculation(
             raise ValueError("GFN2-xTB 只使用已选体系的坐标，不接受外部文件或命令。")
         jobs = [("s1", "s1-xtb", _json(_xtb.job(project, plan, structures)))]
     elif engine == "pyscf":
+        if timeout > 300 and any(item[3] for item in structures.values()):
+            raise ValueError("本机水簇单点和差分电子密度的总时限为 300 秒。")
         jobs = _open_jobs(project, plan, structures)
     else:
         jobs = _decks(project, plan, structures, inputs)
@@ -548,6 +604,7 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
         exe = None
     results, files, warnings = [], [], []
     for sid, stem, payload in jobs:
+        water = engine == "pyscf" and bool(structures[sid][3])
         file_start = len(files)
         with TemporaryDirectory(prefix="mw-run-") as scratch:
             work = Path(scratch)
@@ -568,6 +625,8 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                 log, diag, failure = execute(engine, exe, work, deadline)
                 if lithium and not failure and time.monotonic() > deadline:
                     failure = "单锂簇计算超过总时限，未采纳数值。"
+                if water and not failure and time.monotonic() > deadline:
+                    failure = "水簇单点和差分电子密度超过总时限，未采纳数值。"
             if log:
                 files.append(_save(out_dir, sid, stem + ".out", log, "log", stem + " 原始输出"))
             if diag:
@@ -590,6 +649,12 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                                 raise ValueError("单锂簇网格与原始记录不符。")
                             cubes[name] = content
                         result = verified
+                    elif water:
+                        verified, cubes, difference, evidence = _water_output(work, payload, log, data)
+                        if time.monotonic() > deadline:
+                            failure = "水簇单点和差分电子密度超过总时限，未采纳数值。"
+                        else:
+                            result = verified
                     else:
                         result = _open_result(sid, json.loads(payload), json.loads(data))
                 elif engine == "xtb" and not failure:
@@ -603,8 +668,15 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                 IndexError,
                 OverflowError,
                 RecursionError,
+                StopIteration,
+                AttributeError,
+                Warning,
             ):
-                failure = failure or "未取得完整计算记录，请核查原始输出。"
+                failure = failure or (
+                    "水簇单点、全簇基组矩阵或差分电子密度网格未通过核验，未采纳数值。请检查原始输出。"
+                    if water
+                    else "未取得完整计算记录，请核查原始输出。"
+                )
             if result is None:
                 failure = failure or "程序未输出可用日志。"
                 result = {
@@ -633,6 +705,29 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     )
                 )
             else:
+                if water:
+                    grid = _save(
+                        out_dir,
+                        sid,
+                        stem + "-difference.cube",
+                        difference,
+                        "cube",
+                        "差分电子密度 · 全簇基组",
+                    )
+                    grid["quantity"] = "difference"
+                    files.extend(
+                        [
+                            grid,
+                            _save(
+                                out_dir,
+                                sid,
+                                stem + "-difference.json",
+                                evidence,
+                                "json",
+                                "差分电子密度 · 矩阵与计算证据",
+                            ),
+                        ]
+                    )
                 if lithium:
                     files.append(
                         _save(out_dir, sid, stem + "-raw.json", data, "json", "单锂簇 PySCF 原始数值")
@@ -643,7 +738,7 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     cube = work / (field + ".cube")
                     content = None
                     if field in result.get("cube_fields", {}):
-                        content = cubes.get(field) if lithium else _cube_bytes(cube)
+                        content = cubes.get(field) if lithium or water else _cube_bytes(cube)
                     if content is not None:
                         item = _save(
                             out_dir,
@@ -656,7 +751,9 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                         item["quantity"] = "density" if field == "density" else "orbital"
                         files.append(item)
                     else:
-                        (warnings if lithium else result["warnings"]).append(f"未能导出{label}网格。")
+                        (warnings if lithium or water else result["warnings"]).append(
+                            f"未能导出{label}网格。"
+                        )
             if result["status"] != "success":
                 warnings.append(f"{stem} 未通过计算完整性检查。{failure}")
             if batch:

@@ -106,6 +106,21 @@ HF 最小基组对 BSSE 高度敏感。PBE0 未加色散，def2-SVP 缺少弥散
 
 按[计算模块说明](../../../molweave/compute/README.md)配置独立解释器，在明确授权后开启真实复算测试。运行 `python -m pytest tests/compute/test_run.py -k "real or archived"` 会用相同几何重新选择方案，并比较归档能量和 CP 差值。不同硬件与库版本的最后几位可能有差异。
 
+### 水簇差分电子密度
+
+在同一 PySCF 2.15.0 环境，以内置水二聚体及合成的三水、八水几何验证全簇和每个带 ghost 基函数的中性单重态水片段。表中极值来自真实 65³ 网格。每份差分文件使用相同的原子坐标与基函数排列，Δρ 为全簇电子密度减去所有水片段在全簇基组中的电子密度之和。正负只表示所选参考态下局部增加与减少。
+
+| 体系、方法 | SCF 作业数 | 最小值 / e bohr⁻³ | 最大值 / e bohr⁻³ | Tr(ΔDS) / e | 记录 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 两水 HF/STO-3G | 5 | −0.01798804 | +0.03129917 | −1.83×10⁻¹⁵ | [输入](water-difference/hf-sto3g-2/s1-pyscf-job.json) · [日志](water-difference/hf-sto3g-2/s1-pyscf.out) · [矩阵](water-difference/hf-sto3g-2/s1-pyscf-difference.json) · [结果](water-difference/hf-sto3g-2/s1-pyscf-result.json) |
+| 两水 PBE0/def2-SVP | 5 | −0.06775689 | +0.03019557 | −2.58×10⁻¹⁵ | [输入](water-difference/pbe0-svp-2/s1-pyscf-job.json) · [日志](water-difference/pbe0-svp-2/s1-pyscf.out) · [矩阵](water-difference/pbe0-svp-2/s1-pyscf-difference.json) · [结果](water-difference/pbe0-svp-2/s1-pyscf-result.json) |
+| 三水 PBE0/def2-SVP | 7 | −0.01390461 | +0.01236894 | −2.28×10⁻¹⁵ | [输入](water-difference/pbe0-svp-3/s1-pyscf-job.json) · [日志](water-difference/pbe0-svp-3/s1-pyscf.out) · [矩阵](water-difference/pbe0-svp-3/s1-pyscf-difference.json) · [结果](water-difference/pbe0-svp-3/s1-pyscf-result.json) |
+| 八水 PBE0/def2-SVP | 17 | −0.01435327 | +0.01177024 | +3.28×10⁻¹⁵ | [复算用例](../test_difference.py) |
+
+三水和八水使用测试函数 `case` 的合成簇，氧原子排列在边长 3 Å 的立方体部分或全部顶点，未经优化。三水还用交错原子顺序重算并比较全部节点。各步 Tr(DS) 与预期电子数绝对差均低于 1.5×10⁻¹³ e。独立 NumPy 实球谐展开与 CUBE 全网格最大绝对差低于 2.8×10⁻¹⁷ e/bohr³。每个体系另选 4,101 个节点，以 PySCF `numint.eval_rho` 分别计算各态电子密度后再相减，最大绝对差低于 9.3×10⁻¹⁴ e/bohr³。上述数值反映同一组密度矩阵的数值一致性，无法推断实验误差、成键或作用强弱。
+
+运行 `python -m pytest tests/compute/test_difference.py` 默认不启动引擎。测试从小样本矩阵重建整场，比对实算极值与节点值，检查错配、改写、截断、超时和未收敛等情形。为控制分发体积，测试目录不保存完整网格或八水大矩阵。按[计算模块说明](../../../molweave/compute/README.md)配置并授权 `MOLWEAVE_TEST_PYSCF=1` 可实算验收二聚体和三水，另设 `MOLWEAVE_TEST_PYSCF_LARGE=1` 才会运行八水测试。本机八水用例约 169 秒，其他机器可能达到 300 秒时限。
+
 ### 单锂含氧簇
 
 在上述单线程环境对合成的 Li(H₂O)⁺ 做整簇单点。XYZ 的前两行为 `4`、`synthetic`，后四行依次为 `O 0 0 0`、`H 0.757 0.586 0`、`H -0.757 0.586 0` 和 `Li 0 -1.95 0`。使用 UTF-8、LF 换行，末行保留换行符。距离单位 Å，总电荷 +1，多重度 1，无分片或隐式介质。
