@@ -278,6 +278,10 @@ def _ambiguous(text):
 
 
 def _chemical(word):
+    # CP2K also parses as C + P2 + K. Give known method names priority,
+    # keeping short, ambiguous labels (e.g. HF) subject to manual review.
+    if word.casefold() in _METHOD_LABELS and not _ambiguous(word):
+        return False
     return (
         _formula(word)
         or word.casefold() in _FORMULA_SPELLINGS

@@ -75,6 +75,9 @@ def _screen(title, terms):
         ("金属与Li⁺配位", "Li+"),
         ("H₂O的几何优化", "H2O"),
         ("基于dft的初筛", "DFT"),
+        ("基于CP2K的晶体计算", "cp2k"),
+        ("A cp2k study", "CP2K"),
+        ("cP2K/Quickstep", "ＣＰ２Ｋ"),
         ("计算B3LYP/6-31G(d,p)示例", "b3lyp"),
         ("DFT-D3 corrections", "DFT"),
         ("DFT+U calculations", "DFT"),
@@ -107,6 +110,8 @@ def test_visible_hits_reflect_whole_input_including_formula_and_chinese_boundari
         ("ethanol molecules", "ethane"),
         ("graphene_adsorption", "adsorption"),
         ("DFTB and DFTB+", "DFT"),
+        ("CP2Ked and Xcp2k and cp2k_db", "cp2k"),
+        ("cp2k2 and _CP2K", "CP2K"),
         ("PBE0", "PBE"),
         ("PBE", "PBE0"),
         ("MoS20 local model", "MoS2"),
@@ -149,6 +154,7 @@ def test_no_implicit_translation_substrings_or_regular_expression_queries(title,
         ("MoS₂ surfaces", "mos2"),
         ("H2o adsorption", "H2O"),
         ("IR spectra", "IR"),
+        ("HF calculations", "HF"),
         ("水二聚体", "水"),
         ("order 20", "20"),
         ("", "DFT"),
@@ -162,6 +168,16 @@ def test_no_implicit_translation_substrings_or_regular_expression_queries(title,
 def test_ambiguous_short_or_uncertain_content_is_not_a_positive_hit(title, needle):
     item = _screen(title, [needle])
     assert item["status"] == "review" and item["hits"] == [] and item["reason"]
+
+
+@pytest.mark.parametrize("first", ["CP2K", "cp2k"])
+def test_method_case_dedup_keeps_first_spelling_without_merging_formulae(first):
+    rows = [{"id": str(i), "title": t} for i, t in enumerate(("CP2K", "cp2k", "MoS₂", "CO", "Co"))]
+    terms = [first, first.swapcase(), "Cp2K", "MoS₂", "mos2", "CO", "Co"]
+    result = screen_titles(PLAN, rows, terms)
+    assert result["terms"] == [first, "MoS₂", "mos2", "CO", "Co"]
+    assert [r["hits"] for r in result["rows"]] == [[first], [first], ["MoS₂"], [], []]
+    assert [r["status"] for r in result["rows"][-2:]] == ["review", "review"]
 
 
 def test_local_order_manual_terms_and_missing_metadata_never_change_the_records():
