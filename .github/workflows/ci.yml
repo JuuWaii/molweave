@@ -11,9 +11,13 @@ on:
         type: string
         required: true
       xtb:
-        description: 授权四平台联网安装并启用 GFN2-xTB，实算气相与 ALPB 配对、单点、多帧、片段距离采样、标准与精细松弛及频率。离线核对软件引用、选页和单刊 ISSN。全部通过后汇总，关闭时仅生成诊断包
+        description: 授权本次云端平台联网安装并启用 GFN2-xTB，实算气相与 ALPB 配对、单点、多帧、片段距离采样、标准与精细松弛及频率。离线核对软件引用、选页和单刊 ISSN。仅四平台均通过时汇总，关闭时仅生成诊断包
         type: boolean
         default: true
+      local_macos:
+        description: 在本地另验 Apple 芯片版。云端只运行双 Linux 和 Windows，保留分平台制品，不汇总
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,16 +77,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix: &platforms
-        include:
-          - target: linux-x86_64
-            os: ubuntu-24.04
-          - target: linux-arm64
-            os: ubuntu-24.04-arm
-          - target: windows-x64
-            os: windows-2025
-          - target: macos-arm64
-            os: macos-26
-    runs-on: ${{ matrix.os }}
+        # Use a real axis. An include-only matrix can add excluded jobs back.
+        target: [linux-x86_64, linux-arm64, windows-x64, macos-arm64]
+        exclude:
+          - target: ${{ github.event_name == 'workflow_dispatch' && inputs.local_macos && 'macos-arm64' || 'none' }}
+    runs-on: &native_runner >-
+      ${{ fromJSON('{"linux-x86_64":"ubuntu-24.04", "linux-arm64":"ubuntu-24.04-arm",
+      "windows-x64":"windows-2025", "macos-arm64":"macos-26"}')[matrix.target] }}
     timeout-minutes: 20
     env:
       TARGET: ${{ matrix.target }}
@@ -124,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: *platforms
-    runs-on: ${{ matrix.os }}
+    runs-on: *native_runner
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -159,7 +160,7 @@ jobs:
 
   collect:
     needs: [native, xtb]
-    if: github.event_name == 'workflow_dispatch' && inputs.xtb
+    if: github.event_name == 'workflow_dispatch' && inputs.xtb && !inputs.local_macos
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

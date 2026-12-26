@@ -10,6 +10,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORKFLOW = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 LOCK = json.loads((ROOT / "packaging/lock.json").read_bytes())
+RUNNERS = {
+    "linux-x86_64": "ubuntu-24.04",
+    "linux-arm64": "ubuntu-24.04-arm",
+    "windows-x64": "windows-2025",
+    "macos-arm64": "macos-26",
+}
 
 
 def test_public_read_only_workflow():
@@ -50,6 +56,53 @@ def test_public_read_only_workflow():
     assert "--collect dist/bundles --tested dist/tested" in collect
 
 
+def test_dispatch_platforms_share_a_single_axis_and_fixed_runners():
+    assert re.findall(
+        r"^  (\w+):", WORKFLOW.split("on:\n", 1)[1].split("\npermissions:", 1)[0], re.MULTILINE
+    ) == ["push", "pull_request", "workflow_dispatch"]
+    assert re.findall(r"^      (\w+):", WORKFLOW.split("\npermissions:", 1)[0], re.MULTILINE) == [
+        "commit",
+        "xtb",
+        "local_macos",
+    ]
+    assert re.search(
+        r"^      local_macos:\n        description: [^\n]+\n        type: boolean\n        default: false\n",
+        WORKFLOW,
+        re.MULTILINE,
+    )
+    assert WORKFLOW.count("inputs.local_macos") == 2
+    native, later = WORKFLOW.split("\n  native:\n")[1].split("\n  xtb:\n")
+    xtb, collect = later.split("\n  collect:\n")
+    matrix, runner = native.split("      matrix: &platforms\n")[1].split(
+        "    runs-on: &native_runner >-\n"
+    )
+    # include would run after exclude and could restore macOS. Pin the actual
+    # axis, guard, aliases and runner lookup without a runtime YAML dependency.
+    rows = [s.strip() for s in matrix.splitlines() if not s.strip().startswith("#")]
+    assert rows == [
+        "target: [" + ", ".join(RUNNERS) + "]",
+        "exclude:",
+        "- target: ${{ github.event_name == 'workflow_dispatch' && inputs.local_macos && 'macos-arm64' || 'none' }}",
+    ]
+    expression = " ".join(runner.split("\n    timeout-minutes:", 1)[0].split())
+    lookup = re.fullmatch(r"\$\{\{ fromJSON\('([^']+)'\)\[matrix\.target\] \}\}", expression)
+    assert lookup and json.loads(lookup[1]) == RUNNERS
+    assert set(RUNNERS) == set(LOCK["targets"]) and "none" not in RUNNERS
+    assert "      matrix: *platforms\n    runs-on: *native_runner\n" in xtb
+    assert "    needs: native\n    if: github.event_name == 'workflow_dispatch' && inputs.xtb\n" in xtb
+    assert (
+        "    if: github.event_name == 'workflow_dispatch' && inputs.xtb && !inputs.local_macos\n"
+        in collect
+    )
+    assert WORKFLOW.count("--collect ") == 1 and WORKFLOW.count("name: MolWeave-${{ github.sha }}") == 1
+    assert "name: MolWeave-${{ github.sha }}" in collect
+    assert (
+        "if: matrix.target == 'linux-x86_64'\n        run: python -IB packaging/bundle.py build --target source"
+        in native
+    )
+    assert "name: checked-${{ github.sha }}-${{ matrix.target }}" in native
+
+
 @pytest.mark.parametrize("version", ["3.11", "3.12"])
 def test_test_lock_covers_application(version):
     lock = HERE / f"test-{version.replace('.', '')}.txt"
@@ -61,7 +114,7 @@ def test_test_lock_covers_application(version):
 
 @pytest.mark.parametrize("target", LOCK["targets"])
 def test_exact_engine_inputs(target):
-    assert f"target: {target}" in WORKFLOW
+    assert target in RUNNERS
     rows = (HERE / f"xtb-{target}.txt").read_text().splitlines()
     if target in {"windows-x64", "linux-arm64"}:
         assert rows[0] == "@EXPLICIT"
