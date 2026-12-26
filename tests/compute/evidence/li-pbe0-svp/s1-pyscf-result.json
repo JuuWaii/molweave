@@ -1,0 +1,104 @@
+{
+  "engine": "pyscf",
+  "system_id": "s1",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "status": "success",
+  "summary": "PySCF PBE0/def2-SVP（RKS）单点收敛。",
+  "values": [
+    {
+      "label": "PBE0 总能",
+      "value": -83.6004764148653,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha HOMO",
+      "value": -0.5667210680497927,
+      "unit": "Eh"
+    },
+    {
+      "label": "Alpha LUMO",
+      "value": -0.2028967640761845,
+      "unit": "Eh"
+    }
+  ],
+  "warnings": [
+    "气相固定几何单点。PBE0 未加色散校正，def2-SVP 是无弥散函数的双ζ极化基组。请复核网格与基组收敛。",
+    "单锂含氧簇仅在输入坐标上做一次闭壳层单点，需复核局部结构与电子态。不能据此判定稳定性、配位数、结合自由能或动力学。请勿将 PBE0 与 xTB 总能直接相减。"
+  ],
+  "energy_eh": -83.6004764148653,
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "libxc": "7.1.2"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -83.6004764148653,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "ghost_basis": false,
+      "basis_functions": 33,
+      "electrons": 12,
+      "reference": "RKS",
+      "homo_eh": -0.5667210680497927,
+      "lumo_eh": -0.2028967640761845
+    }
+  ],
+  "grid_level": 3,
+  "xc": "PBE0",
+  "input_sha256": "80282c3f90481308fe6b49ceaccc9227ca4a6fe59897803149a53a7c90c672cc",
+  "geometry_sha256": "5cbd9655df90bfe6bde1c9d8e999b16ccd28429854488399d1be36ce0aa16e2e",
+  "source_sha256": "d3e9559ef06f0c01067f6a159609b5e104d7dd2765cf1f81acc26b54b9c1b53a",
+  "atom_count": 4,
+  "charge": 1,
+  "multiplicity": 1,
+  "conv_tol": 1e-10,
+  "max_cycle": 80,
+  "density_fitting": false,
+  "scf_log_sha256": "1a5f89e191a8dccc5e21e2a1939f0c9bdf72f5b367df0b887a5f40e08dffad04",
+  "scf_steps": 7,
+  "grid_points": 47424,
+  "electron_integral": 12.000000000000005,
+  "scf_history_eh": [
+    -83.54297968293677,
+    -83.50085264205882,
+    -83.60034264987527,
+    -83.60047492203186,
+    -83.60047640320553,
+    -83.60047641483872,
+    -83.6004764148653
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr³",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "sha256": "29154754a307284003444eb8ada767c9a4189add029676adc282d7b9f96ed451"
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 6,
+      "sha256": "b3d19b2a14281e30a401b0ef86291e5766c906c34190b6412804a32d83cbaad3"
+    }
+  },
+  "job_label": "s1-pyscf",
+  "output_sha256": "b2a38fbf44cf8884cad07acf0dddf9b03b7aa0beeb7928f335bc4654d567c7a0",
+  "raw_sha256": "de780f9807ebcbfd5bc3e72492620b378feb605874c8f4854a1884c67fa57ce9"
+}

@@ -1,0 +1,73 @@
+{
+  "versions": {
+    "pyscf": "2.15.0",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "libxc": "7.1.2"
+  },
+  "threads": 1,
+  "steps": [
+    {
+      "label": "system",
+      "energy_eh": -83.6004764148653,
+      "converged": true,
+      "active": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "ghost_basis": false,
+      "basis_functions": 33,
+      "electrons": 12,
+      "reference": "RKS",
+      "homo_eh": -0.5667210680497927,
+      "lumo_eh": -0.2028967640761845
+    }
+  ],
+  "grid_level": 3,
+  "xc": "PBE0",
+  "input_sha256": "80282c3f90481308fe6b49ceaccc9227ca4a6fe59897803149a53a7c90c672cc",
+  "geometry_sha256": "5cbd9655df90bfe6bde1c9d8e999b16ccd28429854488399d1be36ce0aa16e2e",
+  "source_sha256": "d3e9559ef06f0c01067f6a159609b5e104d7dd2765cf1f81acc26b54b9c1b53a",
+  "atom_count": 4,
+  "charge": 1,
+  "multiplicity": 1,
+  "conv_tol": 1e-10,
+  "max_cycle": 80,
+  "density_fitting": false,
+  "scf_log_sha256": "1a5f89e191a8dccc5e21e2a1939f0c9bdf72f5b367df0b887a5f40e08dffad04",
+  "scf_steps": 7,
+  "grid_points": 47424,
+  "electron_integral": 12.000000000000005,
+  "scf_history_eh": [
+    -83.54297968293677,
+    -83.50085264205882,
+    -83.60034264987527,
+    -83.60047492203186,
+    -83.60047640320553,
+    -83.60047641483872,
+    -83.6004764148653
+  ],
+  "cube_fields": {
+    "density": {
+      "unit": "e/bohr\u00b3",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "sha256": "29154754a307284003444eb8ada767c9a4189add029676adc282d7b9f96ed451"
+    },
+    "homo": {
+      "unit": "bohr^(-3/2)",
+      "shape": [
+        49,
+        49,
+        49
+      ],
+      "orbital": 6,
+      "sha256": "b3d19b2a14281e30a401b0ef86291e5766c906c34190b6412804a32d83cbaad3"
+    }
+  }
+}

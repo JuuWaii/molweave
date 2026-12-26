@@ -1,0 +1,55 @@
+{
+  "plan_id": "li-pbe0-svp",
+  "task": "pyscf-sp",
+  "method": "PBE0",
+  "basis": "def2-SVP",
+  "reference": "RKS",
+  "medium": "gas",
+  "charge": 1,
+  "multiplicity": 1,
+  "fragments": [],
+  "unit": "Angstrom",
+  "conv_tol": 1e-10,
+  "max_cycle": 80,
+  "grid_level": 3,
+  "cube_grid": 49,
+  "threads": 1,
+  "max_memory_mb": 512,
+  "density_fitting": false,
+  "atoms": [
+    [
+      "O",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        0.757,
+        0.586,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        -0.757,
+        0.586,
+        0.0
+      ]
+    ],
+    [
+      "Li",
+      [
+        0.0,
+        -1.95,
+        0.0
+      ]
+    ]
+  ],
+  "source_sha256": "d3e9559ef06f0c01067f6a159609b5e104d7dd2765cf1f81acc26b54b9c1b53a",
+  "geometry_sha256": "5cbd9655df90bfe6bde1c9d8e999b16ccd28429854488399d1be36ce0aa16e2e"
+}

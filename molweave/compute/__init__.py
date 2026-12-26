@@ -7,6 +7,7 @@ from ._distance import verify_xtb_distance
 from ._frequencies import run_xtb_frequencies, verify_xtb_frequencies
 from ._gaussian import parse_gaussian_log
 from ._harmonic import MASS
+from ._li_pbe0 import li_pbe0_input, verify_li_pbe0
 from ._optimize import run_xtb_relaxation, verify_xtb_relaxation
 from ._process import capabilities
 from ._run import run_calculation, run_xtb_batch, verify_xtb_frames, write_xtb_inputs, xtb_input
@@ -16,12 +17,14 @@ XTB_MASSES_AMU = MappingProxyType(MASS)
 __all__ = [
     "XTB_MASSES_AMU",
     "capabilities",
+    "li_pbe0_input",
     "parse_gaussian_log",
     "run_calculation",
     "run_xtb_alpb",
     "run_xtb_batch",
     "run_xtb_frequencies",
     "run_xtb_relaxation",
+    "verify_li_pbe0",
     "verify_xtb_alpb",
     "verify_xtb_distance",
     "verify_xtb_frames",

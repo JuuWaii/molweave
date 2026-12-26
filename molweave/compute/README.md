@@ -13,6 +13,8 @@
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
 - `verify_xtb_relaxation(project, plan, *, xyz, result, job, log)` 和 `verify_xtb_frequencies(project, plan, *, xyz, result, job, log, hessian)` 仅离线复核成功记录。前者的 xyz 是松弛起点，后者是松弛末点。传当前子方案、完整原始结果字典及保留原换行的 UTF-8 文件原文，成功返回 None，复核失败抛 ValueError。工作台另查原文件归属、摘要、授权与运行编号。
 - `run_calculation(project, plan, out_dir, *, engine, inputs, timeout=300)` 只接受当前体系重新核对过的就绪方案。输出到新建空目录，返回 results、files、warnings。程序失败也保留可用日志和失败原因。
+- `li_pbe0_input(project, plan)` 仅为已选的 `li-pbe0-svp` 重建一份规范输入，返回 bytes。预览和归档无需启动 PySCF。
+- `verify_li_pbe0(project, plan, *, job, raw, log)` 用三个原始文件的 bytes 离线复核，返回规范成功记录。主程序另核对项目归属、运行编号、授权与 Cube 字节。复核失败抛 ValueError。
 - `parse_gaussian_log(text, *, system_id="s1")` 只读日志文本。工作台上限 10 MiB，模块上限 16 MiB、64 步。多步日志以 steps 分开记录，顶层仅汇总末步。evidence_lines 从 1 起算。success 表示已识别记录通过检查，外部导入仍需核对体系、方法、基组和物理意义。
 
 ## 本地配置
@@ -125,16 +127,23 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 ## PySCF 和 Gaussian 计算范围和产物
 
-PySCF 仅支持单个气相非周期体系，元素 H、B、C、N、O、F、Si、P、S、Cl。两个方案均固定输入坐标，SCF 阈值 10⁻¹⁰，最多 80 轮。缺几何、电荷、自旋、占用不合理或超规模时阻断。
+PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10⁻¹⁰，最多 80 轮。原有 `hf-sto3g` 和 `pbe0-svp` 仅覆盖 H、B、C、N、O、F、Si、P、S、Cl。缺几何、电荷、自旋、占用不合理或超规模时阻断。
 
 | 方案 | 约束 | 解释 |
 | --- | --- | --- |
 | hf-sto3g | 中性单重态，≤12 原子，分片时限水二聚体 | HF/STO-3G 教学对照，缺电子相关和极化自由度 |
 | pbe0-svp | 非阴离子，≤24 原子，RKS 或 UKS，3 级积分网格 | PBE0/def2-SVP，无额外色散校正和弥散函数，需复核网格与基组 |
+| li-pbe0-svp | 单锂含氧簇，+1，单重态，2–24 原子，2–80 个偶数电子 | 独立 RKS PBE0/def2-SVP，3 级积分网格，限整簇单点 |
 
 分片仅对完整、不重叠、按组成和 O–H 距离核对的中性单重态水分子做 CP，PBE0 支持 2 至 8 组。总能和每步能量为 Eh。`interaction_kj_mol`、`interaction_cp_kj_mol`、`bsse_kj_mol` 分别为未校正、CP 校正相互作用能和两者之差，均为 kJ/mol。不含形变、零点、热力学和溶剂贡献。
 
 PySCF 输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。文件 kind 为 cube，quantity 为 density（总密度）或 orbital（闭壳层 HOMO 振幅）。网格 49³，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
+
+**单锂含氧簇复算**。使用一份明确的 XYZ，或将已收敛的 xTB 松弛末态坐标带入新项目，人工复核局部结构、电荷和闭壳层假设，再单独选择并授权 `li-pbe0-svp`。仅允许 Li/H/C/O，恰有一个 Li，至少一个 O。最近 Li–O 距离为 1.50–3.00 Å，每个 O 须邻近 H 或 C，整簇须通过接触距离和连通性筛查。筛查不能确认氧化态、化学键或配位数。拒绝分片、隐式介质和周期结构。运行参数为 `engine="pyscf", inputs=[], timeout=300`，不接收外部输入文件。
+
+[PBE0](https://doi.org/10.1063/1.478522) 引入部分精确交换，配合带极化函数的双ζ [def2-SVP](https://doi.org/10.1039/B508541A) 在小簇上控制成本，提供一个独立的电子结构对照。未加额外色散校正，基组缺少弥散函数。判断微小能差前应另核查积分网格、基组和候选构型。仅报告整簇总能与前线轨道能，不计算 CP、热化学或结合自由能。不可将 xTB 总能与 PBE0 总能相减，也不能凭单点推断稳定性或动力学。
+
+单锂结果另存 `s1-pyscf-raw.json`。复核时根据原始 XYZ 重建输入，核对 PBE0、RKS、三级格点、原子顺序、全电子数、球谐基函数数、密度矩阵与重叠矩阵的迹 Tr(DS)、每轮能量、最后一次对角化以及文件摘要。日志按本模块固定的 PySCF 2.15.0 格式验证，缺少可核对的收敛或前线轨道记录会拒绝采纳数值。该检查能发现文件错配，不能替代可信的本地运行环境与独立复算。引擎表示不能导出网格时只提示缺图，已声明的网格缺失或摘要不符时整次失败。参见[单锂实算记录](../../tests/compute/evidence/README.md#单锂含氧簇)。
 
 Gaussian 读取末张完整的 Å 坐标表（末表损坏时不回退）、SCF、MP2、部分耦合簇与 CASSCF、CP 汇总、优化、热化学、偶极矩、静态极化率、Mulliken 电荷、原子力、核屏蔽和激发态。附加字段包括 `xyz`、`force_vectors_au`、`frequencies`（cm⁻¹）、`ir_intensities`（km/mol）、`raman_activities`（Å⁴/amu）、`excited_states`（eV、nm、振子强度）。不支持任意输出方言。一个虚频仍须核对振型。单向 IRC 标为部分证据，双向终止也不自动确认端点身份。
 

@@ -110,6 +110,11 @@ def _structures(project, plan, engine):
 
 
 def _open_jobs(project, plan, structures):
+    if plan["id"] == "li-pbe0-svp":
+        from ._li_pbe0 import li_pbe0_input
+
+        return [("s1", "s1-pyscf", li_pbe0_input(project, plan))]
+
     from molweave.chemistry import propose_plans
 
     canonical = next((p for p in propose_plans(project) if p["id"] == plan["id"]), None)
@@ -412,12 +417,23 @@ def _worker_output(work):
     return data
 
 
+def _cube_bytes(cube):
+    if cube.is_file() and not cube.is_symlink() and cube.stat().st_nlink == 1:
+        with cube.open("rb") as stream:
+            content = stream.read(4 * 1024**2 + 1)
+        if 0 < len(content) <= 4 * 1024**2:
+            return content
+    return None
+
+
 def run_calculation(
     project: dict, plan: dict, out_dir: Path, *, engine: str, inputs: list[Path], timeout: int = 300
 ) -> dict:
     """Called by the host after per-run consent. The timeout covers the whole batch."""
     if type(timeout) is not int or not 1 <= timeout <= 86400:
         raise ValueError("超时须为 1 至 86400 秒的整数。")
+    if plan.get("id") == "li-pbe0-svp" and (engine != "pyscf" or inputs != [] or timeout > 300):
+        raise ValueError("单锂簇只接受本机 PySCF 和当前已核对的结构，不接受外来输入，限时 300 秒。")
     _check_output(out_dir)
     structures = _structures(project, plan, engine)
     if engine == "xtb":
@@ -523,6 +539,7 @@ def verify_xtb_frames(project, plan, *, frames, results, read):
 
 
 def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False):
+    lithium = engine == "pyscf" and plan["id"] == "li-pbe0-svp"
     try:
         exe = executable(engine)
     except (OSError, RuntimeError):
@@ -549,6 +566,8 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                 log, diag, failure = _execute_frame(exe, work, deadline)
             else:
                 log, diag, failure = execute(engine, exe, work, deadline)
+                if lithium and not failure and time.monotonic() > deadline:
+                    failure = "单锂簇计算超过总时限，未采纳数值。"
             if log:
                 files.append(_save(out_dir, sid, stem + ".out", log, "log", stem + " 原始输出"))
             if diag:
@@ -559,8 +578,20 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     result = parse_gaussian_log(log.decode("utf-8", "replace"), system_id=sid)
                     result["summary"] = f"{stem} · " + result["summary"]
                 elif engine == "pyscf" and not failure:
-                    raw = json.loads(_worker_output(work))
-                    result = _open_result(sid, json.loads(payload), raw)
+                    data = _worker_output(work)
+                    if lithium:
+                        from ._li_pbe0 import _validate
+
+                        verified = _validate(payload, data, log)
+                        cubes = {}
+                        for name, info in verified["cube_fields"].items():
+                            content = _cube_bytes(work / (name + ".cube"))
+                            if not content or sha256(content).hexdigest() != info["sha256"]:
+                                raise ValueError("单锂簇网格与原始记录不符。")
+                            cubes[name] = content
+                        result = verified
+                    else:
+                        result = _open_result(sid, json.loads(payload), json.loads(data))
                 elif engine == "xtb" and not failure:
                     data = _worker_output(work)
                     result = _xtb.result(payload, data, log)
@@ -602,29 +633,30 @@ def _run_jobs(plan, out_dir, engine, structures, jobs, deadline, *, batch=False)
                     )
                 )
             else:
+                if lithium:
+                    files.append(
+                        _save(out_dir, sid, stem + "-raw.json", data, "json", "单锂簇 PySCF 原始数值")
+                    )
                 for field, label in (("density", "总电子密度"), ("homo", "闭壳层 HOMO 振幅")):
                     if field == "homo" and structures[sid][2] != 1:
                         continue
                     cube = work / (field + ".cube")
-                    if (
-                        field in result.get("cube_fields", {})
-                        and cube.is_file()
-                        and not cube.is_symlink()
-                        and cube.stat().st_nlink == 1
-                        and 0 < cube.stat().st_size <= 4 * 1024**2
-                    ):
+                    content = None
+                    if field in result.get("cube_fields", {}):
+                        content = cubes.get(field) if lithium else _cube_bytes(cube)
+                    if content is not None:
                         item = _save(
                             out_dir,
                             sid,
                             stem + "-" + cube.name,
-                            cube.read_bytes(),
+                            content,
                             "cube",
                             label + " · Cube 预览网格",
                         )
                         item["quantity"] = "density" if field == "density" else "orbital"
                         files.append(item)
                     else:
-                        result["warnings"].append(f"未能导出{label}网格。")
+                        (warnings if lithium else result["warnings"]).append(f"未能导出{label}网格。")
             if result["status"] != "success":
                 warnings.append(f"{stem} 未通过计算完整性检查。{failure}")
             if batch:
