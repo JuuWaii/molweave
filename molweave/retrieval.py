@@ -60,3 +60,56 @@ def fetch(operation, project, plan, key, **options):
     except Exception:  # noqa: BLE001
         raise RuntimeError("题录请求未安全完成，未保存本批结果。请重新预览并确认。") from None
     return rows
+
+
+def check_journal_scope(request, view):
+    """A journal filter must reach every intended query, never a sibling search or /sources."""
+    code = request.journal_issn
+    only = request.openalex_journals_only
+    if (
+        code is None
+        and not only
+        and "journal_issn" not in view
+        and "openalex_journals_only" not in view
+    ):
+        return
+    from .literature import online
+    from .literature.journal import journal_code
+
+    issn = journal_code(code) if code is not None else None
+    message = "期刊限定与原选项或请求目标不一致，请重新选择来源并预览。"
+    if (
+        view.get("journal_issn") != issn
+        or view.get("openalex_journals_only", False) is not only
+        or not request.sources
+        or view["sources"] != request.sources
+        or [q["source"] for q in view["queries"]] != request.sources
+        or (only and "openalex" not in request.sources)
+    ):
+        raise Conflict(message)
+    for q in view["queries"]:
+        source = q["source"]
+        restricted = only and source == "openalex"
+        if q.get("journal_issn") != issn or q.get("openalex_journals_only", False) is not restricted:
+            raise Conflict(message)
+        if not (issn or restricted):
+            continue
+        if source not in ("openalex", "crossref", "doaj") or q["upstream"] != source:
+            raise Conflict(message)
+        args = online.parameters(
+            source,
+            view["terms"],
+            view["date_from"],
+            view["date_to"],
+            view["limit"],
+            page=view["page"],
+            journal_issn=issn,
+            openalex_journals_only=restricted,
+        )
+        endpoint = online.endpoint(source)
+        if (
+            q.get("params") != args
+            or q.get("endpoint") != endpoint
+            or q.get("url") != endpoint + online.query_suffix(source, args)
+        ):
+            raise Conflict(message)

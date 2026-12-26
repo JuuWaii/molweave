@@ -65,7 +65,7 @@ def test_unsupported_issn_and_changed_ticket_have_no_external_effect(service, up
     settings = {**d.plan, **OPTIONS}
     for code in ("", "0000-0000", "1050-1240", "1050-124X ", "105O124X", 10501240, ["1050-124X"]):
         d.send("/literature/preview", {**settings, "journal_issn": code}, 422)
-    for other in ("cn_crossref", "cn_doaj", "cnjournals", "europe_pmc", "openalex"):
+    for other in ("cn_crossref", "cn_doaj", "cnjournals", "europe_pmc"):
         d.send("/literature/preview", {**settings, "sources": [other, "crossref"], "page": 1}, 422)
     d.send("/literature/preview", {**d.plan, "journal_issn": CODE}, 422)
     for change in (

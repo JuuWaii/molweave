@@ -277,15 +277,7 @@ def search_preview(p, request):
     view = literature.preview_search(p, same_plan(p, request), **request.options())
     if view.get("include_partial_dates", False) is not request.include_partial_dates:
         raise Conflict("日期筛选与所选条件不一致，请重新预览")
-    if request.journal_issn is not None:
-        code = view.get("journal_issn")
-        if (
-            not code
-            or code.replace("-", "") != request.journal_issn.upper().replace("-", "")
-            or not view["queries"]
-            or any(q.get("journal_issn") != code for q in view["queries"])
-        ):
-            raise Conflict("无法确认所有来源都支持该 ISSN，请重新选择来源并预览")
+    retrieval.check_journal_scope(request, view)
     return retrieval.preview(view, request.use_openalex_key)
 
 
@@ -307,7 +299,7 @@ def lookup(store, p, request, previews):
         params = {
             key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
         }
-        for option in ("journal_issn", "include_partial_dates"):
+        for option in ("journal_issn", "include_partial_dates", "openalex_journals_only"):
             if option in view:
                 params[option] = view[option]
         refs = retrieval.fetch(literature.search_literature, p, plan, key, **params)

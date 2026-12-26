@@ -37,6 +37,7 @@ class Previews:
                     "limit",
                     "page",
                     "journal_issn",
+                    "openalex_journals_only",
                     "use_openalex_key",
                     "openalex_sources",
                 )

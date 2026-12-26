@@ -33,6 +33,7 @@ from . import (
     geometry,
     geometry_views,
     grid,
+    journal_lookup,
     li_comparison,
     library,
     literature,
@@ -228,11 +229,19 @@ def guard(req, token):
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
                 *gaussian_exchange.ACTIONS,
+                *journal_lookup.ACTIONS,
             )
         ):
             endpoint = next(
                 module
-                for module in (geometry, questions, reading, conformer_pbe0, gaussian_exchange)
+                for module in (
+                    geometry,
+                    questions,
+                    reading,
+                    conformer_pbe0,
+                    gaussian_exchange,
+                    journal_lookup,
+                )
                 if req.url.path.endswith(module.ACTIONS)
             )
             if (
@@ -433,6 +442,7 @@ def create_app(home=None):
     checklist.register(app, route, store, jobs)
     reference_trace.register(app, route, store, jobs, previews)
     citing_works.register(app, route, store, jobs, previews)
+    journal_lookup.register(app, route, store, jobs, previews)
     difference.register(app, route, store, jobs)
     grid.register(app, route, store, jobs, previews)
 

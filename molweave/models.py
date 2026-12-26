@@ -112,6 +112,7 @@ class SearchOptions(Payload):
     page: int = Field(default=1, ge=1, le=10)
 
     journal_issn: str | None = Field(default=None, min_length=8, max_length=9)
+    openalex_journals_only: bool = False
 
     def options(self):
         return self.model_dump(include=set(SearchOptions.model_fields), exclude_none=True)

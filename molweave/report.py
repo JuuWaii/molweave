@@ -308,6 +308,12 @@ def history_item(hit):
         detail = sources + " · " + (" / ".join(hit["terms"]) or "固定主题词")
         if hit.get("journal_issn"):
             detail += f" · 单刊 ISSN {hit['journal_issn']}（仅作检索条件）"
+        if "openalex" in hit["sources"] and (
+            hit.get("journal_issn") or hit.get("openalex_journals_only")
+        ):
+            detail += " · 通用 OpenAlex 仅期刊论文和综述"
+            if hit.get("journal_issn"):
+                detail += "（按主来源列出的 ISSN 复核）"
         detail += f" · 第 {hit.get('page', 1)} 页"
         if hit.get("limit"):
             detail += f" · 每来源至多 {hit['limit']} 条"
@@ -326,6 +332,14 @@ def history_item(hit):
             counts += (
                 " · 已合并已有题录" if hit["returned"] else " · 本页无可加入的题录，请核对来源状态"
             )
+    for provider in hit.get("providers", []):
+        if provider.get("source") == "openalex" and "rejected_journal_type" in provider:
+            if provider.get("status") in ("ok", "partial", "empty"):
+                counts += f" · OpenAlex 主来源或类型不符 {provider['rejected_journal_type']} 条"
+                if "rejected_issn" in provider:
+                    counts += f"，刊号缺失或不符 {provider['rejected_issn']} 条"
+            elif provider.get("message") and "include_partial_dates" not in hit:
+                counts += " · " + provider["message"]
     if "include_partial_dates" in hit:
         partial = hit["include_partial_dates"] is True
         detail += " · 国内专查" + (
