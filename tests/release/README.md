@@ -211,3 +211,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.29.0 已计算构型出图
 
 原生验证使用本机 RDKit 产生的丁烷代表，拒绝用 #2 的预览确认 #1，重新预览后单独保存 #2。按原多帧 XYZ 核对选中帧字节，检查脚本、测量、PNG、归档与恢复，不增加计算记录。另用 `MW_WEB_GEOMETRY=1 node web/tests/workflows.cjs chromium webkit` 覆盖结果页面与操作。配置 `MW_WEB_XTB_PYTHON` 后增加本机 GFN2-xTB 路线。测试真实 PyMOL 必须另行配置并设置 `MOLWEAVE_TEST_PYMOL=1`。内置图和脚本均不证明 VMD 已实际运行。
+
+## 0.30.0 谁引用了它
+
+`native.py` 检查本地被引页脚本、两步预览、禁用合成清单重开及项目不变，覆盖取消和重启后票据失效。无需网络或密钥。`MW_WEB_CITING=1 node web/tests/workflows.cjs chromium webkit` 通过合成 OpenAlex 响应验证交互与补录边界。此处的离线回归不能说明上游当前可达或返回完整。

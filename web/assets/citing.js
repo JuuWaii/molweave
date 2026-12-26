@@ -423,4 +423,3 @@ export function citingWorks({state,api,endpoint,dialog,downloadPath,openDoi}) {
     }
   }}
 }
-

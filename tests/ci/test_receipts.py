@@ -110,6 +110,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/kpoints.cjs").is_file()
         assert (cwd / "web/tests/trace.cjs").is_file()
         assert (cwd / "web/tests/trace-review.cjs").is_file()
+        assert (cwd / "web/tests/citing.cjs").is_file()
         assert (cwd / "web/tests/difference.cjs").is_file()
         assert (cwd / "web/tests/difference-line.cjs").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
@@ -141,6 +142,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_KPOINTS",
             "MW_WEB_TRACE",
             "MW_WEB_TRACE_REVIEW",
+            "MW_WEB_CITING",
             "MW_WEB_DIFFERENCE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
@@ -175,6 +177,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_KPOINTS": "1"}),
         ("workflows.cjs", {"MW_WEB_TRACE": "1"}),
         ("workflows.cjs", {"MW_WEB_TRACE_REVIEW": "1"}),
+        ("workflows.cjs", {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", {"MW_WEB_DIFFERENCE": "1"}),
     ]
 
@@ -212,6 +215,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
         "web/tests/kpoints.cjs",
         "web/tests/trace.cjs",
         "web/tests/trace-review.cjs",
+        "web/tests/citing.cjs",
         "web/tests/difference.cjs",
         "web/tests/difference-line.cjs",
         "tests/solid/grid_fixture.py",

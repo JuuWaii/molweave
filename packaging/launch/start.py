@@ -303,6 +303,32 @@ def check_reference_trace():
         raise RuntimeError("参考文献追溯目标自检失败，请核对便携包。")
 
 
+def check_citing():
+    """Only construct the fixed two-step preview and an isolated synthetic page."""
+    from molweave import citing_report, citing_works
+    from molweave.storage import timestamp
+
+    view = citing_works.preview(
+        citing_works.Query(
+            plan_id="local-check",
+            doi="10.5555/offline-only",
+            date_from="2024-01-01",
+            date_to="2025-12-31",
+            page=1,
+            limit=5,
+            work_type="article",
+        )
+    )
+    second = view["queries"][1]["params"]
+    if (
+        view["use_openalex_key"]
+        or "cites:" not in second["filter"]
+        or second["sort"] != "publication_date:desc"
+        or not citing_report.example(timestamp())["demo"]
+    ):
+        raise RuntimeError("被引检索离线预览或演示自检失败，请核对便携包。")
+
+
 def check_geometry():
     """No rendering or engine launch is needed to validate the installed entry point."""
     from molweave import geometry, visual
@@ -468,6 +494,7 @@ def check():
     check_questions()
     check_geometry()
     check_reference_trace()
+    check_citing()
     print(f"MolWeave {molweave.__version__} / Python {sys.version.split()[0]}")
     print(f"FastAPI {fastapi.__version__} / Uvicorn {uvicorn.__version__}")
     print("OK - local modules, RDKit, NumPy, Pillow. No server or simulator started.")

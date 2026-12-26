@@ -604,6 +604,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "journal.js").read_bytes()
             assert script and second.request("/assets/journal.js") == script
             journal = csl_libraries.journal_text(second)
+        if series >= (0, 30):
+            script = (root / "MolWeave" / "web" / "assets" / "citing.js").read_bytes()
+            assert script and second.request("/assets/citing.js") == script
+            incoming = csl_libraries.citing_preview(second, citations)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -644,6 +648,8 @@ def exercise(root, version, xtb_python):
                 cp2k_grid.restored(third, grids)
             if series >= (0, 21):
                 csl_libraries.trace_preview(third, citations, parent)
+            if series >= (0, 30):
+                csl_libraries.citing_preview(third, citations, incoming)
             if series >= (0, 14):
                 trajectory.check_li_draft(third, sampled_trajectory)
             if xtb_python:

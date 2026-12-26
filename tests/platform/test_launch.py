@@ -99,7 +99,23 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     launcher.check_software_citation()
     launcher.check_csl()
     launcher.check_reference_trace()
+    launcher.check_citing()
     assert not list(tmp_path.iterdir())
+
+
+def test_citing_check_rejects_a_preview_with_wrong_sort(launcher, monkeypatch):
+    from molweave.literature import citing
+
+    original = citing.preview_citing
+
+    def change(**kwargs):
+        result = original(**kwargs)
+        result["queries"][1]["params"]["sort"] = "invalid"
+        return result
+
+    monkeypatch.setattr(citing, "preview_citing", change)
+    with pytest.raises(RuntimeError, match="被引"):
+        launcher.check_citing()
 
 
 def test_trace_preview_must_have_a_fixed_destination(launcher, monkeypatch):

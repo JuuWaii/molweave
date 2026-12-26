@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.29.0，兼容 0.1–0.28.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.30.0，兼容 0.1–0.29.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 文献核对清单
 
@@ -19,11 +19,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.29.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.30.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.29.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.30.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.29.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.30.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -75,7 +75,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 默认匿名访问。同一网络出口可能共用额度。若有自己的 [OpenAlex 密钥](https://help.openalex.org/api/authentication/)，可在预览前选择本次使用，检查来源和请求地址后再在确认区填写。切勿把密钥粘进检索词或 DOI。重新检索、翻页和切换项目都需重新预览与确认。
 
-- 普通检索、国内 OpenAlex、OpenAlex DOI 补录和双源核对中的 OpenAlex 请求支持该选择。同一批可以包含多个请求，每个请求都可能占用额度。Crossref、DOAJ、Europe PMC 及其国内入口不会收到此请求头。
+- 普通检索、国内 OpenAlex、OpenAlex DOI 补录、双源核对中的 OpenAlex 请求及“谁引用了它”支持该选择。同一批可以包含多个请求，每个请求都可能占用额度。Crossref、DOAJ、Europe PMC 及其国内入口不会收到此请求头。
 - Python 调用方在授权后才向 `search_literature` 或 `lookup_dois` 传入可选关键字 `openalex_api_key`。预览函数不接收凭据。`validate_openalex_key` 仅检查未加前缀的原始格式，不能验证权限。密钥只进入 `https://api.openalex.org` 的 `Authorization: Bearer` 请求头。程序不读取环境密钥、不写入 URL、项目或历史，不跟随重定向，发现上游回显时拒收该响应。
 - HTTP 401、403 标为 `auth_error`，429 标为 `rate_limited`。本批同一上游剩余项标为 `skipped`，不自动改为匿名。其他已选上游独立完成。认证结果不改变原文、方法、SCIE、JCR 或中科院分区的核验要求。
 
@@ -115,7 +115,20 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 ## 离线复用多篇追溯清单
 
-浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0 与 0.29.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
+浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0 与 0.30.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
+
+## 谁引用了它
+
+已有方法论文，想找近期应用时，在“文献与导出”从现有题录带入一个公开 DOI，或粘贴 DOI 或规范 doi.org 链接。也可先打开离线合成演示，练习选取和下载。示例标识不能补录或作为实际查询清单重开。
+
+1. 例如填写 CP2K 论文 DOI `10.1063/5.0007045`，选择 2024-01-01 至 2025-12-31、论文、第 1 页、每页 5 条。起止日都包含在内。可选 1800–2099 年的日期、论文或综述或不限类型、第 1–10 页和每页 1–20 条。
+2. 本机预览两步请求。确认后，先向固定的 `api.openalex.org/works/doi:` 发送这个 DOI，核对原工作的 DOI、工作 ID、题名及撤稿等标记。符合条件后，用返回的工作 ID 替换预览中的 `W...`，向同一服务的 `/works` 查询 `cites:W...` 指定的一页，按发表日期降序。每个请求限 10 秒和 2,500,000 字节响应。支持匿名和单次密钥，失败不自动重试或切换来源。翻页需重新预览和确认。
+3. 按原页顺序查看。**可补录**表示 [OpenAlex 的引用索引](https://help.openalex.org/data/works/citations/) 在这条工作的 `referenced_works` 里列出了原工作 ID，且 DOI、日期、类型和必要题录字段通过本机检查。引用可能只出现在背景介绍中。请核对原文中实际使用的方法、基组与适用条件。作者、SCIE、JCR JIF 和中科院分区均需单独核验。
+4. 手动选取至多 8 个不同的可补录 DOI，再到 DOI 补录入口核对并单独授权。查看引用关系或下载清单不会把题录写入项目，也不会联系所列论文的出版商。
+
+**如何读统计**　总数来自当次过滤条件下的 `meta.count`，未知时留空。本页可补录、待核、跳过三项之和等于本页实际返回条数。缺 DOI、短缺或异常的参考列表、日期精度不足等会列为待核。1 月 1 日可能只表示年份，只有覆盖整年时才允许带入。原工作本身、已识别的撤稿或提醒、越界日期、类型不符及未列原工作 ID 的非空完整列表会跳过。同页重复项只计首次，同一 DOI 或工作 ID 对应矛盾记录时整组排除。跨页可能重复、漏项或变化。空页不能证明没有论文引用它。
+
+**分享和重开**　单页 JSON 含来源、条件、查询时间、原工作 DOI 与 ID、页内序号、题名和刊名短提示、日期、类型、状态及选择，不含摘要、作者列表、完整参考列表、凭据或项目资料。只打开本版下载的真实清单（最多 128 KiB）。本机核对摘要和字段只能检查结构一致性，不能认证来源或证明原文真实。详见 [OpenAlex 查询示例](https://help.openalex.org/how-to/api-recipes/)。
 
 ## 从一篇论文追溯它引用的文献
 

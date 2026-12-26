@@ -191,3 +191,43 @@ def trace_preview(client, state, expired=None):
     assert request(path) == project
     print("Offline outbound reference preview, no implicit fetch or project update OK")
     return view["preview_id"]
+
+
+def citing_preview(client, state, expired=None):
+    """0.30+. Exercise both offline stages. Even a stale ticket has no usable credential."""
+    project, _, _ = state
+    request = client.request
+    path = "/api/projects/" + project["id"]
+    route = path + "/literature/citing"
+    plan = {"plan_id": project["selected_plan_id"]}
+    query = dict(
+        plan,
+        doi="10.5555/synthetic-only",
+        date_from="2024-01-01",
+        date_to="2025-12-31",
+        work_type="article",
+        limit=5,
+        page=1,
+        use_openalex_key=True,
+    )
+    if expired:
+        request(route, dict(query, consent=True, preview_id=expired), expected=409)
+    demo = request(route + "/example", plan)
+    assert demo["demo"] is True and demo["kind"] == "citing-works"
+    assert demo["counts"]["verified"] and not demo["selected_dois"]
+    assert all(not item["doi"].startswith("10.") for item in demo["items"])
+    request(route + "/restore", dict(plan, text=json.dumps(demo)), expected=422)
+    view = request(route + "/preview", query)
+    assert view["kind"] == "citing" and view["use_openalex_key"] is True
+    assert project["name"] not in json.dumps(view)
+    first, second = view["queries"]
+    assert first["url"].split("?")[0] == "https://api.openalex.org/works/doi:" + query["doi"]
+    assert second["url"].startswith("https://api.openalex.org/works?")
+    assert (
+        "cites:" in second["params"]["filter"] and second["params"]["sort"] == "publication_date:desc"
+    )
+    request(route, dict(query, consent=False, preview_id=view["preview_id"]), expected=403)
+    request(route, dict(query, consent=True, preview_id=view["preview_id"]), expected=409)
+    assert request(path) == project
+    print("Offline incoming citations, demo isolation and no implicit project update OK")
+    return request(route + "/preview", query)["preview_id"]
