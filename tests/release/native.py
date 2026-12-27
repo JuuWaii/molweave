@@ -624,6 +624,11 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "conformer-g09.js").read_bytes()
             assert script and second.request("/assets/conformer-g09.js") == script
             project_guards.check_gaussian_exchange(second, completed)
+        if series >= (0, 38):
+            for asset in ("conformer-job.js", "torsion.js", "torsion-view.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            project_guards.check_torsion_inputs(second, completed, xtb_python is not None)
         if series >= (0, 37):
             script = (root / "MolWeave" / "web" / "assets" / "import-review.js").read_bytes()
             assert script and second.request("/assets/import-review.js") == script

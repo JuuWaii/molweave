@@ -354,6 +354,9 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/stored.js",
         "web/assets/reading.js",
         "web/assets/conformer-pbe0.js",
+        "web/assets/conformer-job.js",
+        "web/assets/torsion.js",
+        "web/assets/torsion-view.js",
         "web/assets/conformer-g09.js",
         "web/assets/conformer-source.js",
         "molweave/gaussian_exchange.py",
@@ -365,6 +368,11 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "molweave/conformer_pbe0.py",
         "molweave/conformer_records.py",
         "molweave/conformer_report.py",
+        "molweave/torsion.py",
+        "molweave/torsion_records.py",
+        "molweave/torsion_report.py",
+        "molweave/compute/_torsion.py",
+        "molweave/compute/_torsion_point.py",
         "molweave/compute/_conformer.py",
         "molweave/compute/_conformer_worker.py",
         "molweave/reading.py",
@@ -589,6 +597,8 @@ def test_curation_does_not_package_personal_bibliographies():
         "tests/compute/evidence/li-cp-pbe0-svp/user.json",
         "tests/compute/evidence/conformer-pbe0/03-frame.xyz",
         "tests/compute/evidence/conformer-pbe0/unknown.out",
+        "tests/compute/evidence/xtb-torsion/user.json",
+        "tests/compute/evidence/xtb-torsion/private.out",
     ],
 )
 def test_new_scientific_data_require_review(path):
@@ -811,6 +821,9 @@ def test_source_checks_are_separate_from_the_portable_application(app, tmp_path)
         "packaging/launch/xtb_setup.py": b"# test",
         "tests/release/README.md": b"test",
     }
+    for sample in ("butane", "branched", "heptane"):
+        name = f"tests/compute/evidence/xtb-torsion/{sample}.json"
+        dev[name] = (ROOT / name).read_bytes()
     for file in ["source.json"] + [
         f"{i:02d}-{suffix}"
         for i in (1, 2)

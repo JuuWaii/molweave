@@ -566,3 +566,46 @@ def check_gaussian_exchange(client, original):
     request(path + "check", dict(q, preview_id=v["preview_id"], logs=["eA==", "eQ=="]), expected=422)
     assert request(root) == original
     print("Butane Gaussian 09 SP handoff, VMD XYZ order, invalid log rejection and read-only state OK")
+
+
+def check_torsion_inputs(client, original, configured):
+    """Check the native pack's butane graph, ordered series and one-use consent without running it."""
+    import hashlib
+    import io
+    import json
+    from zipfile import ZipFile
+
+    request = client.request
+    root = "/api/projects/" + original["id"]
+    path = root + "/torsion/"
+    (record,) = [r for r in original["results"] if r["engine"] == "rdkit"]
+    (multi,) = [f for f in original["files"] if f["path"].endswith("/s1-conformers.xyz")]
+    lines = request(multi["url"]).splitlines(keepends=True)
+    stride = int(lines[0]) + 2
+    q = {"plan_id": "rdkit-conformers", "source_run_id": record["run_id"], "rank": 1}
+    options = request(path + "options", q)
+    (axis,) = options["axes"]
+    assert axis["atoms"] == [1, 2, 3, 4] and options["atom_count"] == 14
+    assert sorted(axis["fixed_atoms"] + axis["rotating_atoms"]) == list(range(1, 15))
+    q.update(atoms=axis["atoms"])
+    v = request(path + "preview", q)
+    assert v["available"] is configured and v["timeout_seconds"] == 300
+    points = v["frames"]
+    assert [f["target_deg"] for f in points] == list(range(-180, 180, 30))
+    query = dict(q, preview_id=v["preview_id"])
+    with ZipFile(io.BytesIO(request(path + "inputs", query))) as z:
+        assert not z.testzip() and not {"scan.svg", "result.json"}.intersection(z.namelist())
+        assert z.read("representative.xyz") == b"".join(lines[:stride])
+        assert z.read("scan.xyz") == b"".join(f["xyz"].encode() for f in points)
+        for i, f in enumerate(points, 1):
+            stem = f"frames/{i:02}/"
+            inp = json.loads(z.read(stem + "input.json"))
+            xyz = z.read(stem + "geometry.xyz")
+            assert inp["torsion_position"] == i and inp["source_run_id"] == record["run_id"]
+            assert hashlib.sha256(xyz).hexdigest() == f["xyz_sha256"] == inp["xyz_sha256"]
+            assert inp["method"] == "GFN2-xTB" and inp["atoms"] == axis["atoms"]
+            assert abs((f["actual_deg"] - f["target_deg"] + 180) % 360 - 180) < 1e-6
+    request(path + "run", dict(query, consent=False), expected=403)
+    request(path + "inputs", query, expected=409)
+    assert request(root) == original
+    print("Butane RDKit representative to 12 rigid torsion points, inputs and revoked consent OK")

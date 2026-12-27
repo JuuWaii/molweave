@@ -149,6 +149,9 @@ REQUIRED = {
     "web/assets/stored.js",
     "web/assets/reading.js",
     "web/assets/conformer-pbe0.js",
+    "web/assets/conformer-job.js",
+    "web/assets/torsion.js",
+    "web/assets/torsion-view.js",
     "web/assets/conformer-g09.js",
     "web/assets/conformer-source.js",
     "molweave/gaussian_exchange.py",
@@ -160,6 +163,11 @@ REQUIRED = {
     "molweave/conformer_pbe0.py",
     "molweave/conformer_records.py",
     "molweave/conformer_report.py",
+    "molweave/torsion.py",
+    "molweave/torsion_records.py",
+    "molweave/torsion_report.py",
+    "molweave/compute/_torsion.py",
+    "molweave/compute/_torsion_point.py",
     "molweave/compute/_conformer.py",
     "molweave/compute/_conformer_worker.py",
     "molweave/reading.py",
@@ -310,7 +318,9 @@ ALPB_FIXTURES = "tests/compute/evidence/xtb-alpb/"
 WATER_FIXTURES = "tests/compute/evidence/water-difference/"
 LI_CP_FIXTURES = "tests/compute/evidence/li-cp-pbe0-svp/"
 CONFORMER_FIXTURES = "tests/compute/evidence/conformer-pbe0/"
+TORSION_FIXTURES = "tests/compute/evidence/xtb-torsion/"
 REVIEWED_FIXTURES = (
+    TORSION_FIXTURES,
     CONFORMER_FIXTURES,
     LI_CP_FIXTURES,
     FREQUENCY_FIXTURES,
@@ -350,6 +360,9 @@ def git(*args):
 
 
 DEV_FILES = {
+    TORSION_FIXTURES + "butane.json",
+    TORSION_FIXTURES + "branched.json",
+    TORSION_FIXTURES + "heptane.json",
     "contract.md",
     "pyproject.toml",
     "requirements-dev.txt",

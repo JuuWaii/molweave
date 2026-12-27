@@ -13,7 +13,7 @@ from .literature import citing
 KIND = "citing-works"
 FILE_LIMIT = 128 * 1024
 BAD_FILE = (
-    "请打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0 或 0.37.0 “谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
+    "请打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0 或 0.38.0 “谁引用了它”下载的单页 JSON 原件（最多 128 KiB）。"
     "请勿混用合成示例、参考文献追溯、题录文件或经改写的清单。"
 )
 # The page is immutable. Only the reader's selection may change after the query.
