@@ -284,14 +284,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   const finder=journalFinder({
     api,state,endpoint,discard,readDraft,
-    apply(code,item) {
+    apply(code,item,version) {
       const box=$('#journal-issn')
       $('#issn-fields').hidden=false
       $('[data-act=issnOpen]').setAttribute('aria-expanded','true')
       $('#query-page').value='1'
       box.value=code
       input(box)
-      $('#journal-selection').textContent=item.display_name+' · 已回到第 1 页'
+      $('#journal-selection').textContent=[item.display_name,version,'已回到第 1 页'].filter(Boolean).join(' · ')
       box.focus({preventScroll:true})
       $('#issn-fields').scrollIntoView({block:'center'})
     }

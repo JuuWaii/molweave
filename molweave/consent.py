@@ -71,6 +71,14 @@ class Previews:
         ):
             raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
 
+    def revoke(self, key, *, scope):
+        """Retire exactly one active preview in this editor, even after a newer preview."""
+        with self._lock:
+            entry = self._tickets.get(key)
+            if not entry or entry[2] != scope or entry[0] <= time.monotonic():
+                raise Conflict("该预览已失效，或不属于此项目的当前操作。")
+            del self._tickets[key]
+
     def discard(self, key):
         """Revoke a presented ticket if a changed payload cannot be previewed."""
         with self._lock:

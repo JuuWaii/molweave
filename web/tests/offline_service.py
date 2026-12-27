@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from molweave import cnjournals, literature
 from molweave.__main__ import main
@@ -184,6 +185,67 @@ def simulate_access(key):
     if key == "TEST-OPENALEX-LIMIT-0429":
         raise _openalex.RateLimited("43896")
     assert key in (None, "TEST-OPENALEX-ONLY-0001")
+
+
+def sample_crossref_journals(host, target, deadline):
+    """Fictional responses at the transport boundary. No third-party request."""
+    assert host == "api.crossref.org" and "LOCAL-TOPIC" not in target
+    assert "TEST-OPENALEX" not in target and time.monotonic() < deadline
+
+    def row(name, *codes):
+        return {
+            "title": name,
+            "type": "journal",
+            "publisher": "Synthetic Test Press",
+            "ISSN": list(codes),
+            "issn-type": [
+                {"value": code, "type": "electronic" if i else "print"} for i, code in enumerate(codes)
+            ],
+        }
+
+    if target.startswith("/journals/"):
+        if target == "/journals/2041-1723":
+            raise online._NotFound()
+        direct = {
+            "/journals/1000-3290": row("Acta Physica Sinica", "1000-3290"),
+            "/journals/0567-7351": row("Acta Chimica Sinica", "0567-7351"),
+            "/journals/1004-423X": row("Synthetic Overseas", "1004-423X"),
+            "/journals/0317-8471": row("Wrong Serial", "1050-124X"),
+        }
+        return {"status": "ok", "message-type": "journal", "message": direct[target]}
+
+    args = parse_qs(urlsplit(target).query)
+    assert urlsplit(target).path == "/journals" and set(args) == {"query", "rows"}
+    assert args["rows"] == ["8"] and len(args["query"]) == 1
+    name = args["query"][0]
+    if name == "有机化学":
+        raise _openalex.RateLimited("3600")
+    if name == "Synthetic Timeout":
+        raise TimeoutError
+    cases = {
+        "物理学报": [row("模拟现代物理学报", "3078-9443", "3078-9443")],
+        "Acta Physica Sinica": [
+            row("Acta Physica Sinica Overseas (Synthetic)", "1004-423X"),
+            row("Acta Physica Sinica", "1000-3290"),
+        ],
+        "化学学报": [],
+        "Synthetic A & B": [
+            row("Synthetic A & B", "0317-8471", "1234-5679"),
+            row("Shared Code One", "2041-1723"),
+            row("Shared Code Two", "2041-1723"),
+            {"title": "L Only", "ISSN-L": "1050-124X"},
+            {"title": "Synthetic Other", "ISSN": ["1004-423X"]},
+            row("More Test Results", "1000-324X"),
+            row("<img src=TEST-UNSAFE>", "1000-3290"),
+            dict(row("Test Book", "1000-3290"), type="book"),
+        ],
+    }
+    rows = cases[name]
+    return {
+        "status": "ok",
+        "message-type": "journal-list",
+        "message": {"items": rows, "total-results": len(rows)},
+    }
 
 
 def sample_sources(params, *, openalex_api_key=None):
@@ -572,6 +634,9 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
+            patch.object(online, "_read_json", side_effect=sample_crossref_journals)
+            if os.getenv("MW_WEB_JOURNALS") == "1"
+            else nullcontext(),
             patch.object(journals, "_request_sources", side_effect=sample_sources),
             patch.object(online, "_request_openalex", side_effect=sample_search),
             patch.object(cnjournals, "search", side_effect=sample_domestic),

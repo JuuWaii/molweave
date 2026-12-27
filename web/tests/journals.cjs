@@ -406,4 +406,5 @@ with ZipFile(str(base)+'.zip') as z:
   assert.equal(unscoped.literature.filter(r=>r.doi?.includes('journal-test-')).length,6)
   assert.deepEqual(unscoped.selected_bibliography_ids,saved.selected_bibliography_ids)
   console.log('PASS article/review-only without ISSN and unrestricted OpenAlex, persisted ordinary selection and DOI deduplication')
+  return unscoped
 }

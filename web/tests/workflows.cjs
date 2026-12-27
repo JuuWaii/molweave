@@ -348,10 +348,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       return
     }
     if(env.MW_WEB_JOURNALS==='1') {
-      await require('./journals.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,python,work,env})
+      const tools={page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,python,work,env,boot}
+      const p=reopen||await require('./journals.cjs')(tools)
+      const result=await require('./journal-crossref.cjs')(tools,p,Boolean(reopen))
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
-      return
+      return result
     }
     if(env.MW_WEB_G09==='1') {
       const result=await require('./conformer-g09.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,writes,act,base,boot,type,env,work,python,reopen})
@@ -682,7 +684,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_JOURNALS==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }

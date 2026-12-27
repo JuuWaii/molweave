@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { journalName, journalPreview, journalResults, validJournals } from '../assets/journals.js'
+import { catalogEntry, crossrefCode } from '../assets/journal-crossref.js'
 import { issnError, journalScope, journalReport } from '../assets/issn.js'
 import { queryDraft, searchOptions, matchesProvider, providers, historyPanel } from '../assets/discovery.js'
 import { pageHint, savedSearch } from '../assets/search-pages.js'
@@ -133,4 +134,108 @@ test('restoration and duplicate hints bind journal-only scope and omit one-shot 
   assert.match(journalReport(checked),/类型不符 3 条.*ISSN 缺失或不符 2 条/)
   assert.equal(journalReport({...checked,providers:[{...checked.providers[0],status:'timeout'}]}),'')
   assert.doesNotMatch(historyPanel({selected_plan_id:plan,search_history:[checked]}),/TEST-ONLY/)
+})
+
+// Synthetic catalog / index. CR-2 means the second returned entry, not an external journal ID.
+const cr='crossref',root='https://api.crossref.org/journals'
+const suggestion={name:'合成实验刊',english_name:'Synthetic A & B',issns:[code]}
+const catalog=[{...suggestion,aliases:['Synthetic Test Alias']}]
+function crossPreview(title=name,issn) {
+  const endpoint=issn?root+'/'+issn:root
+  const params=issn?{}:{query:title,rows:8}
+  const url=issn?endpoint:endpoint+'?'+new URLSearchParams(params)
+  return {name:title,kind,local_suggestion:suggestion,sources:[cr],preview_id:'T'.repeat(32),expires_in:600,
+    queries:[{source:cr,upstream:cr,endpoint,params,url}],warnings:[]}
+}
+function crossRow() {
+  return {...journal,id:'CR-2',aliases:[],matched_alias:'',issn_l:'',country_code:'',is_oa:null,match:'title',
+    issn_types:{[code]:['print','electronic'],'2041-1723':[]},
+    catalog_matches:[{...suggestion,title_match:true,shared_issns:[code]}]}
+}
+const crossResult={name,kind,local_suggestion:suggestion,source:cr,total:9,received:2,skipped:1,rows:[crossRow()],warnings:[]}
+const valid=d=>validJournals(d,d.name,cr,catalog)
+
+test('Crossref name or exact ISSN only, no numeric fallback, local suggestion requires full catalog match',()=>{
+  for(const title of [name,'《合成实验刊》','synthetic TEST alias','Synthetic A and B','pISSN 1000324x'])
+    assert.equal(catalogEntry(title,catalog),catalog[0])
+  for(const title of ['','实验','Synthetic','Overseas '+name,'1000-3241'])
+    assert.equal(catalogEntry(title,catalog),undefined)
+  for(const value of ['ISSN:1000-324X','1000324x','pISSN 1000-324X','eISSN: 1000324X']) {
+    assert.equal(crossrefCode(value),code)
+    assert.equal(journalPreview(crossPreview(value,code),value,false,cr,catalog),null)
+  }
+  for(const value of ['', '0000-0000','1234-5678','1000-324','ISSN 1000324','1000–324X','ISSN:Text',
+    '1000-32AA','１０００３２４Ｘ','1000-324X 1234-5679','Abc12345'])
+    assert.throws(()=>crossrefCode(value),/校验位/)
+  assert.equal(crossrefCode(name),'')
+  assert.equal(journalPreview(crossPreview(),name,false,cr,catalog),null)
+  assert.ok(crossPreview().queries[0].url.endsWith('query=Synthetic+A+%26+B&rows=8'))
+})
+test('independent Crossref preview refuses extra sources, credentials, wrong targets, params, or catalog injection',()=>{
+  const check=(v,use=false)=>journalPreview(v,v.name,use,cr,catalog)
+  assert.throws(()=>check(crossPreview(),true))
+  assert.throws(()=>check(fixture()))
+  assert.throws(()=>journalPreview(crossPreview(),name,false))
+  for(const make of [()=>crossPreview(),()=>crossPreview(code,code)]) {
+    for(const edit of [(v,q)=>q.endpoint+='/works',(v,q)=>q.url+='&agent=extra',(v,q)=>q.params.rows=9,
+      (v,q)=>q.source=source,(v,q)=>q.upstream='cn_crossref',v=>v.expires_in=601,v=>v.preview_id=null,
+      v=>v.sources.push(source),v=>v.use_openalex_key=false,v=>v.openalex_api_key='TEST-ONLY',
+      v=>v.local_suggestion=null,v=>v.local_suggestion.issns.push('1234-5679'),v=>v.local_suggestion.extra=true]) {
+      const v=structuredClone(make())
+      edit(v,v.queries[0])
+      assert.throws(()=>check(v),String(edit))
+    }
+  }
+  assert.throws(()=>check(crossPreview('ISSN: '+code,'1234-5679')))
+  assert.throws(()=>check(crossPreview('ISSN: '+code)))
+})
+test('Crossref rows require correct version labels, ordered positions, consistent catalog evidence and explicit numbers',()=>{
+  assert.ok(valid(crossResult))
+  const html=journalResults(crossResult,0,'')
+  assert.match(html,/印刷版 \/ 网络版/)
+  assert.match(html,/版别未标注/)
+  assert.equal(html.match(/data-issn="1000-324X"/g).length,1)
+  assert.doesNotMatch(html,/ISSN-L|href=|aria-pressed="true"/)
+  assert.equal(validJournals(crossResult,name,'openalex'),false)
+  for(const edit of [r=>r.id='CR-3',r=>r.id='S1',r=>r.match='issn',r=>r.match='related',
+    r=>r.issn_l=code,r=>r.issns.pop(),r=>r.issns.push('1234-5678'),r=>r.issn_types.extra=[],
+    r=>r.issn_types[code]=['electronic','print'],r=>r.issn_types[code]=['print','print'],
+    r=>r.issn_types[code]=['other'],r=>r.issn_types[code]=null,r=>r.issn_types={},
+    r=>r.catalog_matches=[],r=>r.catalog_matches[0].title_match=false,r=>r.catalog_matches[0].shared_issns=[],
+    r=>r.catalog_matches[0].english_name='Synthetic',r=>r.openalex_api_key='TEST-ONLY']) {
+    const d=structuredClone(crossResult)
+    edit(d.rows[0])
+    assert.equal(valid(d),false,String(edit))
+  }
+  const another={...crossRow(),id:'CR-1'}
+  assert.equal(valid({...crossResult,skipped:0,rows:[another,crossRow()]}),false)
+  const direct={...crossResult,name:code,rows:[{...another,match:'issn'}],total:1,skipped:0,received:1}
+  assert.ok(valid(direct))
+  assert.equal(valid({...direct,name:'1234-5679',local_suggestion:null}),false)
+  assert.equal(valid({...direct,rows:[],received:0}),false)
+  assert.equal(valid({...crossResult,received:9,skipped:8}),false)
+})
+test('Crossref ambiguous records stay readable, empty codes and untrusted notes are never actions',()=>{
+  const readOnly={...crossRow(),display_name:'<script>bad</script>',publisher:'<img>',match:'related',
+    issns:[],issn_types:{},catalog_matches:[],warnings:['<a href="example">']}
+  const data={...crossResult,rows:[readOnly]}
+  assert.ok(valid(data))
+  const html=journalResults(data,0,'')
+  assert.match(html,/无法带入/)
+  assert.match(html,/刊名有差异/)
+  assert.doesNotMatch(html,/journalsPick|<script|<img|<a href/)
+  assert.ok(valid({...crossResult,total:null,received:0,skipped:0,rows:[]}))
+})
+
+test('a title-only catalog match shows the local ISSN for comparison but never offers it as a Crossref selection',()=>{
+  const row={...crossRow(),issns:['2041-1723'],issn_types:{'2041-1723':['print']},
+    catalog_matches:[{...suggestion,title_match:true,shared_issns:[]}]}
+  const data={...crossResult,rows:[row]}
+  assert.ok(valid(data))
+  const html=journalResults(data,0,'')
+  assert.match(html,/无共同刊号/)
+  assert.match(html,/查看本机目录记录/)
+  assert.match(html,/1000-324X/)
+  assert.doesNotMatch(html,/data-issn="1000-324X"/)
+  assert.match(html,/data-issn="2041-1723"/)
 })

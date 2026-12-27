@@ -928,12 +928,22 @@ dialog.discovery {width:min(720px,95vw)}
 #journal-finder,#oa-journals {margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:9px}
 #journal-finder:not([hidden]) {display:grid;gap:8px;background:var(--bg)}
 #journal-finder [hidden],#oa-journals [hidden],#oa-journals[hidden],#journal-finder[hidden],
-#journals-content:empty,#journals-status:empty,#journal-selection:empty {display:none}
+#journals-suggestions:empty,#journals-content:empty,#journals-status:empty,#journal-selection:empty {display:none}
 #oa-journals {padding:8px 12px}
 #oa-journals label:not([hidden]) {margin-bottom:4px}
 #journals-status {color:var(--warning)}
 #journal-finder .request-preview,#journal-finder .alex-access {background:var(--paper);padding:11px;border-radius:8px}
-#journal-finder .request-preview,.jf-results {scroll-margin-top:84px}
+#journals-suggestions,#journal-finder .request-preview,.jf-results {scroll-margin-top:84px}
+.jf-controls {display:flex;gap:6px;flex-wrap:wrap}
+.jf-controls button {flex:1 1 auto;padding-inline:10px}
+.jf-controls [data-act=journalsLocal] {background:var(--aqua);color:var(--active)}
+.jf-fill {padding:9px 11px;background:var(--aqua);border-radius:8px}
+.jf-fill .text {min-height:32px;color:var(--active);white-space:normal;text-align:left;overflow-wrap:anywhere}
+.jf-fill>.row {gap:3px 9px}
+.jf-results li .jf-fill {background:transparent;padding:0;margin-top:10px}
+.jf-results li .jf-fill .row {margin-top:3px}
+.jf-versions .outline {display:grid;gap:2px;justify-items:center;padding-block:8px}
+.jf-versions button small {margin:0;font-size:12px;color:inherit;font-weight:400}
 #journal-finder .request-preview p {font-weight:600;margin-block:6px}
 .jf-caution {color:var(--warning)}
 #journal-finder .text {padding-block:4px}
@@ -948,7 +958,8 @@ dialog.discovery {width:min(720px,95vw)}
 .jf-alias,#journal-selection,.oa-scope {color:var(--active);font-size:13px}
 @media (max-width:460px) {
   #journal-finder {padding:9px}
-  .jf-controls button {flex:1 1 160px}
+  .jf-controls button {flex:1 1 125px;padding-inline:6px;font-size:13px}
+  .jf-controls button:first-child {flex-basis:100%}
   .jf-results li {padding:9px}
   .jf-results li .outline {flex:1 1 130px}
   .jf-pages {width:100%;justify-content:space-between}

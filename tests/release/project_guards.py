@@ -200,6 +200,23 @@ def check_issn(client, original):
         dict(name, preview_id=find["preview_id"], consent=False),
         expected=403,
     )
+    crossref = path + "/journals/crossref/"
+    by_name = request(crossref + "preview", name)
+    (outbound,) = by_name["queries"]
+    assert by_name["sources"] == ["crossref"] and "use_openalex_key" not in by_name
+    assert outbound["endpoint"] == "https://api.crossref.org/journals"
+    assert outbound["params"] == {"query": name["name"], "rows": 8}
+    assert "1000-3290" in by_name["local_suggestion"]["issns"]
+    request(
+        crossref + "lookup", dict(name, preview_id=by_name["preview_id"], consent=False), expected=403
+    )
+    by_code = request(crossref + "preview", dict(name, name="10003290"))
+    (outbound,) = by_code["queries"]
+    assert outbound["url"] == outbound["endpoint"] == "https://api.crossref.org/journals/1000-3290"
+    assert not outbound["params"]
+    withdrawal = {"plan_id": name["plan_id"], "preview_id": by_code["preview_id"]}
+    assert request(path + "/journals/cancel", withdrawal) == {"cancelled": True}
+    request(path + "/journals/cancel", withdrawal, expected=409)
     sources = ["crossref", "doaj", "openalex"]
     args = {
         "plan_id": original["selected_plan_id"],
