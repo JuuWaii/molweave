@@ -46,6 +46,8 @@ from . import (
     relaxation,
     solvation,
     term_helper,
+    torsion,
+    torsion_records,
     workflow,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
@@ -228,6 +230,7 @@ def guard(req, token):
                 *geometry.ACTIONS,
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
+                *torsion.ACTIONS,
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
             )
@@ -239,6 +242,7 @@ def guard(req, token):
                     questions,
                     reading,
                     conformer_pbe0,
+                    torsion,
                     gaussian_exchange,
                     journal_lookup,
                 )
@@ -442,6 +446,7 @@ def create_app(home=None):
     route = "/api/projects/{pid}"
     geometry.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
+    torsion.register(app, route, store, jobs, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
@@ -463,6 +468,7 @@ def create_app(home=None):
         difference.verify(store, p)
         geometry_views.verify(store, p)
         conformer_records.verified(store, p)
+        torsion_records.verified(store, p)
         gaussian_records.verified(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
@@ -661,6 +667,12 @@ def create_app(home=None):
     def artifact(pid: str, fid: str):
         p = store.load(pid)
         item = workflow.find(p["files"], check_id(fid))
+        if (
+            item["path"].startswith("torsion/")
+            or item["scope"] == "torsion"
+            or "torsion_batch_id" in item
+        ):
+            torsion_records.verified(store, p, item.get("torsion_batch_id"))
         if (
             item["path"].startswith("conformer-g09/")
             or item["scope"] == "gaussian"

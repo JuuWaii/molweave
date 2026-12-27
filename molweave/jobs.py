@@ -13,6 +13,7 @@ from . import (
     lithium,
     relaxation,
     solvation,
+    torsion,
     workflow,
 )
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
@@ -52,7 +53,7 @@ class Jobs:
             item["message"] = f"正在取消{label}，等待清理并保存可核验的诊断"
             return item.copy()
 
-    def cancel_conformer(self, pid, query):
+    def cancel_conformer(self, pid, query, *, scan=False):
         with self.lock:
             batch = self.conformers.get(query.job_id)
             item = self.items.get(query.job_id)
@@ -60,11 +61,14 @@ class Jobs:
                 not batch
                 or not item
                 or item["project_id"] != pid
+                or isinstance(batch, torsion.Scan) != scan
                 or batch.query.plan_id != query.plan_id
                 or not batch.cancel()
             ):
                 raise Conflict("未找到当前项目可取消的构象复算，或任务已进入最终核验。")
-            item["message"] = "正在取消复算，等待清理并保存诊断"
+            item["message"] = (
+                "正在取消扫描，等待清理并保存诊断" if scan else "正在取消复算，等待清理并保存诊断"
+            )
             return item.copy()
 
     def claim(self, pid):
@@ -90,7 +94,11 @@ class Jobs:
         with self.lock:
             if key not in self.items:
                 raise Missing("未找到任务，重启服务后请直接检查项目结果")
-            return self.items[key].copy()
+            item = self.items[key].copy()
+            batch = self.conformers.get(key)
+            if isinstance(batch, torsion.Scan) and batch.position and not batch.stopped():
+                item["message"] = f"扭转扫描 · 第 {batch.position}/12 点 · 正在计算或核验"
+            return item
 
     def submit(self, pid, request, *, previews=None):
         self.claim(pid)
@@ -99,6 +107,8 @@ class Jobs:
             p = self.store.load(pid)
             if isinstance(request, geometry.Run):
                 request = geometry.authorize(self.store, p, request, previews)
+            elif isinstance(request, torsion.Run):
+                request = torsion.authorize(self.store, p, request, previews)
             elif isinstance(request, conformer_pbe0.Run):
                 request = conformer_pbe0.authorize(self.store, p, request, previews)
             elif isinstance(request, grid.Run):
@@ -135,7 +145,12 @@ class Jobs:
                     self.grids[jid] = request
                 if isinstance(request, conformer_pbe0.Batch):
                     self.conformers[jid] = request
-                    self.items[jid]["conformer_batch_id"] = request.id
+                    tag = (
+                        "torsion_batch_id"
+                        if isinstance(request, torsion.Scan)
+                        else "conformer_batch_id"
+                    )
+                    self.items[jid][tag] = request.id
             self.pool.submit(self.execute, jid, p, request)
         except Exception:
             with self.lock:
@@ -154,6 +169,7 @@ class Jobs:
             runner = {
                 geometry.Drawing: geometry.run,
                 conformer_pbe0.Batch: conformer_pbe0.run,
+                torsion.Scan: torsion.run,
                 grid.Experiment: grid.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
@@ -165,7 +181,8 @@ class Jobs:
                 status, message = "success", "任务完成，文件和结果已保存"
             elif isinstance(request, conformer_pbe0.Batch):
                 reason = "已取消" if request.stopped() else "未完整成功"
-                message = f"构象复算{reason}。已保存诊断，不提供相对能或排序。"
+                label = "扭转扫描" if isinstance(request, torsion.Scan) else "构象复算"
+                message = f"{label}{reason}。已保存诊断，不提供相对能或排序。"
             elif isinstance(request, grid.Experiment):
                 reason = "已取消" if request.stop.is_set() else "未完整成功"
                 label = "体积扫描" if request.query.scope == "volume" else "网格实验"
