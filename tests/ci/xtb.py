@@ -97,6 +97,14 @@ def check_browser_inputs(app, path, commit, target, fixtures):
     for name in manifest.keys() | native_files.keys():
         if bundle.selected(name) and manifest.get(name) != native_files.get(name):
             raise ValueError(f"源码包与实测包应用文件不同 {name}")
+    expected = {
+        name
+        for name in manifest
+        if name.startswith("web/tests/") and name.endswith((".cjs", "/offline_service.py"))
+    }
+    missing = expected - {f.relative_to(app).as_posix() for f in fixtures}
+    if missing:
+        raise ValueError(f"浏览器测试文件未备齐 {sorted(missing)}")
     for fixture in fixtures:
         name = fixture.relative_to(app).as_posix()
         if bundle.inputs.digest(fixture) != manifest.get(name):
@@ -131,48 +139,12 @@ def browser_checks(root, bundles, commit, interpreter):
         (app / fixture.parent).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
     scripts = HERE.parents[1] / "web/tests"
-    for name in (
-        "offline_service.py",
-        "advanced.cjs",
-        "frequencies.cjs",
-        "refinement.cjs",
-        "distance.cjs",
-        "alpb.cjs",
-        "openalex.cjs",
-        "trajectory.cjs",
-        "trajectory-batch.cjs",
-        "csl.cjs",
-        "journal.cjs",
-        "import-review.cjs",
-        "domestic-dates.cjs",
-        "lithium.cjs",
-        "li-cp.cjs",
-        "li-comparison.cjs",
-        "terms.cjs",
-        "neighbors.cjs",
-        "neighbor-structure.cjs",
-        "checklist.cjs",
-        "questions.cjs",
-        "geometry-view.cjs",
-        "grid.cjs",
-        "grid-import.cjs",
-        "kpoints.cjs",
-        "volume.cjs",
-        "trace.cjs",
-        "trace-review.cjs",
-        "citing.cjs",
-        "journals.cjs",
-        "stored.cjs",
-        "reading.cjs",
-        "conformer-pbe0.cjs",
-        "conformer-g09.cjs",
-        "difference.cjs",
-        "difference-line.cjs",
-        "referrer.cjs",
-        "browser.cjs",
-        "workflows.cjs",
-    ):
-        shutil.copyfile(scripts / name, tests / name)
+    # workflows.cjs loads some modules only after multiple browser sessions.
+    # Stage the entire suite and verify it against the matching source build.
+    for script in [scripts / "offline_service.py", *sorted(scripts.glob("*.cjs"))]:
+        if script.is_symlink() or not script.is_file():
+            raise ValueError(f"无效的浏览器测试文件 {script.name}")
+        shutil.copyfile(script, tests / script.name)
     check_browser_inputs(app, bundles, commit, target, [*(app / f for f in fixtures), *tests.iterdir()])
     # Each optional branch returns early. Keep the default and every branch independent.
     for script, options, flags in (
@@ -207,6 +179,9 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_JOURNALS": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_FAVORITES": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_MOLFILE": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_TORSION": "1", "MW_WEB_TORSION_POINT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_READING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CONFORMER": "1"}),

@@ -1,6 +1,7 @@
 """Offline fixtures for the link between native runs and the collected ZIPs."""
 
 import json
+import re
 import sys
 from hashlib import sha256
 from pathlib import Path
@@ -85,41 +86,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
 
     def capture(command, *, env, cwd, check, timeout):
         assert check and timeout > 0 and command[1].is_file()
-        assert (cwd / "web/tests/advanced.cjs").is_file()
-        assert (cwd / "web/tests/frequencies.cjs").is_file()
-        assert (cwd / "web/tests/refinement.cjs").is_file()
-        assert (cwd / "web/tests/distance.cjs").is_file()
-        assert (cwd / "web/tests/alpb.cjs").is_file()
-        assert (cwd / "web/tests/openalex.cjs").is_file()
-        assert (cwd / "web/tests/trajectory.cjs").is_file()
-        assert (cwd / "web/tests/trajectory-batch.cjs").is_file()
-        assert (cwd / "web/tests/csl.cjs").is_file()
-        assert (cwd / "web/tests/journal.cjs").is_file()
-        assert (cwd / "web/tests/import-review.cjs").is_file()
-        assert (cwd / "web/tests/domestic-dates.cjs").is_file()
-        assert (cwd / "web/tests/lithium.cjs").is_file()
-        assert (cwd / "web/tests/li-cp.cjs").is_file()
-        assert (cwd / "web/tests/li-comparison.cjs").is_file()
-        assert (cwd / "web/tests/terms.cjs").is_file()
-        assert (cwd / "web/tests/neighbors.cjs").is_file()
-        assert (cwd / "web/tests/neighbor-structure.cjs").is_file()
-        assert (cwd / "web/tests/checklist.cjs").is_file()
-        assert (cwd / "web/tests/questions.cjs").is_file()
-        assert (cwd / "web/tests/geometry-view.cjs").is_file()
-        assert (cwd / "web/tests/grid.cjs").is_file()
-        assert (cwd / "web/tests/grid-import.cjs").is_file()
-        assert (cwd / "web/tests/kpoints.cjs").is_file()
-        assert (cwd / "web/tests/volume.cjs").is_file()
-        assert (cwd / "web/tests/trace.cjs").is_file()
-        assert (cwd / "web/tests/trace-review.cjs").is_file()
-        assert (cwd / "web/tests/citing.cjs").is_file()
-        assert (cwd / "web/tests/journals.cjs").is_file()
-        assert (cwd / "web/tests/stored.cjs").is_file()
-        assert (cwd / "web/tests/reading.cjs").is_file()
-        assert (cwd / "web/tests/conformer-pbe0.cjs").is_file()
-        assert (cwd / "web/tests/conformer-g09.cjs").is_file()
-        assert (cwd / "web/tests/difference.cjs").is_file()
-        assert (cwd / "web/tests/difference-line.cjs").is_file()
+        assert (cwd / "web/tests/offline_service.py").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
@@ -155,6 +122,10 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_TRACE_REVIEW",
             "MW_WEB_CITING",
             "MW_WEB_JOURNALS",
+            "MW_WEB_FAVORITES",
+            "MW_WEB_MOLFILE",
+            "MW_WEB_TORSION",
+            "MW_WEB_TORSION_POINT",
             "MW_WEB_STORED",
             "MW_WEB_READING",
             "MW_WEB_CONFORMER",
@@ -165,6 +136,21 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
 
     monkeypatch.setattr(xtb.subprocess, "run", capture)
     xtb.browser_checks(tmp_path / "临时 UI", tmp_path, "1" * 40, tmp_path / "interpreter")
+    staged = tmp_path / "临时 UI/MolWeave/web/tests"
+    scripts = {p.name for p in staged.glob("*.cjs")}
+    assert scripts == {p.name for p in (xtb.HERE.parents[1] / "web/tests").glob("*.cjs")}
+    # Conditional imports such as journals → Crossref and torsion → point
+    # may otherwise break only after the lengthy native checks have passed.
+    for script in staged.glob("*.cjs"):
+        imports = re.findall(r"""require\(["']\./([^"']+\.cjs)["']\)""", script.read_text("utf-8"))
+        assert set(imports) <= scripts, script.name
+    assert {
+        "journal-crossref.cjs",
+        "journal-favorites.cjs",
+        "molfile.cjs",
+        "torsion.cjs",
+        "torsion-point.cjs",
+    } <= scripts
     assert calls == [
         ("referrer.cjs", {"MW_WEB_FIXTURE": "1"}),
         ("browser.cjs", {}),
@@ -197,6 +183,9 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_TRACE_REVIEW": "1"}),
         ("workflows.cjs", {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", {"MW_WEB_JOURNALS": "1"}),
+        ("workflows.cjs", {"MW_WEB_FAVORITES": "1"}),
+        ("workflows.cjs", {"MW_WEB_MOLFILE": "1"}),
+        ("workflows.cjs", {"MW_WEB_TORSION": "1", "MW_WEB_TORSION_POINT": "1"}),
         ("workflows.cjs", {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", {"MW_WEB_READING": "1"}),
         ("workflows.cjs", {"MW_WEB_CONFORMER": "1"}),
@@ -215,39 +204,8 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "script_name",
     [
-        "web/tests/advanced.cjs",
-        "web/tests/distance.cjs",
-        "web/tests/alpb.cjs",
-        "web/tests/openalex.cjs",
-        "web/tests/trajectory.cjs",
-        "web/tests/trajectory-batch.cjs",
-        "web/tests/csl.cjs",
-        "web/tests/journal.cjs",
-        "web/tests/import-review.cjs",
-        "web/tests/domestic-dates.cjs",
-        "web/tests/lithium.cjs",
-        "web/tests/li-cp.cjs",
-        "web/tests/li-comparison.cjs",
-        "web/tests/terms.cjs",
-        "web/tests/neighbors.cjs",
-        "web/tests/neighbor-structure.cjs",
-        "web/tests/checklist.cjs",
-        "web/tests/questions.cjs",
-        "web/tests/geometry-view.cjs",
-        "web/tests/grid.cjs",
-        "web/tests/grid-import.cjs",
-        "web/tests/kpoints.cjs",
-        "web/tests/volume.cjs",
-        "web/tests/trace.cjs",
-        "web/tests/trace-review.cjs",
-        "web/tests/citing.cjs",
-        "web/tests/journals.cjs",
-        "web/tests/stored.cjs",
-        "web/tests/reading.cjs",
-        "web/tests/conformer-pbe0.cjs",
-        "web/tests/conformer-g09.cjs",
-        "web/tests/difference.cjs",
-        "web/tests/difference-line.cjs",
+        *sorted("web/tests/" + p.name for p in (xtb.HERE.parents[1] / "web/tests").glob("*.cjs")),
+        "web/tests/offline_service.py",
         "tests/solid/grid_fixture.py",
         "tests/solid/kpoint_fixture.py",
         "tests/solid/volume_fixture.py",
@@ -288,6 +246,9 @@ def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change, script_n
     monkeypatch.setattr(xtb.bundle, "verify", lambda path: meta)
     if change == "none":
         xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])
+        if script_name.startswith("web/tests/"):
+            with pytest.raises(ValueError, match="浏览器测试文件未备齐"):
+                xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [])
     else:
         with pytest.raises(ValueError):
             xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])
