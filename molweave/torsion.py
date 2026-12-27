@@ -11,7 +11,7 @@ from fastapi import Request
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import compute, conformer_pbe0, storage, torsion_report, workflow
+from . import compute, conformer_pbe0, storage, torsion_point, torsion_report, workflow
 from . import torsion_records as records
 from .assistant._protocol import decode
 from .compute._process import executable
@@ -40,6 +40,7 @@ _REQUESTS = {
     "cancel": Cancel,
     "result": Result,
     "download": Download,
+    **torsion_point.REQUESTS,
 }
 ACTIONS = tuple(f"/{SCOPE}/{key}" for key in _REQUESTS)
 
@@ -172,6 +173,10 @@ def register(app, route, store, jobs, previews):
             return jobs.cancel_conformer(pid, query, scan=True)
         with jobs.writing(pid) as p:
             workflow.same_plan(p, query)
+            if isinstance(query, torsion_point.Point):
+                return torsion_point.handle(store, p, query, previews, _HISTORY)
+            if not isinstance(query, (Download, Inputs)):
+                previews.discard_scope((torsion_point.SCOPE, pid))
             if isinstance(query, Result):
                 (entry,) = records.verified(store, p, query.run_id)
                 result, files = entry
@@ -199,7 +204,8 @@ def register(app, route, store, jobs, previews):
                     raise ValueError
                 query = model.model_validate(decode(body.decode()))
             except (ValueError, TypeError, RecursionError, OverflowError):
-                raise ValueError(INVALID) from None
+                reason = torsion_point.INVALID if issubclass(model, torsion_point.Point) else INVALID
+                raise ValueError(reason) from None
             return await run_in_threadpool(handle, pid, query)
 
         return action

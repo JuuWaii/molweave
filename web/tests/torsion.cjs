@@ -26,6 +26,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert z.testzip() is None
     print(json.dumps({k:z.read(k).decode() for k in z.namelist()
         if k in {"SHA256SUMS","LICENSE","report.html","source.json","representative.xyz","scan.xyz","result.json","scan.svg","scan.csv"}
+        or k in {"structures/scan/point.json","structures/s1/s1-original.xyz"}
+        or k.endswith("/xtb-relax/torsion/change.json")
         or k.startswith(("frames/","torsion/")) and k.endswith((".xyz",".json",".csv",".log",".svg"))}))
 `,file],{env,encoding:'utf8',maxBuffer:8*1024**2}))
   }
@@ -54,6 +56,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     }
     return v
   }
+  const handoff=env.MW_WEB_TORSION_POINT==='1'?require('./torsion-point.cjs'):null
+  const tools={page,el,click,go,wait,shot,resize,post,latest,job,writes,act,base,boot,type,close,inspect,archive}
   const read=async(p,h,name)=>{
     const result=a('Result')+`[data-run-id="${h.run_id}"]`
     if(!await el(result).isVisible()) await click('#torsion-log summary')
@@ -61,6 +65,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(await count('.ts-points tbody tr'),12,await page.innerText('#notice'))
     assert.deepEqual(latest(route+'result'),{plan_id,run_id:h.run_id})
     const ok=h.status==='success'
+    assert.equal(await count(a('PointPreview')),Number(ok))
     assert.equal(await count('.ts-curve circle'),ok?12:0)
     assert.equal(await count(consent+','+a('Run')),0)
     assert.equal(v.status,h.status)
@@ -104,6 +109,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     })
     assert.equal(hits('download'),downloads)
     assert.ok(await el(a('Download')).isDisabled())
+    assert.equal(await count(a('PointPreview')),0)
     await el('#torsion-slider').press('Home')
     assert.equal(await page.inputValue('#torsion-xyz'),v.frames[0].xyz)
     await close()
@@ -126,6 +132,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await close()
     assert.equal(hits('run'),0)
     console.log('PASS',type,'no-engine restart, identical history, input preview and download')
+    if(handoff&&reopen.child) await handoff(tools,reopen)
     return
   }
   async function sample(p) {
@@ -348,5 +355,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.ok(!report['torsion/'+stopped.h.run_id+'/scan.svg'])
   assert.ok(!writes.some(w=>w.path.includes('/assistant')||w.path.includes('/reading')))
   console.log('PASS',type,'report contains exact 12 frames and curve, no curve in cancelled batch, no AI')
-  return {p:await inspect(p),h,frames}
+  const replay={p:await inspect(p),h,frames}
+  if(handoff) {
+    await go(3)
+    replay.child=await handoff(tools,replay)
+  }
+  return replay
 }

@@ -607,5 +607,16 @@ def check_torsion_inputs(client, original, configured):
             assert abs((f["actual_deg"] - f["target_deg"] + 180) % 360 - 180) < 1e-6
     request(path + "run", dict(query, consent=False), expected=403)
     request(path + "inputs", query, expected=409)
+    # An inputs preview and a representative ID cannot stand in for a computed batch.
+    request(
+        path + "point/preview",
+        {
+            "plan_id": q["plan_id"],
+            "run_id": record["run_id"],
+            "position": 3,
+            "result_preview_id": v["preview_id"],
+        },
+        expected=409,
+    )
     assert request(root) == original
     print("Butane RDKit representative to 12 rigid torsion points, inputs and revoked consent OK")

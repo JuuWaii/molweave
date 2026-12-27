@@ -29,6 +29,7 @@ from . import (
     records,
     relaxation,
     solvation,
+    torsion_followup,
     torsion_records,
     torsion_report,
 )
@@ -725,6 +726,75 @@ def batch_table(doc, result, files):
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
+def torsion_snapshot(doc, origin):
+    doc.line("松弛起点来源 · 刚性扭转扫描", "h3")
+    axis = "–".join(map(str, origin["atoms"]))
+    doc.line(
+        f"原 RDKit 运行 {origin['source_run_id']} · 代表 {origin['rank']}（ID {origin['rdkit_id']}）。"
+        f"扫描 {origin['scan_run_id']} · MolWeave {origin['scan_version']} · {origin['recorded_at']}。"
+    )
+    doc.table(
+        ["四原子编号", "扫描点", "目标角 / °", "实测角 / °", "原单点 / Eh", "原批相对能 / kJ/mol"],
+        [
+            [
+                axis,
+                f"{origin['position']} / 12",
+                origin["target_deg"],
+                origin["actual_deg"],
+                display_value(origin["energy_eh"]),
+                display_value(origin["relative_kj_mol"]),
+            ]
+        ],
+    )
+    doc.line(
+        f"GFN2-xTB 气相刚性单点 · tblite {origin['xtb_version']}。相对能以原 12 点中最低的未舍入值为零。"
+        f"{origin['snapshot']}本项目未复制其他扫描点，松弛另行评估起点。"
+    )
+    doc.line(f"原帧 XYZ 的 SHA-256 为 {origin['xyz_sha256']}。", "small")
+    doc.links(
+        [
+            ("structures/scan/point.json", "建项时来源快照"),
+            ("structures/s1/s1-original.xyz", "原帧 XYZ"),
+        ]
+    )
+
+
+def torsion_endpoints(doc, change):
+    def angle(value):
+        return "未定义" if value is None else f"{value:z.6f}"
+
+    doc.line("同一轮无约束松弛 · 初末对照", "h4")
+    doc.table(
+        [
+            "四原子编号",
+            "初角 / °",
+            "末角 / °",
+            "最短变化 / °",
+            "起点 / Eh",
+            "末态 / Eh",
+            "能差 / kJ/mol",
+        ],
+        [
+            [
+                "–".join(map(str, change["atoms"])),
+                angle(change["start_deg"]),
+                angle(change["end_deg"]),
+                angle(change["delta_deg"]),
+                display_value(change["start_energy_eh"]),
+                display_value(change["end_energy_eh"]),
+                display_value(change["delta_kj_mol"]),
+            ]
+        ],
+    )
+    doc.line(
+        f"来源为扫描 {change['scan_run_id']} 的第 {change['position']} 点。角变化按末减初折回 [−180°, 180°)，"
+        "正负号只表示两端的最短差，不代表实际转动路径。"
+        f"本轮两端使用同一精度的气相 GFN2-xTB（tblite {change['xtb_version']}），"
+        f"末态减起点，1 Eh ≈ {change['kj_mol_per_eh']:.5f} kJ/mol。{torsion_followup.LIMIT}"
+    )
+    doc.items(change["warnings"])
+
+
 def relaxation_details(doc, result, files):
     start = "项目已准备的原始结构"
     if result["start_source"] == "batch":
@@ -774,6 +844,9 @@ def relaxation_details(doc, result, files):
     }
     if ok:
         links["analysis/relaxed.xyz"] = "局部收敛结构 XYZ"
+        if "torsion_change" in result:
+            torsion_endpoints(doc, result["torsion_change"])
+            links["torsion/change.json"] = "本轮二面角与能差原值"
     else:
         links["analysis/last.xyz"] = "末次可用点 XYZ（未收敛）"
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
@@ -951,6 +1024,8 @@ def documents(
         if s["format"] == "description":
             doc.line(s["text"])
     doc.links(source_files)
+    if "torsion_origin" in p:
+        torsion_snapshot(doc, p["torsion_origin"])
     for fig in p["figures"]:
         if fig["scope"] == "structure":
             doc.figure(fig)
@@ -1147,6 +1222,7 @@ def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
     lithium.verify_project(store, p)
+    torsion_followup.verify_project(store, p, replay=False)
     geometry_views.verify(store, p)
     conformers = [r for r, _ in conformer_records.verified(store, p)]
     gaussian_reviews = [r for r, _ in gaussian_records.verified(store, p)]
@@ -1258,6 +1334,8 @@ def make_archive(store, p):
                     "conformer_batch_count": len(conformers),
                     "gaussian_batch_count": len(gaussian_reviews),
                     "torsion_batch_count": len(torsions),
+                    "torsion_point_count": int("torsion_origin" in p),
+                    "torsion_change_count": sum("torsion_change" in r for r in p["results"]),
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),

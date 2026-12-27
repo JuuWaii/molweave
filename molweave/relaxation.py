@@ -9,7 +9,7 @@ from hashlib import sha256
 
 from . import __version__, batches, chemistry, compute, ensemble, workflow
 from .models import BatchPreview, NewProject, RelaxPreview, RelaxStructure
-from .storage import Conflict, Forbidden, Missing, timestamp, uid
+from .storage import Conflict, Forbidden, Missing, encode, timestamp, uid
 
 TIMEOUT = 600
 FORCE_THRESHOLD = 0.0005
@@ -127,6 +127,8 @@ def _batch_input(store, p, rid):
 
 
 def prepare(store, p, request):
+    from . import torsion_followup
+
     parent = workflow.same_plan(p, request)
     if request.source == "structure" and parent["id"] != "xtb-gfn2":
         raise Conflict("从项目初始几何松弛需先选择 GFN2-xTB 方案")
@@ -187,6 +189,7 @@ def prepare(store, p, request):
         force_threshold_eh_bohr=profile.force_threshold,
         ready=compute.capabilities()["xtb"]["available"],
     )
+    torsion_followup.attach(store, p, view, relaxed)
     return Relaxation(args, view, plan)
 
 
@@ -201,6 +204,8 @@ def authorize(store, p, request, previews):
 
 
 def run(store, p, task):
+    from . import torsion_followup
+
     current = store.load(p["id"])
     view = task.view
     if current["updated_at"] != p["updated_at"] or prepare(store, current, task.request) != task:
@@ -237,6 +242,12 @@ def run(store, p, task):
                 timeout=view["timeout"],
             ),
         )
+        if "torsion_origin_sha256" in view:
+            # The engine may have been working for several minutes. Re-read the
+            # actual starting frame and any previous endpoint before publishing.
+            latest = store.load(p["id"])
+            if encode(latest) != encode(current) or prepare(store, latest, task.request) != task:
+                raise Conflict("运行期间松弛起点或项目已变更，未保存本轮结果。")
         (raw,) = data["results"]
         collect(
             "records",
@@ -267,6 +278,15 @@ def run(store, p, task):
             if item["sha256"] != batches._sha(last):
                 raise Conflict("松弛后几何与收敛点不符，未保存可复用结构")
             result["relaxed_sha256"] = item["sha256"]
+            torsion_followup.record(p, result, view, raw, task.plan, bundle.root / prefix / "output")
+            if "torsion_change" in result:
+                collect(
+                    "torsion",
+                    lambda out: batches._write(
+                        out,
+                        [("change.json", "本轮松弛前后 · 二面角与电子能", result["torsion_change"])],
+                    ),
+                )
         result["warnings"] = list(dict.fromkeys([*view["warnings"], *result.get("warnings", [])]))
         p["warnings"].extend(view["warnings"])
         workflow.record_results(p, workflow.selected(p), bundle, [result], rid, "xtb-relax")
@@ -357,6 +377,8 @@ def _verify_convergence(raw, row, view):
 
 def verified_xyz(store, p, request, *, standard_only=False):
     """Re-read actual artifacts for downstream geometry and each local AI preview."""
+    from . import torsion_followup
+
     workflow.same_plan(p, request)
     rid = request.run_id
     row = _record(p, rid, "xtb-relax")
@@ -438,6 +460,9 @@ def verified_xyz(store, p, request, *, standard_only=False):
         ):
             raise Conflict("结构与来源快照不一致，请重新核对")
         compute.verify_xtb_relaxation(p, task.plan, xyz=start, result=raw, job=job, log=log)
+        if view.get("torsion_origin_sha256") != actual.get("torsion_origin_sha256"):
+            raise Conflict("松弛起点与扭转点快照不一致。")
+        torsion_followup.verify_change(store, p, row, actual, raw)
     except (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
         raise Conflict("松弛记录不完整，不能复用") from exc
     return xyz

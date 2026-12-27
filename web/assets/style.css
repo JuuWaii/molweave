@@ -2373,3 +2373,32 @@ dialog.cf-modal:not(.wide) {width:min(715px,95vw)}
 @media (max-height:680px) {
   .ts-work .batch-view {position:static}
 }
+
+/* Point handoff stays inside the reviewed scan, separate from calculation approval. */
+#torsion-point:empty,#torsion-point-panel:empty {display:none}
+#torsion-point {margin-top:7px;text-align:center}
+#torsion-point .outline {width:100%;color:var(--active);background:var(--aqua);border-color:transparent}
+#torsion-point-panel {scroll-margin-top:88px}
+.ts-confirm,.ts-origin,.ts-relax,.ts-change {padding:15px 18px;border-radius:var(--r);background:var(--bg)}
+.ts-confirm {border:1px solid var(--teal)}
+.ts-confirm h3,.ts-origin strong,.ts-change strong {color:var(--active)}
+.ts-confirm h3 {scroll-margin-top:92px}
+.ts-confirm .row button {flex:auto}
+.ts-source {margin-top:8px}
+.ts-source summary {font-size:13px;color:var(--active)}
+.ts-source p,.ts-source label {margin:6px 0;font-size:13px}
+.ts-source textarea {font:12px/1.6 ui-monospace,monospace;white-space:pre;overflow:auto}
+.ts-origin,.ts-relax {background:var(--paper);border:1px solid var(--line);margin-bottom:14px}
+.ts-origin {border-inline-start:3px solid var(--teal)}
+.ts-origin small,.ts-change small {margin-top:3px}
+.ts-change {margin-top:12px;padding:13px}
+.ts-turn {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0;font-variant-numeric:tabular-nums}
+.ts-turn b {font-weight:600}
+.ts-turn div:last-child b {color:var(--active)}
+@media (max-width:490px) {
+  .ts-origin,.ts-relax,.ts-confirm {padding:12px}
+  .ts-relax button {width:100%}
+  .ts-change {padding:10px}
+  .ts-turn {display:block}
+  .ts-turn>div {display:flex;align-items:center;justify-content:space-between}
+}

@@ -47,6 +47,7 @@ from . import (
     solvation,
     term_helper,
     torsion,
+    torsion_followup,
     torsion_records,
     workflow,
 )
@@ -469,6 +470,7 @@ def create_app(home=None):
         geometry_views.verify(store, p)
         conformer_records.verified(store, p)
         torsion_records.verified(store, p)
+        torsion_followup.verify_project(store, p)
         gaussian_records.verified(store, p)
         if p["literature"]:
             p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
@@ -666,6 +668,7 @@ def create_app(home=None):
     @app.get(route + "/files/{fid}")
     def artifact(pid: str, fid: str):
         p = store.load(pid)
+        torsion_followup.verify_project(store, p)
         item = workflow.find(p["files"], check_id(fid))
         if (
             item["path"].startswith("torsion/")

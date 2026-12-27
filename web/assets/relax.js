@@ -1,3 +1,4 @@
+import { matchesPointStart, pointOrigin, torsionChange } from './torsion-point.js'
 import { lithiumDraft, lithiumPlan } from './lithium.js'
 import { angstrom } from './distance.js'
 import { $, btn, esc, icon, option, warnings } from './ui.js'
@@ -28,6 +29,12 @@ export function canRelax(p,batch,precision='standard') {
 export function relaxEntry(p,batch,index) {
   if(!canRelax(p,batch)) return ''
   if(batch) return btn('relaxOpen','从本批选一帧松弛','molecule','text relax-launch',`data-i="${index}"`)
+  const o=pointOrigin(p)
+  if(o) return `<div class="ts-relax row between wrap">
+    <div><strong>GFN2-xTB 无约束松弛</strong>
+      <small>可选标准或精细档。松弛会移动原子，单点计算保持几何不动。</small></div>
+    ${btn('relaxOpen',`从第 ${o.position} 点松弛`,'molecule','primary')}
+  </div>`
   return `<div class="batch-entry">
     <div class="row between wrap"><strong>局部几何松弛 <span class="optional">实验性</span></strong>
       ${btn('relaxOpen','以初始结构松弛','molecule','outline')}</div>
@@ -48,6 +55,7 @@ export function relaxRequest(p,origin,steps,frame,precision='standard') {
 export function checkRelaxPreview(p,origin,body,v) {
   const s=p.systems[0],point=origin?.frames?.[body.frame_index-1]
   const geometry=draftXYZ(v.xyz||'')
+  if(!matchesPointStart(p,origin,v,geometry)) throw Error('松弛起点与所选扫描点的来源或几何不符，请重新核对项目。')
   if(!v.preview_id||v.plan_id!==body.plan_id||v.source!==body.source||!sha(v.source_sha256)||
      !canRelax(p,origin,body.precision)||configuration(v)!==level(body.precision)||
      (v.source_run_id??null)!==(body.source_run_id??null)||
@@ -73,10 +81,11 @@ function cost(spec,steps) {
 function form(p,origin) {
   const refine=origin?.engine===calc,batch=refine?null:origin
   const spec=level(refine?'tight':'standard')
+  const o=pointOrigin(p)
   const large=p.structures[0].atoms.length>level('tight').atoms
   return `<div class="batch-work">
     <div class="batch-view">${sceneHTML()}
-      <small>预览本轮起点，连线按距离示意。运行会单独保存轨迹，原输入和历史结果保持不变。</small>
+      <small>${o&&!origin?'起点沿用原 RDKit 键图，后续几何需另行检查。':'预览本轮起点，连线按距离示意。'}运行会单独保存轨迹，原输入和历史结果保持不变。</small>
     </div>
     <div class="stack">
       <div><h3>${esc(p.systems[0].name)} · 气相单重态</h3><p>${limits}</p></div>
@@ -86,6 +95,7 @@ function form(p,origin) {
         <option value="">请选择一帧</option>${batch.frames.map(f=>option(f.frame_index,frameLabel(batch,f))).join('')}</select></label>
         ${batch.batch_source==='distance'?'<small>起点来自刚性片段距离序列。松弛时解除距离条件，片段间距和内部几何均可变化。</small>':''}`:
         '<strong>起点 · 本项目已准备的初始结构</strong>'}
+      ${o&&(!origin||refine&&origin.start_source==='structure')?`<small>原扫描第 ${o.position} 点 · ${o.atoms.join('–')} · 目标 ${o.target_deg}°。本轮不锁定二面角，能量差按所选精度重新计算。</small>`:''}
       <div class="relax-options">
         <label>精度<select id="relax-precision" ${refine||large?'disabled':''}>
           ${option('standard','标准 · 默认',spec.id)}${option('tight','精细松弛（精修）',spec.id)}
@@ -122,6 +132,7 @@ function confirmation(v,origin) {
 export function relaxReport(p,r,i,format,download,active) {
   if(r.engine!==calc) return ''
   const ok=validRelaxation(p,r),hasPoints=Boolean(r.history?.length)
+  const change=torsionChange(p,r)
   const file=path=>p.files.find(f=>f.run_id===r.run_id&&f.path===`results/${r.run_id}/xtb-relax/analysis/${path}`)
   const action=ok&&sha(r.relaxed_sha256)&&file('relaxed.xyz')?.sha256===r.relaxed_sha256?btn('relaxUse','用此构型新建项目','plus','outline',`data-i="${i}"`):''
   const quantity=n=>finite(n)?`<span title="${n}">${esc(format(n))}</span>`:'—'
@@ -139,9 +150,10 @@ export function relaxReport(p,r,i,format,download,active) {
       <tbody><tr><th>总能 Eₕ</th><td>${quantity(r.initial_energy_eh)}</td><td>${quantity(r.final_energy_eh)}</td></tr>
       <tr><th>最大力 Eₕ/bohr</th><td>${quantity(r.initial_max_force_eh_bohr)}</td><td>${quantity(r.max_force_eh_bohr)}</td></tr></tbody></table></div>
       ${closeEnergy?'<small>两端总能四舍五入后相同。能量差使用未舍入数值，完整数据见下方详情。</small>':''}
-      <p>${ok?'收敛点':'最后可用点'}减初始点的能量差为 ${quantity(r.delta_kj_mol)} kJ/mol。最大原子力阈值为 ${esc(r.force_threshold_eh_bohr)} Eₕ/bohr。</p>`:
+      <p>${ok&&change?'':`${ok?'收敛点':'最后可用点'}减初始点的能量差为 ${quantity(r.delta_kj_mol)} kJ/mol。`}最大原子力阈值为 ${esc(r.force_threshold_eh_bohr)} Eₕ/bohr。</p>`:
       '<small>没有可用的计算点，请检查终止原因与日志。</small>'}
-    <small>${ok?limits:'该记录未通过收敛检查。已有数据只供诊断，不能作为优化完成的结构。'}</small>
+    ${ok&&change?'':`<small>${ok?limits:'该记录未通过收敛检查。已有数据只供诊断，不能作为优化完成的结构。'}</small>`}
+    ${change}
     ${figs?`<div class="row wrap batch-figures">${figs}</div>`:''}
     <div class="row wrap relax-files">${download(file(ok?'relaxed.xyz':'last.xyz'),ok?'收敛结构 XYZ':'未收敛末点 XYZ','text')}
       ${download(file('trajectory.xyz'),'轨迹 XYZ','text')}${action}
@@ -198,6 +210,7 @@ export function relaxation({state,api,endpoint,busy,dialog,closeModal,job,replac
     return busy('本机正在核验起点和预算…',async()=>{
       const view=await api(endpoint('/xtb/relax/preview'),body)
       const geometry=checkRelaxPreview(state.project,origin,body,view)
+      if(!origin&&pointOrigin(state.project)) geometry.bonds=state.project.structures[0].bonds
       scene.set(geometry,`<h2>${view.source==='relaxed'?'标准松弛末态':origin?'帧 '+view.frame_index:'初始结构'}</h2><small>${view.atom_count} 个原子</small>`,legend(geometry.atoms),'')
       $('#relax-preview').innerHTML=confirmation(view,origin)
       ticket={body,id:view.preview_id,ready:view.ready===true}

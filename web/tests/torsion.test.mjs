@@ -4,6 +4,9 @@ import { createHash } from 'node:crypto'
 import { torsionEntry, torsionHistory, recordSource, history, checkOptions, checkScan,
   selectors, workspace, report } from '../assets/torsion-view.js'
 import { sameBatchJob } from '../assets/conformer-job.js'
+import { draftXYZ } from '../assets/scene.js'
+import { matchesPointStart, validPoint, validPointProject, pointOrigin, originPanel, changeMatches, torsionChange } from '../assets/torsion-point.js'
+import { kjMolPerEh, level } from '../assets/precision.js'
 import { switchPrompt } from '../assets/switch.js'
 
 const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -143,4 +146,126 @@ test('job identity and plan switches protect independent scan history',()=>{
   assert.match(switchPrompt(p,{id:'other'},v,false),/扭转扫描 1 批/)
   v.counts.torsion_batches=0
   assert.throws(()=>switchPrompt(p,{id:'other'},v,false))
+})
+
+// Reuse the synthetic scan above. A child contains neither the parent's history
+// nor a selected plan. The byte-for-byte XYZ and the original graph survive.
+function snapshotFixture(position=3) {
+  const {p:parent,result:v}=fixture()
+  v.version='0.38.0'
+  const f=v.frames[position-1],{xyz,input_json,...point}=f
+  const origin={...point,schema:'molweave.torsion-point.v1',atoms:v.atoms,
+    scan_run_id:v.run_id,scan_version:v.version,scan_sha256:hash('scan'),graph_sha256:hash('graph'),
+    frame_input_sha256:hash(input_json),frame_result_sha256:hash('output')}
+  for(const k of ['rank','rdkit_id','rdkit_version','source_xyz_sha256','partial','source_run_id','recorded_at',
+    'method','atom_count','charge','multiplicity']) origin[k]=v[k]
+  parent.events.push({torsion_batch_id:v.run_id,evidence_sha256:origin.scan_sha256})
+  for(const [name,sha256] of [['input.json',origin.frame_input_sha256],['geometry.xyz',origin.xyz_sha256],
+    ['result.json',origin.frame_result_sha256]]) parent.files.push({scope:'torsion',torsion_batch_id:v.run_id,
+    path:`torsion/${v.run_id}/frames/${String(position).padStart(2,'0')}/${name}`,sha256})
+  const name='演示',direction='构象'
+  const view={plan_id:v.plan_id,run_id:v.run_id,position,preview_id:'q'.repeat(32),expires_in:600,name,direction,xyz,origin,warnings:[]}
+  const p={id:'e'.repeat(32),name,direction,selected_plan_id:null,
+    plans:[{id:'other'},{id:'xtb-gfn2',ready:true}],systems:[{...parent.systems[0],text:xyz,format:'xyz'}],
+    structures:[{...structuredClone(parent.structures[0]),original:xyz}],torsion_origin:structuredClone(origin),
+    files:[{scope:'structure',path:'structures/s1/s1-original.xyz',sha256:f.xyz_sha256}],
+    results:[],figures:[],literature:[],curated:[],search_history:[],selected_literature_ids:[],selected_bibliography_ids:[],
+    events:[{torsion_origin_sha256:hash('snapshot')}]}
+  return {parent,p,v,view}
+}
+test('explicit 1–12 position, source SHA and batch, exact scan version, no cancelled or mismatched proposals',()=>{
+  for(let i=1;i<=12;i++) {
+    const {parent,v,view}=snapshotFixture(i)
+    assert.equal(validPoint(parent,v,i,view),true)
+    for(const other of [i-1,i+1,String(i),null]) assert.equal(validPoint(parent,v,other,view),false)
+  }
+  for(const alter of [({v})=>v.status='cancelled',({v})=>v.frames[10].status='failed',({v})=>v.frames.pop(),
+    ({parent})=>parent.files.pop(),({parent})=>parent.events.pop(),({view})=>view.xyz+=' ',
+    ({view,v})=>view.preview_id=v.preview_id,({view})=>view.expires_in=601,({view})=>view.origin.rank++,
+    ({view})=>view.origin.scan_version='0.37.0',({view})=>view.origin.atoms=[4,3,2,1],({view})=>view.origin.actual_deg=30,
+    ({view})=>view.origin.relative_kj_mol=0,({view})=>view.origin.energy_eh=0,({view})=>view.origin.frame_input_sha256=hash('wrong')]) {
+    const state=snapshotFixture()
+    alter(state)
+    assert.equal(validPoint(state.parent,state.v,3,state.view),false,String(alter))
+  }
+})
+test('fresh project must retain coordinates and source, manual choice, no inherited plan or references',()=>{
+  const {p,parent,view}=snapshotFixture()
+  assert.equal(validPointProject(p,parent,view),true)
+  assert.equal(pointOrigin(p),p.torsion_origin)
+  const markup=originPanel(p,1,'other')
+  assert.match(markup,/未重新读取原项目/)
+  assert.match(markup,/查看 GFN2-xTB/)
+  assert.match(markup,/C1–C2–C3–C4/)
+  assert.equal(originPanel(parent,2,''),'')
+  for(const alter of [x=>x.id=parent.id,x=>x.selected_plan_id='xtb-gfn2',x=>x.structures[0].bonds.pop(),
+    x=>x.systems[0].text+=' ',x=>x.torsion_origin.position=1,x=>x.files[0].sha256=hash('wrong'),x=>x.plans.pop(),
+    x=>x.results.push({}),x=>x.curated.push({}),x=>x.literature.push({}),x=>x.rankings={cas:[{}]},x=>x.torsion_batches=[{}]]) {
+    const q=structuredClone(p)
+    alter(q)
+    assert.equal(validPointProject(q,parent,view),false,String(alter))
+  }
+})
+function simulatedRelax(p,start_deg,end_deg,delta_deg,previous) {
+  p.selected_plan_id='xtb-gfn2'
+  const o=p.torsion_origin,precision=previous?'tight':'standard',spec=level(precision)
+  const run_id=(previous?'2':'1').repeat(12),source_run_id=previous?.run_id??null
+  const start=previous?-10.004:-10,end=start-.005,delta_kj_mol=(end-start)*kjMolPerEh
+  const config={method:'GFN2-xTB',precision,accuracy:spec.accuracy,force_threshold_eh_bohr:spec.force,
+    start_sha256:previous?.relaxed_sha256??hash('start'),relaxed_sha256:hash(run_id),source_run_id,delta_kj_mol}
+  const r={...config,engine:'xtb-relax',source:'xtb-relax',run_id,plan_id:p.selected_plan_id,system_id:'s1',calculation_plan_id:'xtb-relax',
+    status:'success',termination:'converged',geometry_converged:true,electronic_converged:true,optimizer:'L-BFGS',charge:0,multiplicity:1,
+    start_source:previous?'relaxed':'structure',source_sha256:previous?.relaxed_sha256??o.xyz_sha256,atom_count:o.atom_count,
+    initial_energy_eh:start,final_energy_eh:end,max_steps:spec.steps,max_evaluations:spec.steps*2+1,timeout:600,steps:1,evaluations:2,
+    initial_max_force_eh_bohr:.002,max_force_eh_bohr:.000001,history:[
+      {step:0,energy_eh:start,max_force_eh_bohr:.002},{step:1,energy_eh:end,max_force_eh_bohr:.000001}]}
+  r.torsion_change={...config,scan_run_id:o.scan_run_id,atoms:o.atoms.slice(),position:o.position,origin_sha256:hash('snapshot'),
+    source:r.start_source,medium:'gas',start_deg,end_deg,delta_deg,start_energy_eh:start,end_energy_eh:end,
+    xtb_version:o.xtb_version,kj_mol_per_eh:kjMolPerEh,warnings:[]}
+  p.results.push(r)
+  p.files.push({run_id,path:`results/${run_id}/xtb-relax/analysis/relaxed.xyz`,sha256:r.relaxed_sha256})
+  return r
+}
+test('fold endpoints, not a path. Refinement uses its own evaluated starting energy and previous geometry',()=>{
+  const {p}=snapshotFixture()
+  const r=simulatedRelax(p,-120,179.9,-60.1)
+  const tight=simulatedRelax(p,179.9,-179.9,.2,r)
+  assert.match(torsionChange(p,r),/-60\.1°/)
+  assert.match(torsionChange(p,tight),/\+0\.2°/)
+  assert.match(torsionChange(p,tight),/标准松弛末态/)
+  for(const alter of [(r,v)=>v.start_energy_eh=p.torsion_origin.energy_eh,(r,v)=>v.start_energy_eh=p.results[0].final_energy_eh,
+    (r,v)=>v.end_energy_eh=-4,(r,v)=>v.delta_kj_mol=0,(r,v)=>v.delta_deg=-.2,(r,v)=>v.position=1,
+    (r,v)=>v.medium='water',(r,v)=>v.method='DFT',(r,v)=>v.xtb_version='0.7.0',(r,v)=>v.precision='standard',
+    (r,v)=>v.atoms.reverse(),(r,v)=>v.origin_sha256=hash('other'),r=>r.geometry_converged=false,r=>r.status='failed',
+    (r,v,q)=>q.results.shift(),(r,v,q)=>q.results[0].source_sha256=hash('other'),(r,v,q)=>q.results.push(r)]) {
+    const q=structuredClone(p),a=q.results[1]
+    alter(a,a.torsion_change,q)
+    assert.equal(changeMatches(q,a),false,String(alter))
+    assert.doesNotMatch(torsionChange(q,a),/最短变化/)
+  }
+})
+test('exact half-turn is negative, undefined angle is never rendered as zero, warnings escaped',()=>{
+  const {p}=snapshotFixture(1)
+  const r=simulatedRelax(p,-180,0,-180)
+  assert.equal(changeMatches(p,r),true)
+  r.torsion_change.delta_deg=180
+  assert.equal(changeMatches(p,r),false)
+  Object.assign(r.torsion_change,{end_deg:null,delta_deg:null,warnings:['<script>']})
+  const html=torsionChange(p,r)
+  assert.equal(html.match(/不可定角/g)?.length,2)
+  assert.doesNotMatch(html,/<script>/)
+  r.torsion_change.delta_deg=0
+  assert.equal(changeMatches(p,r),false)
+  assert.equal(torsionChange(p,{}),'')
+})
+test('solver input may change only the header and numeric formatting of a saved scan point',()=>{
+  const {p,parent,view}=snapshotFixture()
+  const preview={source_sha256:view.origin.xyz_sha256,torsion_origin_sha256:hash('snapshot')}
+  const geometry=draftXYZ(view.xyz.replace('Point 3','normalized').replace('C -0.5 ','C -0.5000 '))
+  assert.equal(matchesPointStart(p,null,preview,geometry),true)
+  assert.equal(matchesPointStart(parent,null,preview,geometry),false)
+  assert.equal(matchesPointStart(p,null,{...preview,torsion_origin_sha256:hash('other')},geometry),false)
+  assert.equal(matchesPointStart(p,null,{...preview,source_sha256:view.origin.source_xyz_sha256},geometry),false)
+  geometry.atoms[0].x+=1e-10
+  assert.equal(matchesPointStart(p,null,preview,geometry),false)
 })

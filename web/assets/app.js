@@ -72,7 +72,7 @@ const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDo
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const gaussianUI=gaussianController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
 const conformerUI=conformerController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
-const torsionUI=torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
+const torsionUI=torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath,hasChanges:()=>hasChanges()})
 const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})

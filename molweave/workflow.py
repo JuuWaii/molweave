@@ -121,7 +121,12 @@ def save_new(store, p):
                 "structure",
                 lambda directory, s=st: visual.render_structure(s, directory),
             )
-        event(p, "create")
+        origin = {}
+        if "torsion_origin" in p:
+            from .torsion_point import save_origin
+
+            origin["torsion_origin_sha256"] = save_origin(bundle, p)
+        event(p, "create", **origin)
         p["structure_warnings"] = list(p["warnings"])
     return p
 

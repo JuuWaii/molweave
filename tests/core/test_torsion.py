@@ -307,6 +307,11 @@ def test_first_failure_preserves_only_valid_points(sampled, solver, monkeypatch,
     assert solver == [1, 2] and v["status"] == "failed" and v["minimum_positions"] == []
     assert [f["reason"] for f in v["frames"]] == ["success"] * 2 + [reason] + ["skipped"] * 9
     assert all(r["relative_kj_mol"] is None for r in v["frames"])
+    d.post(
+        BASE + "point/preview",
+        {"plan_id": PLAN, "run_id": v["run_id"], "position": 1, "result_preview_id": v["preview_id"]},
+        409,
+    )
     files = unpack(d, DOWNLOAD, download)
     assert (
         "scan.svg" not in files
@@ -346,6 +351,11 @@ def test_cancel_scoped_by_project_and_task(sampled, solver, monkeypatch, service
     download, v = get_result(d, d.read())
     assert v["run_id"] == job["torsion_batch_id"] and v["status"] == "cancelled" and solver == [1, 2]
     assert not v["minimum_positions"] and "scan.svg" not in unpack(d, DOWNLOAD, download)
+    d.post(
+        BASE + "point/preview",
+        {"plan_id": PLAN, "run_id": v["run_id"], "position": 1, "result_preview_id": v["preview_id"]},
+        409,
+    )
     assert [r["status"] for r in v["frames"]] == ["success", "cancelled"] + ["skipped"] * 10
 
 

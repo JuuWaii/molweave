@@ -14,6 +14,7 @@ from . import (
     relaxation,
     solvation,
     torsion,
+    torsion_followup,
     workflow,
 )
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
@@ -86,7 +87,9 @@ class Jobs:
     def writing(self, pid):
         self.claim(pid)
         try:
-            yield self.store.load(pid)
+            p = self.store.load(pid)
+            torsion_followup.verify_project(self.store, p)
+            yield p
         finally:
             self.release(pid)
 
@@ -105,6 +108,7 @@ class Jobs:
         jid = uid()
         try:
             p = self.store.load(pid)
+            torsion_followup.verify_project(self.store, p)
             if isinstance(request, geometry.Run):
                 request = geometry.authorize(self.store, p, request, previews)
             elif isinstance(request, torsion.Run):

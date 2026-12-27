@@ -1,4 +1,5 @@
 import { $, $$ } from './ui.js'
+import { pointTool } from './torsion-point.js'
 import { Scene } from './scene.js'
 import { plan, count, eligible, ordered, token } from './conformer-source.js'
 import { conformerJob, focus } from './conformer-job.js'
@@ -38,6 +39,7 @@ function display(c,pos) {
   json.value=f?f.input_json:''
   json.parentNode.hidden=!f
   c.pos=pos
+  c.point?.select(pos)
   if(pos) c.last=pos
 }
 function draw(c,axis) {
@@ -62,11 +64,32 @@ function draw(c,axis) {
   const stop=v.frames.find(f=>f.status&&f.status!=='success')
   display(c,stop?.position||1)
 }
-export function torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath}) {
+export function torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath,hasChanges}) {
   let active=null
+  // The service locks the source project while it verifies or discards a
+  // proposal. Drop its UI immediately but let that short read finish before
+  // the next review of the same project. Never queue a calculation or create.
+  const settling=new Map()
+  function pointAPI(p) {
+    return async(url,body,file,signal)=>{
+      if(url.endsWith('/create')) return api(url,body)
+      if(settling.has(p.id)) await settling.get(p.id)
+      if(signal?.aborted) return
+      const request=api(url,body)
+      const barrier=new Promise(resolve=>{
+        const timer=setTimeout(resolve,2000)
+        const done=()=>{clearTimeout(timer);resolve()}
+        request.then(done,done)
+      })
+      settling.set(p.id,barrier)
+      barrier.then(()=>{if(settling.get(p.id)===barrier) settling.delete(p.id)})
+      return request
+    }
+  }
   const live=c=>c&&active===c&&c.root.isConnected&&state.project===c.p&&state.step===3&&c.p.selected_plan_id===plan
   function clear(c) {
     clearTimeout(c.timer)
+    c.point?.clear()
     c.pending?.abort()
     c.pending=null
     c.ticket=null
@@ -125,6 +148,8 @@ export function torsionController({state,dialog,busy,api,endpoint,load,toast,dow
     const pending=c.pending=new AbortController()
     message(c,'正在核验本机代表和可选旋转轴…')
     try {
+      if(settling.has(c.p.id)) await settling.get(c.p.id)
+      if(!live(c)||c.pending!==pending) return
       const v=await api(endpoint(route+'options'),q,false,pending.signal)
       if(!live(c)||c.pending!==pending) return
       const model=await checkOptions(c.p,c.r,q,v)
@@ -155,14 +180,15 @@ export function torsionController({state,dialog,busy,api,endpoint,load,toast,dow
       ordered(axis(c)?.atoms,t.q.atoms)&&same(t.q,t.v)&&c.options?.source_xyz_sha256===t.v.source_xyz_sha256
   }
   function expire(c,reason) {
-    if(!live(c)) return
+    if(!live(c)||c.point?.submitting) return
     if(c.h) {
       // Keep already verified local coordinates browsable after the ZIP ticket expires.
       c.ticket.expiry=0
+      c.point?.clear()
       clearTimeout(c.timer)
       $('[data-act=torsionDownload]',c.root).disabled=true
     } else change(c)
-    message(c,reason||(c.h?'下载确认已过期，请关闭后重新核对本批。':'预览已过期，请重新预览 12 点再授权。'),true)
+    message(c,reason||(c.h?'结果复核已过期。下载或另建项目之前，请关闭并重新核对本批。':'预览已过期，请重新预览 12 点再授权。'),true)
   }
   function arm(c) {
     const t=c.ticket
@@ -206,11 +232,17 @@ export function torsionController({state,dialog,busy,api,endpoint,load,toast,dow
     if(!r||state.step!==3) throw Error('扫描批次与原记录不符，请重新打开项目。')
     return busy('正在核对原代表和 12 个单点记录…',async()=>{
       const q={plan_id:plan,run_id:h.run_id},expiry=Date.now()+delay
+      if(settling.has(p.id)) await settling.get(p.id)
+      if(state.project!==p||state.step!==3) return
       const v=await api(endpoint(route+'result'),q)
       const scan=await checkScan(p,r,h,v,{h})
       if(state.project!==p||state.step!==3||Date.now()>=expiry) throw Error('项目或批次已变化，请重新核对。')
       const c=show(trigger,graph+' · 复核',report(v),{h,ticket:{q,v,expiry,...scan}})
       draw(c)
+      if(v.status==='success') {
+        c.point=pointTool(c,{api:pointAPI(p),endpoint,busy,load,toast,live,valid,hasChanges})
+        c.point.select(c.pos)
+      }
       arm(c)
     })
   }
@@ -220,6 +252,8 @@ export function torsionController({state,dialog,busy,api,endpoint,load,toast,dow
     if(!valid(c,t)) return expire(c)
     return busy('正在核对本批文件…',async()=>{
       try {
+        if(settling.has(c.p.id)) await settling.get(c.p.id)
+        if(!valid(c,t)) return expire(c)
         const attachment=`MolWeave-torsion-${result?c.h.run_id+'-results':c.r.run_id+'-inputs'}.zip`
         const blob=await api(endpoint(route+(result?'download':'inputs')),{...t.q,preview_id:t.v.preview_id},{attachment})
         if(!live(c)||c.ticket!==t) return
@@ -249,6 +283,8 @@ export function torsionController({state,dialog,busy,api,endpoint,load,toast,dow
     torsionOpen:open,torsionPick:action(pick),torsionPreview:action(preview),torsionInputs:action(download),
     torsionDownload:action(download),torsionRun:action(run),torsionResult:review,
     torsionResume:action(c=>{if(c.task) return start(c,c.q)}),
+    torsionPointPreview:action(c=>c.point?.preview()),torsionPointCancel:action(c=>c.point?.cancel()),
+    torsionPointCreate:action(c=>c.point?.create()),
     torsionFrame:action((c,b)=>{
       if(!c.ticket) return
       display(c,Number(b.dataset.point)||(c.pos?0:c.last))

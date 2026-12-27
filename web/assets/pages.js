@@ -1,3 +1,4 @@
+import { originPanel, pointOrigin } from './torsion-point.js'
 import { torsionEntry, torsionHistory } from './torsion-view.js'
 import { gaussianHistory } from './conformer-g09.js'
 import { conformerEntry, conformerHistory } from './conformer-pbe0.js'
@@ -57,6 +58,7 @@ export function plansView({project:p,focus,boot}) {
   const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
   return page(p,'方案对比',structures+action,`
+    ${originPanel(p,1,plan.id)}
     <div class="plan-guide row between">
       <span>选择一行查看方法取舍。配置状态以本机设置为准，运行前仍需授权。</span>
       <div class="chips">${[...new Set(status)].map(t=>chip(`${t} ${status.filter(v=>v===t).length}`,t==='本机已配置'?'':'neutral')).join('')}</div>
@@ -145,6 +147,8 @@ export function runView({project:p,boot,job,advice}) {
     </div>
   </section>`
   return page(p,'计算与导入',aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
+    ${originPanel(p,2,plan.id)}
+    ${pointOrigin(p)&&plan.ready?relaxEntry(p):''}
     <div class="route pane">
       <div class="row between"><h2>${esc(plan.title)}</h2>${btn('go','更换方案','back','text','data-i="1"')}</div>
       <p>${method(plan)}</p>
@@ -154,7 +158,7 @@ export function runView({project:p,boot,job,advice}) {
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
-      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。</p>':''}
+      ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。单个代表可从「扭转扫描」选点另建松弛项目。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
     ${pair?pairPanels(p,boot,job):`<div class="columns">
@@ -166,7 +170,7 @@ export function runView({project:p,boot,job,advice}) {
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
         ${gridEntry(p,'volume')}${gridEntry(p)}${gridEntry(p,true)}
-        ${plan.ready?batchEntry(p,boot)+relaxEntry(p):''}
+        ${plan.ready?batchEntry(p,boot)+(pointOrigin(p)?'':relaxEntry(p)):''}
         ${p.structures.length&&drawTools.length?`<details class="renderer">
           <summary>输入几何 · 外部渲染 ${drawTools.map(engineName).join(' / ')}</summary>
           <small>使用输入构型或 SMILES 初猜，未替换为优化坐标。${drawTools.includes('pymol')?'PyMOL 仅使用本方案同体系最近一次成功 PySCF 计算生成的预览网格。没有相应场时只渲染结构。':''}</small>
@@ -295,6 +299,7 @@ export function resultView({project:p,figure,resultAdvice}) {
   return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}
+    ${originPanel(p,3)}
     ${conformerHistory(p)}
     ${torsionHistory(p)}
     ${gaussianHistory(p)}
@@ -322,7 +327,7 @@ export function xtbInputs(p) {
     ['环境',p.solvent||'无隐式溶剂']
   ]
   return `<dl class="xtb-input">${fields.map(([name,value])=>`<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-    <p>固定构型单点初筛，采用内置参数。输入坐标用 Å，总能用 Eₕ，原子力为负梯度（Eₕ/bohr），部分电荷用 e。只计算整套结构，不做优化，单个总能不能给出结合自由能。</p>`
+    <p>${pointOrigin(p)?'下方「本机软件」中的单点入口用于固定构型初筛，':'固定构型单点初筛，'}采用内置参数。输入坐标用 Å，总能用 Eₕ，原子力为负梯度（Eₕ/bohr），部分电荷用 e。只计算整套结构，不做优化，单个总能不能给出结合自由能。</p>`
 }
 
 export function atomRows(result,p) {

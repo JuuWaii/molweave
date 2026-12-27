@@ -253,8 +253,10 @@ export function workspace(v,model) {
         <input type="range" min="1" max="12" value="1" id="torsion-slider" aria-label="目标角，左右键逐点查看">
         <div class="row between"><small>−180°</small>${btn('torsionFrame','看原代表','reset','text','data-point="0" aria-pressed="false"')}<small>+150°</small></div>
       </div>`:''}
+      ${ok?'<div id="torsion-point"></div>':''}
     </div>
     <div class="stack">
+      ${ok?'<div id="torsion-point-panel"></div>':''}
       ${axisInfo(v,model)}
       ${!scan?'<small>目标角从 −180° 至 +150°，每点相隔 30°。点击「预览 12 点」逐点核对位置并查看计算预算。</small>':`
         ${ok?curve(v):result?'':`

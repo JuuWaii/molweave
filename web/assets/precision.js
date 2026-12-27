@@ -19,7 +19,7 @@ export function configuration(r) {
   return r.precision===spec.id&&r.accuracy===spec.accuracy?spec:null
 }
 const finite=Number.isFinite
-const kjMolPerEh=4.3597447222060e-18*6.02214076e23/1000
+export const kjMolPerEh=4.3597447222060e-18*6.02214076e23/1000
 export function convergedRelax(r) {
   if(r?.engine!=='xtb-relax'||r.source!=='xtb-relax'||r.status!=='success'||r.termination!=='converged'||
      r.geometry_converged!==true||r.electronic_converged!==true||r.comparison||r.association||
