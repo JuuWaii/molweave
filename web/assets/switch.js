@@ -28,9 +28,13 @@ export function switchPrompt(p,target,view,dirty) {
   const gaussian=counts.gaussian_batches??p.gaussian_batches?.length??0
   if(!Number.isSafeInteger(gaussian)||gaussian<0||gaussian!==(p.gaussian_batches?.length||0)||gaussian&&!view.requires_confirmation)
     throw Error('外部构象回读记录与当前项目不一致，请重新打开项目再更换方案。')
+  const torsion=counts.torsion_batches??p.torsion_batches?.length??0
+  if(!Number.isSafeInteger(torsion)||torsion<0||torsion!==(p.torsion_batches?.length||0)||torsion&&!view.requires_confirmation)
+    throw Error('扭转扫描记录与当前项目不一致，请重新打开项目再更换方案。')
   const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
   if(gaussian) affected.push(`Gaussian 09 外部回读 ${gaussian} 批（含核对数据和输入）`)
   if(conformers) affected.push(`PBE0 构象复算 ${conformers} 批（含逐帧输入、日志和结果）`)
+  if(torsion) affected.push(`扭转扫描 ${torsion} 批（含逐点输入、日志和结果）`)
   if(drawings) affected.push(`计算构型出图 ${drawings} 次（含图件、坐标和脚本）`)
   if(volumes) affected.push(`CP2K 体积扫描 ${volumes} 批（含原始输入和输出）`)
   if(grids) affected.push(`CP2K 网格实验 ${grids} 批（含原始输入和输出）`)

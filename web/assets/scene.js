@@ -172,6 +172,33 @@ function tag(ctx,text,x,y,bg,fg,pad=9) {
   ctx.restore()
 }
 
+// A projected pair of anchors can nearly coincide on a small screen.
+// Move only colliding labels and keep each leader tied to the actual atom.
+function torsionTags(ctx,data,points,w,h) {
+  const boxes=[]
+  data.anchors.forEach((n,i)=>{
+    const p=points[n],label='ABCD'[i]+'·'+data.atoms[n].element+(n+1)
+    const ink=i<2?'#006e68ed':'#9b4909ed',half=ctx.measureText(label).width/2+6
+    if(p.x<0||p.y<0||p.x>w||p.y>h) return
+    const offsets=[[0,0],[0,-28],[0,28],[-48,0],[48,0],[-36,-28],[36,-28],[-36,28],[36,28]]
+    for(const [dx,dy] of offsets) {
+      const x=clamp(p.x+dx,half,w-half),y=clamp(p.y+dy,13,h-13)
+      if(boxes.some(b=>Math.abs(b.x-x)<b.half+half&&Math.abs(b.y-y)<25)) continue
+      if(dx||dy) {
+        ctx.strokeStyle=ink
+        ctx.lineWidth=1.5
+        ctx.beginPath()
+        ctx.moveTo(p.x,p.y)
+        ctx.lineTo(x,y)
+        ctx.stroke()
+      }
+      boxes.push({x,y,half,label,ink})
+      break
+    }
+  })
+  for(const b of boxes) tag(ctx,b.label,b.x,b.y,b.ink,'#fff',5)
+}
+
 export class Scene {
   constructor(root,onAtomPick=null) {
     this.onAtomPick=onAtomPick
@@ -420,7 +447,8 @@ export class Scene {
     }
     if(data.anchors&&!this.measuring&&!this.labels) {
       ctx.font='600 12px system-ui'
-      data.anchors.forEach((index,i)=>{
+      if(data.torsion) torsionTags(ctx,data,this.points,w,h)
+      else data.anchors.forEach((index,i)=>{
         const p=this.points[index]
         tag(ctx,atoms[index].element+(index+1),p.x,p.y,i?'#6055a5ed':'#006e68ed','#fff',5)
       })

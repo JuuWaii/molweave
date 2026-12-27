@@ -1,5 +1,6 @@
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
+import { torsionController } from './torsion.js'
 import { readingController } from './reading.js'
 import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
@@ -71,6 +72,7 @@ const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDo
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
 const gaussianUI=gaussianController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
 const conformerUI=conformerController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
+const torsionUI=torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath})
 const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
@@ -138,11 +140,12 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(gaussianUI.trigger||conformerUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   gaussianUI.destroy()
   conformerUI.destroy()
+  torsionUI.destroy()
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
@@ -201,8 +204,8 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running||conformerUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -634,6 +637,7 @@ async function act(button) {
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
   if(Object.hasOwn(gaussianUI.actions,action)) return gaussianUI.actions[action](button)
   if(Object.hasOwn(conformerUI.actions,action)) return conformerUI.actions[action](button)
+  if(Object.hasOwn(torsionUI.actions,action)) return torsionUI.actions[action](button)
   if(Object.hasOwn(geometryUI.actions,action)) return geometryUI.actions[action](button)
   if(Object.hasOwn(gridUI.actions,action)) return gridUI.actions[action](button)
   if(Object.hasOwn(questionsUI.actions,action)) return questionsUI.actions[action](button)

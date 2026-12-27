@@ -1,6 +1,7 @@
 // Only one audited RDKit run. Never submit coordinates, scripts, filenames,
 // model options or energies. The service replays the originals for each step.
-import { $, $$, btn, esc, icon, warnings } from './ui.js'
+import { conformerJob, sameBatchJob, focus } from './conformer-job.js'
+import { $, $$, btn, esc, warnings } from './ui.js'
 import { plan, count, ordered, token, batchId, positive, finite, text, date, time, sequence, one, limits, eligible,
   same, matchesSource, caveats, rankControls, markRanks, selectRank, conformerRequest } from './conformer-source.js'
 export { conformerRequest } from './conformer-source.js'
@@ -81,7 +82,7 @@ export function validConformerResult(p,h,v) {
 export function conformerEntry(p,r,i) {
   if(p.selected_plan_id!==plan||r?.engine!=='rdkit'||r.plan_id!==plan||r.source!=='rdkit'||
     !['success','partial'].includes(r.status)||!positive(count(r))) return ''
-  if(!eligible(p,r)) return '<small>本轮缺少 PBE0 复算和 Gaussian 09 交接所需的来源摘要或完整文件。可在「计算与导入」另行授权 RDKit 重新筛查。</small>'
+  if(!eligible(p,r)) return '<small>本轮缺少扭转扫描、PBE0 复算和 Gaussian 09 交接所需的来源摘要或完整文件。可在「计算与导入」另行授权 RDKit 重新筛查。</small>'
   return btn('conformerOpen','PBE0 复算','lab','outline',`data-i="${i}" aria-haspopup="dialog" aria-label="PBE0 复算 · 运行 ${r.run_id}"`)+
     btn('g09Open','Gaussian 09 / VMD','download','outline',`data-i="${i}" aria-haspopup="dialog" aria-label="Gaussian 09 / VMD 文件交接 · 运行 ${r.run_id}"`)
 }
@@ -215,15 +216,7 @@ export function conformerReport(v) {
 }
 
 export function sameJob(p,j,prior) {
-  return j?.project_id===p.id&&typeof j.id==='string'&&/^[a-f0-9]{32}$/.test(j.id)&&
-    batchId(j.conformer_batch_id)&&!history(p).some(h=>h.run_id===j.conformer_batch_id)&&
-    !p.results.some(r=>r.run_id===j.conformer_batch_id)&&(!prior||prior.id===j.id&&prior.conformer_batch_id===j.conformer_batch_id)&&
-    ['queued','running','success','failed','cancelled'].includes(j.status)
-}
-function focus(el) {
-  if(!el?.isConnected) return
-  el.focus({preventScroll:true})
-  el.scrollIntoView({block:'nearest'})
+  return sameBatchJob(p,j,prior,'conformer_batch_id',history)
 }
 
 export function conformerController({state,dialog,busy,api,endpoint,load,toast,downloadPath}) {
@@ -359,23 +352,11 @@ export function conformerController({state,dialog,busy,api,endpoint,load,toast,d
       }
     })
   }
-  async function cancel(c,button) {
-    if(!live(c)||!c.task||c.cancelled||button.disabled) return
-    const note=$('#cf-cancel-note')
-    button.disabled=true
-    note.textContent='正在请求取消…'
-    try {
-      const reply=await api(endpoint(route+'cancel'),{plan_id:plan,job_id:c.task.id})
-      if(!live(c)) return
-      if(!sameJob(c.p,reply,c.task)) throw Error('任务标识不一致。')
-      c.cancelled=true
-      note.textContent='已收到回执，等待当前任务结束。最终状态以批次记录为准。'
-    } catch(err) {
-      if(!live(c)) return
-      note.textContent='尚未确认取消。'+err.message
-      button.disabled=false
-    }
-  }
+  const start=conformerJob({state,busy,api,endpoint,load,toast,show,live,route,history,key:'conformer_batch_id',
+    prefix:'conformer',cancelId:'cf-cancel',title:'PBE0 复算 · 本机任务',
+    heading:q=>`代表 ${sequence(q.ranks)} · PBE0 / def2-SVP`,
+    budget:q=>`${q.ranks.length} 帧 · 最多 ${q.ranks.length*5} 分钟`,
+    matches:(p,row,q)=>recordSource(p,row)&&same(row,q)})
   function run(previous,button) {
     const resume=button.dataset.act==='conformerResume'
     let request
@@ -388,57 +369,7 @@ export function conformerController({state,dialog,busy,api,endpoint,load,toast,d
       request={...t.q,preview_id:t.v.preview_id,consent:true}
     }
     const q=resume?previous.q:previous.ticket.q
-    return busy('正在核对本机任务…',async()=>{
-      const c=show(previous.trigger,'PBE0 复算 · 本机任务',`<div class="stack">
-        <h3 class="row">${icon('spinner')} 代表 ${sequence(q.ranks)} · PBE0 / def2-SVP</h3>
-        <small>RDKit 来源 ${q.source_run_id} · 串行 ${q.ranks.length} 帧 · 最多 ${q.ranks.length*5} 分钟</small>
-        <p id="cf-progress" tabindex="-1"><span role="status" id="cf-state">${resume?'正在查询原任务…':'正在提交已授权的任务…'}</span>
-          <span id="cf-elapsed"></span></p>
-        <small>请保留本机服务。中途取消或任何帧失败均不比较相对能。</small>
-        <div id="cf-cancel-note" role="status"></div>
-        <div class="row end"><button id="cf-cancel" class="outline danger" type="button" disabled>请求取消本批</button></div>
-      </div>`,{running:true,q,task:previous.task,start:previous.start||Date.now(),cancelled:previous.cancelled})
-      $('.cf-modal header [data-act=close]').disabled=true
-      const stop=$('#cf-cancel')
-      stop.onclick=()=>cancel(c,stop)
-      focus($('#cf-progress'))
-      const poll=()=>api('/api/jobs/'+c.task.id)
-      try {
-        let j=resume?await poll():await api(endpoint(route+'run'),request)
-        while(live(c)) {
-          if(!sameJob(c.p,j,c.task)) throw Error('无法核对任务归属。')
-          c.task=j
-          if(!['queued','running'].includes(j.status)) break
-          if(!c.cancelled&&!$('#cf-cancel-note').textContent) stop.disabled=false
-          $('#cf-state').textContent=j.message||'正在处理'
-          $('#cf-elapsed').textContent=' · '+Math.floor((Date.now()-c.start)/1000)+' 秒'
-          await new Promise(resolve=>setTimeout(resolve,1000))
-          if(!live(c)) return
-          j=await poll()
-        }
-        if(!live(c)) return
-        stop.disabled=true
-        const p=await api(endpoint())
-        if(!live(c)) return
-        if(p.id!==c.p.id||p.selected_plan_id!==plan) throw Error('项目或方案已改变。')
-        const row=history(p).find(h=>h.run_id===j.conformer_batch_id)
-        const matched=row&&recordSource(p,row)&&same(row,q)&&(row.status==='success')===(j.status==='success')
-        load(p,3,true,true,state.figure)
-        if(!matched) return toast('未能核对本批归档。请检查本机项目记录。'+(j.status==='success'?'':j.message||''),true)
-        $('#conformer-log').open=true
-        const link=$(`[data-act=conformerResult][data-run-id="${row.run_id}"]`)
-        link.scrollIntoView({block:'center'})
-        setTimeout(()=>{if(link.isConnected&&state.project===p&&!$('dialog').open) link.focus({preventScroll:true})},0)
-        toast(row.status==='success'?'计算已结束。点击「核对结果」复核本批数据。':'本批'+statuses[row.status]+'，请查看诊断。',row.status!=='success')
-      } catch(err) {
-        if(!live(c)) return
-        const rejected=!c.task&&[403,409,422].includes(err.httpStatus)
-        show(c.trigger,rejected?'本次未启动':'任务状态待核对',`<div class="stack">${warnings([err.message])}
-          <p>${rejected?'请核对项目和选集后重新预览。':c.task?'可继续查询原任务，不会重新提交计算。':'未收到有效任务回执。请重新打开历史项目核对记录，避免重复提交。'}</p>
-          <div class="row wrap end">${btn('close','关闭','','outline')}${c.task?btn('conformerResume','继续查询原任务','reset','primary'):''}</div>
-        </div>`,{task:c.task,start:c.start,cancelled:c.cancelled,q})
-      }
-    })
+    return start(previous,q,request)
   }
   const action=fn=>b=>{if(live(active)&&!active.running&&active.root.contains(b)) return fn(active,b)}
   return {destroy,get trigger(){return active?.trigger},get running(){return Boolean(active?.running)},actions:{

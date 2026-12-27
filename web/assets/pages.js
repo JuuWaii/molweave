@@ -1,3 +1,4 @@
+import { torsionEntry, torsionHistory } from './torsion-view.js'
 import { gaussianHistory } from './conformer-g09.js'
 import { conformerEntry, conformerHistory } from './conformer-pbe0.js'
 import { geometryEntry, geometryCaption, savedGeometry } from './geometry-view.js'
@@ -113,7 +114,7 @@ function enginePanel(p,caps,engine) {
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
   const pair=plan.id===pairEngine,li=plan.id===lithiumPlan,cp=plan.id===liCpId
-  const records=p.files.filter(f=>!['conformer','gaussian'].includes(f.scope)&&!['ris','enw'].includes(f.kind))
+  const records=p.files.filter(f=>!['conformer','gaussian','torsion'].includes(f.scope)&&!['ris','enw'].includes(f.kind))
     .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
   const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
   const drawTools=renderers.filter(e=>boot.capabilities[e])
@@ -268,7 +269,7 @@ export function resultView({project:p,figure,resultAdvice}) {
       r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
       ${validRelaxation(p,r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r,p)?
       `<details class="batch-more"><summary>本批汇总与原始数值</summary>${quantities(r.values||[])}</details>`:''}
-    ${rerunEntry(p,r,p.results.length-i-1,conformerEntry(p,r,p.results.length-i-1))}
+    ${rerunEntry(p,r,p.results.length-i-1,conformerEntry(p,r,p.results.length-i-1),torsionEntry(p,r,p.results.length-i-1))}
     ${atomicResults(r,p,p.results.length-i-1)}
     ${r.engine==='trajectory'&&r.measurements?.length&&r.warnings?.length?`<details class="batch-more"><summary>几何定义与限制（${r.warnings.length}）</summary>${warnings(r.warnings)}</details>`:
       r.engine===pairEngine?'':r.engine===frequencyEngine&&completeFrequencies(p,r)&&r.warnings?.length?
@@ -295,6 +296,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}
     ${conformerHistory(p)}
+    ${torsionHistory(p)}
     ${gaussianHistory(p)}
     <div class="columns results">
       <section class="pane">${figures}</section>

@@ -146,7 +146,8 @@ test('an external volume review requires its own exact version, file bound, arch
   assert.match(importReviewHTML(view,p.structures[0],scope),/七份计算输入完全相同/)
   assert.ok(!validImportPreview(p,view,hash('changed'),scope))
   assert.ok(validOrigin({...origin,run_version:'0.37.0',archive_version:'0.37.0'},scope))
-  for(const version of ['0.35.0','0.36.1','0.37.1','0.38.0',null]) assert.ok(!validOrigin({...origin,run_version:version},scope))
+  assert.ok(validOrigin({...origin,run_version:'0.38.0',archive_version:'0.38.0'},scope))
+  for(const version of ['0.35.0','0.36.1','0.37.1','0.38.1','0.39.0',null]) assert.ok(!validOrigin({...origin,run_version:version},scope))
   assert.ok(!validOrigin({...origin,archive_version:'0.35.0'},scope))
   p.volume_runs[0].origin=origin
   assert.ok(!validImportPreview(p,view,archive,scope))
@@ -156,7 +157,7 @@ test('an external volume review requires its own exact version, file bound, arch
   assert.equal(gridFileError([file],scope),'')
   assert.ok(gridFileError([file])&&gridFileError([file],true))
   assert.ok(gridFileError([{...file,size:file.size+1}],scope))
-  assert.equal(currentRelease,'0.37.0')
+  assert.equal(currentRelease,'0.38.0')
   assert.deepEqual(supportedFrom('0.36.1'),[])
 })
 

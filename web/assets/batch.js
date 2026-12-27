@@ -27,14 +27,15 @@ export function batchEntry(p,boot) {
     <small>同一体系 2–8 帧 · 单独预览与授权。${matchingExample(p,boot)?'可载入三帧锂配位示例。若想先看 Li–O 距离再选帧，请到「导入本机文件」的多帧 XYZ。':'仅核对几何时，可用「导入本机文件」里的结构统计。'}</small>
   </div>`
 }
-export function rerunEntry(p,r,index,pbe0='') {
+export function rerunEntry(p,r,index,pbe0='',torsion='') {
   const xtb=representativeFile(p,r)
-  if(!xtb&&!pbe0) return ''
+  if(!xtb&&!pbe0&&!torsion) return ''
   return `<div class="batch-entry">
     <strong>固定几何单点 · ${esc(representatives(r))} 个代表构象</strong>
-    <small>沿用本次代表坐标，保留 MMFF94s 势能。请选择方法和构象，再核对输入。</small>
+    <small>复算沿用本次代表坐标，保留 MMFF94s 势能。${torsion?'扭转扫描从一个代表生成 12 个角度。':''}</small>
     <div class="row wrap conf-methods">${pbe0}
       ${xtb?btn('batchOpen','GFN2-xTB 复算','layers','outline',`data-i="${index}" aria-haspopup="dialog"`):''}
+      ${torsion}
     </div></div>`
 }
 // The client-only display parser never supplies numerical data to the solver.

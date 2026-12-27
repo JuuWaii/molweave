@@ -552,7 +552,21 @@ def serve():
 
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         date_test = os.getenv("MW_WEB_DATES") == "1"
+        timeout_test = os.getenv("MW_WEB_TORSION_TIMEOUT") == "1"
+        if timeout_test:
+            from molweave import compute
+
+            single_point = compute.run_torsion_point
+
+            def timeout_second(project, plan, source, atoms, position, **kwargs):
+                if position == 2:
+                    raise RuntimeError("测试模拟第二点超时")
+                return single_point(project, plan, source, atoms, position, **kwargs)
+
         with (
+            patch.object(compute, "run_torsion_point", timeout_second)
+            if timeout_test
+            else nullcontext(),
             synthetic_grid(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
