@@ -420,6 +420,10 @@ def check_export(client, project, batch=None, relax=None):
         assert len(energies) == sdf.count(b"$$$$") >= 2
         assert all(map(math.isfinite, energies)) and energies == sorted(energies)
         assert energies[0] == 0 and energies[-1] > 0
+        if release_series(client.state["version"]) >= (0, 41) and not batch:
+            import project_guards
+
+            project_guards.check_molfile(client, sdf)
         print(
             f"Restored project, reports and ZIP OK ({len(checks)} hashes, {len(energies)} conformers)"
         )

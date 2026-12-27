@@ -1,5 +1,7 @@
 """v0.5 checks for non-destructive plan selection and local-only source previews."""
 
+import base64
+import hashlib
 from urllib.parse import parse_qs, unquote, urlsplit
 
 
@@ -20,6 +22,31 @@ def check_examples(client):
         "四水合锂离子",
         "线性二氧化碳",
     ]
+
+
+def check_molfile(client, sdf):
+    """Use the actual RDKit report SDF in this package. No external engines."""
+    payload = {"kind": "sdf", "data_base64": base64.b64encode(sdf).decode("ascii")}
+    view = client.request("/api/molfile/preview", payload)
+    assert view["file_sha256"] == hashlib.sha256(sdf).hexdigest()
+    assert view["record_count"] == view["valid_count"] == sdf.count(b"$$$$") >= 2
+    row = view["records"][1]
+    assert row["position"] == 2 and row["formula"] == "C4H10" and row["atom_count"] == 14
+    selected = client.request(
+        "/api/molfile/select",
+        dict(
+            payload,
+            preview_id=view["preview_id"],
+            file_sha256=view["file_sha256"],
+            position=2,
+            record_sha256=row["record_sha256"],
+            xyz_sha256=row["xyz_sha256"],
+        ),
+    )
+    xyz = selected["xyz"].encode("ascii")
+    assert selected["receipt"]["record"] == row and row["xyz_sha256"] == hashlib.sha256(xyz).hexdigest()
+    assert len(xyz.splitlines()) == 16 and b"Relative_kcal_mol" not in xyz
+    print("MOL/SDF local reader, real second RDKit conformer and XYZ digest OK")
 
 
 def check_plan(client, original):

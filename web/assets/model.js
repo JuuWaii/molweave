@@ -77,7 +77,7 @@ export function systemOverview(draft,active) {
       <small>${esc(roles[s.role])} · ${esc(formats[s.format])} · 总电荷 ${esc(signed(s.charge))} · 多重度 ${esc(s.multiplicity||'未知')}</small></div>
       <div class="row">${btn('duplicate','复制','','text',`data-i="${i}" ${full?'disabled':''}`)}${btn('editSystem','编辑','edit','outline',`data-i="${i}"`)}</div>
     </div>`).join('')}</div>
-    <small>已使用 ${systems.length} / 8 个位置。批量导入按文件新增体系，支持 XYZ、SMILES、PDB、CIF 和 POSCAR。导入后逐项检查角色、电荷和自旋，未知可留空。</small>
+    <small>已使用 ${systems.length} / 8 个位置。批量导入按文件新增体系，支持 XYZ、SMILES、PDB、CIF 和 POSCAR。MOL / SDF 请单独选一份文件。导入后逐项检查角色、电荷和自旋，未知可留空。</small>
     <div class="row end">${btn('add','添加空白体系','plus','outline',full?'disabled':'')}${btn('batch','批量导入','upload','primary',full?'disabled':'')}</div>
   </div>`
 }
@@ -129,7 +129,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
       <div class="editor">
         <div class="editor-bar row between">
           <label>${icon('file',16)}<select aria-label="结构格式" data-system="format">${opts(formats,format)}</select>${icon('down',14)}</label>
-          <div class="row">${btn('structureFile','导入文件','upload','text muted')}${tool('editText','展开编辑','expand')}</div>
+          <div class="row">${btn('molfileOpen','MOL / SDF','','text','aria-label="导入三维结构 MOL / SDF"')}${btn('structureFile','导入文件','upload','text muted')}${tool('editText','展开编辑','expand')}</div>
         </div>
         <textarea class="structure ${format==='description'?'description':''}" data-system="text" spellcheck="false" maxlength="4000000" wrap="${['description','smiles'].includes(format)?'soft':'off'}" aria-label="结构或体系描述" placeholder="${esc(examples[format])}">${esc(s.text)}</textarea>
       </div>

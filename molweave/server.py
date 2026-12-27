@@ -38,6 +38,7 @@ from . import (
     library,
     literature,
     lithium,
+    molfile_import,
     neighbors,
     questions,
     reading,
@@ -181,6 +182,17 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
+        if req.url.path in molfile_import.ROUTES:
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, molfile_import.INVALID)
+            if int(length) > molfile_import.MAX_REQUEST:
+                return error(413, molfile_import.LIMIT)
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
         if req.url.path.endswith(citing_works.ACTIONS):
@@ -410,6 +422,8 @@ def create_app(home=None):
         )
 
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+    molfile_import.register(app, error)
 
     @app.get("/api/terms")
     def public_vocabulary():
