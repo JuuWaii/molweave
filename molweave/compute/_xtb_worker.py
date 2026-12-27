@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import os
 import sys
 from contextlib import nullcontext
@@ -22,7 +23,37 @@ def calculate():
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
     digest = hashlib.sha256(payload).hexdigest()
-    if "frame_index" in job:
+    if job.get("batch_source") == "torsion" or "torsion_position" in job:
+        # This is a distinct fixed 12-point protocol. Generic batches remain bounded at 8.
+        index = job["torsion_position"]
+        if (
+            job.get("batch_source") != "torsion"
+            or job["schema"] != "molweave.xtb-torsion.v1"
+            or "frame_index" in job
+            or type(index) is not int
+            or not 1 <= index <= 12
+            or type(job["target_deg"]) is not int
+            or job["target_deg"] != -180 + 30 * (index - 1)
+            or type(job["actual_deg"]) is not float
+            or not -180 <= job["actual_deg"] <= 180
+            or abs(math.remainder(job["actual_deg"] - job["target_deg"], 360)) > 1e-7
+            or job["angle_unit"] != "degree"
+            or job["threads"] != 1
+            or job["max_seconds"] != 60
+            or job["batch_max_seconds"] != 300
+            or job["charge"] != 0
+            or job["max_iter"] != 250
+            or job["fragments"] != []
+            or not 4 <= len(job["numbers"]) <= 24
+            or any(type(z) is not int for z in job["numbers"])
+            or not {1, 6} <= set(job["numbers"]) <= {1, 6, 7, 8, 9}
+            or len(job["numbers"]) - job["numbers"].count(1) > 12
+            or sum(job["numbers"]) > 80
+            or sum(job["numbers"]) % 2
+        ):
+            raise SystemExit("INVALID_XTB_JOB")
+        print(f"torsion_point={index} input_sha256={digest}", flush=True)
+    elif "frame_index" in job:
         index = job["frame_index"]
         if type(index) is not int or not 1 <= index <= 8:
             raise SystemExit("INVALID_XTB_JOB")
@@ -87,6 +118,8 @@ def calculate():
     with Path("done.json").open("xb") as stream:
         stream.write(data)
     print(f"GFN2-xTB energy (Eh) = {output['energy_eh']:.16g}", flush=True)
+    if job.get("batch_source") == "torsion":
+        print(f"torsion_result_sha256={hashlib.sha256(data).hexdigest()}", flush=True)
 
 
 if __name__ == "__main__":

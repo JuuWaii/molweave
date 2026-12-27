@@ -18,6 +18,8 @@ from ._li_pbe0 import li_cp_input, li_pbe0_input, verify_li_pbe0
 from ._optimize import run_xtb_relaxation, verify_xtb_relaxation
 from ._process import capabilities
 from ._run import run_calculation, run_xtb_batch, verify_xtb_frames, write_xtb_inputs, xtb_input
+from ._torsion import torsion_frames, torsion_options
+from ._torsion_point import run_torsion_point, verify_torsion_point
 
 XTB_MASSES_AMU = MappingProxyType(MASS)
 
@@ -32,14 +34,18 @@ __all__ = [
     "parse_gaussian_log",
     "run_calculation",
     "run_conformer_pbe0",
+    "run_torsion_point",
     "run_xtb_alpb",
     "run_xtb_batch",
     "run_xtb_frequencies",
     "run_xtb_relaxation",
+    "torsion_frames",
+    "torsion_options",
     "verify_conformer_pbe0",
     "verify_density_difference",
     "verify_gaussian_conformers",
     "verify_li_pbe0",
+    "verify_torsion_point",
     "verify_xtb_alpb",
     "verify_xtb_distance",
     "verify_xtb_frames",

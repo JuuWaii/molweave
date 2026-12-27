@@ -8,6 +8,10 @@
 - `run_xtb_alpb(project, plan, out_dir, *, timeout=600)` 在单独预览和授权后运行配对，返回 files、results、warnings。results 固定按气相、ALPB 排列。各自的 status 反映成功或失败。
 - `verify_xtb_alpb(project, plan, *, results, jobs, logs, raw_outputs)` 仅离线复核完整成功配对。通过时返回 None，不通过时抛出 ValueError。
 - `run_xtb_batch(project, plan, out_dir, *, frames, timeout=600, scan=None)` 对已预览并获本批授权的几何逐帧执行 GFN2-xTB。返回 files、results、warnings。每个结果的 frame_index 从 1 开始，按本批输入次序排列。仅刚性两片段距离序列传入 scan。
+- `torsion_options(project, plan, source)` 列出单个已核验 RDKit 代表的候选重原子序列、原始角度、固定侧和转动侧。无候选时返回空列表。
+- `torsion_frames(project, plan, source, atoms)` 生成全部 12 个刚性扭转点。每点含位置、目标角、实测角、XYZ 原文与摘要、固定输入 JSON 文本。两项预览接口均不需要安装 tblite。
+- `run_torsion_point(project, plan, source, atoms, position, *, timeout=60, cancelled=None)` 对本批授权的一个角度做隔离单点。成功返回 `result.json` 和 `output.log` 两项 bytes，失败、超时或取消抛 RuntimeError。
+- `verify_torsion_point(project, plan, source, atoms, position, files)` 从原代表重建输入并对照原始单点结果和日志。离线返回 status、energy_eh、xtb_version、message。输入或证据不符抛 ValueError。
 - `verify_xtb_distance(project, plan, *, frames, scan, results, jobs, logs, raw_outputs)` 离线重建距离序列，逐帧复核成功批次，不启动计算。通过时返回 None，缺失、不完整或记录不一致时抛出 ValueError。
 - `run_xtb_relaxation(project, plan, out_dir, *, xyz, max_steps=80, max_evaluations=161, timeout=600, precision="standard")` 对另行确认的一个起点做气相局部松弛。返回 files、warnings 和仅含一条完整轨迹记录的 results。
 - `run_xtb_frequencies(project, plan, out_dir, *, xyz, max_evaluations, timeout=600)` 对已核验的松弛末态做双步长数值谐振分析，返回 files、warnings 和含一条完整记录的 results。需单独预览与授权。
@@ -95,6 +99,17 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 2. 明确授权后将原项目、子计划和规范 `frames` 传给 `run_xtb_batch`。执行前重新核对全批电子态、元素顺序、非周期边界与接触距离。各帧串行启动独立进程，使用不同临时目录，重复坐标也逐一计算。整批共用 1–600 秒时限。
 3. 每帧文件前缀为 `s1-xtb-f01` 至 `s1-xtb-f08`。按帧保存 XYZ、上述单点产物和可用诊断。输入 `-job.json` 包含帧序号与规范 XYZ 的 SHA-256，日志和原始数值均记录该 JSON 的 SHA-256。单独复算时将该帧的输入复制为新空目录内的 `job.json`，按单点配置在该目录运行独立解释器 `-I -B -u` 加可信 `_xtb_worker.py` 的绝对路径，核对标准输出及 `done.json`。
 4. 将整批 results 和来源序号传给 `ensemble.compare_xtb`。超时、启动失败、未收敛或摘要不符的帧标为 failed，未启动的帧保留输入及原因。任何一帧失败都不产生全批最低帧、排序或相对能。
+
+### 从一个 RDKit 代表做刚性扭转扫描
+
+在现有 `rdkit-conformers` 项目选择同一次已完成筛查的一个代表。工作台核对原始 XYZ、SDF、图、采样结果、审计和代表编号。传给四个接口的 `source` 与下文固定几何复算的单帧字典相同，`position=1`，保留原 `rank` 和 `rdkit_id`。独立参数 `position` 表示扫描点号 1–12。沿用气相中性单重态有机单分子界限，须有 C 和 H，仅另允许 N、O、F，完整显氢，至多 24 个原子、12 个重原子和 80 个电子。
+
+1. 在原键图中选有方向的 A–B–C–D 四个不同重原子，编号从 1 起。B < C，中心为非环、非芳香、非共轭的明确单键。两端限 sp² 或 sp³，至少一端为 sp³。切断该边须恰好分为两个互不相交的连通组。枚举 B 和 C 另一侧的全部重原子端点，排除任一端夹角正弦不大于 0.1 的近共线组合。候选按 B、C、A、D 排序，不重复反向。
+2. 固定 B 侧，保持 B、C 坐标不动。以 B→C 为正轴，根据工作台的有符号二面角计算角差，用 Rodrigues 公式转动 C 侧所有其余原子（含氢）。每点独立从同一代表出发。目标角为 −180° 至 +150°，步长 30°，+180° 与 −180° 等价。换端点会改变角度的参照方向。
+3. 用十位小数 Å 的输出坐标复量。按 360° 周期比较，容差为 10⁻⁷°，接缝统一显示 −180°。检查立体化学、每侧片内及至轴端的距离（误差上限 2×10⁻¹⁰ Å）。跨侧非键合原子间距须至少为 1.00 Å 和两原子共价半径之和的 1.15 倍中的较大者。该保守预检只排除明显冲突。任一点不合格即报告点号、角度和原因，整批无法开始。
+4. 用户另行确认后，工作台按顺序逐点调用现有 tblite 0.8.0 引擎。单线程，每点最多 60 秒，整批最多 300 秒。独立的 `torsion_position` 仅用于这 12 个固定点，原多帧 `frame_index` 上限仍为 8。每点 `input.json` 绑定原代表、轴、分组、目标和实际角度、位置及 XYZ 摘要。需要在授权环境中单独复算时，把该输入原文复制为新空目录内的 `job.json`，按上节方法调用可信的 `_xtb_worker.py`。核对标准输出、`done.json` 及其 SHA-256。
+
+各点为 GFN2-xTB 气相固定几何单点，未调用 xTB 约束松弛扫描。离线复核对照原始能量、梯度、部分电荷、占据数、逐轮 SCC 日志和摘要。失败、超时或取消即停止，已完成点可核对。仅完整成功时，以选集中未舍入最低总能归零，Eh 差值乘 2625.49964 得到 kJ/mol。折线仅连接采样点。近接触会抬高刚性单点能量，不能据此给出转动势垒、过渡态、平衡结构、自由能或机理结论。
 
 ### 刚性两片段距离序列
 

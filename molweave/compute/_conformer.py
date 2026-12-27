@@ -179,11 +179,11 @@ def _input(project, plan, frame):
     data = worker.job(atoms, bonds, identity)
     conf = _conformers._conformer(np.array([xyz for _, xyz in atoms]))
     _check(_sample.stereo_matches(mol, conf))
-    return worker.encode(data)
+    return mol, data
 
 
-def conformer_pbe0_input(project: dict, plan: dict, frame: dict) -> bytes:
-    """Prepare one frame from the host's audited representative. Never embed or run PySCF."""
+def validated_representative(project: dict, plan: dict, frame: dict):
+    """Recover a checked graph and full-precision sites without sampling or running a solver."""
     try:
         return _input(project, plan, frame)
     except _Unsupported:
@@ -192,6 +192,12 @@ def conformer_pbe0_input(project: dict, plan: dict, frame: dict) -> bytes:
         raise ValueError(
             "请核对已选的 RDKit 来源、采样版本、代表序号、全氢分子图和原始坐标。只支持气相中性单重态。"
         ) from exc
+
+
+def conformer_pbe0_input(project: dict, plan: dict, frame: dict) -> bytes:
+    """Prepare one frame from the host's audited representative. Never embed or run PySCF."""
+    _, data = validated_representative(project, plan, frame)
+    return worker.encode(data)
 
 
 def _numeric(x):
