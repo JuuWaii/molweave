@@ -637,6 +637,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "import-review.js").read_bytes()
             assert script and second.request("/assets/import-review.js") == script
             selection = csl_libraries.import_subset(second)
+        if series >= (0, 42):
+            script = (root / "MolWeave" / "web" / "assets" / "journal-favorites.js").read_bytes()
+            assert script and second.request("/assets/journal-favorites.js") == script
+            favorites = project_guards.check_favorites(second, reading)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -647,6 +651,8 @@ def exercise(root, version, xtb_python):
             assert restored == glyme
             if relax:
                 curation.restored(third, reading, archive_for)
+            if series >= (0, 42):
+                project_guards.check_favorites(third, restored, favorites)
             if frequency:
                 for item in spectra:
                     frequency.restored(third, item, archive_for, lambda **data: recompute(root, **data))

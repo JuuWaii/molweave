@@ -187,10 +187,12 @@ def simulate_access(key):
     assert key in (None, "TEST-OPENALEX-ONLY-0001")
 
 
-def sample_crossref_journals(host, target, deadline):
+def sample_crossref_journals(host, target, deadline, *, extended_journal=False):
     """Fictional responses at the transport boundary. No third-party request."""
     assert host == "api.crossref.org" and "LOCAL-TOPIC" not in target
     assert "TEST-OPENALEX" not in target and time.monotonic() < deadline
+
+    assert extended_journal is (deadline - time.monotonic() > 10)
 
     def row(name, *codes):
         return {
@@ -218,6 +220,12 @@ def sample_crossref_journals(host, target, deadline):
     assert urlsplit(target).path == "/journals" and set(args) == {"query", "rows"}
     assert args["rows"] == ["8"] and len(args["query"]) == 1
     name = args["query"][0]
+    if name == "Synthetic Slow Journal":
+        # Only the dedicated weak-network browser test uses this delayed fixture.
+        time.sleep(min(11, max(0, deadline - time.monotonic())))
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+        name = "Synthetic A & B"
     if name == "有机化学":
         raise _openalex.RateLimited("3600")
     if name == "Synthetic Timeout":
@@ -248,9 +256,12 @@ def sample_crossref_journals(host, target, deadline):
     }
 
 
-def sample_sources(params, *, openalex_api_key=None):
+def sample_sources(params, *, openalex_api_key=None, wait_seconds=10):
     """Synthetic, deliberately ambiguous sources, never look anything up."""
     simulate_access(openalex_api_key)
+    assert wait_seconds in (10, 30)
+    if params["search"] == "Synthetic Weak":
+        assert wait_seconds == 30
     assert set(params) == {"filter", "search", "per_page", "select"}
     assert params["per_page"] == 10 and params["filter"] == "type:journal"
     assert "LOCAL-TOPIC" not in str(params)
@@ -342,7 +353,7 @@ def sample_journal_articles(params):
 
 def sample_search(params, *, openalex_api_key=None):
     simulate_access(openalex_api_key)
-    if os.getenv("MW_WEB_JOURNALS") == "1":
+    if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1":
         assert openalex_api_key is None
         return sample_journal_articles(params)
     if params.get("search") == '"anonymous-test-only"':
@@ -635,7 +646,7 @@ def serve():
             patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_read_json", side_effect=sample_crossref_journals)
-            if os.getenv("MW_WEB_JOURNALS") == "1"
+            if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1"
             else nullcontext(),
             patch.object(journals, "_request_sources", side_effect=sample_sources),
             patch.object(online, "_request_openalex", side_effect=sample_search),

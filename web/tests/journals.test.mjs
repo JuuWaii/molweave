@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { journalName, journalPreview, journalResults, validJournals } from '../assets/journals.js'
+import { saveIssue, validChange, validFavorites } from '../assets/journal-favorites.js'
+import { currentRelease } from '../assets/releases.js'
 import { catalogEntry, crossrefCode } from '../assets/journal-crossref.js'
 import { issnError, journalScope, journalReport } from '../assets/issn.js'
 import { queryDraft, searchOptions, matchesProvider, providers, historyPanel } from '../assets/discovery.js'
@@ -238,4 +240,54 @@ test('a title-only catalog match shows the local ISSN for comparison but never o
   assert.match(html,/1000-324X/)
   assert.doesNotMatch(html,/data-issn="1000-324X"/)
   assert.match(html,/data-issn="2041-1723"/)
+})
+
+test('journal lookup binds the local wait mode and save capability, neither changes the outbound URL',()=>{
+  for(const n of [10,30]) {
+    const view={...fixture(),wait_seconds:n,with_favorites:true}
+    assert.equal(journalPreview(view,name,false,source,[],n),'anonymous')
+    for(const wait_seconds of [n===10?30:10,11,false,String(n),undefined])
+      assert.throws(()=>journalPreview({...view,wait_seconds},name,false,source,[],n))
+    assert.throws(()=>journalPreview({...view,with_favorites:false},name,false,source,[],n))
+    view.queries[0].url+='&wait_seconds='+n
+    assert.throws(()=>journalPreview(view,name,false,source,[],n))
+  }
+  const result={...response,favorites:{result_id:'F'.repeat(32),expires_in:600,
+    options:journal.issns.map(issn=>({row_id:journal.id,issn,reason:''}))}}
+  const check=data=>validJournals(data,name,source,[],true)
+  assert.ok(check(result))
+  for(const edit of [v=>v.options.reverse(),v=>v.result_id='',v=>v.expires_in=601,
+    v=>v.options[0].reason='<script>',v=>v.options[0].row_id='S3',v=>v.options[0].issn=journal.issn_l,
+    v=>v.options[0].reason=false,v=>v.options[0].path='other',v=>v.options.push(v.options[1]),v=>v.options.pop()]){
+    const d=structuredClone(result)
+    edit(d.favorites)
+    assert.equal(check(d),false,String(edit))
+  }
+})
+
+test('saved journal snapshots are bounded, date/version checked and contain no local text or credentials',()=>{
+  const item={issn:code,display_name:name,source:'crossref',saved_on:'2028-02-29',version:'0.42.0',editions:['print','electronic']}
+  const book={revision:'A'.repeat(32),limit:24,items:[item]}
+  assert.ok(validFavorites(book))
+  for(const fields of [{version:'0.41.0'},{version:'0.42.1'},{saved_on:'2026-02-29'},{saved_on:'0000-01-01'},
+    {display_name:'<script>'},{display_name:''},{source:'openalex'},{source:'__proto__'},{source:['crossref']},
+    {issn:'1000324X'},{issn:'0000-0000'},{editions:['print','print']},{editions:['electronic','print']},
+    {editions:['web']},{title:'other'},{api_key:'TEST'},{query:'LOCAL-TOPIC'}])
+    assert.equal(validFavorites({...book,items:[{...item,...fields}]}),false,JSON.stringify(fields))
+  assert.equal(validFavorites({...book,items:[item,item]}),false)
+  assert.equal(validFavorites({...book,limit:25}),false)
+  assert.equal(validFavorites({...book,revision:''}),false)
+  const same={...journal,issn_types:{[code]:item.editions}}
+  assert.equal(saveIssue(book,'crossref',same,code,''),'已存常用')
+  assert.match(saveIssue(book,'openalex',same,code,''),/版别信息不同/)
+  assert.match(saveIssue(book,'openalex',{...journal,display_name:'Different'},code,''),/同号已存/)
+  assert.equal(saveIssue(book,'crossref',same,code,'本页冲突'),'本页冲突')
+  const added={...item,issn:'2041-1723',editions:[],source:'openalex',version:currentRelease}
+  const after={...book,revision:'B'.repeat(32),items:[added,item]}
+  assert.ok(validChange(book,after,added.issn,added))
+  assert.ok(validChange(after,book,added.issn))
+  assert.ok(!validChange(book,after,added.issn,{...added,source:'local'}))
+  assert.ok(!validChange(book,{...after,revision:book.revision},added.issn,added))
+  assert.ok(!validChange(book,{...after,items:[added,{...item,saved_on:'2027-01-01'}]},added.issn,added))
+  assert.ok(!validChange(after,{...book,items:[added]},added.issn))
 })

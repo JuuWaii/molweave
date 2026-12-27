@@ -183,9 +183,18 @@ def preview_journals(name: str) -> dict:
     }
 
 
-def _request_sources(params, *, openalex_api_key=None):
+def _wait_options(wait_seconds):
+    if type(wait_seconds) is not int or wait_seconds not in (10, 30):
+        raise ValueError("本次查刊等待时间仅可选 10 或 30 秒。")
+    return {"extended_journal": True} if wait_seconds == 30 else {}
+
+
+def _request_sources(params, *, openalex_api_key=None, wait_seconds=10):
     target = _PATH + "?" + urlencode(params)
-    return online._read_json(access.HOST, target, monotonic() + 10, **access.options(openalex_api_key))
+    options = _wait_options(wait_seconds)
+    return online._read_json(
+        access.HOST, target, monotonic() + wait_seconds, **options, **access.options(openalex_api_key)
+    )
 
 
 def _aliases(item, warnings):
@@ -266,6 +275,11 @@ def _journal(item, name):
     }
 
 
+def hidden_collision(code):
+    """A duplicate source ID was omitted. Its ISSN still conflicts on this page."""
+    return f"刊号 {code} 也见于标识重复的记录，请重新核对，不可存入常用。"
+
+
 def _project(name, response):
     if not isinstance(response, dict) or response.get("error"):
         raise ValueError
@@ -284,6 +298,7 @@ def _project(name, response):
         warnings.append("仅列出上游首批结果，可改用更完整的刊名后重新预览。")
     candidates = [row for item in raw if (row := _journal(item, name))]
     ids = Counter(r["id"] for r in candidates)
+    withheld = {c for r in candidates if ids[r["id"]] > 1 for c in r["issns"]}
     titles = Counter(journal_key(r["display_name"]) for r in candidates)
     codes = Counter(issn for row in candidates for issn in row["issns"])
     rows = []
@@ -293,17 +308,21 @@ def _project(name, response):
             continue
         if titles[journal_key(row["display_name"])] > 1 or any(codes[c] > 1 for c in row["issns"]):
             row["warnings"].append("本页有相同刊名或刊号的不同来源标识，请先核对版本。")
+        row["warnings"].extend(hidden_collision(c) for c in row["issns"] if c in withheld)
         rows.append(row)
     return _result("openalex", name, total, len(raw), rows, warnings)
 
 
-def lookup_journals(name: str, *, openalex_api_key: str | None = None) -> dict:
+def lookup_journals(name: str, *, openalex_api_key: str | None = None, wait_seconds: int = 10) -> dict:
     """Use only after the caller consumes the single approval for this preview."""
     preview = preview_journals(name)
     access.check_public(preview, openalex_api_key)
     query = preview["queries"][0]
+    options = access.options(openalex_api_key)
+    if _wait_options(wait_seconds):
+        options["wait_seconds"] = wait_seconds
     try:
-        response = _request_sources(query["params"], **access.options(openalex_api_key))
+        response = _request_sources(query["params"], **options)
         if access.reflected(response, openalex_api_key):
             raise access.UnsafeResponse
         result = _project(preview["name"], response)

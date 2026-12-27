@@ -275,12 +275,20 @@ def _json_request(source, params, *, openalex_api_key=None):
     return _read_json(host, target, monotonic() + 10)
 
 
-def _read_json(host, target, deadline, *, openalex_api_key=None):
+def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journal=False):
+    # A longer socket timeout is opt-in only for the two journal directories.
+    # It never becomes part of the public request or a provider-wide default.
+    directory = (host == access.HOST and target.startswith("/sources?")) or (
+        host == "api.crossref.org" and target.startswith(("/journals?", "/journals/"))
+    )
+    if extended_journal and not directory:
+        raise ValueError("延长等待仅适用于单次查刊。")
+
     def remaining():
         seconds = deadline - monotonic()
         if seconds <= 0:
             raise TimeoutError
-        return min(8, seconds)
+        return min(30 if extended_journal else 8, seconds)
 
     auth = access.headers(host, target, openalex_api_key)
     with access.connection(HTTPSConnection(host, timeout=remaining()), openalex_api_key) as conn:
@@ -304,6 +312,8 @@ def _read_json(host, target, deadline, *, openalex_api_key=None):
                 conn.sock.settimeout(timeout)
             block = response.read1(min(65536, _MAX_RESPONSE + 1 - len(buffer)))
             if not block:
+                if directory:
+                    remaining()
                 return access.decode(buffer, openalex_api_key)
             buffer.extend(block)
         raise ValueError("响应超过限制")

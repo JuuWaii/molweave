@@ -1,6 +1,6 @@
 # 文献、分区与引用
 
-适配 MolWeave v0.41.0，兼容 0.1–0.40.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
+适配 MolWeave v0.42.0，兼容 0.1–0.41.0 项目。使用 Python 3.11 标准库。打包保留 `catalog.json`、`molweave.cnjournals`、`molweave.bibliography` 和 `molweave.curation`，无需附带原文或用户分区表。
 
 ## 先读哪几篇
 
@@ -29,11 +29,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.41.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.42.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.41.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.42.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.41.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.42.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -100,6 +100,8 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 0.40.0 另提供 `crossref_journals.preview_crossref_journals(name)`。预览只在本机生成，`local_suggestion` 只供手动重填。经工作台单独确认后才可调用 `crossref_journals.lookup_crossref_journals(name)`，匿名访问一次 [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。刊名查 `/journals` 首批最多 8 项，单个 ISSN 直接查 `/journals/{ISSN}`。后者必须在同一响应的 `ISSN` 列表中找到该号。仅以 `issn-type` 标注已核刊号的印刷版或网络版。检查 `catalog_matches` 内的标题和刊号依据以及冲突提示。无结果、限流或近似匹配时，不自动换源或追加查询。
 
+0.42.0 起，上述两个联网查刊函数接受仅限关键字的 `wait_seconds=10` 或 `30`。更长的连接与读取等待只供本次查刊，期限内不重试、不换源。服务端绑定预览，不能把时限传入文章检索。常用刊号按源码中的 `contract.md` 由服务根据已核对的结果生成，本模块不写常用列表。共享刊号与本机目录冲突会提示复核。保存的历史快照不给论文或期刊授予任何证据。
+
 ## 按单个 ISSN 限定期刊
 
 1. 在通用 Crossref、DOAJ、OpenAlex 中选一个或多个来源。填写一个刊号和公开主题词，可查目录外中外期刊。预览时省略 `terms` 会建议主题词，确认前可修改。国内目录入口仍按原有刊名、别名和刊号操作，不与本字段混用。混选不兼容来源时请主动重选。
@@ -138,7 +140,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 ## 离线复用多篇追溯清单
 
-浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0 与 0.41.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
+浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0 与 0.42.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
 
 ## 谁引用了它
 
@@ -151,7 +153,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 **如何读统计**　总数来自当次过滤条件下的 `meta.count`，未知时留空。本页可补录、待核、跳过三项之和等于本页实际返回条数。缺 DOI、短缺或异常的参考列表、日期精度不足等会列为待核。1 月 1 日可能只表示年份，只有覆盖整年时才允许带入。原工作本身、已识别的撤稿或提醒、越界日期、类型不符及未列原工作 ID 的非空完整列表会跳过。同页重复项只计首次，同一 DOI 或工作 ID 对应矛盾记录时整组排除。跨页可能重复、漏项或变化。空页不能证明没有论文引用它。
 
-**分享和重开**　单页 JSON 含来源、条件、查询时间、原工作 DOI 与 ID、页内序号、题名和刊名短提示、日期、类型、状态及选择，不含摘要、作者列表、完整参考列表、凭据或项目资料。只打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0 或 0.41.0 下载的真实清单（最多 128 KiB）。本机核对摘要和字段只能检查结构一致性，不能认证来源或证明原文真实。详见 [OpenAlex 查询示例](https://help.openalex.org/how-to/api-recipes/)。
+**分享和重开**　单页 JSON 含来源、条件、查询时间、原工作 DOI 与 ID、页内序号、题名和刊名短提示、日期、类型、状态及选择，不含摘要、作者列表、完整参考列表、凭据或项目资料。只打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0 或 0.42.0 下载的真实清单（最多 128 KiB）。本机核对摘要和字段只能检查结构一致性，不能认证来源或证明原文真实。详见 [OpenAlex 查询示例](https://help.openalex.org/how-to/api-recipes/)。
 
 ## 从一篇论文追溯它引用的文献
 

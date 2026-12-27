@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import cnjournals, retrieval, workflow
 from .assistant._protocol import decode
+from .journal_favorites import Add, Favorites, ListFavorites, Remove
 from .literature import _openalex, crossref_journals, journals
 from .literature.journal import journal_code
 from .models import OpenAlexChoice, Payload, PlanChoice, SearchConfirmation
@@ -20,13 +21,16 @@ from .storage import Conflict, Forbidden
 
 KIND = "journals"
 CROSSREF = "crossref-journals"
-LOCAL, PREVIEW, LOOKUP, CROSSREF_PREVIEW, CROSSREF_LOOKUP, CANCEL = ACTIONS = (
+LOCAL, PREVIEW, LOOKUP, CROSSREF_PREVIEW, CROSSREF_LOOKUP, CANCEL, LIST, SAVE, REMOVE = ACTIONS = (
     "/journals/local",
     "/journals/preview",
     "/journals/lookup",
     "/journals/crossref/preview",
     "/journals/crossref/lookup",
     "/journals/cancel",
+    "/journals/favorites/list",
+    "/journals/favorites/add",
+    "/journals/favorites/remove",
 )
 MAX_BYTES = 4096
 INVALID = "请只填写公开刊名（最多 120 字）或单个有效 ISSN，不要粘贴链接、课题、联系方式或密钥。"
@@ -42,6 +46,7 @@ _FIELDS = (
 
 class Name(PlanChoice):
     name: str = Field(max_length=120)
+    with_favorites: bool = False
 
     @field_validator("name")
     @classmethod
@@ -51,7 +56,22 @@ class Name(PlanChoice):
         return value.strip()
 
 
-class Query(Name, OpenAlexChoice):
+class DirectoryQuery(Name):
+    wait_seconds: int = 10
+
+    @field_validator("wait_seconds")
+    @classmethod
+    def wait(cls, value):
+        journals._wait_options(value)
+        return value
+
+    def describe(self, view):
+        if not self.with_favorites and self.wait_seconds == 10:
+            return view
+        return {**view, "with_favorites": self.with_favorites, "wait_seconds": self.wait_seconds}
+
+
+class Query(DirectoryQuery, OpenAlexChoice):
     pass
 
 
@@ -62,7 +82,7 @@ class Confirm(Query, SearchConfirmation):
     preview_id: _Ticket
 
 
-class CrossrefQuery(Name):
+class CrossrefQuery(DirectoryQuery):
     """Separate from OpenAlexChoice. No credential fields, even empty or false."""
 
 
@@ -222,6 +242,8 @@ def _parse(body, model, previews):
         raw = decode(body.decode("utf-8"))
         return model.model_validate(raw)
     except (ValueError, TypeError, RecursionError, OverflowError):
+        if model in (ListFavorites, Add, Remove):
+            raise ValueError("请刷新常用期刊，并仅选择本次查刊结果或列表中的具体刊号。") from None
         if model in _CONFIRMATIONS and isinstance(raw, dict) and isinstance(raw.get("preview_id"), str):
             previews.discard(raw["preview_id"])
         raise ValueError(INVALID) from None
@@ -250,7 +272,7 @@ def preview(query):
         or view["queries"] != [request]
     ):
         raise Conflict("查刊条件或请求目的地不符，请重新预览。")
-    return retrieval.preview(view, query.use_openalex_key)
+    return query.describe(retrieval.preview(view, query.use_openalex_key))
 
 
 def _crossref_preview(query):
@@ -283,21 +305,21 @@ def _crossref_preview(query):
         or view["local_suggestion"] != suggestion
     ):
         raise Conflict("Crossref 查刊条件或目的地不符，请重新预览。")
-    return view
+    return query.describe(view)
 
 
-def _crossref_lookup(name):
+def _crossref_lookup(name, options):
     try:
-        return _checked(crossref_journals.lookup_crossref_journals(name), name, "crossref")
+        return _checked(crossref_journals.lookup_crossref_journals(name, **options), name, "crossref")
     except journals.JournalUnavailable as exc:
         raise RuntimeError(str(exc)) from None
     except Exception:  # noqa: BLE001 - never reflect the remote body or validation details
         raise RuntimeError(_CROSSREF_ERROR) from None
 
 
-def _lookup(name, key):
+def _lookup(name, key, options):
     try:
-        raw = journals.lookup_journals(name, **_openalex.options(key))
+        raw = journals.lookup_journals(name, **_openalex.options(key), **options)
         result = _checked(raw, name, "openalex")
         _openalex.check_public(result, key)
         return result
@@ -308,63 +330,89 @@ def _lookup(name, key):
         raise RuntimeError(_UNAVAILABLE) from None
 
 
+def _local(query):
+    try:
+        items = journals.local_journals(query.name)
+    except ValueError:
+        if re.fullmatch(r"(?:[ep]?issn[ :]*)?[0-9X -]+", query.name, re.IGNORECASE | re.ASCII):
+            raise ValueError("请核对单个 ISSN 的 8 位字符和校验位，末位可以是 X。") from None
+        raise ValueError(INVALID) from None
+    try:
+        return _checked(items, query.name, "local")
+    except ValueError:
+        raise RuntimeError("本机目录核对失败，请检查安装文件。") from None
+
+
+def _approve(project, query, previews):
+    crossref = isinstance(query, CrossrefConfirm)
+    if not query.consent:
+        source = "Crossref" if crossref else "OpenAlex"
+        raise Forbidden(f"请先核对查刊条件并确认仅本次查询 {source} 期刊目录。")
+    view = _crossref_preview(query) if crossref else preview(query)
+    previews.consume(CROSSREF if crossref else KIND, project, view, query.preview_id)
+    if crossref:
+        return None
+    if query.openalex_api_key is not None and not query.use_openalex_key:
+        raise ValueError("匿名查刊不接收密钥，请重新预览。")
+    return retrieval.credential(query, view)
+
+
 def register(app, route, store, jobs, previews):
+    favorites = Favorites(store.root)
+
+    def publish(project, query, result):
+        return favorites.offer(project, result) if query.with_favorites else result
+
     def respond(pid, query):
-        if isinstance(query, Cancel):
-            # Revocation is atomic in Previews. It cannot block the next editor
-            # preview, cancel a later ticket or interrupt a submitted HTTP request.
-            workflow.same_plan(store.load(pid), query)
-            previews.revoke(query.preview_id, scope=(KIND, pid))
-            return {"cancelled": True}
-        # Only the request that holds this project lock may retire the ticket.
-        # A concurrent double-click must not invalidate the first confirmation.
-        with jobs.writing(pid) as project:
-            try:
-                return dispatch(pid, project, query)
-            finally:
-                if isinstance(query, _CONFIRMATIONS):
-                    previews.discard(query.preview_id)
-
-    def dispatch(pid, project, query):
-        workflow.same_plan(project, query)
         scope = (KIND, pid)
-        crossref = isinstance(query, CrossrefQuery)
-        kind = CROSSREF if crossref else KIND
-        describe = _crossref_preview if crossref else preview
-        if not isinstance(query, _CONFIRMATIONS):
-            previews.discard_scope(scope)
-            if not isinstance(query, (Query, CrossrefQuery)):
-                try:
-                    items = journals.local_journals(query.name)
-                except ValueError:
-                    if re.fullmatch(
-                        r"(?:[ep]?issn[ :]*)?[0-9X -]+", query.name, re.IGNORECASE | re.ASCII
-                    ):
-                        raise ValueError(
-                            "请核对单个 ISSN 的 8 位字符和校验位，末位可以是 X。"
-                        ) from None
-                    raise ValueError(INVALID) from None
-                try:
-                    return _checked(items, query.name, "local")
-                except ValueError:
-                    raise RuntimeError("本机目录核对失败，请检查安装文件。") from None
-            ticket = previews.issue(kind, project, describe(query), scope=scope)
-            return {**ticket, "expires_in": previews.TTL}
+        if isinstance(query, Cancel):
+            # Revoke only an unused ticket. A submitted request cannot be recalled.
+            workflow.same_plan(store.load(pid), query)
+            previews.revoke(query.preview_id, scope=scope)
+            return {"cancelled": True}
+        if type(query) is ListFavorites:
+            project = store.load(pid)
+            workflow.same_plan(project, query)
+            return favorites.handle(project, query)
+        with jobs.writing(pid) as project:
+            if isinstance(query, ListFavorites):
+                workflow.same_plan(project, query)
+                return favorites.handle(project, query)
+            if not isinstance(query, _CONFIRMATIONS):
+                workflow.same_plan(project, query)
+                previews.discard_scope(scope)
+                favorites.invalidate(pid)
+                if not isinstance(query, DirectoryQuery):
+                    return publish(project, query, _local(query))
+                crossref = isinstance(query, CrossrefQuery)
+                view = _crossref_preview(query) if crossref else preview(query)
+                ticket = previews.issue(CROSSREF if crossref else KIND, project, view, scope=scope)
+                return {**ticket, "expires_in": previews.TTL}
 
-        if not query.consent:
-            source = "Crossref" if crossref else "OpenAlex"
-            raise Forbidden(f"请先核对查刊条件并确认仅本次查询 {source} 期刊目录。")
-        view = describe(query)
-        previews.consume(kind, project, view, query.preview_id)
-        if crossref:
-            result = _crossref_lookup(query.name)
-        else:
-            if query.openalex_api_key is not None and not query.use_openalex_key:
-                raise ValueError("匿名查刊不接收密钥，请重新预览。")
-            result = _lookup(query.name, retrieval.credential(query, view))
-        if store.load(pid) != project:
-            raise Conflict("项目已变化，请回到当前方案重新查刊。")
-        return result
+            # A double-click that did not claim the project cannot retire the ticket.
+            try:
+                workflow.same_plan(project, query)
+                key = _approve(project, query, previews)
+            finally:
+                previews.discard(query.preview_id)
+            # Only a private digest of this in-flight lookup remains. A newer
+            # preview or local search supersedes it without blocking on the socket.
+            pending = previews.issue("journal-result", project, {}, scope=scope)["preview_id"]
+
+        try:
+            options = {"wait_seconds": 30} if query.wait_seconds == 30 else {}
+            result = (
+                _crossref_lookup(query.name, options)
+                if isinstance(query, CrossrefConfirm)
+                else _lookup(query.name, key, options)
+            )
+            with jobs.writing(pid) as current:
+                if current != project:
+                    raise Conflict("项目已变化，请回到当前方案重新查刊。")
+                previews.consume("journal-result", current, {}, pending)
+                return publish(current, query, result)
+        finally:
+            previews.discard(pending)
 
     def endpoint(model):
         async def post(pid: str, request: Request):
@@ -374,6 +422,8 @@ def register(app, route, store, jobs, previews):
         return post
 
     for suffix, model in zip(
-        ACTIONS, (Name, Query, Confirm, CrossrefQuery, CrossrefConfirm, Cancel), strict=True
+        ACTIONS,
+        (Name, Query, Confirm, CrossrefQuery, CrossrefConfirm, Cancel, ListFavorites, Add, Remove),
+        strict=True,
     ):
         app.post(route + suffix)(endpoint(model))

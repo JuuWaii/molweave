@@ -167,7 +167,13 @@ def load(wire, body, name=NAME):
 
 def test_no_implicit_credential_or_cross_provider_options(wire):
     for func in (cj.preview_crossref_journals, cj.lookup_crossref_journals, cj.local_suggestion):
-        assert list(signature(func).parameters) == ["name"]
+        params = signature(func).parameters
+        if func is cj.lookup_crossref_journals:
+            assert list(params) == ["name", "wait_seconds"]
+            wait = params["wait_seconds"]
+            assert wait.kind == wait.KEYWORD_ONLY and wait.default == 10
+        else:
+            assert list(params) == ["name"]
         for field in (
             "openalex_api_key",
             "use_openalex_key",

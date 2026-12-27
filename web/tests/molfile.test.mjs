@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { currentRelease } from '../assets/releases.js'
 import { createHash } from 'node:crypto'
 import { draftFrom, inputView } from '../assets/model.js'
 import { molfileError, molfileKind, readMolfile, molfileTarget,
@@ -15,7 +16,7 @@ const source=await readMolfile(file('example.sdf','bad\r\n$$$$\r\na\n$$$$\n'),'s
 const header={kind:'sdf',file_sha256:source.file_sha256,file_bytes:source.file_bytes,
   record_count:2,method:'molweave-ctab-xyz-v1',rdkit_version:'2026.03.3'}
 const view={...header,records:[bad,good],preview_id:'_'.repeat(32),valid_count:1,expires_in:600}
-const selection={xyz,receipt:{...header,record:good,software:'MolWeave',version:'0.41.0',
+const selection={xyz,receipt:{...header,record:good,software:'MolWeave',version:currentRelease,
   source:'https://github.com/JuuWaii/molweave',units:'angstrom'}}
 
 test('MOL and SDF use an explicit monosystem picker and never become a stored project format',()=>{

@@ -288,14 +288,15 @@ def _project(text, code, response):
     return {**result, "local_suggestion": suggestion}
 
 
-def lookup_crossref_journals(name: str) -> dict:
+def lookup_crossref_journals(name: str, *, wait_seconds: int = 10) -> dict:
     """Call only after the service consumes the corresponding Crossref-only preview."""
     text, code = _input(name)
     _, _, target = _target(text, code)
-    deadline = monotonic() + 10
+    options = journals._wait_options(wait_seconds)
+    deadline = monotonic() + wait_seconds
     try:
         with online.crossref_slot(deadline, single=bool(code)):
-            response = online._read_json(_HOST, target, deadline)
+            response = online._read_json(_HOST, target, deadline, **options)
         return _project(text, code, response)
     except _IdentifierMismatch:
         raise JournalUnavailable(_MISMATCH) from None

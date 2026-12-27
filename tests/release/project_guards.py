@@ -301,6 +301,47 @@ def check_issn(client, original):
     )
 
 
+def check_favorites(client, original, previous=None):
+    """Save one directory record in an isolated QA home, then reopen in a different project."""
+    path = "/api/projects/" + original["id"]
+    base = path + "/journals/"
+    request = client.request
+    plan = {"plan_id": original["selected_plan_id"]}
+    shelf = base + "favorites/"
+    book = request(shelf + "list", plan)
+    code = "1000-3290"
+    if previous is not None:
+        assert book["items"] == previous["items"] and book["revision"] != previous["revision"]
+        remove = dict(plan, issn=code, revision=book["revision"])
+        request(shelf + "remove", dict(remove, revision=previous["revision"]), expected=409)
+        assert not request(shelf + "remove", remove)["items"]
+        assert request(path) == original
+        print("Offline journal shortcut restored in a second project, stale write rejected, removed")
+        return None
+
+    assert not book["items"] and book["limit"] == 24
+    args = dict(plan, name=code, with_favorites=True)
+    view = request(base + "crossref/preview", dict(args, wait_seconds=30))
+    assert view["wait_seconds"] == 30 and view["with_favorites"] is True
+    assert view["queries"][0]["url"] == "https://api.crossref.org/journals/" + code
+    request(
+        base + "crossref/lookup",
+        dict(args, wait_seconds=30, preview_id=view["preview_id"], consent=False),
+        expected=403,
+    )
+    offer = request(base + "local", args)["favorites"]
+    assert {"row_id": code, "issn": code, "reason": ""} in offer["options"]
+    assert request(shelf + "list", plan) == book
+    add = dict(plan, revision=book["revision"], result_id=offer["result_id"], row_id=code, issn=code)
+    saved = request(shelf + "add", add)
+    (row,) = saved["items"]
+    assert row["issn"] == code and row["source"] == "local" and row["display_name"] == "物理学报"
+    assert row["version"] == client.state["version"] and not row["editions"]
+    request(shelf + "add", add, expected=409)
+    assert request(path) == original
+    return saved
+
+
 def check_journal_url(query, number):
     url = urlsplit(query["url"])
     assert url.scheme == "https"

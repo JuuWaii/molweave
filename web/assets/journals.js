@@ -2,6 +2,7 @@
 // project text or previous credentials enter the journal lookup request.
 import { $, btn, esc } from './ui.js'
 import { catalogEntry, crossrefCode, crossrefRequest, crossrefRows, edition, journalEvidence, validSuggestion } from './journal-crossref.js'
+import { favorites, favoritesHTML, validFavoriteOptions } from './journal-favorites.js'
 import { normalizeISSN } from './issn.js'
 import { alexMode, alexOption, alexPanel, alexConsent, clearAlex, consumeAlex, sendOnce, localRetry } from './openalex.js'
 
@@ -28,9 +29,13 @@ export function journalName(raw,online=false) {
     throw Error('OpenAlex 查刊需要中英文刊名。可用单个 ISSN 查本机目录或预览 Crossref。')
   return name
 }
-export function journalPreview(view,name,use,source='openalex',catalog=[]) {
+export function journalPreview(view,name,use,source='openalex',catalog=[],seconds) {
   const cross=source==='crossref'
   const options=cross?['local_suggestion']:['openalex_sources','use_openalex_key']
+  if(seconds!==undefined) {
+    if(![10,30].includes(seconds)||view?.wait_seconds!==seconds||view.with_favorites!==true) throw Error(mismatch)
+    options.push('wait_seconds','with_favorites')
+  }
   const q=view?.queries?.[0]
   const params={filter:'type:journal',search:name,per_page:10,select:fields}
   if(!exact(view,['kind','name','sources','queries','warnings','preview_id','expires_in',...options])||
@@ -56,9 +61,10 @@ function validRow(j,local,cross) {
     (local?j.issns.includes(j.id)&&j.issn_l==='':j.issn_l===''||serial(j.issn_l))&&
     label(j.publisher)&&text(j.country_code,2)&&/^(?:[A-Z]{2})?$/.test(j.country_code)&&[null,true,false].includes(j.is_oa)&&notes(j.warnings)
 }
-export function validJournals(data,name,source,catalog=[]) {
+export function validJournals(data,name,source,catalog=[],withFavorites=false) {
   const local=source==='local',cross=source==='crossref'
   const extra=cross?['local_suggestion']:[]
+  if(withFavorites) extra.push('favorites')
   return (local||(cross||source==='openalex')&&Boolean(name))&&
     Boolean(exact(data,['kind','source','name','total','received','skipped','rows','warnings',...extra]))&&
     data.kind==='journals'&&data.source===source&&data.name===name&&notes(data.warnings)&&
@@ -66,14 +72,12 @@ export function validJournals(data,name,source,catalog=[]) {
     (data.total===null&&!local||int(data.total)&&data.total>=data.received)&&
     Array.isArray(data.rows)&&data.rows.length+data.skipped===data.received&&
     data.rows.every(j=>validRow(j,local,cross))&&unique(data.rows.map(j=>j.id))&&
-    (!cross||crossrefRows(data,catalog))
+    (!cross||crossrefRows(data,catalog))&&(!withFavorites||validFavoriteOptions(data))
 }
 
 const notesHTML=items=>items.map(note=>`<small>${esc(note)}</small>`).join('')
-const form=()=>`<div class="row between wrap">
-    <label for="journal-name">中英文刊名、别名或 ISSN</label>
-    ${btn('journalsClose','收起','close','text')}
-  </div>
+const form=()=>`${favoritesHTML()}
+  <label for="journal-name">中英文刊名、别名或 ISSN</label>
   <input id="journal-name" type="text" spellcheck="false" autocomplete="off" aria-describedby="journals-note"
     placeholder="如 物理学报 或 Acta Physica Sinica">
   <small id="journals-note">回车查本机目录，留空浏览 64 刊。仅填公开信息。Crossref 可查刊名或单个 ISSN，OpenAlex 只查刊名。联网前需确认。</small>
@@ -82,6 +86,12 @@ const form=()=>`<div class="row between wrap">
     ${btn('journalsCrossref','预览 Crossref','eye','outline')}
     ${btn('journalsPreview','预览 OpenAlex','eye','outline')}
   </div>
+  <label class="jf-wait">本次联网查刊
+    <select id="journal-wait" autocomplete="off" aria-label="本次联网查刊等待时限">
+      <option value="10" selected>通常 · 10 秒</option><option value="30">弱网 · 30 秒</option>
+    </select>
+    <small>预览前选择，不影响查文章</small>
+  </label>
   <div id="journals-status" role="status" tabindex="-1"></div>
   ${btn('journalsStop','取消等待','','outline','hidden')}
   <div id="journals-suggestions"></div>
@@ -94,8 +104,10 @@ function confirmHTML(v,mode) {
     <div class="request-preview" tabindex="-1">
       <div class="row between wrap"><strong>${sources[source]} · 仅查${what}</strong><span class="badge">本机预览 · 未联网</span></div>
       <p>${code?'ISSN '+code:esc(v.name)}</p>
-      <small>${target}。仅发送此${what}与固定参数，不发送文章检索词或体系。查文章需另行确认。</small>
-      <details><summary>完整请求与说明</summary><code>GET ${esc(v.queries[0].url)}</code>${notesHTML(v.warnings)}</details>
+      <small>${target} · 本次最多 ${v.wait_seconds} 秒。仅发送此${what}与固定参数，不发送文章检索词或体系。查文章需另行确认。</small>
+      <details><summary>完整请求与说明</summary><code>GET ${esc(v.queries[0].url)}</code>
+        <small>单次连接或读取最多 ${v.wait_seconds===30?30:8} 秒，受剩余总时限约束。不会自动重试。</small>
+        ${notesHTML(v.warnings)}</details>
     </div>
     ${alexPanel(mode,[],'journalsMode')}
     <label class="check"><input id="journals-consent" type="checkbox" autocomplete="off" ${mode==='key'?'disabled':''}>
@@ -113,8 +125,9 @@ export function journalResults(d,page,original,partial=false,localTools=()=>'') 
     const meta=[j.publisher,j.country_code&&'地区代码 '+j.country_code,j.is_oa===null?'':j.is_oa?'开放获取':'未标为开放获取'].filter(Boolean)
     const buttons=j.issns.map((id,n)=>{
       const version=cross?edition(j.issn_types[id]):''
-      return btn('journalsPick','带入 '+id+(version?`<small>${version}</small>`:''),'','outline',
+      const pick=btn('journalsPick','带入 '+id+(version?`<small>${version}</small>`:''),'','outline',
         `data-i="${(from+i)*maxCodes+n}" data-issn="${id}" aria-label="带入 ${id} · ${esc(j.display_name)}${version?' · '+version:''} 到文章检索"`)
+      return d.favorites?`<div class="jf-issue">${pick}<span class="jf-save" data-i="${(from+i)*maxCodes+n}"></span></div>`:pick
     })
     return `<li>
       ${cross?journalEvidence(j):`<strong>${esc(j.display_name)}</strong>
@@ -136,7 +149,7 @@ export function journalResults(d,page,original,partial=false,localTools=()=>'') 
     </div>
     ${d.warnings.length?`<details><summary>${d.skipped?'跳过原因与范围':'查刊范围与说明'}</summary>${notesHTML(d.warnings)}</details>`:''}
     ${rows?`<small>${canPick?'核对刊名和版本后，请选择一个 ISSN。':'本页没有可带入的 ISSN。'}${local||cross?'':'ISSN-L 仅供辨认。'}查刊不证明 SCIE 收录或分区。</small>
-      ${canPick?`<small>${original?'将替换原刊号 '+esc(original)+'。':''}带入后回到第 1 页，查文章需另行确认。${partial?'国内专查的日期待核选项不适用于单刊，带入时会清除。':''}</small>`:''}
+      ${canPick?`<small>${original?'将替换原刊号 '+esc(original)+'。':''}带入后回到第 1 页，查文章需另行确认。${d.favorites?'存常用仅保存到本机，不改检索条件。':''}${partial?'国内专查的日期待核选项不适用于单刊，带入时会清除。':''}</small>`:''}
       <ul>${rows}</ul>`:
       `<p>本次没有可显示的期刊。${local?'可尝试别名、刊号，或清空后浏览目录。':'不代表无此刊。可调整英文刊名重新预览，或返回本机目录。'} </p>`}
   </div>`
@@ -164,12 +177,13 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
   const unchanged=(c,raw)=>live(c)&&c.name.value===raw&&c.draft===JSON.stringify(readDraft())
   function pending(c,request=null) {
     c.pending=request
-    for(const button of c.box.querySelectorAll('.jf-controls button')) button.disabled=Boolean(request)
+    for(const button of c.box.querySelectorAll('.jf-controls button,[data-act=journalsSaved]')) button.disabled=Boolean(request)
     $('[data-act=journalsStop]',c.box).hidden=!request
     c.box.setAttribute('aria-busy',String(Boolean(request)))
   }
-  function reset(c,message='') {
+  function reset(c,message='',wait=10) {
     clearTimeout(c.timer)
+    c.wait.value=String(wait)
     const t=c.ticket
     c.ticket=null
     // A submitted ticket belongs to the server. Only revoke an unused
@@ -184,12 +198,14 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
     pending(c)
     clearAlex()
     c.content.replaceChildren()
+    c.shelf.close()
     c.status.textContent=message
   }
   function destroy() {
     if(!active) return
     const c=active
     active=null
+    c.shelf.destroy()
     reset(c)
     c.box.hidden=true
     c.box.replaceChildren()
@@ -208,7 +224,9 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
     trigger().setAttribute('aria-expanded','true')
     const c=active={project:state.project,plan:state.project.selected_plan_id,box,
       url:endpoint('/journals/'),catalog:state.boot.cnjournals||[],suggestions:$('#journals-suggestions'),
-      name:$('#journal-name'),status:$('#journals-status'),content:$('#journals-content'),draft:JSON.stringify(readDraft())}
+      name:$('#journal-name'),wait:$('#journal-wait'),status:$('#journals-status'),content:$('#journals-content'),draft:JSON.stringify(readDraft())}
+    c.shelf=favorites(c,{api,live,focus,choice})
+    c.shelf.load()
     c.name.onkeydown=e=>{
       if(e.key==='Enter'&&!e.isComposing) {
         e.preventDefault()
@@ -256,6 +274,7 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
         <div class="row wrap">${fillButtons(c,entry)}</div></details>`
     }
     c.content.innerHTML=journalResults(result.data,page,draft.journal_issn,draft.include_partial_dates,localTools)
+    c.shelf.saveButtons()
     const heading=$('.jf-results',c.box)
     focus(heading)
     const top=exact?c.suggestions:heading
@@ -267,16 +286,19 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
     const local=kind==='local',cross=source==='crossref',preview=kind==='preview',raw=c.name.value
     if(!local&&!['openalex','crossref'].includes(source)) return
     const started=Date.now()
+    const seconds=local||preview&&c.ticket&&c.ticket.source!==source?10:Number(c.wait.value)
     let name,body
     try {
+      if(![10,30].includes(seconds)) throw Error(expired)
       if(!unchanged(c,raw)) throw Error(expired)
       name=journalName(raw,source==='openalex')
       if(cross) crossrefCode(name)
-      body={plan_id:c.plan,name}
+      body={plan_id:c.plan,name,with_favorites:true}
+      if(!local) body.wait_seconds=seconds
       if(preview&&!cross) Object.assign(body,alexOption(use))
       if(kind==='lookup') {
         const t=c.ticket
-        if(!t||t.source!==source||t.raw!==raw||t.until<=started||!$('#journals-consent',c.box)?.checked) throw Error(expired)
+        if(!t||t.source!==source||t.seconds!==seconds||t.raw!==raw||t.until<=started||!$('#journals-consent',c.box)?.checked) throw Error(expired)
         if(cross&&($('#openalex-key',c.box)||t.mode!==null)) throw Error(expired)
         Object.assign(body,{preview_id:t.id,consent:true})
         if(!cross) Object.assign(body,consumeAlex(t.mode))
@@ -287,7 +309,7 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
       focus(c.name)
       return
     }
-    reset(c,local?'正在查本机目录…':preview?'正在本机核对查刊条件…':`正在向 ${sources[source]} 查询期刊…`)
+    reset(c,local?'正在查本机目录…':preview?'正在本机核对查刊条件…':`正在向 ${sources[source]} 查询期刊，最多等待 ${seconds} 秒…`,seconds)
     const op=new AbortController()
     pending(c,op)
     const current=()=>live(c)&&c.pending===op
@@ -295,12 +317,12 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
       const send=payload=>api(c.url+(cross?'crossref/':'')+kind,payload,false,op.signal)
       const data=kind==='lookup'&&!cross?await sendOnce(body,send):await send(body)
       if(!current()) return
-      if(!unchanged(c,raw)) return reset(c,expired)
+      if(!unchanged(c,raw)||Number(c.wait.value)!==seconds) return reset(c,expired)
       c.status.textContent=''
       if(preview) {
-        const mode=journalPreview(data,name,use,source,c.catalog)
+        const mode=journalPreview(data,name,use,source,c.catalog,seconds)
         const until=started+600000
-        const t=c.ticket={id:data.preview_id,until,raw,mode,source}
+        const t=c.ticket={id:data.preview_id,until,raw,mode,source,seconds}
         if(until<=Date.now()) return reset(c,expired)
         const entry=suggest(c,name)
         c.content.innerHTML=confirmHTML(data,mode)
@@ -310,9 +332,11 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
         const top=entry&&!use?c.suggestions:target
         top.scrollIntoView({block:use?'center':'start'})
       } else {
-        if(!validJournals(data,name,source,c.catalog)) throw Error(mismatch)
-        c.results={data,raw}
+        if(!validJournals(data,name,source,c.catalog,true)) throw Error(mismatch)
+        c.wait.value='10'
+        const result=c.results={data,raw,until:started+data.favorites.expires_in*1000,used:new Set()}
         show(c,0)
+        c.timer=setTimeout(()=>{if(live(c)&&c.results===result) c.shelf.saveButtons()},result.until-Date.now())
       }
     } catch(e) {
       if(current()) {
@@ -330,25 +354,55 @@ export function journalFinder({api,state,endpoint,discard,readDraft,apply}) {
     reset(c,c.pending?'已取消等待。已经发出的请求无法撤回，返回结果将丢弃。':'已撤销查刊预览。')
     focus(c.name)
   }
-  function pick(i) {
-    const c=active
-    if(!live(c)||!c.results) return
+  function choice(c,i) {
+    if(!live(c)||!c.results||!Number.isInteger(i)) return
     const {data,raw}=c.results
     const index=Math.floor(i/maxCodes),item=data.rows[index],code=item?.issns[i%maxCodes]
-    if(!unchanged(c,raw)||!Number.isInteger(i)||Math.floor(index/slice)!==c.page||!serial(code)||
-      $(`[data-act=journalsPick][data-i="${i}"]`,c.content)?.dataset.issn!==code) return reset(c,expired)
+    if(unchanged(c,raw)&&Math.floor(index/slice)===c.page&&serial(code)&&
+      $(`[data-act=journalsPick][data-i="${i}"]`,c.content)?.dataset.issn===code) return {item,code}
+  }
+  function pick(i) {
+    const c=active,selected=choice(c,i)
+    if(!selected) {if(c) reset(c,expired);return}
+    const {item,code}=selected,{data}=c.results
     destroy()
     apply(code,item,data.source==='crossref'?'Crossref · '+edition(item.issn_types[code]):'')
+  }
+  function saved() {
+    const c=active
+    if(!live(c)||c.pending) return
+    if(c.ticket) reset(c,'已撤销查刊预览。')
+    c.shelf.toggle()
+  }
+  function reuse(i,verify=false) {
+    const c=active
+    if(!live(c)||c.pending||c.draft!==JSON.stringify(readDraft())) return
+    const item=c.shelf.item(i)
+    if(!item) return
+    if(verify) {
+      c.name.value=item.issn
+      return request('preview','crossref')
+    }
+    destroy()
+    apply(item.issn,item,'本机常用 · '+item.saved_on+' · '+sources[item.source]+' · '+edition(item.editions))
   }
   function input(el) {
     const c=active
     if(!live(c)) return
-    if(el===c.name) reset(c)
+    if(el===c.name) reset(c,'',c.ticket||c.pending?10:Number(c.wait.value))
+    else if(el===c.wait) {
+      const note=c.pending?'已取消等待，迟到结果将丢弃。':c.ticket?'已撤销原预览，请按新时限重新预览。':''
+      reset(c,note,Number(c.wait.value))
+    }
     else if(c.ticket?.source==='crossref') {
       if(el.id==='journals-consent') $('[data-act=journalsLookup]',c.box).disabled=!el.checked
     } else if(c.ticket) alexConsent(el,c.ticket.mode,'journals-consent','journalsLookup')
   }
   return {destroy,input,actions:{
+    journalsSaved:saved,journalsRefresh:()=>active?.shelf.load(),
+    journalsSave:i=>active?.shelf.save(i),journalsUse:i=>reuse(i),journalsVerify:i=>reuse(i,true),
+    journalsRemove:i=>active?.shelf.remove(i,'ask'),journalsKeep:i=>active?.shelf.remove(i,'cancel'),
+    journalsDelete:i=>active?.shelf.remove(i,'delete'),journalsEarlier:()=>active?.shelf.turn(-1),journalsLater:()=>active?.shelf.turn(1),
     journalsOpen:open,journalsClose:close,journalsStop:cancel,journalsCancel:cancel,
     journalsLocal:()=>request('local'),journalsPreview:()=>request('preview','openalex'),
     journalsCrossref:()=>request('preview','crossref'),journalsFill:fill,
