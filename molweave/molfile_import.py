@@ -1,4 +1,4 @@
-"""Read-only structure exchange before a project exists. No upload is journalled."""
+"""Local CTAB previews. Only an explicitly confirmed clean group can create a project."""
 
 from __future__ import annotations
 
@@ -16,19 +16,21 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Request
-from pydantic import Field
+from fastapi import Request, Response
+from pydantic import Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, molfile
+from . import __version__, molfile, sdf_group
 from .assistant._protocol import decode
 from .attribution import SOURCE
 from .models import Payload
-from .storage import Conflict
+from .storage import Conflict, Forbidden, public_project
 from .visual.formats import read_xyz
 from .visual.prepare import _formula
 
-ROUTES = ("/api/molfile/preview", "/api/molfile/select")
+PREVIEW, SELECT, GROUP, PROJECT = ROUTES = tuple(
+    f"/api/molfile/{name}" for name in ("preview", "select", "group", "project")
+)
 MAX_REQUEST = 5_600_000  # Standard base64 for 4 MiB plus bounded selection metadata.
 INVALID = "请只提交一个完整的 MOL 或 SDF 文件及本次所选条目，不要附加文件名、路径或其他信息。"
 LIMIT = "MOL 或 SDF 原文件上限为 4 MiB，请按完整记录分批导入。"
@@ -53,6 +55,40 @@ class _Selection(_File):
     position: _Position
     record_sha256: _SHA
     xyz_sha256: _SHA
+
+
+class _GroupFile(_File):
+    kind: Literal["sdf"]
+    file_sha256: _SHA
+    positions: list[_Position] = Field(min_length=2, max_length=molfile.MAX_RECORDS)
+
+    @field_validator("positions")
+    @classmethod
+    def distinct(cls, positions):
+        if len(set(positions)) != len(positions):
+            raise ValueError
+        return positions
+
+
+class _Group(_GroupFile):
+    preview_id: str = Field(pattern="^[a-zA-Z0-9_-]{32}$")
+
+
+class _Create(_GroupFile):
+    group_id: str = Field(pattern="^[a-zA-Z0-9_-]{32}$")
+    xyz_sha256: _SHA
+    name: str = Field(min_length=1, max_length=128)
+    direction: str = Field(min_length=1, max_length=1200)
+    charge: int = Field(ge=-999, le=999)
+    multiplicity: int = Field(ge=1, le=999)
+    confirmed: bool
+
+    @field_validator("name", "direction")
+    @classmethod
+    def nonempty(cls, value):
+        if not value.strip():
+            raise ValueError
+        return value.strip()
 
 
 class _Row(Payload):
@@ -125,16 +161,20 @@ def _parse(data: bytes, kind: str, position: int):
         raise RuntimeError(_UNAVAILABLE) from None
 
 
-def _read(body, selecting):
+def _read(body, route):
     try:
         if not 0 < len(body) <= MAX_REQUEST:
             raise ValueError
-        model = _Selection if selecting else _File
+        model = {PREVIEW: _File, SELECT: _Selection, GROUP: _Group, PROJECT: _Create}[route]
         req = model.model_validate(decode(body.decode("utf-8")))
         raw = base64.b64decode(req.data_base64, validate=True)
         if not raw or base64.b64encode(raw).decode("ascii") != req.data_base64:
             raise ValueError
     except (ValueError, TypeError, RecursionError, OverflowError):
+        if route in (GROUP, PROJECT):
+            raise ValueError(
+                "请按顺序选择同一 SDF 内 2–100 个不同有效条号。建项时需填写名称、研究方向、整数总电荷和多重度。"
+            ) from None
         raise ValueError(INVALID) from None
     return req, raw
 
@@ -199,16 +239,71 @@ class _Reviews:
 
     def __init__(self):
         self.reviews = OrderedDict()
+        self.groups = OrderedDict()
         self.busy = threading.Lock()
 
-    def process(self, body, selecting):
-        req, data = _read(body, selecting)
+    def _group(self, req, data, info, records, key, entry):
+        for token in list(self.groups):
+            if self.groups[token][1] == req.preview_id:
+                del self.groups[token]
+        for i in req.positions:
+            if i > len(records) or entry[2][i - 1] is None:
+                raise ValueError(f"原第 {i} 条：没有通过文件预览，请选择有效的三维结构。")
+        view = _result(data, info, records, 0)
+        if tuple(_seal(r) for r in view.records) != entry[2] or time.monotonic() >= entry[0]:
+            raise Conflict(_CHANGED)
+        selection = sdf_group.assemble(info, records, view.records, req.positions)
+        if time.monotonic() >= entry[0]:
+            raise Conflict(_CHANGED)
+        token = secrets.token_urlsafe(24)
+        if len(self.groups) >= 32:
+            self.groups.popitem(last=False)
+        self.groups[token] = (
+            time.monotonic() + _TTL,
+            req.preview_id,
+            key,
+            req.positions,
+            sdf_group.fingerprint(selection["receipt"]),
+        )
+        return {**selection, "group_id": token, "expires_in": _TTL}
+
+    def _create(self, store, req, data, info, records, key):
+        from .sdf_origin import create_project
+
+        pending = self.groups.get(req.group_id)
+        if not req.confirmed:
+            raise Forbidden("请先核对构型顺序、原子编号、氢、立体化学和电子态，再确认独立建项。")
+        if (
+            not pending
+            or pending[0] <= time.monotonic()
+            or pending[2] != key
+            or req.file_sha256 != info["file_sha256"]
+            or pending[3] != req.positions
+        ):
+            raise Conflict(_CHANGED)
+        view = _result(data, info, records, 0)
+        selection = sdf_group.assemble(info, records, view.records, req.positions)
+        receipt = selection["receipt"]
+        if (
+            pending[4] != sdf_group.fingerprint(receipt)
+            or req.xyz_sha256 != receipt["xyz_sha256"]
+            or pending[0] <= time.monotonic()
+        ):
+            raise Conflict(_CHANGED)
+        project = create_project(store, req, selection)
+        del self.groups[req.group_id]
+        return public_project(project)
+
+    def process(self, body, route, store):
+        req, data = _read(body, route)
         if len(data) > molfile.MAX_BYTES:
             return None
         info, records = molfile._split(data, req.kind)
         # Retain reader identity and digests only. File and record data remain transient.
         key = (req.kind, info["file_sha256"], info["method"], info["rdkit_version"])
-        if not selecting:
+        if route == PROJECT:
+            return self._create(store, req, data, info, records, key)
+        if route == PREVIEW:
             view = _result(data, info, records, 0)
             ticket = secrets.token_urlsafe(24)
             now = time.monotonic()
@@ -225,9 +320,11 @@ class _Reviews:
             or entry[0] <= time.monotonic()
             or entry[1] != key
             or req.file_sha256 != info["file_sha256"]
-            or req.position > len(records)
-            or req.record_sha256 != _digest(records[req.position - 1][0])
         ):
+            raise Conflict(_CHANGED)
+        if route == GROUP:
+            return self._group(req, data, info, records, key, entry)
+        if req.position > len(records) or req.record_sha256 != _digest(records[req.position - 1][0]):
             raise Conflict(_CHANGED)
         expected = entry[2][req.position - 1]
         if expected is None:
@@ -252,8 +349,16 @@ class _Reviews:
         }
 
 
-def register(app, error):
+def register(app, error, store):
     reviews = _Reviews()
+
+    @app.get("/api/sdf-example")
+    def example():
+        return Response(
+            sdf_group.example(),
+            media_type="chemical/x-mdl-sdfile",
+            headers={"Content-Disposition": 'attachment; filename="MolWeave-ethanol.sdf"'},
+        )
 
     async def read(request: Request):
         if not reviews.busy.acquire(blocking=False):
@@ -262,7 +367,7 @@ def register(app, error):
             body = await request.body()
             if len(body) > MAX_REQUEST:
                 return error(413, LIMIT)
-            result = await run_in_threadpool(reviews.process, body, request.url.path == ROUTES[1])
+            result = await run_in_threadpool(reviews.process, body, request.url.path, store)
             return error(413, LIMIT) if result is None else result
         finally:
             reviews.busy.release()

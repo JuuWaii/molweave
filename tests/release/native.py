@@ -424,6 +424,8 @@ def check_export(client, project, batch=None, relax=None):
             import project_guards
 
             project_guards.check_molfile(client, sdf)
+            if release_series(client.state["version"]) >= (0, 43):
+                project_guards.check_sdf_group(client, sdf)
         print(
             f"Restored project, reports and ZIP OK ({len(checks)} hashes, {len(energies)} conformers)"
         )
@@ -641,6 +643,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "journal-favorites.js").read_bytes()
             assert script and second.request("/assets/journal-favorites.js") == script
             favorites = project_guards.check_favorites(second, reading)
+        if series >= (0, 43):
+            for asset in ("sdf-group.js", "sdf-origin.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

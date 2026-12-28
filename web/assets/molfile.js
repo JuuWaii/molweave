@@ -1,5 +1,6 @@
-// Read-only, pre-project CTAB exchange. Keep raw bytes and preview tickets out
-// of the draft. Only an explicitly inspected, hash-checked XYZ can be added.
+// CTAB exchange. The single-record draft and group project are separate.
+// Raw bytes and preview tickets always stay out of drafts.
+import { sdfController, sdfRow, exampleHint } from './sdf-group.js'
 import { $, btn, esc, icon, warnings } from './ui.js'
 import { blankSystem } from './model.js'
 import { Scene, draftXYZ, sceneHTML } from './scene.js'
@@ -105,12 +106,12 @@ export function molfileTarget(draft) {
   return pristine?0:systems.length
 }
 
-function listHTML(v,page) {
+function listHTML(v,page,order) {
   const start=page*pageSize,pages=Math.ceil(v.record_count/pageSize)
   const rows=v.records.slice(start,start+pageSize).map(r=>`<li>
     <span class="mf-index">${r.position}</span>
     ${r.valid?`<div><strong>${esc(r.formula)}</strong> <small>${r.version} · ${r.atom_count} 原子 · ${r.fragment_count} 片段 · 形式电荷 ${sign(r.formal_charge)}</small></div>
-      ${btn('molfileView','查看','next','outline',`data-i="${r.position}" aria-label="查看第 ${r.position} 条 ${esc(r.formula)}"`)}`:
+      <div class="mf-view">${sdfRow(r,order)}${btn('molfileView','查看','next','outline',`data-i="${r.position}" aria-label="查看第 ${r.position} 条 ${esc(r.formula)}"`)}</div>`:
       `<div class="mf-reject"><strong>不可用</strong><small>${esc(r.error)}</small></div>`}
   </li>`).join('')
   const pager=pages>1?`<div class="row mf-pages">
@@ -122,8 +123,9 @@ function listHTML(v,page) {
   return `<div class="row between wrap">
     <h3 tabindex="-1" id="molfile-heading">${v.valid_count} 条可查看 <small>共 ${v.record_count} 条 · 保留原序号</small></h3>${pager}
     </div>
+    <div id="sdf-controls"></div>
     <ol class="mf-rows" start="${start+1}" aria-label="文件中的结构记录">${rows}</ol>
-    <small>${v.valid_count?'选择一条查看三维结构和 XYZ。形式电荷只供核对。':'未找到可转换的三维记录。请核对格式和结构完整性。'}</small>`
+    <small>${order?'点击已选帧可移出。形式电荷只供核对。':v.valid_count?'选择一条查看三维结构和 XYZ。形式电荷只供核对。':'未找到可转换的三维记录。请核对格式和结构完整性。'}</small>`
 }
 
 function detailHTML({receipt,xyz},slot) {
@@ -169,7 +171,7 @@ const initial=()=>`<div class="mf-file">
   </select>
   ${btn('molfilePreview','本机预览','eye','primary','disabled')}
 </div>
-<small id="molfile-note">仅在本机核对文件，不保存原件。支持三维 V2000 / V3000，每条最多 512 个原子和 1,024 个键。SDF 最多 100 条，每次选一条。</small>
+<div id="molfile-note"><small>仅在本机核对文件，不保存原件。支持三维 V2000 / V3000，每条最多 512 个原子和 1,024 个键。SDF 最多 100 条，可单条查看或选取同一体系的多构型。</small>${exampleHint()}</div>
 <div id="molfile-status" role="status" tabindex="-1"></div>
 ${btn('molfileStop','取消等待','','outline','hidden')}
 <div id="molfile-content"></div>`
@@ -183,8 +185,10 @@ const failure=error=>{
   return '无法核对结构。请检查文件是否可读、本机工作台是否在运行，再重新预览。'
 }
 
-export function molfileController({state,api,dialog,downloadPath,editSystems}) {
+export function molfileController({state,api,dialog,downloadPath,editSystems,busy,openProject,hasChanges}) {
   let active
+  const groups=sdfController({active:()=>active,live:c=>live(c),ready,controls,clearView,list,focus,
+    reset,readMolfile,api,busy,downloadPath,openProject,hasChanges,pageSize})
   // Shallow snapshots keep even a large draft isolated without repeatedly
   // serializing its structure texts. Draft system fields are primitives.
   const same=(object,snapshot)=>Object.keys(snapshot).every(key=>object[key]===snapshot[key])
@@ -194,7 +198,7 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
 
   function clearView(c) {
     c.scene?.destroy()
-    c.scene=c.selected=null
+    c.scene=c.selected=c.group=c.consent=null
     c.box.replaceChildren()
     c.modal.classList.remove('mf-inspect')
     c.note.hidden=false
@@ -209,7 +213,8 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
     clearTimeout(c.timer)
     c.pending?.abort()
     clearView(c)
-    c.view=null
+    c.view=c.order=null
+    c.checking=false
     controls(c)
     c.status.textContent=msg
     if(msg) c.status.focus()
@@ -221,16 +226,34 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
     reset(c)
     c.file=null
   }
-  function changed(c,file) {
+  function changed(c,file,example=false) {
     if(!live(c)) return
     c.file=file
+    c.example=example
+    $('[data-act=sdfTry]',c.modal).hidden=true
+    $('.sdf-example',c.modal).open=false
     c.kind.value=molfileKind(file)||''
     c.kind.disabled=!c.kind.value
-    c.info.textContent=c.kind.value?c.kind.value.toUpperCase()+' · '+file.size.toLocaleString('zh-CN')+' 字节':'仅限 .mol / .sdf'
+    c.info.textContent=c.kind.value?(example?'乙醇示例 · ':'')+c.kind.value.toUpperCase()+' · '+file.size.toLocaleString('zh-CN')+' 字节':'仅限 .mol / .sdf'
     c.choose.innerHTML=icon('upload')+'更换文件'
     const issue=molfileError(file,c.kind.value)
     reset(c,issue)
     if(!issue) c.preview.focus()
+  }
+  async function tryExample(c) {
+    if(!live(c)||c.pending||c.file) return
+    const op=new AbortController()
+    controls(c,op)
+    c.status.textContent='正在读取本机乙醇示例…'
+    c.stop.focus()
+    try {
+      const blob=await api('/api/sdf-example',null,'sdf',op.signal)
+      if(!live(c)||c.pending!==op||c.file) return
+      changed(c,new File([blob],'MolWeave-ethanol.sdf'),true)
+      return inspect(c)
+    } catch {
+      if(live(c)&&c.pending===op) reset(c,'未能读取本机示例，可下载后自行选择文件。')
+    }
   }
   function open(trigger,file) {
     if(state.step!==0||active) return
@@ -265,7 +288,8 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
     if(!ready(c)||!number(page,0,Math.ceil(c.view.record_count/pageSize)-1)) return
     clearView(c)
     c.page=page
-    c.box.innerHTML=listHTML(c.view,page)
+    c.box.innerHTML=listHTML(c.view,page,c.order)
+    groups.refresh(c)
     focus(c,previous?`[data-act=molfileView][data-i="${previous}"]`:undefined)
     $('#molfile-page',c.box)?.addEventListener('change',e=>list(c,Number(e.target.value)))
   }
@@ -275,6 +299,7 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
     c.modal.classList.add('mf-inspect')
     c.note.hidden=true
     c.box.innerHTML=detailHTML(data,molfileTarget(c.draft))
+    if(c.order) $('.mf-add',c.box).innerHTML=btn('molfileBack','返回并继续选取','back','outline')
     const root=$('.scene',c.box)
     // The receipt gives counts, not bond indices. In particular a short
     // Li–O distance must not look like a bond asserted by the original file.
@@ -328,7 +353,7 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
         c.view=res
         c.until=started+1000*res.expires_in
         if(Date.now()>=c.until) return reset(c,expired)
-        c.timer=setTimeout(()=>{if(active===c&&c.view===res) reset(c,expired)},c.until-Date.now())
+        c.timer=setTimeout(()=>{if(active===c&&!c.saving&&c.view===res) reset(c,expired)},c.until-Date.now())
         controls(c)
         c.status.textContent=''
         list(c,0)
@@ -359,10 +384,12 @@ export function molfileController({state,api,dialog,downloadPath,editSystems}) {
     $('[data-system=name]').focus()
   }
   return {open,destroy,get trigger(){return active?.trigger},actions:{
+    ...groups.actions,
+    sdfTry:()=>tryExample(active),
     molfileOpen:b=>open(b),
     molfileChoose:()=>{if(live(active)) active.input.click()},
     molfilePreview:()=>inspect(active),
-    molfileStop:()=>{if(active?.pending) reset(active,'已取消等待，未更改草稿。')},
+    molfileStop:()=>{if(active?.checking) return groups.stop(active);if(active?.pending) reset(active,'已取消等待，未更改草稿。')},
     molfileView:b=>{
       const n=Number(b.dataset.i)
       if(active?.box.contains(b)&&number(n,1,active.view?.record_count)) return inspect(active,active.view.records[n-1])

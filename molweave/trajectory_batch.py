@@ -43,6 +43,7 @@ def _read(store, p, path, *, rid=None, scope="result", optional=False):
 def _origin(p, rid, raw, result):
     s = p["systems"][0]
     return {
+        **{k: result[k] for k in _SDF if k in result},
         "project_id": p["id"],
         "run_id": rid,
         "plan_id": p["selected_plan_id"],
@@ -128,7 +129,13 @@ def source(store, p, plan, request):
         }
         for m in row.get("measurements", [])
     ]
-    return text, count, {"origin_sha256": receipt, "selected_measurements": selected}
+    origin = {"origin_sha256": receipt, "selected_measurements": selected}
+    if "sdf_positions" in row:
+        origin.update(
+            sdf_group_sha256=row["sdf_group_sha256"],
+            sdf_positions=[row["sdf_positions"][i - 1] for i in request.indices],
+        )
+    return text, count, origin
 
 
 def request(view):
@@ -142,6 +149,7 @@ def request(view):
     )
 
 
+_SDF = ("sdf_group_sha256", "sdf_positions")
 _ORIGIN_KEYS = ("available_count", "source_sha256", "origin_sha256", "selected_measurements")
 
 
@@ -154,6 +162,10 @@ def _check(batch, row, results):
         row["batch_source"] == "trajectory"
         and row["calculation_plan_id"] == batch.plan["id"] == "xtb-gfn2"
         and row["input_sha256"] == view["sha256"]
+        and all(
+            (k in row) == (k in view) and _canonical(row.get(k)) == _canonical(view.get(k))
+            for k in _SDF
+        )
         and all(
             _canonical(row[k]) == _canonical(view[k])
             for k in (
@@ -226,6 +238,7 @@ def _table(row):
             "source_run_id",
             "frame_index",
             "source_index",
+            *(["sdf_record"] if "sdf_positions" in row else []),
             "status",
             "energy_eh",
             "relative_kj_mol",
@@ -240,6 +253,7 @@ def _table(row):
                 row["source_run_id"],
                 f["frame_index"],
                 f["source_index"],
+                *([row["sdf_positions"][i]] if "sdf_positions" in row else []),
                 f["status"],
                 f["energy_eh"],
                 f["relative_kj_mol"],
@@ -252,6 +266,7 @@ def _table(row):
 
 def record(batch, row, results):
     row.update({key: batch.view[key] for key in _ORIGIN_KEYS})
+    row.update({key: batch.view[key] for key in _SDF if key in batch.view})
     _check(batch, row, results)
     return [
         ("trajectory.json", "原始帧、几何测量与计算对应记录", row),

@@ -52,7 +52,7 @@ class _Atom:
     xyz: tuple[float, float, float]
     charge: int
     valence: int  # 0 = default, -1 = explicitly zero
-    stereo: bool
+    stereo: int  # CTAB parity, retained for exact indexed comparisons
 
 
 @dataclass
@@ -60,7 +60,7 @@ class _Bond:
     start: int
     end: int
     order: int
-    wedge: bool
+    wedge: int  # 0 absent, 1 up, -1 down, pointed end is start
 
 
 def _split(data, kind):
@@ -188,7 +188,7 @@ def _atom(symbol, tokens, charge, valence, parity):
         if (value == 0 and re.search("[1-9]", token.lower().split("e")[0])) or abs(value) > 1e5:
             raise _Invalid(_COORDINATES)
         coords.append(value)
-    return _Atom(symbol, tuple(tokens), tuple(coords), charge, valence, bool(parity))
+    return _Atom(symbol, tuple(tokens), tuple(coords), charge, valence, parity)
 
 
 def _v2000(lines, n, m):
@@ -220,7 +220,7 @@ def _v2000(lines, n, m):
             raise _Invalid(_UNSUPPORTED)
         if stereo not in (0, 1, 6) or (stereo and order != 1):
             raise _Invalid(_STEREO)
-        bonds.append(_Bond(a, b, order, bool(stereo)))
+        bonds.append(_Bond(a, b, order, -1 if stereo == 6 else stereo))
 
     charges = {}
     for line in lines[n + m :]:
@@ -315,7 +315,7 @@ def _v3000(lines):
             cfg = _options(fields[4:], {"CFG"}).get("CFG", 0)
             if cfg not in (0, 1, 3) or (cfg and order != 1):
                 raise _Invalid(_STEREO)
-            bonds.append(_Bond(a, b, order, bool(cfg)))
+            bonds.append(_Bond(a, b, order, -1 if cfg == 3 else cfg))
         expect("END", "BOND")
         section = take()
     if section != ["END", "CTAB"] or next(stream, None) is not None:
@@ -409,6 +409,12 @@ def _fragments(atoms, bonds):
             raise _Invalid("键表、价态或芳香性校验失败，请核实形式电荷和显式氢。") from None
 
 
+def _xyz(atoms):
+    return f"{len(atoms)}\nMolWeave XYZ (Angstrom)\n" + "".join(
+        " ".join((a.symbol, *a.tokens)) + "\n" for a in atoms
+    )
+
+
 def _convert(raw, kind, complete, position):
     row = {"position": position, "valid": False, "record_sha256": hashlib.sha256(raw).hexdigest()}
     try:
@@ -426,9 +432,7 @@ def _convert(raw, kind, complete, position):
     if "C" in counts:
         order = [s for s in ("C", "H") if s in counts] + sorted(counts.keys() - {"C", "H"})
     formula = "".join(s + (str(counts[s]) if counts[s] > 1 else "") for s in order)
-    xyz = f"{len(atoms)}\nMolWeave XYZ (Angstrom)\n" + "".join(
-        " ".join((a.symbol, *a.tokens)) + "\n" for a in atoms
-    )
+    xyz = _xyz(atoms)
     warnings.append("形式电荷按原子标记求和，未标按 0，仅供参考。请核实氢、总电荷和自旋多重度。")
     warnings.append("XYZ 不携带键级、立体标记、标签或属性。请保留原文件，核对 Å 单位与几何。")
     row.update(

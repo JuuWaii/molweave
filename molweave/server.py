@@ -45,6 +45,7 @@ from . import (
     records,
     reference_trace,
     relaxation,
+    sdf_origin,
     solvation,
     term_helper,
     torsion,
@@ -182,7 +183,7 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
-        if req.url.path in molfile_import.ROUTES:
+        if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
                 req.scope["query_string"]
                 or "authorization" in headers
@@ -423,7 +424,7 @@ def create_app(home=None):
 
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
-    molfile_import.register(app, error)
+    molfile_import.register(app, error, store)
 
     @app.get("/api/terms")
     def public_vocabulary():
@@ -479,6 +480,7 @@ def create_app(home=None):
     @app.get(route)
     def project(pid: str):
         p = store.load(pid)
+        sdf_origin.verify(store, p)
         lithium.verify_project(store, p)
         difference.verify(store, p)
         geometry_views.verify(store, p)
@@ -616,6 +618,11 @@ def create_app(home=None):
     def trajectory(pid: str, request: Trajectory):
         return change(pid, workflow.trajectory, request)
 
+    @app.post(route + "/trajectory/sdf")
+    async def sdf_trajectory(pid: str, request: Request):
+        data = sdf_origin.parse_request(await request.body())
+        return await run_in_threadpool(change, pid, sdf_origin.analyze, data)
+
     @app.post(route + "/pyscf/li/preview")
     def lithium_preview(pid: str, request: PlanChoice):
         p = store.load(pid)
@@ -684,6 +691,9 @@ def create_app(home=None):
         p = store.load(pid)
         torsion_followup.verify_project(store, p)
         item = workflow.find(p["files"], check_id(fid))
+        # Verify the whole mapping for direct data downloads, even if one tag went missing.
+        if item["path"].endswith((".xyz", ".json", ".csv")):
+            sdf_origin.verify(store, p)
         if (
             item["path"].startswith("torsion/")
             or item["scope"] == "torsion"

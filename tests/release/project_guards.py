@@ -49,6 +49,57 @@ def check_molfile(client, sdf):
     print("MOL/SDF local reader, real second RDKit conformer and XYZ digest OK")
 
 
+def check_sdf_group(client, sdf):
+    """Use the original ranks in reverse. Keep the historical RDKit project untouched."""
+    post = client.request
+    raw = {"kind": "sdf", "data_base64": base64.b64encode(sdf).decode("ascii")}
+    v = post("/api/molfile/preview", raw)
+    args = dict(raw, file_sha256=v["file_sha256"], positions=[2, 1])
+    group = post("/api/molfile/group", dict(args, preview_id=v["preview_id"]))
+    receipt = group["receipt"]
+    assert [r["position"] for r in receipt["frames"]] == [2, 1]
+    assert [r["record_sha256"] for r in receipt["frames"]] == [
+        v["records"][i]["record_sha256"] for i in (1, 0)
+    ]
+    xyz = "".join(f["xyz"] for f in group["frames"]).encode()
+    assert hashlib.sha256(xyz).hexdigest() == receipt["xyz_sha256"]
+    entry = dict(
+        args,
+        group_id=group["group_id"],
+        xyz_sha256=receipt["xyz_sha256"],
+        confirmed=True,
+        name="丁烷构型",
+        direction="GFN2-xTB 气相固定几何单点能",
+        charge=0,
+        multiplicity=1,
+    )
+    p = post("/api/molfile/project", entry)
+    post("/api/molfile/project", entry, expected=409)
+    assert not p["selected_plan_id"] and not p["results"]
+    url = "/api/projects/" + p["id"]
+    plan = {"plan_id": "xtb-gfn2"}
+    p = post(url + "/select", plan)
+    stats = dict(
+        plan,
+        group_sha256=p["sdf_group"]["group_sha256"],
+        system_id="s1",
+        updated_at=p["updated_at"],
+        confirmed=True,
+        measurements=[{"atoms": [1, 2, 3, 4]}],
+    )
+    done = post(url + "/trajectory/sdf", stats)
+    assert post(url) == done
+    (row,) = done["results"]
+    assert row["sdf_positions"] == [2, 1] and row["measurements"][0]["valid_count"] == 2
+    preview = post(
+        url + "/xtb/preview",
+        dict(plan, source="trajectory", source_run_id=row["run_id"], indices=[2, 1]),
+    )
+    assert preview["sdf_positions"] == [1, 2] and preview["source_sha256"] == receipt["xyz_sha256"]
+    assert post(url) == done
+    print("SDF group from original RDKit report, independent project, trajectory and xTB preview OK")
+
+
 def check_plan(client, original):
     """Check saved work, then try another plan in a fresh project without transferring evidence."""
     request = client.request

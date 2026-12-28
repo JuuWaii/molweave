@@ -28,6 +28,7 @@ from . import (
     measurements,
     records,
     relaxation,
+    sdf_origin,
     solvation,
     torsion_followup,
     torsion_records,
@@ -550,6 +551,39 @@ def solvation_details(doc, result, files):
     doc.links([(prefix + key, text) for key, text in links.items() if prefix + key in paths])
 
 
+def sdf_summary(doc, group):
+    doc.line("SDF 构型组 · 原条号与帧号", "h3")
+    doc.line(
+        f"原文件共 {group['record_count']} 条，按用户顺序保留 {group['frame_count']} 帧。"
+        f"首帧取原第 {group['frames'][0]['position']} 条。仅使用首帧建项，"
+        "下方只有标明这组来源的统计或选帧任务使用其余构型。"
+    )
+    doc.line(
+        f"每帧 {group['atom_count']} 个原子、{group['bond_count']} 条显式键。"
+        f"形式电荷合计 {group['formal_charge']:+d} 仅作参考，项目总电荷及多重度由用户填写。"
+        "按原子编号核对元素、形式电荷、显式连接、键级和配位键方向。XYZ 不携带键表。"
+    )
+    doc.items(group["warnings"])
+    doc.line(
+        f"{group['method']} · RDKit {group['rdkit_version']} · MolWeave {group['version']}", "small"
+    )
+    for field, label in (("file", "原 SDF"), ("graph", "编号图"), ("xyz", "构型组 XYZ")):
+        doc.line(f"{label} SHA-256　" + group[field + "_sha256"], "small")
+    doc.line("原文件未随项目保留。请用自己的原件核对文件和逐条摘要，摘要不能证明外部来源。", "small")
+    doc.table(
+        ["帧号", "SDF 原条号", "格式", "单帧 XYZ 摘要前 12 位"],
+        [[f["frame"], f["position"], f["version"], f["xyz_sha256"][:12]] for f in group["frames"]],
+        readings=True,
+    )
+    doc.links(
+        [
+            (sdf_origin.ROOT + "frames.xyz", "原坐标 XYZ"),
+            (sdf_origin.ROOT + "frames.csv", "帧号与原条号 CSV"),
+            (sdf_origin.ROOT + "mapping.json", "完整摘要和显式图 JSON"),
+        ]
+    )
+
+
 def measurement_table(doc, result, files):
     kinds = {"distance": "距离", "angle": "夹角", "dihedral": "有符号二面角"}
     rows = result["measurements"]
@@ -601,9 +635,17 @@ def measurement_table(doc, result, files):
         "small",
     )
     doc.table(
-        ["帧", *(f"第 {i} 项 / {m['unit']}" for i, m in enumerate(rows, 1))],
         [
-            [i + 1, *("未定义" if m["series"][i] is None else f"{m['series'][i]:.6g}" for m in rows)]
+            "帧",
+            *(["SDF 原条号"] if "sdf_positions" in result else []),
+            *(f"第 {i} 项 / {m['unit']}" for i, m in enumerate(rows, 1)),
+        ],
+        [
+            [
+                i + 1,
+                *([result["sdf_positions"][i]] if "sdf_positions" in result else []),
+                *("未定义" if m["series"][i] is None else f"{m['series'][i]:.6g}" for m in rows),
+            ]
             for i in indices
         ],
         readings=True,
@@ -658,12 +700,13 @@ def batch_table(doc, result, files):
     if not complete:
         doc.line("部分或全部帧未完成。仅列出可核对的原始数值，不给出最低帧、相对能或排名。", "aside")
     rows = []
-    for row in result["frames"]:
+    for index, row in enumerate(result["frames"]):
         ok = row["status"] == "success"
         rows.append(
             [
                 row["frame_index"],
                 format(row["distance_angstrom"], ".9g") if scan else row["source_index"],
+                *([result["sdf_positions"][index]] if "sdf_positions" in result else []),
                 "成功" if ok else row.get("summary") or "未完成",
                 format(row["energy_eh"], ".13g") if ok else "—",
                 display_value(row["relative_kj_mol"]) if complete else "—",
@@ -674,6 +717,7 @@ def batch_table(doc, result, files):
         [
             "批次帧",
             "实测锚距 / Å" if scan else "原始帧号" if stored else "来源序号",
+            *(["SDF 原条号"] if "sdf_positions" in result else []),
             "状态",
             "总能 / Eh",
             "相对能 / kJ·mol⁻¹",
@@ -1024,6 +1068,8 @@ def documents(
         if s["format"] == "description":
             doc.line(s["text"])
     doc.links(source_files)
+    if "sdf_group" in p:
+        sdf_summary(doc, p["sdf_group"])
     if "torsion_origin" in p:
         torsion_snapshot(doc, p["torsion_origin"])
     for fig in p["figures"]:
@@ -1056,6 +1102,12 @@ def documents(
             doc.items([w for w in result["warnings"] if w != solvation.ORIENTATION])
             continue
         doc.line(result["summary"])
+        if "sdf_positions" in result:
+            doc.line(
+                "本次来自已核对的 SDF 构型组。按本次帧序对应原条号 "
+                + "、".join(map(str, result["sdf_positions"]))
+                + "。"
+            )
         if result["values"]:
             doc.table(
                 ["量", "数值", "单位"],
@@ -1221,6 +1273,7 @@ def snapshot(p, refs, time):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
+    sdf_origin.verify(store, p)
     lithium.verify_project(store, p)
     torsion_followup.verify_project(store, p, replay=False)
     geometry_views.verify(store, p)
@@ -1339,6 +1392,14 @@ def make_archive(store, p):
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
+                    **(
+                        {
+                            "sdf_frame_count": p["sdf_group"]["frame_count"],
+                            "sdf_group_sha256": p["sdf_group"]["group_sha256"],
+                        }
+                        if "sdf_group" in p
+                        else {}
+                    ),
                     "trajectory_measurement_count": sum(
                         len(r.get("measurements", [])) for r in p["results"]
                     ),

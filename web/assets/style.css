@@ -2502,3 +2502,53 @@ dialog.molfile-modal.mf-inspect {width:min(1000px,95vw)}
   .mf-detail .scene:not(.expanded) .scene-tools button:not(.square) {padding-inline:6px;gap:4px}
   .mf-detail .scene:not(.expanded) .scene-tools {gap:2px}
 }
+
+/* In an SDF group the file record and the user-ordered frame are distinct. */
+#sdf-controls:empty,#sdf-issue:empty,.sdf-detail [hidden] {display:none}
+.mf-view,.sdf-arrange,.sdf-nav {display:flex;align-items:center;gap:8px}
+.sdf-example {margin-top:7px}
+.sdf-example .row {gap:12px;margin-top:8px}
+.sdf-example button {font-size:13px;min-height:34px}
+.sdf-pick,.sdf-start,.sdf-origin {padding:12px 15px;background:var(--aqua);border-radius:10px}
+.sdf-origin {margin-bottom:18px;gap:12px}
+.sdf-origin>div {flex:1 1 280px;overflow-wrap:anywhere}
+.sdf-origin strong,.sdf-pick strong,.sdf-map,.sdf-origin summary {color:var(--active)}
+.sdf-origin summary {width:fit-content;font-size:13px;margin-top:5px}
+.sdf-origin .text {font-size:13px;min-height:30px}
+.sdf-map {font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sdf-map ol {padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));list-style:none;max-height:135px;overflow:auto}
+.sdf-map li {margin:1px 0}
+.sdf-pick {display:grid;gap:5px;font-size:14px}
+.sdf-pick small,.sdf-start small {margin:0;flex:1 1 170px;color:var(--ink);line-height:1.6}
+.sdf-pick small {max-height:72px;overflow:auto;overflow-wrap:anywhere}
+.sdf-pick .primary,.sdf-pick .text,.sdf-start .text {font-size:13px;min-height:35px;padding-block:6px}
+.sdf-arrange {gap:3px 12px}
+.sdf-arrange select,.sdf-nav select {width:auto;max-width:100%;min-width:0;height:36px;font-size:13px;margin:0;padding:0 8px}
+.sdf-arrange select {flex:0 1 155px}
+.sdf-nav {justify-content:space-between;margin-bottom:8px}
+.sdf-nav select {flex:1 1 170px;max-width:220px}
+.sdf-nav button {font-size:13px;min-height:36px;flex-shrink:0}
+.mf-view button[aria-pressed] {min-width:64px}
+.mf-view button[aria-pressed=true] {background:var(--aqua);border-color:var(--teal);color:var(--active)}
+.mf-rows .sdf-mismatch {box-shadow:inset 3px 0 var(--warning);padding-inline-start:9px}
+#sdf-issue,.sdf-alert {color:var(--warning)}
+#sdf-issue {padding:8px 10px;border-radius:6px;background:var(--paper)}
+.sdf-detail>div,.sdf-detail .stack,#sdf-setup {min-width:0}
+#sdf-setup:not([hidden]),#sdf-launch:not([hidden]) {display:grid;gap:9px;border-top:1px solid var(--line);padding-top:11px}
+#sdf-setup textarea {resize:vertical}
+#sdf-setup input,#sdf-setup textarea {min-width:0}
+#sdf-setup .text {font-size:13px;justify-self:start;min-height:30px}
+#sdf-launch .primary {justify-self:start}
+.sdf-nav,.sdf-pick,.sdf-detail .mf-downloads,.sdf-map {scroll-margin-block:72px 15px}
+@media (max-width:520px) {
+  .mf-view {flex-direction:column;align-items:stretch;gap:4px}
+  .mf-view button[aria-pressed] {min-width:58px}
+  .sdf-arrange select {flex-basis:100%}
+  .sdf-pick,.sdf-start,.sdf-origin {padding:10px}
+  .sdf-pick .primary,.sdf-origin button,#sdf-launch .primary {width:100%}
+  .sdf-nav {gap:7px}
+  .sdf-nav .icon {display:none}
+  .sdf-nav select {padding-inline:4px;font-size:12px}
+  #sdf-setup .line {gap:8px}
+  #sdf-setup .row .primary {flex:1 1 auto}
+}

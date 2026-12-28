@@ -1,3 +1,4 @@
+import { markedSdf, matchingSdfBatch, sdfOrder, sdfPositions } from './sdf-origin.js'
 import { btn, esc } from './ui.js'
 import { draftXYZ } from './scene.js'
 import { digest, sha } from './precision.js'
@@ -22,6 +23,7 @@ export function savedTrajectory(p,r) {
   const st=trajectorySystems(p).find(x=>x.id===r.system_id),n=st?.atoms.length
   if(!st) return
   const raw=artifact(p,r.run_id,'trajectory/trajectory.xyz',r.system_id)
+  if(markedSdf(r)&&(!sdfPositions(p,r)||raw?.sha256!==p.sdf_group.xyz_sha256)) return
   if(!Array.isArray(r.values)) return
   const sizes=r.values.filter(v=>v.label==='每帧原子数')
   if(sizes.length!==1||sizes[0].value!==n) return
@@ -57,6 +59,7 @@ export function trajectoryBatchEntry(p,r,index) {
     <div class="row between wrap"><strong>原始轨迹 · ${source.count} 帧</strong>
       <div class="row wrap">${btn('neighborOpen','按距离统计近邻','orbit','outline',attrs)}
         ${batch?btn('trajectoryBatch','选帧比较单点能','layers','outline',attrs):''}</div></div>
+    ${sdfOrder(sdfPositions(p,r))}
     <small>${batch?(r.measurements?.length?'也可点开测量项，按顺序勾选原帧。':'')+'GFN2-xTB · 先预览再授权。':'近邻统计在本机完成，无需计算引擎。'}轨迹 ${r.run_id}</small>
     ${warning}
   </div>`
@@ -65,7 +68,8 @@ export function trajectoryFields(p,r,value) {
   const {count,limit}=trajectorySource(p,r)
   return `<div class="trajectory-origin"><strong>原始 XYZ · ${count} 帧</strong>
       <small>轨迹 ${r.run_id} · 取未对齐的输入坐标，保留原件。</small></div>
-    <label>按计算顺序填写原帧号
+    ${sdfOrder(sdfPositions(p,r))}
+    <label>按计算顺序填写原帧号${markedSdf(r)?'（请勿填 SDF 条号）':''}
       <input id="batch-value" autocomplete="off" maxlength="80" value="${esc(value)}" aria-describedby="frame-range"
         placeholder="${limit>=3?'例如 3, 1, 2':'例如 2, 1'}"></label>
     <small id="frame-range">编号 1 至 ${count}，用逗号或空格分隔，选 ${quantity(limit)} 个不同原帧。${limit>=3?'例如 3, 1, 2 让批内第 1 帧对应原帧 3。':''}</small>`
@@ -83,7 +87,7 @@ export function trajectoryRequest(p,r,value) {
 }
 export function linkedSelection(p,r,v) {
   const origin=trajectorySource(p,r),ms=r?.measurements||[],selected=v?.selected_measurements
-  return origin&&v.system_id==='s1'&&v.plan_id===plan&&v.method==='GFN2-xTB'&&v.source_run_id===r.run_id&&
+  return origin&&matchingSdfBatch(p,r,v)&&v.system_id==='s1'&&v.plan_id===plan&&v.method==='GFN2-xTB'&&v.source_run_id===r.run_id&&
     v.atom_count===p.structures[0].atoms.length&&v.charge===p.systems[0].charge&&v.multiplicity===1&&
     v.source_sha256===origin.raw.sha256&&v.available_count===origin.count&&validIndices(origin,v.indices)&&
     v.indices.length===v.frame_count&&Array.isArray(selected)&&selected.length===ms.length&&ms.every((m,i)=>{
@@ -105,11 +109,11 @@ export async function checkTrajectoryFrames(p,r,body,v) {
     const frame=draftXYZ(xyz)
     if(!frame||frame.atoms.length!==atoms.length||frame.atoms.some((a,j)=>
       a.element!==atoms[j].element||Math.max(Math.abs(a.x),Math.abs(a.y),Math.abs(a.z))>=100000)) throw Error(invalid)
-    return {...frame,source_index:v.indices[i]}
+    return {...frame,source_index:v.indices[i],...(markedSdf(v)?{sdf_position:v.sdf_positions[i]}:{})}
   })
 }
 export function linkedBatch(p,r) {
-  if(r.batch_source!=='trajectory') return r.selected_measurements===undefined
+  if(r.batch_source!=='trajectory') return r.selected_measurements===undefined&&!markedSdf(r)
   const source=p?.results?.find(x=>x.run_id===r.source_run_id)
   return Boolean(r.engine==='xtb-batch'&&r.source===r.engine&&r.calculation_plan_id===plan&&
     run(r.run_id)&&p?.results.includes(r)&&p.results.filter(x=>x.run_id===r.run_id).length===1&&
@@ -121,12 +125,13 @@ export function linkedBatch(p,r) {
 export function readingTable(v,format,ranked=false) {
   if(!v.selected_measurements.length) return ''
   const cols=v.selected_measurements
+  const label=v.sdf_positions?'批内 / 原帧 / SDF 条':'批内 / 原帧'
   return `<div class="comparison-table trajectory-readings">
     <div class="table-scroll" tabindex="0" role="region" aria-label="按批内顺序对照原帧测量">
-    <table><thead><tr><th>批内 / 原帧</th>${ranked?'<th>ΔE<br>kJ/mol</th>':''}
+    <table><thead><tr><th>${label}</th>${ranked?'<th>ΔE<br>kJ/mol</th>':''}
       ${cols.map(m=>`<th>${esc(m.label)}<br>${esc(m.unit)}</th>`).join('')}</tr></thead>
       <tbody>${v.indices.map((id,i)=>`<tr class="${ranked&&v.lowest_frame===i+1?'minimum':''}">
-        <th scope="row" data-label="批内 / 原帧">${i+1} / ${id}</th>
+        <th scope="row" data-label="${label}">${i+1} / ${id}${v.sdf_positions?' / '+esc(v.sdf_positions[i]):''}</th>
         ${ranked?`<td data-label="ΔE kJ/mol" title="${v.frames[i].relative_kj_mol}">${format(v.frames[i].relative_kj_mol)}</td>`:''}
         ${cols.map(m=>`<td data-label="${esc(m.label)} ${m.unit}" ${m.series[i]===null?'class="missing">未定义':
           `title="${m.series[i]} ${m.unit}">${format(m.series[i])}`}</td>`).join('')}</tr>`).join('')}</tbody></table>

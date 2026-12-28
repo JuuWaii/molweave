@@ -1,3 +1,4 @@
+import { sdfBanner } from './sdf-origin.js'
 import { originPanel, pointOrigin } from './torsion-point.js'
 import { torsionEntry, torsionHistory } from './torsion-view.js'
 import { gaussianHistory } from './conformer-g09.js'
@@ -10,7 +11,7 @@ import { liCpId, liCpNext, liCpPanel, liCpReport, liCpTheory, validLiCp } from '
 import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
 import { trajectoryReport, seriesFigure } from './geometry-series.js'
-import { trajectoryEntry } from './trajectory.js'
+import { trajectoryEntry, trajectorySystems } from './trajectory.js'
 import { completePair, pairEngine, pairPlan, pairPanels, pairReport } from './alpb.js'
 import { validRelaxation, relaxationLabel } from './precision.js'
 import { frequencyEngine, frequencyEntry, frequencyReport, completeFrequencies } from './vibrations.js'
@@ -59,6 +60,7 @@ export function plansView({project:p,focus,boot}) {
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
   return page(p,'方案对比',structures+action,`
     ${originPanel(p,1,plan.id)}
+    ${sdfBanner(p,1,false,download)}
     <div class="plan-guide row between">
       <span>选择一行查看方法取舍。配置状态以本机设置为准，运行前仍需授权。</span>
       <div class="chips">${[...new Set(status)].map(t=>chip(`${t} ${status.filter(v=>v===t).length}`,t==='本机已配置'?'':'neutral')).join('')}</div>
@@ -148,6 +150,7 @@ export function runView({project:p,boot,job,advice}) {
   </section>`
   return page(p,'计算与导入',aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
     ${originPanel(p,2,plan.id)}
+    ${sdfBanner(p,2,p.sdf_group&&trajectorySystems(p).some(st=>st.id==='s1'),download)}
     ${pointOrigin(p)&&plan.ready?relaxEntry(p):''}
     <div class="route pane">
       <div class="row between"><h2>${esc(plan.title)}</h2>${btn('go','更换方案','back','text','data-i="1"')}</div>
@@ -300,6 +303,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}
     ${originPanel(p,3)}
+    ${sdfBanner(p,3,false,download)}
     ${conformerHistory(p)}
     ${torsionHistory(p)}
     ${gaussianHistory(p)}

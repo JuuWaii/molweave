@@ -1,3 +1,4 @@
+import { sdfOrder, projectSdf, sdfPositions } from './sdf-origin.js'
 import { $, btn, esc, option } from './ui.js'
 import { Scene, sceneHTML } from './scene.js'
 
@@ -79,13 +80,13 @@ function title(ids,st) {
   const {name,unit}=measures[kindOf(ids)]
   return `<b>${esc(atomLabel(ids,st))}</b> <span>${name} · ${unit}</span>`
 }
-function confirmation(st,filename,example) {
+function confirmation(st,filename,example,group) {
   return `<div class="stack" id="trajectory-confirm">
     <div class="trajectory-origin">
       <strong>${esc(st.name)} · ${st.atoms.length} 个原子</strong>
-      <small>${example?'手工构建示例':'本机文件'}　${esc(filename)}</small>
+      ${group?sdfOrder(group.frames.map(f=>f.position)):`<small>${example?'手工构建示例':'本机文件'}　${esc(filename)}</small>`}
     </div>
-    <p>默认统计相对首帧的 RMSD、回转半径 Rg 和逐原子 RMSF。${example?'示例仅演示几何变化。':'请确认坐标用 Å，已展开周期边界，各帧原子顺序与参考结构一致。'}</p>
+    <p>默认统计相对首帧的 RMSD、回转半径 Rg 和逐原子 RMSF。${group?'原子编号取项目首帧，按选取顺序统计全部构型。帧号不表示时间，统计不能推断平衡布居。':example?'示例仅演示几何变化。':'请确认坐标用 Å，已展开周期边界，各帧原子顺序与参考结构一致。'}</p>
     <section class="trajectory-options">
       <div class="row between wrap"><strong>原子测量 <span class="optional">可选</span></strong><span id="trajectory-count" class="badge neutral">0 / ${limit}</span></div>
       <div class="row between wrap">
@@ -216,17 +217,42 @@ export function trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile
     if(example) ask(example.name,example.text)
     else pickFile('.xyz,.txt',async file=>ask(file.name,await readFile(file,16*1024**2)))
   }
+  function fromSdf() {
+    const p=state.project,group=projectSdf(p)
+    const system=$('#trajectory-system'),st=trajectorySystems(p).find(x=>x.id==='s1')
+    if(!group||!st||state.step!==2||system?.value!=='s1'||st.atoms.length!==group.atom_count||
+       !p.updated_at) throw Error('无法核对 SDF 构型组与当前体系，请重新打开项目。')
+    dialog('统计项目 SDF 构型组',confirmation(st,'',null,group),'trajectory-modal')
+    draft={p,plan:p.selected_plan_id,system,st,group,stamp:p.updated_at,rows:[]}
+  }
   function submit() {
     const {p,plan,st,system,text,rows}=draft
     if(state.project!==p||state.step!==2||p.selected_plan_id!==plan||!system.isConnected||system.value!==st.id)
       throw Error('当前体系或方案已改变，请重新导入。')
     if(input().value.trim()) throw Error('请先添加此项或清空输入。')
+    if(draft.group) {
+      const {group,stamp}=draft
+      if(projectSdf(p)!==group||stamp!==p.updated_at) throw Error('项目已变化，请重新核对构型组。')
+      const body={system_id:st.id,plan_id:plan,group_sha256:group.group_sha256,updated_at:stamp,
+        confirmed:true,measurements:measurementList(rows,st)}
+      return busy('正在本机重验 SDF 构型组并统计…',async()=>{
+        const next=await api(endpoint('/trajectory/sdf'),body)
+        const added=next?.results?.filter(r=>!p.results.some(old=>old.run_id===r.run_id))
+        if(state.project!==p||state.step!==2||p.selected_plan_id!==plan||draft?.group!==group||
+          next?.id!==p.id||next.selected_plan_id!==plan||next.sdf_group?.group_sha256!==body.group_sha256||
+          added?.length!==1||!sdfPositions(next,added[0])||
+          JSON.stringify(measurementList(added[0].measurements??[],st))!==JSON.stringify(body.measurements)) {
+          throw Error('返回的构型组统计无法关联本次选取，请重新打开项目核对。')
+        }
+        load(next,3,false,true)
+      })
+    }
     const body={system_id:st.id,text,plan_id:plan}
     if(rows.length) body.measurements=measurementList(rows,st)
     return busy('正在本机统计几何序列…',async()=>load(await api(endpoint('/trajectory'),body),3,false,true))
   }
   return {destroy,submit,actions:{
-    trajectory:()=>begin(),trajectoryDemo:()=>begin(trajectoryExample(state.project,state.boot)),trajectoryPick:pick,
+    sdfTrajectory:fromSdf,trajectory:()=>begin(),trajectoryDemo:()=>begin(trajectoryExample(state.project,state.boot)),trajectoryPick:pick,
     trajectoryAdd:add,trajectoryRemove:remove,trajectoryReset:()=>{input().value='';update();input().focus()},
     trajectoryPreset:()=>{
       if(!draft.rows.length&&!input().value.trim()) {

@@ -51,6 +51,8 @@ module.exports=async function({page,el,click,go,wait,shot,resize,post,latest,wri
   }
   const done=async()=>{
     await page.keyboard.press('Escape')
+    // WebKit can deliver the dialog cancel event after the keyup response.
+    await page.waitForSelector('dialog[open]',{state:'detached'})
     assert.equal(await count('dialog[open]'),0)
   }
   const present=async()=>assert.ok(await count('#molfile-heading'),await page.innerText(status))

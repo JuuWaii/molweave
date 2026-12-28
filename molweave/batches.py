@@ -3,7 +3,16 @@
 import hashlib
 from dataclasses import dataclass
 
-from . import __version__, chemistry, compute, distance, ensemble, trajectory_batch, workflow
+from . import (
+    __version__,
+    chemistry,
+    compute,
+    distance,
+    ensemble,
+    sdf_origin,
+    trajectory_batch,
+    workflow,
+)
 from .models import BatchPreview
 from .storage import Conflict, Forbidden, Missing, encode, timestamp, uid
 
@@ -60,6 +69,7 @@ def _representatives(store, p, rid):
 
 def prepare(store, p, request):
     parent = workflow.same_plan(p, request)
+    sdf_origin.verify(store, p)
     rdkit = request.source == "rdkit"
     stored = request.source == "trajectory"
     if parent["id"] != ("rdkit-conformers" if rdkit else "xtb-gfn2"):

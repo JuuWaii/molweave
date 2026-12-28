@@ -124,6 +124,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_JOURNALS",
             "MW_WEB_FAVORITES",
             "MW_WEB_MOLFILE",
+            "MW_WEB_SDF_GROUP",
             "MW_WEB_TORSION",
             "MW_WEB_TORSION_POINT",
             "MW_WEB_STORED",
@@ -148,6 +149,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "journal-crossref.cjs",
         "journal-favorites.cjs",
         "molfile.cjs",
+        "sdf-group.cjs",
         "torsion.cjs",
         "torsion-point.cjs",
     } <= scripts
@@ -185,6 +187,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_JOURNALS": "1"}),
         ("workflows.cjs", {"MW_WEB_FAVORITES": "1"}),
         ("workflows.cjs", {"MW_WEB_MOLFILE": "1"}),
+        ("workflows.cjs", {"MW_WEB_SDF_GROUP": "1"}),
         ("workflows.cjs", {"MW_WEB_TORSION": "1", "MW_WEB_TORSION_POINT": "1"}),
         ("workflows.cjs", {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", {"MW_WEB_READING": "1"}),

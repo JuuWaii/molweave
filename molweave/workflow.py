@@ -21,6 +21,8 @@ from . import (
     records,
     rendering,
     retrieval,
+    sdf_group,
+    sdf_origin,
     solid,
     trajectory_batch,
     visual,
@@ -112,7 +114,7 @@ def create(store, data):
     return save_new(store, p)
 
 
-def save_new(store, p):
+def save_new(store, p, *, sdf_frames=None):
     """Render the structures of a freshly prepared project and save its initial state."""
     with store.transaction(p, new=True) as bundle:
         for st in p["structures"]:
@@ -122,6 +124,8 @@ def save_new(store, p):
                 lambda directory, s=st: visual.render_structure(s, directory),
             )
         origin = {}
+        if sdf_frames is not None:
+            origin["sdf_group_sha256"] = sdf_origin.persist(bundle, sdf_frames)
         if "torsion_origin" in p:
             from .torsion_point import save_origin
 
@@ -223,6 +227,7 @@ def fork_draft(p, request):
 
 
 def select(store, p, request, *, previews=None):
+    sdf_origin.verify(store, p)
     view = selection_preview(p, request)
     key = getattr(request, "preview_id", None)
     confirmed = getattr(request, "confirmed", False)
@@ -739,6 +744,8 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
         )
     origin = {}
+    if source == "trajectory" and "sdf_group_sha256" in results[0]:
+        origin["sdf_result_sha256"] = sdf_group.fingerprint(results[0])
     if source in {"rdkit", "xtb-relax"} and len(results) == 1:
         from .geometry_source import source_digest
 
@@ -910,7 +917,7 @@ def import_cube(store, p, request):
     return p
 
 
-def trajectory(store, p, request):
+def trajectory(store, p, request, *, from_sdf=False):
     plan = _import_plan(p)
     if request.plan_id is not None:
         same_plan(p, request)
@@ -942,6 +949,14 @@ def trajectory(store, p, request):
             {"path": "trajectory.xyz", "kind": "xyz", "label": "多帧 XYZ 原文", "system_id": sid}
         )
         info["warnings"].append("多帧 XYZ 来自导入。请核对是否已展开周期边界，不根据几何序列推断速率。")
+        if from_sdf:
+            group = p["sdf_group"]
+            (result,) = info["results"]
+            result.update(
+                sdf_positions=[f["position"] for f in group["frames"]],
+                sdf_group_sha256=group["group_sha256"],
+            )
+            result["warnings"].append("SDF 构型由用户按原条号选入，不代表时间顺序。")
         if "Illustrative geometry 1 - manual displacement, not MD" in request.text:
             warning = "这是手工位移演示，未进行分子动力学模拟。"
             if request.measurements:

@@ -22,7 +22,7 @@ from fastapi.responses import Response
 from pydantic import Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, ensemble, measurements, trajectory_batch, workflow
+from . import __version__, ensemble, measurements, sdf_origin, trajectory_batch, workflow
 from .attribution import ATTRIBUTION, notices, software_files
 from .models import Payload, PlanChoice
 from .storage import Conflict, Missing, encode
@@ -167,6 +167,7 @@ def _integer(row, name):
 
 def _source(store, p, plan, q):
     """Check the saved record against its own inputs even without measurement selections."""
+    sdf_origin.verify(store, p)
     sid, rid = q.system_id, q.run_id
     row = _one(p["results"], "run_id", rid)
     event = _one(p["events"], "run_id", rid)

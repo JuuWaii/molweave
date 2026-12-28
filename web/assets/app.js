@@ -57,7 +57,15 @@ document.addEventListener('keydown',()=>{keyboard=true},true)
 document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) focusKey=focusSelector(e.target)})
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
-const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems})
+const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
+  hasChanges:()=>hasChanges(),
+  openProject:p=>{
+    const open=()=>{state.draftOrigin=null;load(p,1)}
+    if(!hasChanges()) return open()
+    confirmAction('构型组已另存为独立项目',`<p>「${esc(p.name)}」可从历史项目打开。取消或关闭此窗会保留当前编辑。</p>`,
+      '放弃修改并打开新项目',open,'放弃当前未保存的输入、书目草稿或选择，前往新项目。')
+  }
+})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
@@ -90,6 +98,12 @@ async function api(url,body,file=false,signal) {
       body:body?JSON.stringify(body):undefined})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
   if(file&&response.ok) {
+    if(file==='sdf') {
+      if(url!=='/api/sdf-example'||response.headers.get('content-type')!=='chemical/x-mdl-sdfile'||
+         response.headers.get('content-disposition')!=='attachment; filename="MolWeave-ethanol.sdf"')
+        throw Error('未收到本机乙醇 SDF 示例。')
+      return response.blob()
+    }
     const mime=file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
     if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==mime)
       throw Error('未返回有效的 '+(mime==='application/zip'?'ZIP':String(file).toUpperCase())+' 文件。')
@@ -703,7 +717,7 @@ async function act(button) {
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
       <h3>从结构或文字开始</h3>
       <p>用示例库快速体验，或新建空白项目。从管理体系批量导入，按体系选择格式、角色、电荷和自旋。未知项可留空。大分子仅限常规非操作性物化分析。</p>
-      <p>三维 MOL 或多记录 SDF 可用「MOL / SDF」在本机逐条查看。选一条下载原序 XYZ 和来源 JSON，或加入独立的 XYZ 草稿后手动核对电荷与自旋。</p>
+      <p>三维 MOL 或多记录 SDF 可用「MOL / SDF」在本机逐条查看。选一条下载原序 XYZ 和来源 JSON，或加入独立的 XYZ 草稿后手动核对电荷与自旋。同一体系的 SDF 可按选取顺序核对构型组，用首帧另建项目，选定方案后再用整组测量。</p>
       <p>XYZ 预览按距离示意连线，水二聚体虚线标注输入坐标的原子间距。其他格式将在生成方案时解析。初猜构型和测距不能证明结合或稳定性。</p>
       <h3>方案、文件与计算</h3>
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>

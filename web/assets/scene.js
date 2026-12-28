@@ -15,7 +15,7 @@ const pairLength = (atoms, [i,j]) => distance(atoms[i], atoms[j])
 const clamp = (n,min,max) => Math.min(max, Math.max(min,n))
 
 // Lightweight live preview of a single XYZ frame; never feeds the calculation.
-export function draftXYZ(text) {
+export function draftXYZ(text,inferBonds=true) {
   if(!/^\s*[0-9]{1,5}\s*$/.test(text.trimStart().split('\n',1)[0])) return
   const lines = text.trim().split(/\r?\n/)
   const n = Number(lines[0])
@@ -28,7 +28,7 @@ export function draftXYZ(text) {
     const [x,y,z] = xyz.map(Number)
     const atom = {x,y,z,element}
     counts.set(element,(counts.get(element)||0)+1)
-    if(n<=500) atoms.forEach((b,i)=>{
+    if(inferBonds&&n<=500) atoms.forEach((b,i)=>{
       const d = distance(atom,b)
       if(d>.35 && d<1.19*(radius(element)+radius(b.element))) bonds.push([i+1, atoms.length+1,1])
     })

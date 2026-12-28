@@ -126,6 +126,7 @@ function batchPreview(data,format) {
   const track=data.source==='trajectory'
   const details=[
     ['顺序',`${track?'原帧':data.source==='rdkit'?'代表':'帧'} ${data.indices.join(' → ')}`],
+    ...(track&&data.sdf_positions?[['SDF 原条号',data.sdf_positions.join(' → ')]]:[]),
     ['计算规模',`${data.frame_count} × ${data.atom_count} = ${data.total_atoms} 个原子`],
     ['总电荷 / 多重度',`${data.charge>0?'+':''}${data.charge} e / ${data.multiplicity}`],
     ['总时限',`${data.timeout} 秒 · 按帧串行`]
@@ -170,6 +171,7 @@ export function comparisonHTML(r,format,index,p,download) {
   if(!linkedBatch(p,r)) return '<p class="warning">原帧、批次或测量无法核对，已停用排名和后续操作。请检查轨迹原件。</p>'
   const rdkit=r.batch_source==='rdkit',scan=r.batch_source==='distance',done=completeBatch(r,p)
   const readings=track&&r.selected_measurements.length>0
+  const trackLabel=r.sdf_positions?'批内 / 原帧 / SDF 条':'批内 / 原帧'
   const cell=(v,ok,label)=>{
     const available=ok&&Number.isFinite(v)
     return `<td data-label="${label}"${available?` title="${v}"`:''}>${available?esc(format(v)):'—'}</td>`
@@ -181,16 +183,17 @@ export function comparisonHTML(r,format,index,p,download) {
     ${scan?`<small>锚原子 ${esc(r.scan?.anchor_a)} → ${esc(r.scan?.anchor_b)} 号 · 原始距离 ${angstrom(r.initial_distance_angstrom)}。片段 1 固定，片段 2 刚性平移。${done?'横轴为实际锚间距。':''}</small>`:''}
     ${readings?readingTable(r,format,done)+'<details class="batch-more"'+(done?'':' open')+'><summary>查看各帧总能与最大力</summary>':''}
     <div class="table-scroll" tabindex="0" role="region" aria-label="固定几何逐帧比较">
-    <table><thead><tr><th>${track?'批内 / 原帧':scan?'帧 / 距离<br>Å':rdkit?'帧 / 代表':'帧 / 原序'}</th><th>总能<br>Eₕ</th>${done?'<th>ΔE<br>kJ/mol</th>':''}<th>最大力<br>Eₕ/bohr</th></tr></thead>
+    <table><thead><tr><th>${track?trackLabel:scan?'帧 / 距离<br>Å':rdkit?'帧 / 代表':'帧 / 原序'}</th><th>总能<br>Eₕ</th>${done?'<th>ΔE<br>kJ/mol</th>':''}<th>最大力<br>Eₕ/bohr</th></tr></thead>
     <tbody>${(r.frames||[]).map(f=>{
       const ok=f.status==='success'
       return `<tr class="${done&&f.frame_index===r.lowest_frame?'minimum':''}">
-        <th data-label="${track?'批内 / 原帧':'帧 / 锚间距 Å'}" scope="row">${scan&&done&&Number.isInteger(index)?btn('relaxDistance',`${f.frame_index} / ${f.distance_angstrom.toFixed(4)}`,'','text',
+        <th data-label="${track?trackLabel:'帧 / 锚间距 Å'}" scope="row">${scan&&done&&Number.isInteger(index)?btn('relaxDistance',`${f.frame_index} / ${f.distance_angstrom.toFixed(4)}`,'','text',
           `data-i="${index}" data-frame="${f.frame_index}" aria-label="选择第 ${f.frame_index} 帧 · ${angstrom(f.distance_angstrom)} 松弛"`):
-          esc(f.frame_index)+' / '+(scan?angstrom(f.distance_angstrom):esc(f.source_index))}</th>
+          esc(f.frame_index)+' / '+(scan?angstrom(f.distance_angstrom):esc(f.source_index))+(r.sdf_positions?' / '+r.sdf_positions[f.frame_index-1]:'')}</th>
         ${cell(f.energy_eh,ok,'总能 Eₕ')}${done?cell(f.relative_kj_mol,ok,'ΔE kJ/mol'):''}${cell(f.max_force_eh_bohr,ok,'最大力 Eₕ/bohr')}</tr>
         ${ok?'':`<tr><td colspan="3" class="failure">帧 ${esc(f.frame_index)} 未成功 · ${esc(f.summary||'请查阅本批次记录')}</td></tr>`}`
     }).join('')}</tbody></table></div>${readings?'</details>':''}
+    ${track&&r.sdf_positions?`<small>按批内顺序对应 SDF 原条号　${r.sdf_positions.join(' → ')}</small>`:''}
     ${track?trajectoryComparison(p,r,download):''}
     <small>${done?'ΔE 为各帧相对本批最低总能的差值。固定构型初筛，不能据此推断布居、自由能或全局最低点。':'仅保留成功帧的原始结果。缺少完整数据，不能排序或确定最低帧。'}${track?'不能推断成键、动力学或结合自由能。':rdkit?'请勿混用 MMFF94s 与 GFN2-xTB 的能量基准。':''}</small>
     ${scan&&done?`<small>${Number.isInteger(index)?'点击帧号可预览无约束松弛。':''}${r.frames[0].relative_kj_mol===0||r.frames.at(-1).relative_kj_mol===0?'最低采样能出现在区间端点，注意范围限制。':''}最低采样点不能确定平衡距离或势垒。</small>`:''}
@@ -215,7 +218,7 @@ export function batchController({state,api,endpoint,dialog,closeModal,busy,job,p
       frame.atoms.every((a,j)=>a.element===scene.data.atoms[j].element)
     const preserve=sameAtoms?{rx:scene.rx,ry:scene.ry,rz:scene.rz,tx:scene.tx,ty:scene.ty,zoom:scene.zoom,
       labels:scene.labels,measuring:scene.measuring,pair:scene.pair.slice()}:null
-    const title=track()&&frame?`<h2>原帧 ${frame.source_index}</h2><small>批内第 ${i+1} 帧</small>`:scan?`<h2>第 ${i+1} 帧</h2><small>${angstrom(frame.distance_angstrom)}</small>`:frame?`<h2>${source?'代表':'帧'} ${i+1}</h2><small>${frame.atoms.length} 个原子</small>`:''
+    const title=track()&&frame?`<h2>原帧 ${frame.source_index}</h2><small>批内第 ${i+1} 帧${frame.sdf_position?' · SDF 原条 '+frame.sdf_position:''}</small>`:scan?`<h2>第 ${i+1} 帧</h2><small>${angstrom(frame.distance_angstrom)}</small>`:frame?`<h2>${source?'代表':'帧'} ${i+1}</h2><small>${frame.atoms.length} 个原子</small>`:''
     scene.set(frame,title,legend(frame?.atoms),`${icon('layers',40)}<p>${source?'暂无可预览的构象，请检查本轮文件。':'载入多帧 XYZ 后可逐帧查看构型。'}</p>`,frame?.anchors)
     if(preserve) {
       Object.assign(scene,preserve)
@@ -343,8 +346,8 @@ export function batchController({state,api,endpoint,dialog,closeModal,busy,job,p
         const checked=await checkTrajectoryFrames(project,origin,body,data)
         if(!field.isConnected||field.value!==value||source!==origin||state.project!==project) return
         frames=checked
-        $('#frame-tabs').innerHTML=frames.map((f,i)=>btn('showFrame',`${i+1}<small>原帧 ${f.source_index}</small>`,
-          '','',`data-i="${i}" aria-label="批内第 ${i+1} 帧，原帧 ${f.source_index}"`)).join('')
+        $('#frame-tabs').innerHTML=frames.map((f,i)=>btn('showFrame',`${i+1}<small>原帧 ${f.source_index}${f.sdf_position?' · 原条 '+f.sdf_position:''}</small>`,
+          '','',`data-i="${i}" aria-label="批内第 ${i+1} 帧，原帧 ${f.source_index}${f.sdf_position?'，SDF 原条 '+f.sdf_position:''}"`)).join('')
         showFrame(0)
       }
       if(scan) {
