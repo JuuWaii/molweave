@@ -6,6 +6,7 @@ import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
+import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
 import { readingController } from './reading.js'
 import { citingWorks } from './citing.js'
@@ -104,6 +105,7 @@ const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.r
     button?.scrollIntoView({block:'center'})
     toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
   }})
+const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
 const readingUI=readingController({state,api,endpoint,dialog})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
@@ -186,7 +188,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -200,6 +202,7 @@ function closeModal() {
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  mergedUI.destroy()
   returnsUI.destroy()
   readingUI.destroy()
   citingUI.destroy()
@@ -262,7 +265,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();mergedUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -702,6 +705,7 @@ async function act(button) {
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
   if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
@@ -786,6 +790,7 @@ async function act(button) {
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
       ${citationEntry(boot)}
       <p>从左上角机理谱标识打开「引用本软件」，可复制中英文署名并离线下载软件引用。软件引用与论文分开。</p>
+      <p>要把几份书目放进同一 EndNote 文库，请先在各项目的一般文库保存勾选，再打开「跨项目合并书目」。同一 DOI 的不同版本可逐条对照，选定一整条后再下载。</p>
       <p>一般文库可保存各年份的完整书目。严格筛选仅接受近两年且符合所选分区与 SCIE 等条件的已核实文献。两套选择分别保存和导出。EndNote 中选择 RIS 或 EndNote Import 导入相应文件。CSL-JSON 供 Zotero、Pandoc 等使用，三类题录请分别导入。</p>
     </div>`);return
     case 'citation':

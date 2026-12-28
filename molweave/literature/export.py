@@ -39,7 +39,7 @@ def _stored_provider(row):
     return ""
 
 
-def _record(r, doi, *, candidate=False, general=False):
+def _record(r, doi, *, candidate=False, general=False, merged=False):
     pages = _line(r.get("pages") or r.get("page"))
     number = _line(r.get("article_number"))
     pieces = re.split(r"\s*[-–—]\s*", pages, maxsplit=1)
@@ -67,7 +67,10 @@ def _record(r, doi, *, candidate=False, general=False):
     language = r["language"] if r.get("language") in ("zh", "en") else ""
     if candidate:
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
-    if general:
+    if merged:
+        marker = "MolWeave 普通书目"
+        note = "跨项目合并的普通书目。请对照原文核查，不作为严格引用或分区依据。"
+    elif general:
         marker = "MolWeave 普通书目"
         if ordinary_only(r):
             # Keep audit notes and source alternatives in the project, not in shared libraries.

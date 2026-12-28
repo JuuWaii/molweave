@@ -130,6 +130,10 @@
 - `stored.js` 在同 DOI 补录后标出「本次新增来源」，不增加题录总数。可从「一般文库」的「校补题录」或「其他与候选」的「查看已存来源」进入。点击「查看同 DOI 已存来源」或「重新核对来源」时调用本机 `/curation/stored`，不联网。按原编号选一份，先看与原题录的差异，展开一致字段可核对署名顺序、刊名、日期精度、卷期页、文章号与全文语种等。来源不完整或缺少依据时仅供对照。
   - 对可用版本点「核对草稿改动」，检查将被替换或清空的字段。「确认带入草稿」整份替换题录，清空原核对依据。作者整组保留，日期不补月日，语种未知时不按题名推断。在线对照需先移除，不能同时附上两套来源。可「撤销带入」恢复之前的草稿和依据，带入后的改动需要二次确认才放弃。
   - 核对原文、修改字段并另填依据后点「本机预览」，确认并保存普通副本。只在当前页面暂存编辑。来源预览有效期 10 分钟，到期可点「重新核对来源」，同一版本核对一致后保留编辑，版本已变时需先核对再撤销重选。普通副本保留原题录、核对依据、所选版本的公开字段、来源和手工调整的字段名，不增加方法、SCIE、JCR JIF 或中科院分区证据。保存后原件如曾入选一般文库会移出选集，副本需本人另行勾选和保存选择。撤回副本后可再次校补。
+- `merged-library.js` 和 `merged-view.js` 提供「文献与导出 → 跨项目合并书目」。例如分别打开水二聚体两个方案所在的项目，在各自「一般文库」勾选普通书目并保存。打开其中一个项目，按名称、短号或方法查找并勾选另一个。点「预览合并」只读 2–8 个项目（当前项目为 P1，其他按勾选顺序）当前方案合计最多 2,000 条已保存的普通书目。空项目会说明原因，不补入未勾选候选、严格集、草稿或校补依据。
+  - P1、P2 等编号仅在这批合并中有效。第几条指对应项目已保存普通书目的序号。相同公开字段的版本折叠，保留原位置。点「核对同 DOI 多版本」，逐组比较差异，选一整条或不导出。相似题名、缺 DOI 或不同 DOI 的同题记录请手动核对，近似提示最多列 12 个其他组号。合并不会认定 SCIE、分区、论文质量或方法适用性。
+  - 支持题名、作者、年份、刊名、DOI 多词查找，叠加来源项目、题录来源及组状态。匹配组仍显示所有版本。全选、反选、全不选作用于当前筛选的全部页，仅处理单版本组，保留手选的冲突版本。核对下载页列出全局选择和顺序，包含筛选外已选项。返回原预览可保留临时勾选，重新预览、关闭或到期后需重新选择。
+  - 原项目、草稿和勾选不变。`/merged-library/preview` 取得 10 分钟预览，`/merged-library/download` 按原项目与版本号复核导出，原件或选集变化、过期、重启后请重新预览。解压 `MolWeave-merged-library.zip`，从 `review.html` 与 `manifest.json` 核对匿名来源和条号，`SHA256SUMS` 用于检查完整性。项目名称只在工作台显示，分享前请检查题录文字。EndNote 中从 `bibliography.ris` 与 `bibliography.enw` 中任选一种导入；Zotero、Pandoc 等可用 `bibliography.csl.json`。同一文库勿重复导入三种格式。
 - 「复用本机书目」仅从明确选择的其他本机项目读取可用书目，`/curation/reuse/list`、`/curation/reuse/preview`、`/curation/reuse` 依次列出、预览、确认。每次最多 50 条，复制公开题录字段与来源，不转移旧项目标识、私人说明、核验结论和分区。所有人工或复用副本仅进入一般文库。
 
 ## 从 RDKit 代表构象复算 PBE0
@@ -346,6 +350,7 @@ MW_WEB_VOLUME=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_KPOINTS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_QUESTIONS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_SEARCH_RETURNS=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_MERGED_LIBRARY=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_SEARCH_GUIDE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_CONFORMER=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_TORSION=1 node web/tests/workflows.cjs chromium webkit
@@ -423,6 +428,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_ISOTOPES=1` 运行 `isotopes.cjs`，默认确认两个教学例未配置引擎时不会出现未完成结果的重算入口。仅在另设 `MW_WEB_XTB_PYTHON` 时实际运行两例的标准松弛、双步长核验。随后测试 A/B 选择、原编号与明确分片、简并与虚频、键盘与 320 px 暗色画面、方向图、轨迹和 ZIP，移除引擎配置并重启服务后再核对。旧票据利用真实服务验证，迟到、错配和界面时钟过期由测试模拟。
 
 `MW_WEB_SOLVENTS=1` 运行 `solvents.cjs`。默认只检查无引擎输入预览、排序、键盘与 320 px 暗色界面、过期和迟到响应、ZIP 内各点文件与校验和、重启。额外设置 `MW_WEB_XTB_PYTHON` 才在本机真实运行聚醚锂的气相、水、乙腈与反序批次，检查逐点数据、切换参照、取消与诊断、原有配对共存、离线报告及移除引擎后的重开。异常响应和状态读取中断由测试注入。
+
+`MW_WEB_MERGED_LIBRARY=1` 运行 `merged-library.cjs`。离线服务和隔离项目，使用合成中英文 CSL-JSON 题录，实际导入、校补并保存，核对空集、折叠、多版本、相似项、批量与跨页勾选、草稿保护、键盘和 320 px 暗色页面、下载与重启、另一窗口修改后拒绝旧包。校对 ZIP 内 RIS、ENW、CSL-JSON 选集和顺序，核查匿名原位置、复核页和校验清单。故障注入覆盖乱序、迟到、浏览器时钟过期，无需引擎、外部文献服务或 EndNote。
 
 `MW_WEB_SEARCH_RETURNS=1` 运行 `search-returns.cjs`。本机服务以离线替身返回中英文合成题录，覆盖单次与两次对照、换序再编辑、单源补查、重复与无 DOI、空页与失败、校补和书目草稿、RIS / ENW 与报告 ZIP、窄屏键盘、迟到响应、双窗口冲突和换端口重启。无外部服务或计算引擎。
 

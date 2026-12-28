@@ -723,6 +723,11 @@ def exercise(root, version, xtb_python):
             for asset in ("force-view.js", "force-map.js"):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 54):
+            for asset in ("merged-library.js", "merged-view.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            merged = csl_libraries.merged_library(second, citations, journal)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -765,6 +770,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.restored(third, citations, archive_for)
             if series >= (0, 26):
                 csl_libraries.restored(third, journal, archive_for)
+            if series >= (0, 54):
+                csl_libraries.merged_library(third, citations, journal, merged)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 18):

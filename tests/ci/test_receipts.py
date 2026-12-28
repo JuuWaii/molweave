@@ -117,6 +117,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_QUESTIONS",
             "MW_WEB_SEARCH_GUIDE",
             "MW_WEB_SEARCH_RETURNS",
+            "MW_WEB_MERGED_LIBRARY",
             "MW_WEB_GEOMETRY",
             "MW_WEB_GRID",
             "MW_WEB_GRID_IMPORT",
@@ -157,6 +158,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert set(imports) <= scripts, script.name
     assert {
         "isotopes.cjs",
+        "merged-library.cjs",
         "journal-crossref.cjs",
         "journal-favorites.cjs",
         "search-source.cjs",
@@ -192,6 +194,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_QUESTIONS": "1"}),
         ("workflows.cjs", {"MW_WEB_SEARCH_GUIDE": "1"}),
         ("workflows.cjs", {"MW_WEB_SEARCH_RETURNS": "1"}),
+        ("workflows.cjs", {"MW_WEB_MERGED_LIBRARY": "1"}),
         ("workflows.cjs", {"MW_WEB_GEOMETRY": "1"}),
         ("workflows.cjs", {"MW_WEB_GRID": "1"}),
         ("workflows.cjs", {"MW_WEB_GRID_IMPORT": "1"}),

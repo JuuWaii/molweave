@@ -138,6 +138,8 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 
 0.28 起，`--check` 用水二聚体的两个问题核对首选路线和[独立简报](../README.md#多问题规划)，不保存项目、不运行引擎。便携包包含本机规划模块与浏览器入口，开发测试文件仅随源码包提供。
 
+0.54 起，包内保留 `molweave/merged_library.py`、`molweave/literature/merged.py`、`web/assets/merged-library.js` 和 `web/assets/merged-view.js`。原生门禁用两个本机项目检查合并导出及重启失效。Linux x64 浏览器门禁 `MW_WEB_MERGED_LIBRARY=1` 用合成题录检查冲突取舍、筛选与只读下载。
+
 0.51 起，包内须有 `molweave/search_returns.py` 与 `web/assets/search-returns.js`。自检验证题名命中词与无逐次记录的旧档。原生门禁检查未确认的检索没有可回放记录。Linux x64 浏览器门禁 `MW_WEB_SEARCH_RETURNS=1` 用合成来源测试本次返回、两次对照、重启和书目导出，无须外网或密钥。
 
 0.50 起，包内须有 `molweave/literature/plan_terms.py` 和 `web/assets/search-guide.js`。自检还会分别核对水二聚体的 PBE0 基组词与 B3LYP 红外词。原生门禁从规划页带词建项，再在独立项目重新获取建议并预览国内和通用来源。Linux x64 浏览器门禁 `MW_WEB_SEARCH_GUIDE=1` 另测方案切换、草稿保护和检索到普通书目导出，使用本机服务与合成题录，不向文献平台发请求。

@@ -43,6 +43,7 @@ from . import (
     literature,
     lithium,
     media,
+    merged_library,
     molfile_import,
     neighbors,
     periodic_neighbors,
@@ -269,6 +270,7 @@ def guard(req, token):
                 *conformer_pbe0.ACTIONS,
                 *isotopes.ACTIONS,
                 *media.ACTIONS,
+                *merged_library.ACTIONS,
                 *torsion.ACTIONS,
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
@@ -287,6 +289,7 @@ def guard(req, token):
                     conformer_pbe0,
                     isotopes,
                     media,
+                    merged_library,
                     torsion,
                     gaussian_exchange,
                     journal_lookup,
@@ -507,6 +510,7 @@ def create_app(home=None):
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
+    merged_library.register(app, route, store, jobs, previews)
     reading.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)
     li_comparison.register(app, route, store, jobs, previews)

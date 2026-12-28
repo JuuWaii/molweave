@@ -351,3 +351,64 @@ def restored_subset(client, project, archive_for):
             assert row["date"] == "1998-08-12" and row["language"] == "zh"
             assert view["added"] == 0 and view["merged"] == 1 and row["existing"]
     print("Local import selection, restart, private exclusions and three library readbacks OK")
+
+
+def merged_library(client, citations, journal, expired=None):
+    """Check two saved ordinary selections, portable bytes, privacy and restart."""
+    import hashlib
+    import io
+    import zipfile
+
+    projects = [citations[0], journal[0]]
+    request = client.request
+    route = "/api/projects/" + projects[0]["id"] + "/merged-library"
+    q = {
+        "projects": [
+            {"id": p["id"], "plan_id": p["selected_plan_id"], "updated_at": p["updated_at"]}
+            for p in projects
+        ]
+    }
+    if expired:
+        request(route + "/download", expired, expected=409)
+    view = request(route + "/preview", q)
+    assert view["counts"]["input"] == view["counts"]["groups"] == 4
+    assert [r["count"] for r in view["projects"]] == [2, 2]
+    rows = [g["variants"][0] for g in view["groups"]]
+    # Omit the last record. Changing the order of clicks must not change the output order.
+    selected = rows[:3]
+    payload = dict(q, preview_id=view["preview_id"], variant_ids=[v["id"] for v in selected[::-1]])
+    raw = request(route + "/download", payload, filename="MolWeave-merged-library.zip")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        assert z.testzip() is None
+        files = {name: z.read(name) for name in z.namelist()}
+        checks = files.pop("SHA256SUMS").decode().splitlines()
+        assert checks == [
+            f"{hashlib.sha256(files[name]).hexdigest()}  {name}" for name in sorted(files)
+        ]
+        merged = b"".join(files.values())
+        for text in [
+            projects[0]["name"],
+            *(p["id"] for p in projects),
+            rows[-1]["record"]["title"],
+            payload["preview_id"],
+        ]:
+            assert text.encode() not in merged
+        manifest = json.loads(files["manifest.json"])
+        assert manifest["kind"] == "merged-library" and manifest["count"] == 3
+        assert [item["origins"] for item in manifest["items"]] == [v["origins"] for v in selected]
+        items = json.loads(files["bibliography.csl.json"])
+        assert [item["id"] for item in items] == [row["csl_id"] for row in manifest["items"]]
+        titles = [v["record"]["title"] for v in selected]
+        assert [item["title"] for item in items] == titles
+        for ext, tag in [("ris", "TI  - "), ("enw", "%T ")]:
+            lines = files["bibliography." + ext].decode().splitlines()
+            assert [line[len(tag) :] for line in lines if line.startswith(tag)] == titles
+        assert all(title.encode() in files["review.html"] for title in titles)
+    for project in projects:
+        assert request("/api/projects/" + project["id"]) == project
+    print(
+        "Merged library ZIP verified, two ordinary selections unchanged, old receipt rejected"
+        if expired
+        else "Merged library ZIP verified, two ordinary selections unchanged"
+    )
+    return payload
