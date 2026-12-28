@@ -45,16 +45,41 @@ def xyz(job):
     return "\n".join(lines) + "\n"
 
 
+def _series_solvent(job):
+    """The single shared reference is position 1. Every later slot has a named model."""
+    selected = job["solvents"]
+    pos = job["position"]
+    if (
+        "pair_solvent" in job
+        or not isinstance(selected, list)
+        or not 2 <= len(selected) <= len(SOLVENTS)
+        or any(s not in SOLVENTS for s in selected)
+        or len(set(selected)) != len(selected)
+        or job["point_count"] != len(selected) + 1
+        or type(pos) is not int
+        or not 1 <= pos <= job["point_count"]
+        or job["medium"] != ("gas" if pos == 1 else "alpb")
+        or not re.fullmatch("[a-f0-9]{32}", job["run_id"])
+        or not re.fullmatch("[a-f0-9]{64}", job["source_binding"])
+        or job["timeout_s"] != 600
+    ):
+        raise ValueError("INVALID_ALPB_SERIES")
+    return None if pos == 1 else selected[pos - 2]
+
+
 def validate(job):
     """Use exactly one explicit model. Never treat an unrecognized medium as gas."""
-    solvent = job["pair_solvent"]
+    if job["task"] == "xtb-media":
+        solvent = _series_solvent(job)
+    elif job["task"] == "xtb-alpb" and job["point_count"] == 2 and job["pair_solvent"] in SOLVENTS:
+        solvent = job["pair_solvent"]
+    else:
+        raise ValueError("INVALID_ALPB_JOB")
     medium = job["medium"]
     if (
         medium not in ("gas", "alpb")
-        or solvent not in SOLVENTS
         or (medium == "gas" and ("solvent" in job or "convention" in job))
         or (medium == "alpb" and (job["solvent"] != solvent or job["convention"] != "gsolv"))
-        or job["task"] != "xtb-alpb"
         or job["method"] != "GFN2-xTB"
         or job["tblite"] != "0.8.0"
         or type(job["charge"]) is not int
@@ -70,7 +95,6 @@ def validate(job):
         or job["electronic_temperature_k"] != 300
         or job["electronic_kbt_eh"] != KBT
         or type(job["point_count"]) is not int
-        or job["point_count"] != 2
         or type(job["threads"]) is not int
         or job["threads"] != 1
         or type(job["timeout_s"]) is not int
@@ -111,6 +135,8 @@ def settings(job):
         "geometry_sha256",
         "threads",
     )
+    if job["task"] == "xtb-media":
+        fields += ("task", "run_id", "position", "point_count", "source_binding")
     return {
         **{k: job[k] for k in fields},
         "interaction": (

@@ -16,6 +16,7 @@ import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
 import { trajectoryReport, seriesFigure } from './geometry-series.js'
 import { trajectoryEntry, trajectorySystems } from './trajectory.js'
 import { completePair, pairEngine, pairPlan, pairPanels, pairReport } from './alpb.js'
+import { solventEntry, solventHistory } from './solvent-view.js'
 import { validRelaxation, relaxationLabel } from './precision.js'
 import { frequencyEngine, frequencyEntry, frequencyReport, completeFrequencies } from './vibrations.js'
 import { canRelax, relaxEntry, relaxReport } from './relax.js'
@@ -170,7 +171,7 @@ export function runView({project:p,boot,job,advice}) {
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。单个代表可从「扭转扫描」选点另建松弛项目。</p>':''}
       <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
-    ${pair?pairPanels(p,boot,job):`<div class="columns">
+    ${pair?solventEntry(p,boot)+pairPanels(p,boot,job):`<div class="columns">
       <section class="pane">
         <h2>本机软件</h2>
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
@@ -239,7 +240,8 @@ function batchFigures(p,r,current) {
   }).join('')
   return links?`<div class="row wrap batch-figures">${links}</div>`:''
 }
-export function resultView({project:p,figure,resultAdvice}) {
+export function resultView({project:p,figure,resultAdvice,boot}) {
+  const media=solventHistory(p,boot)
   const fig=p.figures[figure]
   const drawn=['rdkit','xtb-relax'].includes(fig?.geometry_source)||p.geometry_views?.some(v=>v.run_id===fig?.run_id)
   const saved=drawn?savedGeometry(p,fig.run_id):null
@@ -315,13 +317,14 @@ export function resultView({project:p,figure,resultAdvice}) {
     ${conformerHistory(p)}
     ${torsionHistory(p)}
     ${gaussianHistory(p)}
-    <div class="columns results">
+    ${media}
+    ${media&&!fig&&!cards?go(2,'返回配对单点与输入文件'):`<div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>
         ${cards||`<div class="no-results">${icon('lab',38)}<h3>暂无计算结果</h3>
           <p>输入几何仅供检查，不能据此判断稳定性或能量。</p>${go(2,'运行或导入日志')}</div>`}
       </section>
-    </div>`)
+    </div>`}`)
 }
 
 // Status is independent of method cost and does not count a renderer as a solver.

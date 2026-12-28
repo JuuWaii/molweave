@@ -360,3 +360,78 @@ def check_failure(client, wait_job, archive_for):
         assert gas["energy_eh"] and not alpb["energy_eh"]
         assert all(not line["delta_eh"] and not line["delta_kj_mol"] for line in (gas, alpb))
     print("Deliberate ALPB worker refusal: gas retained, no solvent energy, difference or chart")
+
+
+def exercise_media(client, wait_job):
+    """Exercise the shipping service, including the input-only path without an engine."""
+    import io
+    from zipfile import ZipFile
+
+    request = client.request
+    path = "/api/projects/" + request("/api/projects", water_case())["id"]
+    project = request(path + "/select", {"plan_id": PLAN})
+    route = path + "/xtb/media/"
+    query = {
+        "plan_id": PLAN,
+        "updated_at": project["updated_at"],
+        "solvents": ["acetonitrile", "water"],
+    }
+    view = request(route + "preview", query)
+    assert view["media"] == ["gas", *query["solvents"]] and view["point_count"] == 3
+    assert view["ready"] is client.state["capabilities"]["xtb"]["available"]
+    bound = dict(query, preview_id=view["preview_id"], run_id=view["run_id"])
+    data = request(route + "inputs", bound, filename="MolWeave-media-inputs.zip")
+    with ZipFile(io.BytesIO(data)) as z:
+        assert z.testzip() is None
+        assert z.read("geometry.xyz") == view["xyz"].encode()
+        for pos, code in enumerate(view["media"], 1):
+            payload = z.read(f"{pos:02d}-{code}/job.json")
+            assert sha256(payload).hexdigest() == view["input_sha256"][code]
+            job = json.loads(payload)
+            check_settings(job)
+            assert job["position"] == pos and job["run_id"] == view["run_id"]
+            assert job.get("solvent", "gas") == code and job["geometry_sha256"] == view["sha256"]
+    approval = dict(bound, consent=True)
+    if not view["ready"]:
+        request(route + "run", approval, expected=409)
+        assert request(path) == project
+        return project
+    result = wait_job(client, project, "xtb-media", request(route + "run", approval))
+    request(route + "run", approval, expected=409)
+    (header,) = result["media_runs"]
+    assert header["complete"] and header["media"] == view["media"] and not result["results"]
+    return result
+
+
+def restored_media(client, project, archive_for):
+    import io
+    from zipfile import ZipFile
+
+    path = "/api/projects/" + project["id"]
+    assert client.request(path) == project
+    if not project.get("media_runs"):
+        return
+    (header,) = project["media_runs"]
+    route = path + "/xtb/media/"
+    query = {"plan_id": PLAN, "updated_at": project["updated_at"], "run_id": header["run_id"]}
+    result = client.request(route + "view", query)
+    gas, acn, water = result["points"]
+    for point, (energy, force) in zip((gas, water), REFERENCE["water"], strict=True):
+        assert abs(point["energy_eh"] - energy) < 1e-7
+        assert abs(point["max_force_eh_bohr"] - force) < 1e-5
+    assert acn["medium"] == "acetonitrile" and result["versions"]["tblite"] == "0.8.0"
+    data = client.request(
+        route + "download", dict(query, reference="water"), filename="MolWeave-media-results.zip"
+    )
+    with ZipFile(io.BytesIO(data)) as z:
+        summary = json.loads(z.read("summary.json"))
+        assert summary["reference"] == "water" and z.testzip() is None
+        assert summary["points"][2]["reference_delta_kj_mol"] == 0
+        check = (acn["energy_eh"] - water["energy_eh"]) * KJ_PER_MOL_PER_EH
+        assert abs(summary["points"][1]["reference_delta_kj_mol"] - check) < 1e-7
+        with archive_for(client, project) as archive:
+            assert json.loads(archive.read("manifest.json"))["xtb_media_count"] == 1
+            prefix = "media/" + header["run_id"] + "/"
+            assert json.loads(archive.read(prefix + "summary.json"))["reference"] == "gas"
+            assert z.read("03-water/done.json") == archive.read(prefix + "03-water/done.json")
+    print("Gas, acetonitrile and water batch recovered without an engine, both references checked")

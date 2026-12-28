@@ -156,6 +156,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_REFINEMENT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ALPB": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SOLVENTS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_OPENALEX": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRAJECTORY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TRAJECTORY_BATCH": "1"}),

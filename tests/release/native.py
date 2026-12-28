@@ -592,6 +592,11 @@ def exercise(root, version, xtb_python):
         if alpb:
             assert first.credits == second.credits
             pairs = alpb.exercise(second, wait_job)
+        if series >= (0, 52):
+            for asset in ("solvents.js", "solvent-view.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            media_project = alpb.exercise_media(second, wait_job)
         if privacy:
             import openalex_privacy
 
@@ -738,6 +743,8 @@ def exercise(root, version, xtb_python):
             if alpb:
                 assert third.credits == first.credits
                 alpb.restored(third, pairs, archive_for)
+                if series >= (0, 52):
+                    alpb.restored_media(third, media_project, archive_for)
                 print("Standalone software citations and separate paper exports verified")
             if series >= (0, 9):
                 trajectory.restored(third, measured, archive_for)

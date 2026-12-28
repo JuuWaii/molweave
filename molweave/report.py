@@ -27,6 +27,8 @@ from . import (
     literature,
     lithium,
     measurements,
+    media_export,
+    media_records,
     records,
     relaxation,
     sdf_origin,
@@ -1061,6 +1063,7 @@ def documents(
     conformers=(),
     gaussian_reviews=(),
     torsions=(),
+    media_runs=(),
 ):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
@@ -1157,7 +1160,7 @@ def documents(
         if fig["scope"] == "structure":
             doc.figure(fig)
     doc.line("03　计算与图像", "h2")
-    if not p["results"]:
+    if not p["results"] and not media_runs:
         doc.line(
             "尚无计算记录。结构图、距离和角度来自输入或生成的初猜，不能证明已收敛或能量稳定。", "aside"
         )
@@ -1219,6 +1222,7 @@ def documents(
     conformer_report.section(doc, conformers)
     gaussian_report.section(doc, gaussian_reviews)
     torsion_report.section(doc, torsions)
+    media_export.section(doc, media_runs)
     for view in p.get("geometry_views", []):
         g = view["geometry"]
         rid = view["run_id"]
@@ -1371,6 +1375,7 @@ def make_archive(store, p):
     conformers = [r for r, _ in conformer_records.verified(store, p)]
     gaussian_reviews = [r for r, _ in gaussian_records.verified(store, p)]
     torsions = [r for r, _ in torsion_records.verified(store, p)]
+    media = media_records.verified(store, p)
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1407,6 +1412,9 @@ def make_archive(store, p):
             csl_counts[kind] = len(json.loads(content))
     if searches := p.get("search_history"):
         files["metadata/searches.json"] = encode(searches)
+    for series, originals in media:
+        for path, content in media_export.files(series, originals, "gas").items():
+            files[f"media/{series['run_id']}/{path}"] = content
     source_links = []
     for s in p["systems"]:
         path = f"source/{s['id']}.{SUFFIX[s['format']]}"
@@ -1448,6 +1456,7 @@ def make_archive(store, p):
                 conformers=conformers,
                 gaussian_reviews=gaussian_reviews,
                 torsions=torsions,
+                media_runs=[v for v, _ in media],
             )
         )
         temporary = tmp / "report.zip"
@@ -1501,6 +1510,7 @@ def make_archive(store, p):
                         len(r.get("measurements", [])) for r in p["results"]
                     ),
                     "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
+                    "xtb_media_count": len(media),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_trajectory_batch_count": sum(
                         r["source"] == "xtb-batch" and r.get("batch_source") == "trajectory"

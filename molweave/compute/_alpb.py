@@ -109,11 +109,16 @@ def _input(out_dir, point, payload):
     )
 
 
+def prepared_inputs(project, plan):
+    """Use the same serialization for plan files and read-only source verification."""
+    return [(p, _run._json(p)) for p in _jobs(project, plan, 600)]
+
+
 def write_alpb_inputs(project: dict, plan: dict, out_dir: Path) -> dict:
     """Write two reproducible jobs without probing or running an interpreter."""
     _check_output(out_dir)
-    points = _jobs(project, plan, 600)
-    return {"files": [_input(out_dir, p, _run._json(p)) for p in points], "warnings": NOTES.copy()}
+    files = [_input(out_dir, p, payload) for p, payload in prepared_inputs(project, plan)]
+    return {"files": files, "warnings": NOTES.copy()}
 
 
 def _identity(point, payload, log):
@@ -187,7 +192,7 @@ def _success(point, payload, log, data):
     return record
 
 
-def _execute(exe, payload, deadline):
+def _execute(exe, payload, deadline, *, cancelled=None):
     if exe is None:
         return b"", b"", None, "本地 tblite 环境不可用，未启动计算。"
     if time.monotonic() >= deadline:
@@ -196,7 +201,8 @@ def _execute(exe, payload, deadline):
         work = Path(scratch)
         (work / "job.json").write_bytes(payload)
         try:
-            log, diag, failure = execute(ENGINE, exe, work, deadline)
+            options = {"cancelled": cancelled} if cancelled is not None else {}
+            log, diag, failure = execute(ENGINE, exe, work, deadline, **options)
         except (RuntimeError, OSError, subprocess.SubprocessError):
             return b"", b"", None, "本地单点进程异常，请检查独立 tblite 环境。"
         if not failure and time.monotonic() > deadline:

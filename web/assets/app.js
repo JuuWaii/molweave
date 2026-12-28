@@ -23,6 +23,7 @@ import { trajectorySource } from './trajectory-batch.js'
 import { showSeries } from './geometry-series.js'
 import { trajectoryExample, trajectoryImporter } from './trajectory.js'
 import { solvation } from './alpb.js'
+import { solventsController } from './solvents.js'
 import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
 import { switchPrompt } from './switch.js'
@@ -83,6 +84,7 @@ const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,k
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
+const solventUI=solventsController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fresh,toast,downloadPath})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
@@ -182,7 +184,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -203,6 +205,7 @@ function closeModal() {
   differenceUI.destroy()
   checklistUI.destroy()
   discoveryUI.dismiss()
+  solventUI.destroy()
   pairUI.destroy()
   neighborUI.destroy()
   batchUI.destroy()
@@ -257,7 +260,7 @@ function replaceDraft(fn) {
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -714,6 +717,7 @@ async function act(button) {
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
   if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
+  if(Object.hasOwn(solventUI.actions,action)) return solventUI.actions[action](button)
   if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
   if(Object.hasOwn(liUI.actions,action)) return liUI.actions[action](button)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
@@ -751,7 +755,7 @@ async function act(button) {
     })
     case 'open': return replaceDraft(()=>busy('正在读取项目…',async()=>{
       const item=await api('/api/projects/'+encodeURIComponent(boot.projects[index].id))
-      load(item,item.selected_plan_id?item.results.length?3:2:1)
+      load(item,item.selected_plan_id?(item.results.length||item.media_runs?.length?3:2):1)
     }))
     case 'help': dialog('使用说明与授权',`<div class="stack help">
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
@@ -763,7 +767,7 @@ async function act(button) {
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
-      <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
+      <p>用「聚醚锂与乙腈溶剂对照」示例选择 ALPB 配对方案。可按原设定做气相与乙腈两次单点，也可在「多介质对照」点「选择介质」，试填水与乙腈。两种操作独立，均可先预览，另行授权后才运行。</p>
       <p>已保存的 SDF 构型组或多帧 XYZ 统计可点「选帧另建项目」。预览所选原帧，核对坐标与电子态后另行保存，不需要先运行单点。另建的项目完成气相 GFN2-xTB 或 PBE0/def2-SVP 单点后，回到原构型组或原轨迹点「核对原帧单点能」，按需勾选本机记录。</p>
       <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
@@ -797,7 +801,7 @@ async function act(button) {
       ${btn('help','返回使用说明','back','outline')}
     </div>`);return
     case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
-      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em><small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
+      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
     case 'example': return replaceDraft(()=>fresh(boot.examples[index]))
     case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
     case 'direction':

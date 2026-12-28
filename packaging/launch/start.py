@@ -129,7 +129,10 @@ def check_distance_and_journal():
 
 def check_solvent_preview():
     """The paired example must not silently fall back to the gas-only plan."""
+    import json
+
     from molweave import chemistry
+    from molweave.compute import _alpb, _media
 
     project = example_project(chemistry.xtb_alpb_example(), "xtb-alpb")
     plan = chemistry.alpb_xtb_plan(project)
@@ -141,6 +144,12 @@ def check_solvent_preview():
         or plan.get("convention") != "gsolv"
     ):
         raise RuntimeError("乙腈 ALPB 配对方案自检失败，请核对程序版本。")
+    gas, _ = _alpb._jobs(project, plan, _media.SECONDS)
+    jobs = _media.inputs(gas, ["water", "acetonitrile"], "0" * 32, "0" * 64)
+    if list(jobs) != ["gas", "water", "acetonitrile"] or any(
+        json.loads(payload).get("solvent", "gas") != code for code, payload in jobs.items()
+    ):
+        raise RuntimeError("多介质对照输入自检失败，请核对程序版本。")
 
 
 def check_software_citation():

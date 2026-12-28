@@ -31,7 +31,11 @@ export function switchPrompt(p,target,view,dirty) {
   const torsion=counts.torsion_batches??p.torsion_batches?.length??0
   if(!Number.isSafeInteger(torsion)||torsion<0||torsion!==(p.torsion_batches?.length||0)||torsion&&!view.requires_confirmation)
     throw Error('扭转扫描记录与当前项目不一致，请重新打开项目再更换方案。')
+  const media=counts.media_runs??p.media_runs?.length??0
+  if(!Number.isSafeInteger(media)||media<0||media!==(p.media_runs?.length||0)||media&&!view.requires_confirmation)
+    throw Error('多介质批次与当前项目不一致，请重新打开项目再更换方案。')
   const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
+  if(media) affected.push(`多介质对照 ${media} 批（含逐点输入、日志和结果）`)
   if(gaussian) affected.push(`Gaussian 09 外部回读 ${gaussian} 批（含核对数据和输入）`)
   if(conformers) affected.push(`PBE0 构象复算 ${conformers} 批（含逐帧输入、日志和结果）`)
   if(torsion) affected.push(`扭转扫描 ${torsion} 批（含逐点输入、日志和结果）`)

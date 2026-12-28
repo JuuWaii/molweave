@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from hashlib import sha256
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from . import __version__, batches, chemistry, compute, ensemble, workflow
+from .compute import _alpb
 from .distance import KJ_PER_MOL
 from .models import AlpbPreview
 from .storage import Conflict, Forbidden, Missing, safe_path, timestamp, uid
@@ -26,6 +25,7 @@ INVALID = "配对的原始体系、坐标、介质设置或单点记录不一致
 class Pair:
     view: dict
     plan: dict
+    gas: dict
 
 
 def _require(ok):
@@ -52,7 +52,7 @@ def _read(store, p, path, scope, rid=None):
     return store.file(p, files[0]).read_bytes().decode("utf-8")
 
 
-def _pair(store, p, plan):
+def _pair(store, p, plan, *, check_engine=True):
     (system,) = p["systems"]
     (structure,) = p["structures"]
     xyz = structure["xyz"]
@@ -66,14 +66,12 @@ def _pair(store, p, plan):
     # Rebuild only the two input files. No engine probe, calculation, orientation
     # change or second conformer generation is involved in checking their bytes.
     inputs, jobs = {}, {}
-    with TemporaryDirectory(dir=store.project_dir(p["id"])) as folder:
-        compute.write_alpb_inputs(p, plan, Path(folder))
-        for medium in MEDIA:
-            name = f"s1-xtb-{medium}-job.json"
-            job = _read(store, p, f"inputs/{ENGINE}/{name}", "plan")
-            _require(job.encode() == (Path(folder) / name).read_bytes())
-            inputs[medium] = _digest(job)
-            jobs[medium] = json.loads(job)
+    for medium, (settings, payload) in zip(MEDIA, _alpb.prepared_inputs(p, plan), strict=True):
+        name = f"s1-xtb-{medium}-job.json"
+        job = _read(store, p, f"inputs/{ENGINE}/{name}", "plan")
+        _require(job.encode() == payload)
+        inputs[medium] = _digest(job)
+        jobs[medium] = settings
     settings = jobs["gas"]
     _require(
         _same(
@@ -108,9 +106,9 @@ def _pair(store, p, plan):
         "sha256": _digest(xyz),
         "source_sha256": _digest(system["text"]),
         "input_sha256": inputs,
-        "ready": compute.capabilities()["xtb"]["available"],
+        "ready": check_engine and compute.capabilities()["xtb"]["available"],
     }
-    return Pair(view, plan)
+    return Pair(view, plan, settings)
 
 
 def prepare(store, p, request):

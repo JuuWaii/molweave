@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       xtb:
-        description: 授权本次云端平台联网安装并启用 GFN2-xTB，实算气相与 ALPB 配对、单点、多帧、片段距离采样、标准与精细松弛及频率。离线核对软件引用、选页和单刊 ISSN。仅四平台均通过时汇总，关闭时仅生成诊断包
+        description: 授权本次云端平台联网安装并启用 GFN2-xTB，实算气相与 ALPB 配对、多介质对照、单点、多帧、片段距离采样、标准与精细松弛及频率。离线核对软件引用、选页和单刊 ISSN。仅四平台均通过时汇总，关闭时仅生成诊断包
         type: boolean
         default: true
       local_macos:
@@ -146,7 +146,7 @@ jobs:
       - name: Prepare headless Chrome tests for the packaged UI
         if: matrix.target == 'linux-x86_64'
         run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-      - name: Verify installer, xTB gas and ALPB pair, batches, distance, refinement, frequencies and ISSN
+      - name: Verify installer, xTB gas and ALPB pair, multi-solvent series, batches, distance, refinement, frequencies and ISSN
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" --receipt dist/tested ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}

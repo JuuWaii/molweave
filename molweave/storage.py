@@ -16,7 +16,8 @@ from .literature import reference_view
 ID = re.compile("[a-f0-9]{32}")
 INVALID_PART = re.compile(r'[<>:"\\|?*\x00-\x1f\x7f]|[ .]$')
 RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)", re.IGNORECASE)
-BATCH_INDEXES = ("grid_runs", "kpoint_runs", "volume_runs")
+GRID_INDEXES = ("grid_runs", "kpoint_runs", "volume_runs")
+BATCH_INDEXES = (*GRID_INDEXES, "media_runs")
 MAX_FILES = 500
 MAX_TOTAL = 256 * 1024**2
 
@@ -110,7 +111,8 @@ def public_project(p):
                 *BATCH_INDEXES,
             }
         },
-        **{k: [_grid_index(row) for row in p[k]] for k in BATCH_INDEXES if p.get(k)},
+        **{k: [_grid_index(row) for row in p[k]] for k in GRID_INDEXES if p.get(k)},
+        **({"media_runs": [r["header"] for r in p["media_runs"]]} if p.get("media_runs") else {}),
         "literature": reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
@@ -166,7 +168,7 @@ class Bundle:
 
 
 def usage(p):
-    """Grid bundles share the project quota but never join the primary file catalog."""
+    """Private batches share the project quota but never join the primary file catalog."""
     runs = [r for index in BATCH_INDEXES for r in p.get(index, ())]
     return (
         sum(f["size"] for f in p["files"]) + sum(r["size"] for r in runs),

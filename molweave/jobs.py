@@ -11,6 +11,7 @@ from . import (
     geometry,
     grid,
     lithium,
+    media,
     relaxation,
     solvation,
     torsion,
@@ -29,12 +30,12 @@ class Jobs:
         self.searches = set()
         self.items = {}
         self.grids = {}
-        self.conformers = {}
+        self.batches = {}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulation")
 
     def close(self):
         with self.lock:
-            for batch in (*self.grids.values(), *self.conformers.values()):
+            for batch in (*self.grids.values(), *self.batches.values()):
                 batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
 
@@ -55,15 +56,31 @@ class Jobs:
             item["message"] = f"正在取消{label}，等待清理并保存可核验的诊断"
             return item.copy()
 
+    def cancel_media(self, pid, query):
+        with self.lock:
+            batch = self.batches.get(query.job_id)
+            item = self.items.get(query.job_id)
+            if (
+                not isinstance(batch, media.Batch)
+                or not item
+                or item["project_id"] != pid
+                or batch.query.plan_id != query.plan_id
+                or not batch.cancel()
+            ):
+                raise Conflict("未找到当前项目可取消的多介质批次，或已进入最终核验。")
+            item["message"] = "正在取消多介质对照，等待清理并保存诊断"
+            return item.copy()
+
     def cancel_conformer(self, pid, query, *, scan=False):
         with self.lock:
-            batch = self.conformers.get(query.job_id)
+            batch = self.batches.get(query.job_id)
             item = self.items.get(query.job_id)
             if (
                 not batch
                 or not item
                 or item["project_id"] != pid
                 or isinstance(batch, torsion.Scan) != scan
+                or isinstance(batch, media.Batch)
                 or batch.query.plan_id != query.plan_id
                 or not batch.cancel()
             ):
@@ -113,9 +130,12 @@ class Jobs:
             if key not in self.items:
                 raise Missing("未找到任务，重启服务后请直接检查项目结果")
             item = self.items[key].copy()
-            batch = self.conformers.get(key)
+            batch = self.batches.get(key)
             if isinstance(batch, torsion.Scan) and batch.position and not batch.stopped():
                 item["message"] = f"扭转扫描 · 第 {batch.position}/12 点 · 正在计算或核验"
+            if isinstance(batch, media.Batch) and batch.position and not batch.stopped():
+                total = 1 + len(batch.query.solvents)
+                item["message"] = f"多介质对照 · 第 {batch.position}/{total} 点 · 正在计算或核验"
             return item
 
     def submit(self, pid, request, *, previews=None):
@@ -128,6 +148,8 @@ class Jobs:
                 request = geometry.authorize(self.store, p, request, previews)
             elif isinstance(request, torsion.Run):
                 request = torsion.authorize(self.store, p, request, previews)
+            elif isinstance(request, media.Run):
+                request = media.authorize(self.store, p, request, previews)
             elif isinstance(request, conformer_pbe0.Run):
                 request = conformer_pbe0.authorize(self.store, p, request, previews)
             elif isinstance(request, grid.Run):
@@ -163,11 +185,9 @@ class Jobs:
                 if isinstance(request, grid.Experiment):
                     self.grids[jid] = request
                 if isinstance(request, conformer_pbe0.Batch):
-                    self.conformers[jid] = request
-                    tag = (
-                        "torsion_batch_id"
-                        if isinstance(request, torsion.Scan)
-                        else "conformer_batch_id"
+                    self.batches[jid] = request
+                    tag = {media.Batch: "media_run_id", torsion.Scan: "torsion_batch_id"}.get(
+                        type(request), "conformer_batch_id"
                     )
                     self.items[jid][tag] = request.id
             self.pool.submit(self.execute, jid, p, request)
@@ -175,7 +195,7 @@ class Jobs:
             with self.lock:
                 self.items.pop(jid, None)
                 self.grids.pop(jid, None)
-                self.conformers.pop(jid, None)
+                self.batches.pop(jid, None)
             self.release(pid)
             raise
         return self.get(jid)
@@ -189,6 +209,7 @@ class Jobs:
                 geometry.Drawing: geometry.run,
                 conformer_pbe0.Batch: conformer_pbe0.run,
                 torsion.Scan: torsion.run,
+                media.Batch: media.run,
                 grid.Experiment: grid.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
@@ -198,6 +219,9 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, media.Batch):
+                reason = "已取消" if request.stopped() else "未完整成功"
+                message = f"多介质对照{reason}。已保存诊断，不提供本批差值。"
             elif isinstance(request, conformer_pbe0.Batch):
                 reason = "已取消" if request.stopped() else "未完整成功"
                 label = "扭转扫描" if isinstance(request, torsion.Scan) else "构象复算"
@@ -220,5 +244,5 @@ class Jobs:
             with self.lock:
                 self.busy.discard(p["id"])
                 self.grids.pop(jid, None)
-                self.conformers.pop(jid, None)
+                self.batches.pop(jid, None)
                 self.items[jid].update(status=status, message=message)

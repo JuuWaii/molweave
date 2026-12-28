@@ -52,7 +52,7 @@ export function pairPlan(p,plan) {
   return `<div class="pair-plan">
     <div class="row between wrap"><strong>配对介质 · ${plan.ready?solvent(plan):'待核对'}</strong>
       ${btn('pairEdit','返回修改溶剂','edit','text')}</div>
-    <small>项目输入　${esc(p.solvent||'未指定')}。固定同一结构，先算气相，再算 ALPB。更改溶剂需重新生成方案。</small>
+    <small>项目输入　${esc(p.solvent||'未指定')}。固定同一结构，先算气相，再算 ALPB。更换配对介质需重新生成方案。${plan.ready?'也可在「计算与导入」单独选择多种介质对照。':''}</small>
   </div>`
 }
 export function pairPanels(p,boot,job) {
@@ -144,7 +144,7 @@ export function solvation({state,dialog,busy,closeModal,api,endpoint,job}) {
 
 const hartree=4.3597447222060e-18*6.02214076e23/1000
 const near=(a,b)=>finite(a)&&finite(b)&&Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(b))
-function validPoint(point,n,charge) {
+export function validPoint(point,n,charge) {
   const forces=point?.force_vectors_au,q=point?.atomic_charges_e
   if(point?.status!=='success'||point.converged===false||!finite(point.energy_eh)||
     !Number.isInteger(point.max_force_atom)||point.max_force_atom<1||point.max_force_atom>n||
