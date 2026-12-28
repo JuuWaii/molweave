@@ -165,6 +165,12 @@ def _transcript(log, raw, header, step, history, scf_hash):
     _check(parts[-3:] == [json.dumps(step), f"raw_sha256={sha256(raw).hexdigest()}", ""])
     lines = parts[3:-3]
     _check(sha256(("\n".join(lines) + "\n").encode()).hexdigest() == scf_hash)
+    _native_scf(lines, header["versions"], step, history)
+
+
+def _native_scf(lines, versions, step, history):
+    """The same RKS convergence and frontier checks apply to neutral and Li⁺ single points."""
+    _check(1 <= len(history) <= 80 and all(_number(x) for x in history))
     for key, value in (
         ("method", "RKS"),
         ("SCF conv_tol", "1e-10"),
@@ -173,7 +179,7 @@ def _transcript(log, raw, header, step, history, scf_hash):
         ("XC functionals", "PBE0"),
     ):
         _check([line for line in lines if line.startswith(key + " = ")] == [f"{key} = {value}"])
-    _check(lines.count("XC library pyscf.dft.libxc version " + header["versions"]["libxc"]) == 1)
+    _check(lines.count("XC library pyscf.dft.libxc version " + versions["libxc"]) == 1)
     cycles = [line for line in lines if line.startswith("cycle=")]
     for i, (line, energy) in enumerate(zip(cycles, history, strict=True), 1):
         delta, gradient = _iteration(line, str(i), energy, history[i - 2] if i > 1 else None)

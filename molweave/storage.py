@@ -210,17 +210,52 @@ class Store:
         frame_origin.verify(self, p)
         return p
 
+    def manifests(self):
+        """Enumerate local indexes, never the structure, log or Cube files."""
+        for d in self.root.iterdir():
+            if ID.fullmatch(d.name):
+                try:
+                    yield self._manifest(d.name)
+                except (
+                    OSError,
+                    ValueError,
+                    Missing,
+                    KeyError,
+                    TypeError,
+                    RecursionError,
+                    OverflowError,
+                ):
+                    continue
+
     def summaries(self):
         items = []
-        for d in self.root.iterdir():
-            if not ID.fullmatch(d.name):
-                continue
+        for p in self.manifests():
             try:
-                p = self._manifest(d.name)
-                items.append(
-                    {k: p[k] for k in ("id", "name", "direction", "updated_at", "selected_plan_id")}
+                item = {k: p[k] for k in ("id", "name", "direction", "updated_at", "selected_plan_id")}
+                if not all(isinstance(item[k], str) for k in ("name", "direction", "updated_at")):
+                    continue
+                plan = next(
+                    (r for r in p.get("plans", []) if r.get("id") == item["selected_plan_id"]), {}
                 )
-            except (OSError, ValueError, Missing, KeyError):
+                for k in ("method", "basis"):
+                    value = plan.get(k)
+                    item[k] = value if isinstance(value, str) and len(value) <= 256 else None
+                item["frame_summary"] = None
+                o = p.get("frame_origin")
+                if isinstance(o, dict) and o.get("schema") == "molweave.original-frame.v1":
+                    # Only a navigation hint. Opening the child checks the complete receipt.
+                    frame = {
+                        k: o.get(k)
+                        for k in ("source", "frame", "source_project_id", "source_run_id", "system_id")
+                    }
+                    frame["position"] = (o.get("sdf") or {}).get("position")
+                    if all(
+                        v is None or type(v) is int or isinstance(v, str) and len(v) <= 32
+                        for v in frame.values()
+                    ):
+                        item["frame_summary"] = frame
+                items.append(item)
+            except (TypeError, KeyError, AttributeError):
                 continue
         return sorted(items, key=lambda p: p["updated_at"], reverse=True)
 

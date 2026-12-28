@@ -58,6 +58,7 @@ export function trajectoryBatchEntry(p,r,index) {
   return `<div class="batch-entry trajectory-launch">
     <div class="row between wrap"><strong>原始轨迹 · ${source.count} 帧</strong>
       <div class="row wrap origin-actions">${btn('frameOpen','选帧另建项目','plus','outline',attrs)}
+        ${btn('energyOpen','核对原帧单点能','layers','text',attrs)}
         ${btn('neighborOpen','按距离统计近邻','orbit','outline',attrs)}
         ${batch?btn('trajectoryBatch','选帧比较单点能','layers','outline',attrs):''}</div></div>
     ${sdfOrder(sdfPositions(p,r))}

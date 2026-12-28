@@ -241,6 +241,40 @@ def _cycles(log, energy, max_iter):
     return history
 
 
+def check_scc(lines, markers, cycles, energy):
+    """Check a complete native SCC table, allowing buffered output around worker markers."""
+
+    def _check(ok):
+        if not ok:
+            raise ValueError("单点能与 SCC 收敛记录不一致。")
+
+    body = [row.strip() for row in lines if row.strip()]
+    _check([line for line in body if line in markers] == markers)
+    table = [line for line in body if line not in markers]
+    _check(
+        len(table) == cycles + 5
+        and table[0] == table[2] == table[-2] == b"-" * 60
+        and table[1].split() == b"cycle total energy energy error density error".split()
+        and re.fullmatch(rb"total:\s+\d+\.\d+\s+sec", table[-1])
+    )
+    previous = None
+    for i, row in enumerate(table[3:-2], 1):
+        index, current, delta, residual = row.split()
+        value, change, density = map(float, (current, delta, residual))
+        _check(
+            index == str(i).encode()
+            and density >= 0
+            and math.isfinite(density)
+            and math.isfinite(change)
+        )
+        if previous is not None:
+            _check(math.isclose(value - previous, change, abs_tol=1.1e-11, rel_tol=1e-6))
+        previous = value
+    # Loose sanity bounds for a supposedly converged transcript, in addition
+    # to the native convergence check made by tblite itself.
+    _check(abs(previous - energy) < 1e-10 and abs(change) <= 1e-6 and density <= 1e-4)
+
+
 def result(payload, data, log):
     """Accept only a complete worker result, never a last unconverged SCC iterate."""
     return point_result(payload, data, log, json.loads(data))

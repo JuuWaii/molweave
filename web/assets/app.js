@@ -1,3 +1,4 @@
+import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
 import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
@@ -71,6 +72,7 @@ const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,bus
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
+const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:frameUI.actions.frameOpen,downloadPath})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
@@ -161,9 +163,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  energyUI.destroy()
   frameUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
@@ -216,10 +219,12 @@ function confirmAction(title,body,label,fn,consent='') {
     <div class="row end">${btn('close','取消','','outline')}${btn('confirm',label,'','primary',consent?'disabled':'')}</div></div>`)
   afterConfirm=fn
 }
-function choices(title,content) {
-  dialog(title,`<input type="search" id="choice-search" aria-label="搜索${title}" placeholder="输入关键词筛选">
+function choices(title,content,count) {
+  const prompt=count?'名称、#短号、方法或帧号，空格组合':'输入关键词筛选'
+  dialog(title,`<input type="search" id="choice-search" aria-label="搜索${title}" placeholder="${prompt}" autocomplete="off">
+    ${count?`<small id="project-count" role="status">本机共 ${count} 个项目</small>`:''}
     <div class="choices">${content}</div>
-    <p id="no-match" hidden>没有匹配项，请调整关键词。</p>`)
+    <p id="no-match" hidden>没有匹配项，请调整关键词。</p>`,count?'project-history':'')
   $('#choice-search').focus({preventScroll:true})
 }
 const hasChanges=()=>state.dirty||Boolean(state.bookDrafts?.size)||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
@@ -661,6 +666,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(action.startsWith('energy')) return energyUI.act(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
@@ -713,8 +719,7 @@ async function act(button) {
     case 'history': return busy('正在读取本机项目…',async()=>{
       state.boot=await api('/api/bootstrap')
       if(!state.boot.projects.length) return dialog('历史项目','<p>尚无本机项目。生成方案时将自动保存输入。</p>')
-      choices('历史项目',state.boot.projects.map((x,n)=>
-        btn('open',`<span>${esc(x.name)}<small>${esc(x.direction)} · ${esc(new Date(x.updated_at).toLocaleString('zh-CN'))}</small></span>${icon('right')}`,'folder','',`data-i="${n}"`)).join(''))
+      choices('历史项目',projectHistory(state.boot.projects),state.boot.projects.length)
     })
     case 'open': return replaceDraft(()=>busy('正在读取项目…',async()=>{
       const item=await api('/api/projects/'+encodeURIComponent(boot.projects[index].id))
@@ -731,7 +736,7 @@ async function act(button) {
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
-      <p>已保存的 SDF 构型组或多帧 XYZ 统计可点「选帧另建项目」。预览所选原帧，核对坐标与电子态后另行保存，不需要先运行单点。</p>
+      <p>已保存的 SDF 构型组或多帧 XYZ 统计可点「选帧另建项目」。预览所选原帧，核对坐标与电子态后另行保存，不需要先运行单点。另建的项目完成气相 GFN2-xTB 或 PBE0/def2-SVP 单点后，回到原构型组或原轨迹点「核对原帧单点能」，按需勾选本机记录。</p>
       <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>
@@ -1016,8 +1021,11 @@ document.addEventListener('input',e=>{
   if(el.id==='choice-search') {
     const term=el.value.toLowerCase().trim()
     const items=$$('.choices button',modal)
-    items.forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(term))
-    $('#no-match').hidden=items.some(b=>!b.hidden)
+    const count=$('#project-count',modal)
+    items.forEach(b=>b.hidden=count?!historyMatches(b.textContent+' #'+b.dataset.project,term):!b.textContent.toLowerCase().includes(term))
+    const n=items.filter(b=>!b.hidden).length
+    if(count) count.textContent=term?`匹配 ${n} / ${items.length} 个项目`:`本机共 ${n} 个项目`
+    $('#no-match').hidden=n>0
   }
   if(el.id==='alpb-solvent') {
     const value=state.boot.alpb_solvents?.[el.value]

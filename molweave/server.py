@@ -27,6 +27,7 @@ from . import (
     conformer_pbe0,
     conformer_records,
     difference,
+    frame_energies,
     frame_project,
     frequencies,
     gaussian_exchange,
@@ -243,6 +244,7 @@ def guard(req, token):
             (
                 *questions.ACTIONS,
                 *geometry.ACTIONS,
+                *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
@@ -255,6 +257,7 @@ def guard(req, token):
                 module
                 for module in (
                     geometry,
+                    frame_energies,
                     frame_project,
                     questions,
                     reading,
@@ -464,6 +467,7 @@ def create_app(home=None):
 
     route = "/api/projects/{pid}"
     geometry.register(app, route, store, jobs, previews)
+    frame_energies.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)

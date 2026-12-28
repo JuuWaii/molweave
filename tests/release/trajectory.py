@@ -404,3 +404,82 @@ def check_frame_child(client, project, archive_for):
             origin["source_run_id"].encode() in z.read("report." + kind) for kind in ("html", "md")
         )
     print("Original XYZ frame 4, separate project, Gaussian input, receipt and restart OK")
+
+
+def original_points(client, parent, run_job):
+    """Only the explicit xTB release gate computes. Use two independent, identically named children."""
+    request = client.request
+    base = "/api/projects/" + parent["id"]
+    source = {
+        "source": "trajectory",
+        "source_run_id": parent["results"][0]["run_id"],
+        "system_id": "s1",
+        "plan_id": parent["selected_plan_id"],
+        "updated_at": parent["updated_at"],
+    }
+    assert request(base + "/frame/energies/list", source)["candidates"] == []
+    points = {}
+    if client.state["capabilities"]["xtb"]["available"]:
+        for frame in (4, 2):
+            q = dict(source, frame=frame)
+            v = request(base + "/frame/preview", q)
+            child = request(
+                base + "/frame/project",
+                dict(
+                    q,
+                    name="水二聚体 · 单点",
+                    direction="GFN2-xTB 气相固定几何单点能",
+                    charge=0,
+                    multiplicity=1,
+                    confirmed=True,
+                    preview_id=v["preview_id"],
+                    xyz_sha256=v["origin"]["xyz_sha256"],
+                ),
+            )
+            plan = request("/api/projects/" + child["id"] + "/select", {"plan_id": "xtb-gfn2"})
+            (r,) = run_job(client, plan, "xtb")["results"]
+            points[frame] = (child["id"], r["run_id"], r["energy_eh"])
+    return source, points
+
+
+def check_points(client, parent, saved):
+    """Fresh, unconfigured workbench. No dependency on an xTB batch or the original port."""
+    from zipfile import ZipFile
+
+    source, points = saved
+    request = client.request
+    base = "/api/projects/" + parent["id"]
+    prefix = base + "/frame/energies/"
+    assert request(base) == parent
+    # Same physical points, different trajectory measurement run.
+    other = dict(source, source_run_id=parent["results"][1]["run_id"])
+    assert request(prefix + "list", other)["candidates"] == []
+    candidates = request(prefix + "list", source)["candidates"]
+    assert [c["frame"] for c in candidates] == sorted(points)
+    if not points:
+        print("Offline original-frame lookup with no computed children OK")
+        return
+    for c in candidates:
+        assert (c["project_id"], c["run_id"]) == points[c["frame"]][:2]
+        assert c["method"] == "xtb" and c["position"] is None
+    picks = [{k: c[k] for k in ("project_id", "run_id", "sha256")} for c in candidates]
+    request(prefix + "preview", dict(other, selections=picks), expected=409)
+    q = dict(source, selections=picks)
+    v = request(prefix + "preview", q)
+    assert [r["frame"] for r in v["rows"]] == [2, 4]
+    low = min(e[2] for e in points.values())
+    for row in v["rows"]:
+        value = points[row["frame"]][2]
+        assert row["pbe0"] is None and row["xtb"]["energy_eh"] == value
+        assert row["xtb"]["relative_kj_mol"] == (value - low) * 2625.49964
+    body = dict(q, preview_id=v["preview_id"])
+    request(prefix + "download", dict(body, selections=picks[:1]), expected=409)
+    data = request(prefix + "download", body, filename="MolWeave-frame-energies.zip")
+    with ZipFile(io.BytesIO(data)) as z:
+        assert json.loads(z.read("energies.json"))["rows"] == v["rows"]
+        assert len(z.read("energies.csv").decode("utf-8-sig").splitlines()) == 3
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ")
+            assert sha256(z.read(name)).hexdigest() == digest
+    assert request(base) == parent
+    print("Two real xTB children, original-run isolation, engine-free restart and energy ZIP OK")

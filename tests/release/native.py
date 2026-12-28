@@ -562,6 +562,8 @@ def exercise(root, version, xtb_python):
             measured = trajectory.exercise(second)
         if series >= (0, 44):
             independent = trajectory.frame_child(second, measured)
+        if series >= (0, 45):
+            points = trajectory.original_points(second, measured, run_job)
         if series >= (0, 10):
             sampled_trajectory = trajectory.sample(second, wait_job)
         if series >= (0, 11):
@@ -654,6 +656,9 @@ def exercise(root, version, xtb_python):
         if series >= (0, 44):
             script = (root / "MolWeave" / "web" / "assets" / "frame-project.js").read_bytes()
             assert script and second.request("/assets/frame-project.js") == script
+        if series >= (0, 45):
+            script = (root / "MolWeave" / "web" / "assets" / "frame-energy.js").read_bytes()
+            assert script and second.request("/assets/frame-energy.js") == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -681,6 +686,8 @@ def exercise(root, version, xtb_python):
                 trajectory.restored(third, measured, archive_for)
             if series >= (0, 44):
                 trajectory.check_frame_child(third, independent, archive_for)
+            if series >= (0, 45):
+                trajectory.check_points(third, measured, points)
             if series >= (0, 10):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
             if series >= (0, 11):

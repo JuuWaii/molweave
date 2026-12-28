@@ -90,18 +90,23 @@ def _read(text, elements, *, limit=None, check_header=None, minimum=2, on_atom=N
     return np.stack(frames), direct
 
 
-def original_frame(text, elements, number, check_header=None):
-    """Read the complete source once and keep only the chosen original decimal tokens."""
-    lines = [str(len(elements)), "MolWeave XYZ (Angstrom)"]
+def original_frames(text, elements, numbers, check_header=None):
+    """Read and validate the complete source once, retaining only selected decimal tokens."""
+    lines = {i: [str(len(elements)), "MolWeave XYZ (Angstrom)"] for i in numbers}
 
     def capture(i, element, tokens):
-        if i == number:
-            lines.append(" ".join((element, *tokens)))
+        if i in lines:
+            lines[i].append(" ".join((element, *tokens)))
 
     frames, _ = _read(text, elements, check_header=check_header, on_atom=capture)
-    if not 1 <= number <= len(frames):
+    if any(not 1 <= i <= len(frames) for i in lines):
         raise ValueError("原始帧号超出范围。")
-    return "\n".join(lines) + "\n", frames
+    return {i: "\n".join(seq) + "\n" for i, seq in lines.items()}, frames
+
+
+def original_frame(text, elements, number, check_header=None):
+    xyz, frames = original_frames(text, elements, {number}, check_header)
+    return xyz[number], frames
 
 
 def _stats(frames):

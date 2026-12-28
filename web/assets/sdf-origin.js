@@ -81,6 +81,7 @@ export function sdfBanner(p,step,canMeasure,download) {
     <div class="row wrap origin-actions">
       ${step===2&&canMeasure?btn('sdfTrajectory','用构型组统计与测量','ruler','outline','aria-haspopup="dialog"'):''}
       ${btn('frameOpen','选帧另建项目','plus','outline','data-source="sdf" aria-haspopup="dialog"')}
+      ${btn('energyOpen','核对原帧单点能','layers','text','data-source="sdf" aria-haspopup="dialog"')}
     </div>
   </div>`
 }

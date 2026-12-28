@@ -754,6 +754,11 @@ def record_results(p, plan, bundle, results, run_id, source):
         origin["trajectory_binding"] = binding(p, results[0])
         if "sdf_group_sha256" in results[0]:
             origin["sdf_result_sha256"] = sdf_group.fingerprint(results[0])
+    if source in {"xtb", "pyscf"} and "frame_origin" in p and len(results) == 1:
+        from .frame_energies import point_binding
+
+        if plan["id"] in ("xtb-gfn2", "pbe0-svp", "li-pbe0-svp"):
+            origin["point_binding"] = point_binding(p, plan, results[0])
     if source in {"rdkit", "xtb-relax"} and len(results) == 1:
         from .geometry_source import source_digest
 

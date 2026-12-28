@@ -57,10 +57,9 @@ class _Input(ValueError):
     """Fixed, safe diagnostics only, never echo an untrusted file or text token."""
 
 
-class Query(Payload):
+class Locator(Payload):
     source: Literal["trajectory", "sdf"]
     system_id: str = Field(pattern="^s[1-8]$")
-    frame: int = Field(ge=1, le=2000)
     plan_id: str | None = Field(min_length=1, max_length=128)
     updated_at: str = Field(min_length=1, max_length=64)
     source_run_id: str | None = Field(default=None, pattern="^[a-f0-9]{12}$")
@@ -76,6 +75,10 @@ class Query(Payload):
         ):
             raise ValueError
         return self
+
+
+class Query(Locator):
+    frame: int = Field(ge=1, le=2000)
 
 
 class Create(Query):
@@ -197,7 +200,7 @@ def _sdf(group, index, source_hash, selected_hash):
     }
 
 
-def _proposal(store, p, q):
+def _read_frames(store, p, q, numbers):
     if p["updated_at"] != q.updated_at or p["selected_plan_id"] != q.plan_id:
         raise Conflict(STALE)
     selected = next((e for e in reversed(p["events"]) if e["action"] == "select"), None)
@@ -216,7 +219,7 @@ def _proposal(store, p, q):
         and (mult is None or type(mult) is int and 1 <= mult <= 999)
     )
     text, count, group = _source(store, p, q, system)
-    if q.frame > count:
+    if any(not 1 <= i <= count for i in numbers):
         raise _Input(f"原始帧号超出范围，请选择第 1 至 {count} 帧。")
     elements = [a["element"] for a in st["atoms"]]
 
@@ -225,23 +228,21 @@ def _proposal(store, p, q):
             _neighbors._header(i, title)
         except ValueError:
             raise _Input(f"第 {i} 帧的单位、边界或坐标来源无法核对。") from None
-        if i == q.frame:
+        if i in numbers:
             _check_header(title, charge, mult)
 
-    xyz, frames = _trajectory.original_frame(text, elements, q.frame, header)
+    selected_xyz, frames = _trajectory.original_frames(text, elements, numbers, header)
     require(len(frames) == count)
     if q.source == "trajectory":
         _statistics(store, p, q, frames)
     source_hash = sha256(text.encode()).hexdigest()
-    xyz_hash = sha256(xyz.encode("ascii")).hexdigest()
-    sdf = _sdf(group, q.frame, source_hash, xyz_hash)
     warnings = [
         "取原始位置和坐标数字，已清除注释。请核实 Å、显式氢、等价原子编号、立体化学与电子态。",
         "独立项目仅保留此帧，不继承原方案、溶剂、其他体系、结果、题录或授权。",
         "新项目 XYZ 连线按距离估计，不能据此判定键级或配位方向。",
         frame_origin.NOTE,
     ]
-    if sdf:
+    if group is not None:
         warnings.append("原 SDF 显式键表随来源快照保存。文件形式电荷不决定实际电荷或自旋。")
     if charge is None or mult is None:
         warnings.append("来源未指定完整电荷或多重度，请核实并手填缺项，不从坐标推断。")
@@ -263,25 +264,32 @@ def _proposal(store, p, q):
         "system_id": sid,
         "system_count": len(p["systems"]),
         "role": role,
-        "frame": q.frame,
         "frame_count": count,
         "atom_count": len(elements),
         "units": "angstrom",
         "source_sha256": source_hash,
-        "xyz_sha256": xyz_hash,
         "charge": charge,
         "multiplicity": mult,
         "fragments": system["fragments"],
-        "sdf": sdf,
         "warnings": warnings,
     }
-    frame_origin.check_origin(origin, xyz, elements)
-    return {"origin": origin, "xyz": xyz}
+    views = {}
+    for i, xyz in selected_xyz.items():
+        digest = sha256(xyz.encode("ascii")).hexdigest()
+        snapshot = dict(origin, frame=i, xyz_sha256=digest, sdf=_sdf(group, i, source_hash, digest))
+        frame_origin.check_origin(snapshot, xyz, elements)
+        views[i] = {"origin": snapshot, "xyz": xyz}
+    return origin, group, views
 
 
 def proposal(store, p, q):
+    return read_frames(store, p, q, {q.frame})[2][q.frame]
+
+
+def read_frames(store, p, q, numbers):
+    """Replay the same archived input for one or many explicitly selected positions."""
     try:
-        return _proposal(store, p, q)
+        return _read_frames(store, p, q, numbers)
     except _Input:
         raise
     except (
