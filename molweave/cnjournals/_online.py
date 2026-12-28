@@ -75,18 +75,22 @@ def _check_page(metadata, expected):
 
 
 def _read_json(host, params, *, openalex_api_key=None):
-    deadline = monotonic() + 10
+    from molweave.literature.online import article_budget, read_timeout
+
     target = doaj_path(params) if host == DOAJ_HOST else PATH + "?" + urlencode(params)
+    budget = article_budget(host, target)
+    deadline = budget.deadline if budget else monotonic() + 10
+    socket_limit = budget.socket_limit if budget else 8
     auth = _openalex.headers(host, target, openalex_api_key)
 
-    def set_remaining():
+    def remaining_time():
         remaining = deadline - monotonic()
         if remaining <= 0:
             raise TimeoutError
-        if conn.sock:
-            conn.sock.settimeout(min(remaining, 8))
+        return min(remaining, socket_limit)
 
-    with _openalex.connection(HTTPSConnection(host, timeout=8), openalex_api_key) as conn:
+    initial = remaining_time() if budget else 8
+    with _openalex.connection(HTTPSConnection(host, timeout=initial), openalex_api_key) as conn:
         conn.request(
             "GET",
             target,
@@ -96,17 +100,20 @@ def _read_json(host, params, *, openalex_api_key=None):
                 **auth,
             },
         )
-        set_remaining()
+        sock = conn.sock
+        read_timeout(sock, remaining_time())
         response = conn.getresponse()
         _openalex.check_response(host, response, openalex_api_key)
+        if budget and response.status in (401, 403):
+            raise _openalex.AccessDenied(response.status)
         if response.status != 200 or response.headers.get_content_type() != "application/json":
             raise ValueError("服务未返回题录")
         body = bytearray()
         while len(body) <= _MAX_BYTES:
-            set_remaining()
+            read_timeout(sock, remaining_time())
             block = response.read1(min(65536, _MAX_BYTES + 1 - len(body)))
             if not block:
-                set_remaining()
+                remaining_time()
                 data = _openalex.decode(body, openalex_api_key)
                 if not isinstance(data, dict):
                     raise ValueError("未识别的题录响应")

@@ -511,6 +511,11 @@ def build_preview(
     if not systems:
         warnings.append("未识别出可公开的体系词，请在预览中确认通用名称或分子式。")
     terms = _validate_terms(terms, project, sources)
+    if any(_formula(word) and any(c.isdigit() for c in word) for word in (*systems, *terms)):
+        warnings.append(
+            "分子式只反映元素组成，不能唯一确定异构体、团簇或配位方式。"
+            "请按实际体系在本机词表选用通用名，或手填可公开的主题词后重新预览。"
+        )
     if first < start:
         warnings.append("可将各年份的完整题录选入普通书目并导出 RIS 或 ENW。仅严格参考文献限定近两年。")
     if page > 1:

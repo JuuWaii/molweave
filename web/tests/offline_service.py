@@ -153,7 +153,12 @@ def sample_doi(identifier, deadline):
             "message": {
                 "DOI": identifier,
                 "type": "journal-article",
-                "title": ["合成材料题录甲（虚构，作者缺失）"],
+                "title": ["合成材料题录甲（虚构，署名信息不全）"],
+                "author": [
+                    {"family": "测试甲"},
+                    {"family": "测试乙"},
+                    {"name": "虚构机构待核"},
+                ],
                 "container-title": ["仅供测试刊名"],
                 "language": "zh",
                 "published-online": {"date-parts": [[2019, 10]]},
@@ -455,6 +460,69 @@ def sample_openalex(identifier, deadline, *, openalex_api_key=None):
     }
 
 
+class ArticleConnection:
+    """Only /works for this fixture. Use the real loader, including its EOF deadline."""
+
+    status = 200
+    sock = None
+
+    def __init__(self, host, *, timeout):
+        assert host == "api.crossref.org" and 0 < timeout <= 30
+        self.host = host
+        self.timeout = timeout
+
+    def request(self, method, target, *, headers):
+        assert method == "GET" and target.startswith("/works?")
+        assert "Authorization" not in headers and "wait_seconds" not in target
+        budget = online.article_budget(self.host, target)
+        assert budget and self.timeout <= budget.socket_limit
+        args = parse_qs(urlsplit(target).query)
+        if args["query.title"] == ["limit test"]:
+            self.status = 429
+            self.headers = {"Retry-After": "43896"}
+            return
+        self.slow = os.getenv("MW_WEB_SLOW_ARTICLES") == "1" and "offset" not in args
+        if budget.socket_limit == 8 and not self.slow:
+            raise TimeoutError
+        self.payload = json.dumps(article_page(args)).encode()
+
+    def getresponse(self):
+        return self
+
+    def read1(self, size):
+        if self.slow:
+            # Body, then EOF after 10.5 s. The short deadline must reject even
+            # a complete JSON object when the last read finishes too late.
+            time.sleep(5.25)
+        chunk, self.payload = self.payload[:size], self.payload[size:]
+        return chunk
+
+    def close(self):
+        pass
+
+
+def article_page(args):
+    item = {
+        "type": "journal-article",
+        "DOI": "10.5555/mw-test-single-source",
+        "title": ["Synthetic water dimer test (not a real publication)"],
+        "container-title": ["Synthetic journal"],
+        "author": [{"given": "Only", "family": "Example"}],
+        "volume": "7",
+        "page": "12-15",
+        "published": {"date-parts": [[2025, 5, 1]]},
+        "ISSN": ["1234-5679"],
+    }
+    return {
+        "status": "ok",
+        "message": {
+            "items": [item],
+            "query": {"start-index": int(args.get("offset", ["0"])[0])},
+            "items-per-page": int(args["rows"][0]),
+        },
+    }
+
+
 def sample_dates(params):
     """Replace only the upstream page, leaving domestic date and title checks intact."""
     topic = params.get("query.title", "")
@@ -624,7 +692,11 @@ def serve():
             return [doaj]  # The second page deliberately repeats one test record.
 
         citing_test = os.getenv("MW_WEB_CITING") == "1"
-        date_test = os.getenv("MW_WEB_DATES") == "1"
+        source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
+        if source_test:
+            doaj["bibjson"]["year"] = "2025"
+            sample.update(year=2025, date="2025-04-01")
+        date_test = os.getenv("MW_WEB_DATES") == "1" or source_test
         timeout_test = os.getenv("MW_WEB_TORSION_TIMEOUT") == "1"
         if timeout_test:
             from molweave import compute
@@ -643,7 +715,9 @@ def serve():
             synthetic_grid(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
-            patch.object(online, "_request", side_effect=TimeoutError),
+            patch.object(online, "HTTPSConnection", ArticleConnection)
+            if source_test
+            else patch.object(online, "_request", side_effect=TimeoutError),
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_read_json", side_effect=sample_crossref_journals)
             if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1"

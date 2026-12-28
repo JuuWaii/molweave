@@ -305,37 +305,63 @@ def search_preview(p, request):
     view = literature.preview_search(p, same_plan(p, request), **request.options())
     if view.get("include_partial_dates", False) is not request.include_partial_dates:
         raise Conflict("日期筛选与所选条件不一致，请重新预览")
+    if view.get("wait_seconds", 10) != request.wait_seconds:
+        raise Conflict("本机等待时间与所选条件不一致，请重新预览")
     retrieval.check_journal_scope(request, view)
     return retrieval.preview(view, request.use_openalex_key)
 
 
-def lookup(store, p, request, previews):
-    plan = selected(p)
+def restore_search(p, request):
+    return retrieval.restore(p, same_plan(p, request), request)
+
+
+def _approve_search(p, request, previews):
     if not request.consent or not request.online:
         raise Forbidden("在线扩展需要单次明确授权")
     if request.model_fields_set - {"use_openalex_key", "openalex_api_key"} == {"online", "consent"}:
         # 0.1 clients only. This path is restricted to the original fixed-vocabulary provider.
         view = {"sources": ["crossref"], "terms": [], "queries": [], "page": 1}
         retrieval.credential(request, view)
-        refs = literature.search_literature(p, plan, online=True)
-    else:
-        if not request.preview_id or not request.terms or not request.sources:
-            raise Forbidden("请先核对检索词和来源，再单独确认本次联网")
-        view = search_preview(p, request)
-        key = retrieval.credential(request, view)
-        previews.consume("literature", p, view, request.preview_id)
-        params = {
-            key: view[key] for key in ("terms", "sources", "date_from", "date_to", "limit", "page")
-        }
-        for option in ("journal_issn", "include_partial_dates", "openalex_journals_only"):
-            if option in view:
-                params[option] = view[option]
+        return view, None, {}
+    if not request.preview_id or not request.terms or not request.sources:
+        raise Forbidden("请先核对检索词和来源，再单独确认本次联网")
+    view = search_preview(p, request)
+    key = retrieval.credential(request, view)
+    previews.consume("literature", p, view, request.preview_id)
+    # Freeze the explicit dates shown in the preview, including across midnight.
+    params = {name: view[name] for name in retrieval.TOPIC_FIELDS if name in view}
+    return view, key, params
+
+
+def lookup(jobs, pid, request, previews):
+    with jobs.writing(pid) as p:
+        plan = selected(p)
+        try:
+            view, key, params = _approve_search(p, request, previews)
+        finally:
+            # A 0.45 client may test the unchecked state (403) before consenting.
+            # Any actual submission, even with changed settings, spends its ticket.
+            if request.preview_id and request.consent and request.online:
+                previews.discard(request.preview_id)
+        pending = previews.issue("search-result", p, {}, scope=("literature", pid))["preview_id"]
+    try:
         refs = retrieval.fetch(literature.search_literature, p, plan, key, **params)
+        with jobs.writing(pid) as current:
+            # Both edited projects and newer previews supersede this response.
+            previews.consume("search-result", current, {}, pending)
+            if current != p:
+                raise Conflict("检索期间项目已变更，本次返回未写入。请核对后重新预览。")
+            return _save_search(jobs.store, current, refs, view)
+    finally:
+        previews.discard(pending)
+
+
+def _save_search(store, p, refs, view):
     result = records.add_search(p, refs, view)
     event(
         p,
         "search",
-        plan_id=plan["id"],
+        plan_id=p["selected_plan_id"],
         online=True,
         sources=result["sources"],
         page=view["page"],

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date
 from html import unescape
 from http.client import HTTPException, HTTPSConnection
@@ -146,6 +148,58 @@ _DOAJ_LOCK = Lock()
 _next_doaj = 0.0
 
 
+def validate_article_wait(seconds, sources):
+    if type(seconds) is not int or seconds not in (10, 30):
+        raise ValueError("本次主题查文的本机等待仅可选 10 或 30 秒。")
+    if seconds == 30 and (not isinstance(sources, list) or len(sources) != 1):
+        raise ValueError("延长等待只适用于单个查文入口，请只选一个来源并重新预览。")
+
+
+@dataclass(frozen=True)
+class _ArticleBudget:
+    url: str
+    deadline: float
+    socket_limit: int
+
+
+# A budget is scoped to one worker and one exact article URL. Domestic
+# Crossref and DOAJ share the quota gates with their international peers.
+_article_budget: ContextVar[_ArticleBudget | None] = ContextVar("article_budget", default=None)
+
+
+def article_budget(host, target):
+    budget = _article_budget.get()
+    if budget and f"https://{host}{target}" != budget.url:
+        raise ValueError("查文请求与已确认的检索入口或条件不一致。")
+    return budget
+
+
+def read_timeout(sock, seconds):
+    # HTTPConnection can detach its socket on "Connection: close". Its
+    # response may still own a live descriptor until the last byte is read.
+    if sock is not None and (not hasattr(sock, "fileno") or sock.fileno() >= 0):
+        sock.settimeout(seconds)
+
+
+class _NotDispatched(TimeoutError):
+    """The local quota gate used up this attempt's entire budget."""
+
+
+@contextmanager
+def _article_slot(slot, deadline):
+    entered = False
+    try:
+        with slot(deadline):
+            if monotonic() >= deadline:
+                raise _NotDispatched
+            entered = True
+            yield
+    except TimeoutError:
+        if entered:
+            raise
+        raise _NotDispatched from None
+
+
 def _wait_until(earliest, deadline):
     delay = earliest - monotonic()
     if delay > 0:
@@ -265,30 +319,34 @@ def query_suffix(source, params):
 def _json_request(source, params, *, openalex_api_key=None):
     host, path = _ENDPOINTS[source]
     target = path + query_suffix(source, params)
+    budget = article_budget(host, target)
+    deadline = budget.deadline if budget else monotonic() + 10
     if openalex_api_key is not None:
         if source != "openalex":
             raise ValueError("该来源不支持 OpenAlex 认证。")
-        return _read_json(host, target, monotonic() + 10, openalex_api_key=openalex_api_key)
+        return _read_json(host, target, deadline, openalex_api_key=openalex_api_key)
     if source == "crossref":
-        with crossref_slot(monotonic() + 10):
-            return _read_json(host, target, monotonic() + 10)
-    return _read_json(host, target, monotonic() + 10)
+        with _article_slot(crossref_slot, deadline):
+            return _read_json(host, target, deadline)
+    return _read_json(host, target, deadline)
 
 
 def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journal=False):
-    # A longer socket timeout is opt-in only for the two journal directories.
-    # It never becomes part of the public request or a provider-wide default.
+    # Directory lookups have their own separate opt-in. Neither wait choice
+    # becomes part of the public request or a provider-wide default.
+    budget = article_budget(host, target)
     directory = (host == access.HOST and target.startswith("/sources?")) or (
         host == "api.crossref.org" and target.startswith(("/journals?", "/journals/"))
     )
     if extended_journal and not directory:
         raise ValueError("延长等待仅适用于单次查刊。")
+    socket_limit = budget.socket_limit if budget else (30 if extended_journal else 8)
 
     def remaining():
         seconds = deadline - monotonic()
         if seconds <= 0:
             raise TimeoutError
-        return min(30 if extended_journal else 8, seconds)
+        return min(socket_limit, seconds)
 
     auth = access.headers(host, target, openalex_api_key)
     with access.connection(HTTPSConnection(host, timeout=remaining()), openalex_api_key) as conn:
@@ -297,22 +355,23 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
             target,
             headers={"User-Agent": f"MolWeave/{__version__}", "Accept": "application/json", **auth},
         )
-        if conn.sock:
-            conn.sock.settimeout(remaining())
+        sock = conn.sock
+        if sock is not None or budget:
+            read_timeout(sock, remaining())
         response = conn.getresponse()
         access.check_response(host, response, openalex_api_key)
+        if budget and response.status in (401, 403):
+            raise access.AccessDenied(response.status)
         if response.status != 200:
             if response.status == 404:
                 raise _NotFound
             raise ValueError("服务未返回题录")
         buffer = bytearray()
         while len(buffer) <= _MAX_RESPONSE:
-            timeout = remaining()
-            if conn.sock:
-                conn.sock.settimeout(timeout)
+            read_timeout(sock, remaining())
             block = response.read1(min(65536, _MAX_RESPONSE + 1 - len(buffer)))
             if not block:
-                if directory:
+                if directory or budget:
                     remaining()
                 return access.decode(buffer, openalex_api_key)
             buffer.extend(block)
@@ -719,6 +778,8 @@ def _fetch(
     query, terms, start, end, requested_limit=15, *, openalex_api_key=None, include_partial_dates=False
 ):
     source = query["source"]
+    budget = _article_budget.get()
+    deadline = budget.deadline if budget else monotonic() + 10
     label = _LABELS[source]
     params = query["params"]
     page = query.get("page", 1)
@@ -778,7 +839,14 @@ def _fetch(
         rows, info = result("error", [], access.UNSAFE_MESSAGE)
         return rows, {**info, "_stop_upstream": True}
 
+    def denied(code):
+        if UPSTREAMS[source] == "openalex":
+            return result("auth_error", [], str(access.AccessDenied(code)))
+        return result("auth_error", [], "服务拒绝访问（401/403），请先核对访问权限。")
+
     try:
+        if monotonic() >= deadline:
+            raise _NotDispatched
         if source == "crossref":
             data = _request(params)
             parse = _parse
@@ -790,7 +858,7 @@ def _fetch(
         elif source == "doaj":
             from .doaj import parse_article
 
-            with doaj_slot(monotonic() + 10):
+            with _article_slot(doaj_slot, deadline):
                 data = _request_doaj(params)
             parse = parse_article
             limit = params["pageSize"]
@@ -802,10 +870,10 @@ def _fetch(
             if include_partial_dates:
                 paging["include_partial_dates"] = True
             if source == "cn_crossref":
-                with crossref_slot(monotonic() + 10):
+                with _article_slot(crossref_slot, deadline):
                     data = cnjournals.search_crossref(list(terms), start, end, limit, **paging)
             elif source == "cn_doaj":
-                with doaj_slot(monotonic() + 10):
+                with _article_slot(doaj_slot, deadline):
                     data = cnjournals.search_doaj(list(terms), start, end, limit, **paging)
             else:
                 data = cnjournals.search(
@@ -822,12 +890,15 @@ def _fetch(
             limit = params["pageSize"]
         else:
             raise ValueError("不支持的文献来源")
+    except _NotDispatched:
+        rows, info = result("skipped", [], "本机排队等待超时，本入口未发送请求。")
+        return rows, {**info, "reason": "local_timeout"}
     except TimeoutError:
         return result("timeout", [], "超时，其他来源不受影响。")
     except _RateLimited as exc:
         return limited([], exc.seconds)
     except access.AccessDenied as exc:
-        return result("auth_error", [], str(exc))
+        return denied(exc.code)
     except access.UnsafeResponse:
         return unsafe()
     except _PageMismatch:
@@ -893,7 +964,7 @@ def _fetch(
             continue
     status = getattr(data, "status", None)
     if status == "auth_error":
-        return result("auth_error", [], str(access.AccessDenied(getattr(data, "denied_status", None))))
+        return denied(getattr(data, "denied_status", None))
     if getattr(data, "unsafe_response", False) or access.reflected(rows, openalex_api_key):
         return unsafe()
     if status == "timeout":
@@ -924,6 +995,8 @@ def _fetch(
 def retrieve(preview, *, openalex_api_key=None):
     """Run independent services in parallel, sharing quota between views of one service."""
     groups = {}
+    seconds = preview.get("wait_seconds", 10)
+    validate_article_wait(seconds, preview["queries"])
     for q in preview["queries"]:
         groups.setdefault(UPSTREAMS[q["source"]], []).append(q)
     if openalex_api_key is not None:
@@ -931,9 +1004,9 @@ def retrieve(preview, *, openalex_api_key=None):
             raise ValueError("本次查询未选择 OpenAlex。")
         access.check_public(preview, openalex_api_key)
 
-    def run(group, key):
+    def run(group, key, dispatched):
         stopped = ""
-        for q in group:
+        for i, q in enumerate(group):
             source = q["source"]
             if stopped:
                 page = q.get("page", preview.get("page", 1))
@@ -955,16 +1028,24 @@ def retrieve(preview, *, openalex_api_key=None):
                     },
                 )
                 continue
-            rows, info = _fetch(
-                q,
-                preview["terms"],
-                preview["date_from"],
-                preview["date_to"],
-                preview["limit"],
-                include_partial_dates=source in DOMESTIC_SOURCES
-                and preview.get("include_partial_dates") is True,
-                **access.options(key),
-            )
+            # The first request includes executor scheduling. A second view
+            # on this upstream is dispatched only if the first allows it.
+            start = monotonic() if i else dispatched
+            budget = _ArticleBudget(q["url"], start + seconds, 30 if seconds == 30 else 8)
+            token = _article_budget.set(budget)
+            try:
+                rows, info = _fetch(
+                    q,
+                    preview["terms"],
+                    preview["date_from"],
+                    preview["date_to"],
+                    preview["limit"],
+                    include_partial_dates=source in DOMESTIC_SOURCES
+                    and preview.get("include_partial_dates") is True,
+                    **access.options(key),
+                )
+            finally:
+                _article_budget.reset(token)
             if info.pop("_stop_upstream", False):
                 stopped = "返回内容不安全"
             elif info["status"] == "auth_error":
@@ -975,7 +1056,9 @@ def retrieve(preview, *, openalex_api_key=None):
 
     with ThreadPoolExecutor(max_workers=len(groups)) as pool:
         tasks = [
-            pool.submit(list, run(group, openalex_api_key if upstream == "openalex" else None))
+            pool.submit(
+                list, run(group, openalex_api_key if upstream == "openalex" else None, monotonic())
+            )
             for upstream, group in groups.items()
         ]
         by_source = {info["source"]: (rows, info) for task in tasks for rows, info in task.result()}

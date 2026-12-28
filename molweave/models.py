@@ -93,18 +93,20 @@ class Selection(PlanChoice):
 
 SearchTerm = Annotated[str, Field(min_length=1, max_length=96)]
 SearchTerms = Annotated[list[SearchTerm], Field(min_length=1, max_length=12)]
+TopicSource = Literal[
+    "crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref", "doaj", "cn_doaj"
+]
+
+
+class RestoreSearch(PlanChoice):
+    updated_at: str = Field(min_length=1, max_length=64)
+    index: int = Field(ge=0)
+    source: TopicSource
 
 
 class SearchOptions(Payload):
     terms: SearchTerms | None = None
-    sources: (
-        list[
-            Literal[
-                "crossref", "europe_pmc", "openalex", "cnjournals", "cn_crossref", "doaj", "cn_doaj"
-            ]
-        ]
-        | None
-    ) = Field(default=None, min_length=1, max_length=7)
+    sources: list[TopicSource] | None = Field(default=None, min_length=1, max_length=7)
     date_from: str | None = Field(default=None, max_length=10)
     date_to: str | None = Field(default=None, max_length=10)
     include_partial_dates: bool = False
@@ -113,6 +115,14 @@ class SearchOptions(Payload):
 
     journal_issn: str | None = Field(default=None, min_length=8, max_length=9)
     openalex_journals_only: bool = False
+    wait_seconds: int = 10
+
+    @field_validator("wait_seconds")
+    @classmethod
+    def wait(cls, seconds):
+        if seconds not in (10, 30):
+            raise ValueError("本机等待仅支持 10 或 30 秒")
+        return seconds
 
     def options(self):
         return self.model_dump(include=set(SearchOptions.model_fields), exclude_none=True)

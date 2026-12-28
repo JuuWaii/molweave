@@ -1,9 +1,99 @@
 """Bind an OpenAlex access choice to one preview, without putting credentials in it."""
 
+import json
 from urllib.parse import urlsplit
 
+from . import literature
 from .literature import _openalex
+from .literature.online import DOMESTIC_SOURCES
+from .models import SearchOptions
 from .storage import Conflict
+
+_REQUIRED = ("terms", "sources", "date_from", "date_to", "limit", "page")
+_FILTERS = ("journal_issn", "include_partial_dates", "openalex_journals_only")
+TOPIC_FIELDS = (*_REQUIRED, *_FILTERS, "wait_seconds")
+_CANNOT_RESTORE = "无法按原条件核对这一来源的请求。请对照历史手工填写并重新预览。"
+
+
+def _same(left, right):
+    # Keep booleans, numbers and strings distinct. Never execute a saved URL.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
+        right, sort_keys=True, allow_nan=False
+    )
+
+
+def _check_outcome(hit, query):
+    """Older histories may lack status rows. Never ignore contradictory request echoes."""
+    outcomes = hit.get("providers", [])
+    if not isinstance(outcomes, list):
+        raise Conflict(_CANNOT_RESTORE)
+    selected = [row for row in outcomes if row.get("source") == query["source"]]
+    if not outcomes:
+        return
+    if len(selected) != 1:
+        raise Conflict(_CANNOT_RESTORE)
+    row = selected[0]
+    for field in ("upstream", "page", "limit", "journal_issn", "openalex_journals_only"):
+        if field in row and not _same(row[field], query.get(field)):
+            raise Conflict(_CANNOT_RESTORE)
+    if row.get("date_stats", {}).get("partial") and (
+        query["source"] not in DOMESTIC_SOURCES or not hit.get("include_partial_dates")
+    ):
+        raise Conflict(_CANNOT_RESTORE)
+
+
+def restore(project, plan, request):
+    """Project a single original query into an editable, anonymous, default-wait form."""
+    if request.updated_at != project["updated_at"]:
+        raise Conflict("项目已变更，请刷新并重新选择检索记录。")
+    source = request.source
+    try:
+        hit = project["search_history"][request.index]
+        if (
+            hit["kind"] != "online"
+            or hit["plan_id"] != plan["id"]
+            or source not in hit["sources"]
+            or any(hit.get(k) is None for k in _REQUIRED)
+        ):
+            raise Conflict(_CANNOT_RESTORE)
+        original = SearchOptions.model_validate({k: hit[k] for k in TOPIC_FIELDS if k in hit})
+        previous = literature.preview_search(project, plan, **original.options())
+        # Reject missing, swapped or non-reproducible parameters, e.g. a changed
+        # domestic ISSN directory. Do not rebuild a relative date range.
+        if not _same(hit["queries"], previous["queries"]) or not _same(hit["terms"], previous["terms"]):
+            raise Conflict(_CANNOT_RESTORE)
+        position = hit["sources"].index(source)
+        original_query = hit["queries"][position]
+        _check_outcome(hit, original_query)
+        options = {k: hit[k] for k in _REQUIRED}
+        options["sources"] = [source]
+        removed = []
+        warnings = []
+        if original.journal_issn is not None:
+            options["journal_issn"] = previous["journal_issn"]
+        if original.include_partial_dates:
+            if source in DOMESTIC_SOURCES:
+                options["include_partial_dates"] = True
+            else:
+                removed.append("include_partial_dates")
+                warnings.append("已去掉只适用于国内专查的日期不确定选项。本入口沿用原日期规则。")
+        if original.openalex_journals_only:
+            if source == "openalex":
+                options["openalex_journals_only"] = True
+            else:
+                removed.append("openalex_journals_only")
+                warnings.append("已去掉只适用于通用 OpenAlex 的期刊论文和综述选项。")
+        single = literature.preview_search(project, plan, **options)
+        if not _same(single["queries"], [original_query]) or not _same(single["terms"], hit["terms"]):
+            raise Conflict(_CANNOT_RESTORE)
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError, OverflowError):
+        raise Conflict(_CANNOT_RESTORE) from None
+    return {
+        **request.model_dump(),
+        "options": options,
+        "removed_options": removed,
+        "warnings": warnings,
+    }
 
 
 def preview(view, use_key):

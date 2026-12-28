@@ -179,6 +179,7 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
             "page",
             "journal_issn",
             "openalex_journals_only",
+            "wait_seconds",
             "format",
             "dois",
         )

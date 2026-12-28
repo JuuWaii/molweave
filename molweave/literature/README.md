@@ -29,11 +29,11 @@
 
 ## 引用 MolWeave
 
-`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.45.0，实际取当前运行版本，无须先建项目。
+`molweave.literature.software.credit_lines()` 返回可直接复制的 `zh` 和 `en`。以下示例对应 0.46.0，实际取当前运行版本，无须先建项目。
 
-> 本工作使用 MolWeave 机理谱 0.45.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
+> 本工作使用 MolWeave 机理谱 0.46.0（MolWeave contributors，https://github.com/JuuWaii/molweave）。
 >
-> This work used MolWeave 机理谱 version 0.45.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
+> This work used MolWeave 机理谱 version 0.46.0 by MolWeave contributors (https://github.com/JuuWaii/molweave).
 
 `citation_files()` 直接返回前三种文件的 UTF-8 字节。服务另读取根目录 [CITATION.cff](../../CITATION.cff) 原件，四种格式任选其一。报告 ZIP 的 `software/` 另附 `ATTRIBUTION.txt`。软件引文只含公开软件信息，独立于期刊、作者校补、候选、严格筛选和分区统计。
 
@@ -57,9 +57,10 @@
 ## 检索与导入
 
 - `search_literature(project, plan)` 默认离线。返回列表，另存其 `.warnings` 和 `.search_info`，后者含实际查询、UTC 检索时间、各源状态及数量。某源超时、限流或无有效记录时保留其余结果。
-- `preview_search(project, plan, *, terms=None, sources=None, date_from=None, date_to=None, limit=15, page=1, journal_issn=None, openalex_journals_only=False, include_partial_dates=False)` 在本机按已识别的中英文体系名、分子式、方向和方法生成建议，展示将发出的请求参数。用户可修改 1–12 个公开词、来源、起止日期、页码及每源每页 1–50 条的上限。近 1/2/5/10 年或自定义区间均传入具体日期，全部年份从 `1000-01-01` 起，各库实际收录范围不同。预览后逐次授权才向 `search_literature` 传 `online=True` 与预览中的检索条件。检索词本身可透露研究方向，须先确认。旧接口只传 `online=True` 时仍用固定主题词查询 Crossref。
+- `preview_search(project, plan, *, terms=None, sources=None, date_from=None, date_to=None, limit=15, page=1, journal_issn=None, openalex_journals_only=False, include_partial_dates=False, wait_seconds=10)` 在本机按已识别的中英文体系名、分子式、方向和方法生成建议，展示将发出的请求参数。用户可修改 1–12 个公开词、来源、起止日期、页码及每源每页 1–50 条的上限。近 1/2/5/10 年或自定义区间均传入具体日期，全部年份从 `1000-01-01` 起，各库实际收录范围不同。预览后逐次授权才向 `search_literature` 传 `online=True` 与预览中的检索条件。检索词本身可透露研究方向，须先确认。旧接口只传 `online=True` 时仍用固定主题词查询 Crossref。
 - 默认 [Crossref](https://api.crossref.org/works) 和 [Europe PMC](https://europepmc.org/RestfulWebService)，另可选 [OpenAlex](https://api.openalex.org/works)、国内 OpenAlex（`cnjournals`）、国内 Crossref（`cn_crossref`）、DOAJ（`doaj`）和国内 DOAJ（`cn_doaj`）。国内入口按本机目录限定 ISSN。可将完整刊名、目录别名或 ISSN 单列为一个词，另列主题词。Crossref 按首词查标题，全部词参与书目检索，建议将常用体系名放在首位。分子式和罕见别名可能减少召回。保留标题或摘要命中理由，词语匹配不能证明方法适用。国内入口对缺日或缺月的记录要求整个已知年月区间落在选定日期范围内，只给年份的当年题录可能因此缺席。
 - `include_partial_dates=True` 只应用于显式选择的国内入口，可与通用来源混选。预览与执行传同一布尔值。仅对本页实际返回的年或年月做公历区间相交检查。默认要求完整包含，开启后仅部分相交的候选在对应的 `source_records[].date_match` 标记 `partial=True`，同一 DOI 仍只计一篇。两种策略的请求参数相同。原始日期与来源保留，缺具体日期仍无法核准严格引用。参见 [国内期刊日期判断与去重前计数](../cnjournals/README.md)。
+- 主题查文两步传同一 `wait_seconds`。通常每入口 10 秒，单次连接或读取最多 8 秒。只选一个入口时可显式选 30 秒，预算含排队、连接和最后一次读取，不发给上游。切换条件后重新预览并确认。历史中的[单独带入](../../README.md#只补查一个来源)会核对原记录与当前参数生成逻辑，只恢复同页适用条件，不沿用等待选择、授权或密钥。
 - 七个入口共用四个上游服务。`queries` 和 `providers` 各项有 `upstream`，题录分别保留 `sources`、`source_records` 和去重的 `upstreams`。一个 DOI 在多个入口出现仍计一条。对同一上游按所选顺序查询，遇 HTTP 429 则标记限流，跳过同一上游剩余请求。其他已选上游独立运行，不会自动换源或重试。Crossref 的通用查询、国内查询和 DOI 补录在进程内串行，遵守[公共接口访问限制](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)。
 - 本机解析文件用 `bibliography.parse`，把 `records` 传入 `normalize_references(records, plan, source="import", rankings=...)`。每批至多 500 条，须有题名、载体和年份。`merge_references` 按方案及规范 DOI 合并，缺 DOI 时比较题名、第一作者、载体和年份，保留各源记录及冲突。不同 DOI 不合并。内置原文证据优先，人工核对后题录变化需重新核对。
 - `filter_references` 可组合筛选日期、语种、国内归属、文献类型、来源、刊名和分区。JCR JIF Q1–Q4 与中科院大类 1–4 区独立，可选未分区或不限。国内归属依据明确国别或国内目录中一致的 ISSN 和刊名，证据见 `domestic_evidence`。冲突保留未知并提示。语言、作者或导入平台均不足以认定国内期刊。
@@ -140,7 +141,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 ## 离线复用多篇追溯清单
 
-浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0 与 0.45.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
+浏览器直接打开 1–4 份单篇清单，按相同的规范 DOI 对照不同父论文，逐条保留原编号。支持 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0 与 0.46.0。未开放、缺失、截断和重复条目不增加共同来源数。只有用户明确转入补录并再次预览授权才向所选服务查询。见[离线操作和限制](../../README.md#离线比对参考文献)。
 
 ## 谁引用了它
 
@@ -153,7 +154,7 @@ Python 的 `term_catalog()` 返回带版本号的中英文、分组和别名表�
 
 **如何读统计**　总数来自当次过滤条件下的 `meta.count`，未知时留空。本页可补录、待核、跳过三项之和等于本页实际返回条数。缺 DOI、短缺或异常的参考列表、日期精度不足等会列为待核。1 月 1 日可能只表示年份，只有覆盖整年时才允许带入。原工作本身、已识别的撤稿或提醒、越界日期、类型不符及未列原工作 ID 的非空完整列表会跳过。同页重复项只计首次，同一 DOI 或工作 ID 对应矛盾记录时整组排除。跨页可能重复、漏项或变化。空页不能证明没有论文引用它。
 
-**分享和重开**　单页 JSON 含来源、条件、查询时间、原工作 DOI 与 ID、页内序号、题名和刊名短提示、日期、类型、状态及选择，不含摘要、作者列表、完整参考列表、凭据或项目资料。只打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0 或 0.45.0 下载的真实清单（最多 128 KiB）。本机核对摘要和字段只能检查结构一致性，不能认证来源或证明原文真实。详见 [OpenAlex 查询示例](https://help.openalex.org/how-to/api-recipes/)。
+**分享和重开**　单页 JSON 含来源、条件、查询时间、原工作 DOI 与 ID、页内序号、题名和刊名短提示、日期、类型、状态及选择，不含摘要、作者列表、完整参考列表、凭据或项目资料。只打开 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0 或 0.46.0 下载的真实清单（最多 128 KiB）。本机核对摘要和字段只能检查结构一致性，不能认证来源或证明原文真实。详见 [OpenAlex 查询示例](https://help.openalex.org/how-to/api-recipes/)。
 
 ## 从一篇论文追溯它引用的文献
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import _openalex
 from .export import bibliography_exportable, candidate_exportable
-from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve
+from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve, validate_article_wait
 from .query import build_preview, validate_page
 from .rankings import JOURNALS, classify
 from .records import (
@@ -538,6 +538,7 @@ def preview_search(
     journal_issn: str | None = None,
     openalex_journals_only: bool = False,
     include_partial_dates: bool = False,
+    wait_seconds: int = 10,
     as_of: date | None = None,
 ) -> dict:
     """Build the actual provider parameters locally, before requesting permission."""
@@ -547,9 +548,10 @@ def preview_search(
         or not isinstance(plan.get("method", ""), str)
     ):
         raise ValueError("请提供有效的项目与方案")  # noqa: TRY004 - public API contract
+    validate_article_wait(wait_seconds, sources)
     today = as_of or date.today()
     topics = _topics(plan)
-    return build_preview(
+    view = build_preview(
         project,
         plan,
         topics,
@@ -566,6 +568,12 @@ def preview_search(
         start=window_start(today),
         today=today,
     )
+    view["wait_seconds"] = wait_seconds
+    if wait_seconds == 30:
+        view["warnings"].append(
+            "仅本次查文在本机等待最多 30 秒，含排队、连接和读取。只请求这一个入口一次，不自动重发。"
+        )
+    return view
 
 
 def local_candidate(item: dict, plan: dict, source: str):
@@ -727,10 +735,14 @@ def search_literature(
     journal_issn: str | None = None,
     openalex_journals_only: bool = False,
     include_partial_dates: bool = False,
+    wait_seconds: int = 10,
     openalex_api_key: str | None = None,
 ) -> list[dict]:
     if not isinstance(project, dict) or not isinstance(plan, dict) or type(online) is not bool:
         raise ValueError("请提供项目、方案和明确的联网选项")
+    validate_article_wait(wait_seconds, sources)
+    if wait_seconds == 30 and (not online or terms is None):
+        raise ValueError("延长等待仅用于已预览并经授权的单入口主题查文。")
     if any(not isinstance(plan.get(k, ""), str) for k in ("method", "basis", "id")):
         raise ValueError("方案方法、基组和标识应为文本")
     if openalex_api_key is not None:
@@ -790,6 +802,7 @@ def search_literature(
                 journal_issn=journal_issn,
                 openalex_journals_only=openalex_journals_only,
                 include_partial_dates=include_partial_dates,
+                wait_seconds=wait_seconds,
                 as_of=today,
             )
             info = _interactive(refs, plan, preview, warnings, openalex_api_key=openalex_api_key)

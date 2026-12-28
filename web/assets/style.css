@@ -2688,3 +2688,32 @@ dialog.energy-modal {width:min(900px,95vw)}
   .energy-coverage {grid-template-columns:minmax(0,1fr);padding:10px 14px}
   .energy-coverage>div+div {padding-top:9px;border-top:1px solid var(--edge)}
 }
+/* Article search, separate from ISSN lookup and DOI tracing. */
+#term-tip {line-height:1.55;margin-top:-3px}
+.article-wait {display:flex;gap:7px 12px;align-items:center;flex-wrap:wrap}
+.article-wait select {width:auto;height:36px;max-width:100%;margin:0;font-size:13px}
+.article-wait small {flex:1 1 220px}
+.article-wait-preview {color:var(--active)}
+.article-restored {background:var(--aqua);color:var(--active);border-radius:9px;padding:8px 12px 12px}
+.article-restored button.text {min-height:31px}
+.article-restored details,.article-restored small+small {margin-top:6px}
+.article-restored small {color:var(--body)}
+.article-report {width:100%;font-variant-numeric:tabular-nums}
+.article-sources {display:grid;gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,252px),1fr))}
+.article-source {display:flex;gap:6px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);
+  padding:4px 0;font-size:13px;line-height:1.6}
+.article-source b {font-weight:600}
+.article-source small {margin:0;color:var(--dim);font-size:12px}
+.article-source span {display:inline-block;color:var(--active)}
+.article-issue span {color:var(--warning);font-weight:600}
+.article-source button.text {font-size:13px;min-height:32px;flex:none}
+.article-report>small {font-size:12px;line-height:1.6;margin:4px 0}
+.search-history article .article-report {margin-top:6px}
+.search-history article .article-source small {margin:0}
+.last-query:has(~.search-history[open]) .article-report {display:none}
+@media(max-width:580px) {
+  .article-restored>.row {gap:4px}
+  .article-sources {grid-template-columns:1fr}
+  .article-source button.text {min-height:37px}
+  .article-wait select {margin-left:auto}
+}

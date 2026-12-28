@@ -86,6 +86,7 @@ from .models import (
     RelaxPreview,
     RelaxRun,
     RelaxStructure,
+    RestoreSearch,
     ReviewKey,
     SearchPreview,
     Selection,
@@ -98,7 +99,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
 MAX_REQUEST = 24 * 1024**2
 IMPORT_ROUTES = ("/literature/import", "/literature/import/preview")
-SEARCH_ROUTES = tuple(
+SEARCH_ROUTES = ("/literature/restore",) + tuple(
     action + suffix
     for action in ("/literature", "/literature/doi", "/curation/compare")
     for suffix in ("", "/preview")
@@ -374,6 +375,10 @@ def create_app(home=None):
             )
         if req.url.path.endswith(SEARCH_ROUTES):
             # Validation locations can contain client-provided field names.
+            if req.url.path.endswith("/literature") and isinstance(exc.body, dict):
+                ticket = exc.body.get("preview_id")
+                if isinstance(ticket, str):
+                    previews.discard(ticket)
             return error(422, "请检查检索参数、预览编号和密钥格式。预览时请勿提交密钥。")
         first = exc.errors()[0]
         reason = first["msg"] if first["type"] == "value_error" else "请检查字段、类型及长度"
@@ -539,13 +544,23 @@ def create_app(home=None):
 
     @app.post(route + "/literature/preview")
     def search_preview(pid: str, request: SearchPreview):
-        project = store.load(pid)
-        return previews.issue("literature", project, workflow.search_preview(project, request))
+        with jobs.writing(pid) as project:
+            view = workflow.search_preview(project, request)
+            scope = ("literature", pid)
+            previews.discard_scope(scope)
+            return previews.issue("literature", project, view, scope=scope)
+
+    @app.post(route + "/literature/restore")
+    def restore_search(pid: str, request: RestoreSearch):
+        with jobs.writing(pid) as project:
+            form = workflow.restore_search(project, request)
+            previews.discard_scope(("literature", pid))
+            return form
 
     @app.post(route + "/literature")
     def lookup(pid: str, request: Lookup):
-        with jobs.writing(pid) as p:
-            return public_project(workflow.lookup(store, p, request, previews))
+        with jobs.searching(pid):
+            return public_project(workflow.lookup(jobs, pid, request, previews))
 
     @app.post(route + "/literature/doi/preview")
     def doi_preview(pid: str, request: DoiPreview):

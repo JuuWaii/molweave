@@ -180,6 +180,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_JOURNALS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FAVORITES": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SOURCE_RECOVERY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_MOLFILE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SDF_GROUP": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FRAME_PROJECT": "1"}),

@@ -247,6 +247,7 @@ REQUIRED = {
     "web/assets/precision.js",
     "web/assets/relax.js",
     "web/assets/search-pages.js",
+    "web/assets/search-source.js",
     "web/assets/switch.js",
     "web/assets/vibrations.js",
     "web/assets/result-ai.js",

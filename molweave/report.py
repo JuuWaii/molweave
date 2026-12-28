@@ -300,6 +300,33 @@ def reading_item(ref):
     return ref["title"], " · ".join(filter(None, parts)), list(article_links(ref))
 
 
+_TOPIC_STATUS = {
+    "ok": "已返回",
+    "partial": "部分可用",
+    "empty": "本页无可用题录",
+    "timeout": "请求超时",
+    "rate_limited": "上游限流",
+    "auth_error": "访问被拒绝",
+    "error": "请求失败",
+    "skipped": "未发送",
+}
+
+
+def _topic_result(provider):
+    name = records.PROVIDERS.get(provider.get("source"), "检索入口")
+    status = provider.get("status")
+    summary = f"{name} {_TOPIC_STATUS.get(status, '状态未记录')}"
+    if status in ("ok", "partial", "empty") and "count" in provider:
+        summary += f" {provider['count']} 条"
+        if provider.get("imprecise_dates"):
+            summary += f"，仅年或年月 {provider['imprecise_dates']} 条"
+        if provider.get("incomplete_records"):
+            summary += f"，题录不完整 {provider['incomplete_records']} 条"
+    elif status == "rate_limited" and provider.get("retry_at"):
+        summary += f"，最早重试 {provider['retry_at']}"
+    return summary
+
+
 def history_item(hit):
     sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
     if hit.get("kind") == "import":
@@ -322,6 +349,8 @@ def history_item(hit):
         detail += f" · 第 {hit.get('page', 1)} 页"
         if hit.get("limit"):
             detail += f" · 每来源至多 {hit['limit']} 条"
+        if hit.get("wait_seconds") in (10, 30):
+            detail += f" · 每入口本机等待上限 {hit['wait_seconds']} 秒"
         start = hit.get("date_from")
         if start == "1000-01-01":
             dates = f"全部年份至 {hit['date_to']}"
@@ -335,6 +364,7 @@ def history_item(hit):
         counts = f"接纳 {hit['returned']} 条 · 跳过 {hit['skipped']} 条 · {counts}"
     if hit.get("kind") == "online" and hit.get("providers") and "returned" in hit:
         counts = f"返回 {hit['returned']} 条 · {counts}"
+        counts += " · " + " · ".join(_topic_result(row) for row in hit["providers"])
         if not hit["added"]:
             counts += (
                 " · 已合并已有题录" if hit["returned"] else " · 本页无可加入的题录，请核对来源状态"
@@ -1246,7 +1276,9 @@ def documents(
                 "small",
             )
         doc.line(
-            "新增数为题录去重后的增量，包含未核实项。实际查询参数与各来源返回状态见检索记录。", "small"
+            "各入口条数按本次保留的题录统计，来源间可能重复。新增数为去重后的增量，包含未核实项。"
+            "超时或未发送不能当作零命中。实际查询参数与各来源返回状态见检索记录。",
+            "small",
         )
         doc.links([("metadata/searches.json", "检索记录与参数")])
     if p["candidate_count"]:

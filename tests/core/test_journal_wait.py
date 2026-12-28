@@ -175,17 +175,17 @@ def test_change_or_cancel_before_submit_retires_just_this_preview(service, trans
     start(d, path, wait=30)
     d.send(path + "lookup", pending, 409)
     d.send("/journals/local", dict(d.plan, name=cr.NAME, wait_seconds=30), 422)
-    for option in ("wait_seconds", "with_favorites"):
-        d.send(
-            "/literature/preview",
-            dict(
-                d.plan,
-                sources=["openalex"],
-                terms=["materials"],
-                **{option: 30 if option == "wait_seconds" else True},
-            ),
-            422,
-        )
+    topic = dict(d.plan, sources=["openalex"], terms=["materials"], wait_seconds=30)
+    d.send("/literature/preview", dict(topic, with_favorites=True), 422)
+    d.send("/literature/preview", dict(topic, sources=["openalex", "cnjournals"]), 422)
+    # Even on the same upstream, a journal lookup must never authorize an article query.
+    _, directory = start(d, path, wait=30)
+    article = d.send("/literature/preview", topic)
+    assert article["wait_seconds"] == 30
+    d.send(
+        "/literature", dict(topic, consent=True, online=True, preview_id=directory["preview_id"]), 409
+    )
+    d.send(path + "lookup", dict(directory, preview_id=article["preview_id"]), 409)
     assert not transport.calls
 
 

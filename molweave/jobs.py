@@ -26,6 +26,7 @@ class Jobs:
         self.store = store
         self.lock = threading.Lock()
         self.busy = set()
+        self.searches = set()
         self.items = {}
         self.grids = {}
         self.conformers = {}
@@ -82,6 +83,20 @@ class Jobs:
     def release(self, pid):
         with self.lock:
             self.busy.discard(pid)
+
+    @contextmanager
+    def searching(self, pid):
+        """Reserve a single topic lookup, leaving unrelated project edits available."""
+        check_id(pid)
+        with self.lock:
+            if pid in self.searches:
+                raise Conflict("此项目的文章检索尚未结束，请等待本次结果。")
+            self.searches.add(pid)
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.searches.remove(pid)
 
     @contextmanager
     def writing(self, pid):

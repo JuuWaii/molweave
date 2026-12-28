@@ -790,6 +790,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/precision.js",
         "web/assets/relax.js",
         "web/assets/search-pages.js",
+        "web/assets/search-source.js",
         "web/assets/switch.js",
         "web/assets/vibrations.js",
         "web/assets/result-ai.js",

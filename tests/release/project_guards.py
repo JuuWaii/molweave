@@ -380,6 +380,32 @@ def check_issn(client, original):
     )
 
 
+def check_article_wait(client, original):
+    request = client.request
+    path = "/api/projects/" + original["id"]
+    before = request(path)
+    route = path + "/literature"
+    args = {
+        "plan_id": before["selected_plan_id"],
+        "terms": ["water dimer"],
+        "sources": ["crossref"],
+        "page": 2,
+    }
+    short = request(route + "/preview", args)
+    long = request(route + "/preview", dict(args, wait_seconds=30))
+    assert short["wait_seconds"] == 10 and long["wait_seconds"] == 30
+    assert short["queries"] == long["queries"] and len(long["queries"]) == 1
+    assert "wait_seconds" not in str(long["queries"])
+    request(route + "/preview", dict(args, wait_seconds=30, sources=["crossref", "doaj"]), expected=422)
+    request(
+        route,
+        dict(args, wait_seconds=30, preview_id=long["preview_id"], online=True, consent=False),
+        expected=403,
+    )
+    assert request(path) == before
+    print("Single article source: same page, separate budget, no network or project change OK")
+
+
 def check_favorites(client, original, previous=None):
     """Save one directory record in an isolated QA home, then reopen in a different project."""
     path = "/api/projects/" + original["id"]

@@ -38,6 +38,7 @@ class Previews:
                     "page",
                     "journal_issn",
                     "openalex_journals_only",
+                    "wait_seconds",
                     "use_openalex_key",
                     "openalex_sources",
                 )

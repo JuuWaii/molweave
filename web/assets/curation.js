@@ -112,8 +112,8 @@ function editor(r,d,online) {
           <div class="line">${input('keywords','每行一项')}${input('classifications','每行一项')}</div>
         </div>
       </details>
-      <label>核对依据<input name="basis" required value="${esc(d.basis)}" placeholder="例如期刊原文首页、卷期目录或出版记录"></label>
-      <small>依据随副本保留。勾选导出后，ZIP 与报告会包含核对依据和对照字段。请勿填写个人资料、路径、网址或密钥。</small>
+      <label>核对依据<input name="basis" required aria-describedby="basis-help" value="${esc(d.basis)}" placeholder="例如期刊首页，已核对署名和文章号"></label>
+      <small id="basis-help">只写依据或 DOI 编号与核对内容，不要粘贴网址。请勿填写个人资料、路径或密钥。勾选导出后，ZIP 与报告会包含核对依据和对照字段。</small>
       <div class="row between wrap">${btn('bookDiscard','放弃草稿','trash','text danger')}
         <button type="submit" class="primary">本机预览</button></div>
     </form>

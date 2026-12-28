@@ -163,7 +163,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   energyUI.destroy()
@@ -180,7 +180,7 @@ function closeModal() {
   traceUI.destroy()
   differenceUI.destroy()
   checklistUI.destroy()
-  discoveryUI.invalidate()
+  discoveryUI.dismiss()
   pairUI.destroy()
   neighborUI.destroy()
   batchUI.destroy()
@@ -690,6 +690,7 @@ async function act(button) {
   if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
   if(Object.hasOwn(liUI.actions,action)) return liUI.actions[action](button)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
+  if(action==='sourceRestore') return discoveryUI.restoreOne(button)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
     case 'retry': return init()

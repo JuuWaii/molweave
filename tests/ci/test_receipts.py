@@ -123,6 +123,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_CITING",
             "MW_WEB_JOURNALS",
             "MW_WEB_FAVORITES",
+            "MW_WEB_SOURCE_RECOVERY",
             "MW_WEB_MOLFILE",
             "MW_WEB_SDF_GROUP",
             "MW_WEB_FRAME_PROJECT",
@@ -150,6 +151,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
     assert {
         "journal-crossref.cjs",
         "journal-favorites.cjs",
+        "search-source.cjs",
         "molfile.cjs",
         "sdf-group.cjs",
         "torsion.cjs",
@@ -188,6 +190,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_CITING": "1"}),
         ("workflows.cjs", {"MW_WEB_JOURNALS": "1"}),
         ("workflows.cjs", {"MW_WEB_FAVORITES": "1"}),
+        ("workflows.cjs", {"MW_WEB_SOURCE_RECOVERY": "1"}),
         ("workflows.cjs", {"MW_WEB_MOLFILE": "1"}),
         ("workflows.cjs", {"MW_WEB_SDF_GROUP": "1"}),
         ("workflows.cjs", {"MW_WEB_FRAME_PROJECT": "1"}),

@@ -146,7 +146,8 @@ function reference(ref,s,i,bookIndex) {
       ${ref.in_window===false?'<span class="badge amber">未通过严格日期筛选</span>':''}
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
-    ${general?`<small>${esc(classifications(ref))}${enabled?'':' · 缺少可导出信息'}</small>`:''}
+    ${general?`<small>${esc(classifications(ref))}${enabled||ref.metadata_incomplete?'':' · 缺少可导出信息'}</small>`:''}
+    ${ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
     ${dateOverlap(ref,sourceName)}
     ${citationLinks(ref,true)}
     ${doajInfo(ref)}
