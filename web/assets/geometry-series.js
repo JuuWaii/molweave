@@ -132,6 +132,7 @@ export function showSeries(dialog,p,r,initial,format,download,picker) {
         <div id="trajectory-plot"></div>
         <div class="row"><label for="trajectory-frame">帧号</label><input id="trajectory-frame" type="number" min="1" max="${n}" value="1" step="1">
           <input id="trajectory-slider" type="range" min="1" max="${n}" value="1" step="1" aria-label="浏览轨迹帧"></div>
+        ${btn('frameOpen','以本帧另建项目','plus','text',`data-i="${p.results.indexOf(r)}"`)}
         <small id="trajectory-explanation"></small>
       </div>
       <div>
@@ -187,6 +188,9 @@ export function showSeries(dialog,p,r,initial,format,download,picker) {
   function update(id) {
     if(Number.isInteger(id)&&id>=1&&id<=n) frame=id
     slider.value=number.value=frame
+    const project=$('[data-act=frameOpen]',$('.trajectory-grid'))
+    project.dataset.frame=String(frame)
+    project.setAttribute('aria-label','以第 '+frame+' 帧另建项目')
     const value=m.series[frame-1],readout=value===null?'未定义':format(value)+' '+m.unit
     const label='第 '+frame+' 帧'+(positions?' · SDF 原条 '+positions[frame-1]:'')
     $('#trajectory-readout').innerHTML=`<span>${label}</span><strong class="${value===null?'missing':''}">${readout}</strong>`

@@ -2552,3 +2552,54 @@ dialog.molfile-modal.mf-inspect {width:min(1000px,95vw)}
   #sdf-setup .line {gap:8px}
   #sdf-setup .row .primary {flex:1 1 auto}
 }
+
+/* Original frame selection shares the molecule canvas, never the batch numbering. */
+.sdf-origin>.origin-actions,.origin-actions {flex:0 1 auto;gap:8px 12px}
+.origin-panel {background:var(--aqua);padding:12px 16px;border-radius:10px;margin-bottom:18px;overflow-wrap:anywhere}
+.origin-panel summary {font-size:14px;color:var(--active)}
+.origin-panel summary+small {margin-top:10px}
+.origin-panel .row {gap:10px 18px}
+.origin-panel .text {min-height:32px}
+.origin-facts {font-size:13px;max-width:100%;line-height:1.5;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:13px 0}
+.origin-facts dt,.origin-facts dd {margin:0}
+.origin-facts dd {overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--dim)}
+dialog.origin-modal {width:min(640px,95vw)}
+dialog.origin-wide {width:min(1000px,95vw)}
+dialog.origin-wide:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+.origin-modal [hidden],#origin-status:empty,#origin-detail:empty {display:none}
+#origin-status,#origin-note {font-size:13px;line-height:1.55}
+#origin-status:not(.sdf-alert) {color:var(--dim)}
+#origin-review,#origin-detail,.origin-modal .mf-detail>div,.origin-modal .stack {min-width:0;overflow-wrap:anywhere}
+#origin-review {gap:12px}
+.origin-nav {gap:8px 16px}
+.origin-nav .row {gap:5px}
+.origin-nav label {display:flex;align-items:center;gap:9px;white-space:nowrap}
+.origin-nav input,.origin-nav select {padding:5px 8px;margin:0;font-variant-numeric:tabular-nums;height:38px;min-width:0}
+.origin-nav input {width:106px}
+.origin-nav select {width:auto;max-width:100%;font-size:13px}
+.origin-chips {display:flex;gap:7px;flex-wrap:wrap}
+.origin-chips button {flex:1 1 60px;flex-direction:column;gap:1px;min-height:38px;padding:6px 8px;font-size:14px;max-width:114px;font-variant-numeric:tabular-nums}
+.origin-chips button small {margin:0;font-size:12px}
+.origin-chips button[aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:var(--teal)}
+.origin-modal .mf-detail {border-top:1px solid var(--line);padding-top:14px}
+.origin-modal h3 {font-size:16px}
+.origin-modal .mf-detail ol {max-height:120px;overflow:auto;padding-left:24px}
+.origin-modal .line {gap:9px}
+.origin-modal label {font-size:14px}
+.origin-modal input[readonly] {background:var(--bg);color:var(--dim)}
+#origin-editor textarea {resize:vertical}
+#origin-hints {gap:4px 14px}
+#origin-hints .text {min-height:30px}
+.trajectory-detail [data-act=frameOpen] {margin:8px 0;min-height:34px}
+@media (max-width:575px) {
+  .origin-modal>header {padding:10px 14px}
+  .origin-modal h2 {font-size:17px}
+  .origin-actions {width:100%}
+  .origin-nav>.row {justify-content:space-between;width:100%}
+  .origin-nav .outline,.origin-nav select,.origin-modal .primary {flex:1 1 auto}
+  .origin-chips button {max-width:none}
+  .origin-modal .mf-detail {padding-top:10px}
+  .origin-modal .mf-detail .scene:not(.expanded) {height:290px}
+  .origin-panel {padding:12px}
+  .origin-facts {gap:6px 10px}
+}

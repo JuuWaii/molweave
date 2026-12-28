@@ -29,7 +29,7 @@ export function controls({source:{st,count},r,example}) {
     <div id="neighbor-result"></div>`
 }
 
-export function results({data:d,limit}) {
+export function results({data:d,limit,index}) {
   const n=d.frame_count
   return `<div class="row between wrap">
     <h3 id="neighbor-heading" tabindex="-1">${d.center_element}${d.center} 周围的 ${d.element} · 共 ${d.candidate_count} 个候选原子</h3>
@@ -60,7 +60,8 @@ export function results({data:d,limit}) {
   </div>
   <div class="neighbor-reading">
     <div><div id="neighbor-current" aria-live="polite" aria-atomic="true"></div>
-      ${btn('neighborStructure','查看本帧结构','cube','text','aria-expanded="false" aria-controls="neighbor-structure"')}</div>
+      <div class="row wrap">${btn('neighborStructure','查看本帧结构','cube','text','aria-expanded="false" aria-controls="neighbor-structure"')}
+        ${btn('frameOpen','以本帧另建项目','plus','text',`data-i="${index}"`)}</div></div>
     ${limit?`<div class="row between wrap neighbor-pick">
       <div>${btn('neighborToggle','','plus','text')}<small id="neighbor-order" role="status"></small></div>
       ${btn('neighborBatch','带到单点比较','layers','outline','aria-haspopup="dialog" disabled')}
@@ -141,6 +142,7 @@ export function showFrame(c) {
   $('#neighbor-range').setAttribute('aria-valuetext',`第 ${frame} 帧，${n} 个近邻`)
   $('#neighbor-error').textContent=''
   $('#neighbor-frame').value=frame
+  $('[data-act=frameOpen]',$('#neighbor-result')).dataset.frame=String(frame)
   $('[data-act=neighborPrev]').disabled=frame===1
   $('[data-act=neighborNext]').disabled=frame===d.frame_count
   $('#neighbor-current').innerHTML=`<strong>原帧 ${frame} · ${n} 个近邻</strong> <span>${comparison(d,f,k)}</span>${swap(d,f,k)?' · 数量不变，原子编号已变':''}

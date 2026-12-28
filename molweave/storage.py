@@ -191,7 +191,7 @@ class Store:
             raise Missing("未找到该项目")
         return safe_path(self.root, pid, regular=False)
 
-    def load(self, pid):
+    def _manifest(self, pid):
         try:
             path = safe_path(self.project_dir(pid), "project.json")
             p = json.loads(path.read_bytes())
@@ -201,13 +201,22 @@ class Store:
         except FileNotFoundError as e:
             raise Missing("项目尚未保存或已被移除") from e
 
+    def load(self, pid):
+        # A child frame is independently verifiable even if the parent was archived.
+        # Listing projects must not inspect their geometries or hide a damaged receipt.
+        from . import frame_origin
+
+        p = self._manifest(pid)
+        frame_origin.verify(self, p)
+        return p
+
     def summaries(self):
         items = []
         for d in self.root.iterdir():
             if not ID.fullmatch(d.name):
                 continue
             try:
-                p = self.load(d.name)
+                p = self._manifest(d.name)
                 items.append(
                     {k: p[k] for k in ("id", "name", "direction", "updated_at", "selected_plan_id")}
                 )

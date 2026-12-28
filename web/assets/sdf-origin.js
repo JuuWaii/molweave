@@ -78,6 +78,9 @@ export function sdfBanner(p,step,canMeasure,download) {
         <small>原文件 SHA-256　${esc(g.file_sha256)}</small>
       </details>
     </div>
-    ${step===2&&canMeasure?btn('sdfTrajectory','用构型组统计与测量','ruler','outline','aria-haspopup="dialog"'):''}
+    <div class="row wrap origin-actions">
+      ${step===2&&canMeasure?btn('sdfTrajectory','用构型组统计与测量','ruler','outline','aria-haspopup="dialog"'):''}
+      ${btn('frameOpen','选帧另建项目','plus','outline','data-source="sdf" aria-haspopup="dialog"')}
+    </div>
   </div>`
 }

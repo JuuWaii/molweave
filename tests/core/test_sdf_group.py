@@ -505,7 +505,7 @@ def test_native_guard_with_real_local_rdkit_report(service):
         assert response.status_code == expected, response.text[:160]
         return response.json()
 
-    check_sdf_group(SimpleNamespace(request=request), raw)
+    check_sdf_group(SimpleNamespace(request=request), raw, frame=True)
     assert d.read() == current
 
 

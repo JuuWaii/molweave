@@ -49,7 +49,7 @@ def check_molfile(client, sdf):
     print("MOL/SDF local reader, real second RDKit conformer and XYZ digest OK")
 
 
-def check_sdf_group(client, sdf):
+def check_sdf_group(client, sdf, *, frame=False):
     """Use the original ranks in reverse. Keep the historical RDKit project untouched."""
     post = client.request
     raw = {"kind": "sdf", "data_base64": base64.b64encode(sdf).decode("ascii")}
@@ -97,6 +97,34 @@ def check_sdf_group(client, sdf):
     )
     assert preview["sdf_positions"] == [1, 2] and preview["source_sha256"] == receipt["xyz_sha256"]
     assert post(url) == done
+    if frame:
+        for source, spec in (
+            ("sdf", {"group_sha256": done["sdf_group"]["group_sha256"]}),
+            ("trajectory", {"source_run_id": row["run_id"]}),
+        ):
+            source_args = dict(
+                plan, source=source, system_id="s1", updated_at=done["updated_at"], frame=2, **spec
+            )
+            v = post(url + "/frame/preview", source_args)
+            origin = v["origin"]
+            assert origin["sdf"]["position"] == 1 and origin["sdf"]["group_frame"] == 2
+            assert v["xyz"] == group["frames"][1]["xyz"]
+            assert origin["sdf"]["record_sha256"] == receipt["frames"][1]["record_sha256"]
+            child = post(
+                url + "/frame/project",
+                dict(
+                    source_args,
+                    name="丁烷原条一",
+                    direction=entry["direction"],
+                    charge=0,
+                    multiplicity=1,
+                    confirmed=True,
+                    preview_id=v["preview_id"],
+                    xyz_sha256=origin["xyz_sha256"],
+                ),
+            )
+            assert child["frame_origin"]["sdf"] == origin["sdf"] and "sdf_group" not in child
+            assert post("/api/projects/" + child["id"]) == child and post(url) == done
     print("SDF group from original RDKit report, independent project, trajectory and xTB preview OK")
 
 

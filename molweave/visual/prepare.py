@@ -41,9 +41,7 @@ def _dimer():
     )
 
 
-def _smiles(text, charge):
-    from rdkit.Chem import rdDistGeom, rdForceFieldHelpers
-
+def _smiles_graph(text, charge):
     if not text.isascii() or len(text) > 4096 or re.search(r"\s|\||\*|~|>|<|\$", text):
         raise ValueError("请仅输入单行普通 SMILES，不支持标题、通配符、反应、配位箭头和扩展字段。")
     params = Chem.SmilesParserParams()
@@ -60,7 +58,7 @@ def _smiles(text, charge):
         raise ValueError(f"输入电荷与 SMILES 形式电荷 {formal} 不符，请核对质子化状态。")
     if len(Chem.GetMolFrags(mol)) > 1:
         if Chem.MolToSmiles(mol) == "O.O":
-            return _dimer()
+            return None, formal
         raise ValueError("多片段 SMILES 缺少相对位置，除 O.O 手工初猜外，请提供 XYZ 或 PDB。")
     if mol.GetNumAtoms() > 160:
         raise ValueError("SMILES 生成初猜限 160 个含氢原子，较大体系请用 XYZ 或 PDB。")
@@ -69,6 +67,39 @@ def _smiles(text, charge):
         raise ValueError("加氢后超过 160 个原子，请改用 XYZ 或 PDB。")
     if any(a.GetAtomicNum() not in (1, 5, 6, 7, 8, 9, 14, 15, 16, 17, 35, 53) for a in mol.GetAtoms()):
         raise ValueError("含金属或未覆盖元素，自动嵌入缺少可靠几何约束，请使用已核对的三维坐标。")
+    return mol, formal
+
+
+def _smiles_bonds(mol):
+    return [
+        [b.GetBeginAtomIdx() + 1, b.GetEndAtomIdx() + 1, b.GetBondTypeAsDouble()]
+        for b in mol.GetBonds()
+    ]
+
+
+def check_smiles_graph(system, st):
+    """Check stored atom numbering and connectivity without embedding or optimizing again."""
+    mol, charge = _smiles_graph(system["text"].strip(), system["charge"])
+    if mol is None:
+        dimer = _dimer()
+        ok = st["atoms"] == dimer.atoms and st["bonds"] == dimer.bonds
+    else:
+        edges = sorted([min(i, j), max(i, j), n] for i, j, n in _smiles_bonds(mol))
+        ok = (
+            bool(st.get("sdf"))
+            and [a["element"] for a in st["atoms"]] == [a.GetSymbol() for a in mol.GetAtoms()]
+            and edges == st["bonds"]
+        )
+    if not ok or st["formal_charge"] != charge:
+        raise ValueError("原 SMILES 与已存结构的原子顺序、形式电荷或键表不符。")
+
+
+def _smiles(text, charge):
+    from rdkit.Chem import rdDistGeom, rdForceFieldHelpers
+
+    mol, formal = _smiles_graph(text, charge)
+    if mol is None:
+        return _dimer()
     opts = rdDistGeom.ETKDGv3()
     opts.randomSeed = 1729
     opts.numThreads = 1
@@ -86,13 +117,9 @@ def _smiles(text, charge):
         f"RDKit {rdBase.rdkitVersion} {source} 加氢单构象初猜（种子 1729），未经量化优化或构象筛选。请核对立体化学与质子化。"
     )
     pos = mol.GetConformer().GetPositions()
-    bonds = [
-        [b.GetBeginAtomIdx() + 1, b.GetEndAtomIdx() + 1, b.GetBondTypeAsDouble()]
-        for b in mol.GetBonds()
-    ]
     return Frame(
         atoms=[atom(a.GetSymbol(), pos[a.GetIdx()]) for a in mol.GetAtoms()],
-        bonds=bonds,
+        bonds=_smiles_bonds(mol),
         warnings=warnings,
         extra={"source": source, "formal_charge": formal, "sdf": Chem.MolToMolBlock(mol) + "$$$$\n"},
     )

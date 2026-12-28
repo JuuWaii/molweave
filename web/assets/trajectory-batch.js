@@ -57,7 +57,8 @@ export function trajectoryBatchEntry(p,r,index) {
   const attrs=`data-i="${index}" aria-haspopup="dialog"`
   return `<div class="batch-entry trajectory-launch">
     <div class="row between wrap"><strong>原始轨迹 · ${source.count} 帧</strong>
-      <div class="row wrap">${btn('neighborOpen','按距离统计近邻','orbit','outline',attrs)}
+      <div class="row wrap origin-actions">${btn('frameOpen','选帧另建项目','plus','outline',attrs)}
+        ${btn('neighborOpen','按距离统计近邻','orbit','outline',attrs)}
         ${batch?btn('trajectoryBatch','选帧比较单点能','layers','outline',attrs):''}</div></div>
     ${sdfOrder(sdfPositions(p,r))}
     <small>${batch?(r.measurements?.length?'也可点开测量项，按顺序勾选原帧。':'')+'GFN2-xTB · 先预览再授权。':'近邻统计在本机完成，无需计算引擎。'}轨迹 ${r.run_id}</small>

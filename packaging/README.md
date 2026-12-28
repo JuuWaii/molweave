@@ -119,6 +119,8 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 - 版本取自 `molweave/__init__.py`。构建与核验均按仓库固定的 CFF 1.2.0 字段布局检查软件版本、作者、仓库地址和许可链接。更新版本时同步修改根 `CITATION.cff`，汇总与包内各保留同一提交的原件。应用源码 ZIP 另保留同一快照的测试、样例证据、打包工具和工作流。便携版不含开发测试树。前端随包分发 `web/index.html` 和 `web/assets/`。校验必需模块、说明、工作进程、离线题录证据及前端本地引用。新增文件类型或数据路径时同步审查 `bundle.py` 的 `selected`、`check_resources` 和 `REQUIRED`。文献方法和分区有效性由文献模块验证。
 - 应用依赖变化时用 uv 和公网执行 `python -IB packaging/lock.py`，检查 `lock.json` 中每个平台的 PyPI 文件、哈希与 Python 发行清单。运行时和同标签源归档的固定来源见 [第三方说明](THIRD_PARTY.md)。更新轮子时重新审查授权、原生依赖及 `wheels.py` 的组件范围。特别检查 PE 依赖名、ELF 的 DT_NEEDED 和 Mach-O 动态库。未经复核不要替换 Windows 别名或更改签名二进制。
 - `tests/ci/test-*.txt` 针对 Ubuntu x64，用 uv 从 `requirements-dev.txt` 解析对应 Python 版本的 wheel 后，仅保留平台匹配的 PyPI SHA-256。测试检查锁与应用一致。Linux x64 和 macOS 15+ ARM64 从 `tests/ci/xtb-*.txt` 读取原始 PyPI wheel 地址和哈希。Windows x64 和 Linux ARM64 使用 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 2.10.0-1 的固定哈希及 conda-forge 显式清单，Python 3.11、tblite-python 0.8.0 和 OpenBLAS，未使用默认频道。更新时为两个平台各自重新解析并复核每个包的 SHA-256。测试环境用后清除。
+- 0.44 起核对实包 `frame-project.js`、原构型与带映射轨迹的非首帧独立建项、未测量 XYZ 原帧 4 的新 Gaussian 输入及重启后的来源和 ZIP。Linux x64 实包浏览器单列 `MW_WEB_FRAME_PROJECT=1`，不替代 `MW_WEB_SDF_GROUP=1`。
+
 - 0.43 起在原生包检查中用实际生成的丁烷 SDF 逆序选帧，核对独立建项、统计与单点预览。Linux x64 的实包浏览器用例包含 `MW_WEB_SDF_GROUP=1`，与单条 `MW_WEB_MOLFILE=1` 分开运行。以实际回执判断是否通过。
 
 - 浏览器测试依赖锁在 `tests/ci/package-lock.json`，安装时关闭 npm 安装脚本。CI 使用运行器中的 Chrome。请从工作流日志判断具体提交是否已经通过原生验证。兼容层或其他架构上的静态校验不能代替目标系统实测。

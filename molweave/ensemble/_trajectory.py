@@ -34,7 +34,7 @@ def _coordinate(token):
     return v
 
 
-def _read(text, elements, *, limit=None, check_header=None, minimum=2):
+def _read(text, elements, *, limit=None, check_header=None, minimum=2, on_atom=None):
     if not isinstance(text, str) or len(text) > MAX_BYTES or len(text.encode("utf-8")) > MAX_BYTES:
         raise ValueError("请使用不超过 16 MiB 的 UTF-8 多帧 XYZ。")
     if CONTROL.search(text):
@@ -78,6 +78,8 @@ def _read(text, elements, *, limit=None, check_header=None, minimum=2):
                 positions.append(tuple(_coordinate(token) for token in fields[1:]))
             except ValueError as exc:
                 raise ValueError(f"第 {i} 帧原子 {j} 坐标无效。{exc}") from exc
+            if on_atom is not None:
+                on_atom(i, element, fields[1:])
         if len(set(positions)) != len(elements):
             raise ValueError(f"第 {i} 帧存在完全重合的原子，请检查单位及坐标。")
         frames.append(np.array(positions))
@@ -86,6 +88,20 @@ def _read(text, elements, *, limit=None, check_header=None, minimum=2):
             raise ValueError("请提供一帧完整 XYZ。")
         raise ValueError("请提供至少两帧，每帧包含原子数、注释行和坐标。")
     return np.stack(frames), direct
+
+
+def original_frame(text, elements, number, check_header=None):
+    """Read the complete source once and keep only the chosen original decimal tokens."""
+    lines = [str(len(elements)), "MolWeave XYZ (Angstrom)"]
+
+    def capture(i, element, tokens):
+        if i == number:
+            lines.append(" ".join((element, *tokens)))
+
+    frames, _ = _read(text, elements, check_header=check_header, on_atom=capture)
+    if not 1 <= number <= len(frames):
+        raise ValueError("原始帧号超出范围。")
+    return "\n".join(lines) + "\n", frames
 
 
 def _stats(frames):

@@ -74,6 +74,24 @@ def _legacy_value(row, name):
     return v
 
 
+def verify_prepared(store, p, plan):
+    prepared = _read(store, p, "inputs/xtb/s1-xtb-job.json", scope="plan")
+    _require(_canonical(json.loads(prepared)) == _canonical(compute.xtb_input(p, plan)))
+
+
+def verify_receipt(store, p, rid, row, text):
+    root = f"results/{rid}/trajectory/"
+    origin = _origin(p, rid, text.encode(), row)
+    saved = _read(store, p, root + "source.json", rid=rid, optional=True)
+    if saved is not None or "origin_sha256" in row:
+        _require(saved is not None and sha256(saved.encode()).hexdigest() == row["origin_sha256"])
+        _require(_canonical(json.loads(saved)) == _canonical(origin))
+    else:
+        # v0.9 and earlier recorded the input job and original file hash but no separate receipt.
+        _require(tuple(map(int, p["version"].split("."))) < (0, 10))
+    return sha256(encode(origin)).hexdigest()
+
+
 def _source(store, p, plan, rid):
     (row,) = [r for r in p["results"] if r["run_id"] == rid]
     _require(
@@ -84,11 +102,10 @@ def _source(store, p, plan, rid):
         and not row.get("comparison")
     )
     st, system = p["structures"][0], p["systems"][0]
-    prepared = _read(store, p, "inputs/xtb/s1-xtb-job.json", scope="plan")
+    verify_prepared(store, p, plan)
     original = _read(store, p, "structures/s1/s1-original." + system["format"], scope="structure")
     _require(
-        _canonical(json.loads(prepared)) == _canonical(compute.xtb_input(p, plan))
-        and original == st["original"] == system["text"]
+        original == st["original"] == system["text"]
         and st["xyz"] == _read(store, p, "structures/s1/s1.xyz", scope="structure")
         and _legacy_value(row, "每帧原子数") == len(st["atoms"])
     )
@@ -104,15 +121,7 @@ def _source(store, p, plan, rid):
         _require(row["frame_count"] == count)
     else:
         _require(not any(f["path"] == root + measurements.table_name("s1") for f in p["files"]))
-    origin = _origin(p, rid, text.encode(), row)
-    saved = _read(store, p, root + "source.json", rid=rid, optional=True)
-    if saved is not None or "origin_sha256" in row:
-        _require(saved is not None and sha256(saved.encode()).hexdigest() == row["origin_sha256"])
-        _require(_canonical(json.loads(saved)) == _canonical(origin))
-    else:
-        # v0.9 and earlier recorded the input job and original file hash but no separate receipt.
-        _require(tuple(map(int, p["version"].split("."))) < (0, 10))
-    return text, count, row, sha256(encode(origin)).hexdigest()
+    return text, count, row, verify_receipt(store, p, rid, row, text)
 
 
 def source(store, p, plan, request):

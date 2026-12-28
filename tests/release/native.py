@@ -425,7 +425,9 @@ def check_export(client, project, batch=None, relax=None):
 
             project_guards.check_molfile(client, sdf)
             if release_series(client.state["version"]) >= (0, 43):
-                project_guards.check_sdf_group(client, sdf)
+                project_guards.check_sdf_group(
+                    client, sdf, frame=release_series(client.state["version"]) >= (0, 44)
+                )
         print(
             f"Restored project, reports and ZIP OK ({len(checks)} hashes, {len(energies)} conformers)"
         )
@@ -558,6 +560,8 @@ def exercise(root, version, xtb_python):
             import trajectory
 
             measured = trajectory.exercise(second)
+        if series >= (0, 44):
+            independent = trajectory.frame_child(second, measured)
         if series >= (0, 10):
             sampled_trajectory = trajectory.sample(second, wait_job)
         if series >= (0, 11):
@@ -647,6 +651,9 @@ def exercise(root, version, xtb_python):
             for asset in ("sdf-group.js", "sdf-origin.js"):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 44):
+            script = (root / "MolWeave" / "web" / "assets" / "frame-project.js").read_bytes()
+            assert script and second.request("/assets/frame-project.js") == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -672,6 +679,8 @@ def exercise(root, version, xtb_python):
                 print("Standalone software citations and separate paper exports verified")
             if series >= (0, 9):
                 trajectory.restored(third, measured, archive_for)
+            if series >= (0, 44):
+                trajectory.check_frame_child(third, independent, archive_for)
             if series >= (0, 10):
                 trajectory.check_sample(third, sampled_trajectory, archive_for)
             if series >= (0, 11):

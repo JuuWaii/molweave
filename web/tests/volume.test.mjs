@@ -152,7 +152,8 @@ test('an external volume review requires its own exact version, file bound, arch
   assert.ok(validOrigin({...origin,run_version:'0.41.0',archive_version:'0.41.0'},scope))
   assert.ok(validOrigin({...origin,run_version:'0.42.0',archive_version:'0.42.0'},scope))
   assert.ok(validOrigin({...origin,run_version:'0.43.0',archive_version:'0.43.0'},scope))
-  for(const version of ['0.35.0','0.36.1','0.37.1','0.38.1','0.39.1','0.40.1','0.41.1','0.42.1','0.43.1','0.44.0',null]) assert.ok(!validOrigin({...origin,run_version:version},scope))
+  assert.ok(validOrigin({...origin,run_version:'0.44.0',archive_version:'0.44.0'},scope))
+  for(const version of ['0.35.0','0.36.1','0.37.1','0.38.1','0.39.1','0.40.1','0.41.1','0.42.1','0.43.1','0.44.1','0.45.0',null]) assert.ok(!validOrigin({...origin,run_version:version},scope))
   assert.ok(!validOrigin({...origin,archive_version:'0.35.0'},scope))
   p.volume_runs[0].origin=origin
   assert.ok(!validImportPreview(p,view,archive,scope))
@@ -162,7 +163,7 @@ test('an external volume review requires its own exact version, file bound, arch
   assert.equal(gridFileError([file],scope),'')
   assert.ok(gridFileError([file])&&gridFileError([file],true))
   assert.ok(gridFileError([{...file,size:file.size+1}],scope))
-  assert.equal(currentRelease,'0.43.0')
+  assert.equal(currentRelease,'0.44.0')
   assert.deepEqual(supportedFrom('0.36.1'),[])
 })
 

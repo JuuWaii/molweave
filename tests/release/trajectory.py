@@ -349,3 +349,58 @@ def check_neighbor_structure(client, p):
     assert request(base + "download", h, filename="neighbors.zip") == before
     assert request(path) == p
     print("Original-frame neighbor structures, identity change, export recheck and unchanged ZIP OK")
+
+
+def frame_child(client, project):
+    """The unmeasured import, not the newer measured trajectory or a calculation."""
+    request = client.request
+    base = "/api/projects/" + project["id"]
+    args = {
+        "source": "trajectory",
+        "system_id": "s1",
+        "updated_at": project["updated_at"],
+        "plan_id": project["selected_plan_id"],
+        "source_run_id": project["results"][0]["run_id"],
+        "frame": 4,
+    }
+    preview = request(base + "/frame/preview", args)
+    assert preview["origin"]["sdf"] is None
+    assert float(preview["xyz"].splitlines()[5].split()[1]) == 3.22
+    assert request(base) == project
+    payload = dict(
+        args,
+        name="水二聚体 · 原帧四",
+        direction="氢键相互作用能",
+        charge=0,
+        multiplicity=1,
+        xyz_sha256=sha256(preview["xyz"].encode("ascii")).hexdigest(),
+        preview_id=preview["preview_id"],
+        confirmed=True,
+    )
+    child = request(base + "/frame/project", payload)
+    request(base + "/frame/project", payload, expected=409)
+    assert not child["results"] and not child["selected_plan_id"] and not child["literature"]
+    assert child["systems"][0]["text"] == preview["xyz"]
+    assert child["frame_origin"]["source_run_id"] == args["source_run_id"]
+    assert child["frame_origin"]["frame"] == 4
+    path = "/api/projects/" + child["id"]
+    selected = request(path + "/select", {"plan_id": "binding-wb97xd"})
+    assert request(base) == project
+    return selected
+
+
+def check_frame_child(client, project, archive_for):
+    assert client.request("/api/projects/" + project["id"]) == project
+    origin = project["frame_origin"]
+    with archive_for(client, project) as z:
+        raw = z.read("structures/frame/selected.xyz")
+        assert sha256(raw).hexdigest() == origin["xyz_sha256"]
+        assert raw == z.read("source/s1.xyz")
+        assert json.loads(z.read("structures/frame/origin.json")) == origin
+        assert json.loads(z.read("manifest.json"))["frame_origin_sha256"] == origin["origin_sha256"]
+        (job,) = [name for name in z.namelist() if name.endswith(".gjf")]
+        assert b"3.220000" in z.read(job)
+        assert all(
+            origin["source_run_id"].encode() in z.read("report." + kind) for kind in ("html", "md")
+        )
+    print("Original XYZ frame 4, separate project, Gaussian input, receipt and restart OK")

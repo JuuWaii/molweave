@@ -1,3 +1,4 @@
+import { frameProjects } from './frame-project.js'
 import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
@@ -57,15 +58,19 @@ document.addEventListener('keydown',()=>{keyboard=true},true)
 document.addEventListener('focusin',e=>{if(keyboard&&root.contains(e.target)) focusKey=focusSelector(e.target)})
 const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}${path}`
 
+// Independent projects may be saved while the original workbench still
+// holds unsaved inputs, references or selections. Opening is a separate
+// decision in that case, never an implicit discard.
+function openIndependent(p,source) {
+  const open=()=>{state.draftOrigin=null;load(p,1)}
+  if(!hasChanges()) return open()
+  confirmAction(source+'已另存为独立项目',`<p>「${esc(p.name)}」可从历史项目打开。取消或关闭此窗会保留当前编辑。</p>`,
+    '放弃修改并打开新项目',open,'放弃当前未保存的输入、书目草稿或选择，前往新项目。')
+}
 const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
-  hasChanges:()=>hasChanges(),
-  openProject:p=>{
-    const open=()=>{state.draftOrigin=null;load(p,1)}
-    if(!hasChanges()) return open()
-    confirmAction('构型组已另存为独立项目',`<p>「${esc(p.name)}」可从历史项目打开。取消或关闭此窗会保留当前编辑。</p>`,
-      '放弃修改并打开新项目',open,'放弃当前未保存的输入、书目草稿或选择，前往新项目。')
-  }
-})
+  hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
+const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
+  openProject:p=>openIndependent(p,'原帧')})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
@@ -156,9 +161,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  frameUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
   conformerUI.destroy()
@@ -194,7 +200,7 @@ window.addEventListener('pagehide',()=>{if($('#openalex-key')) closeModal()})
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
-  if(!locked) closeModal()
+  if(!locked&&!frameUI.back()) closeModal()
 }
 function dialog(title,html,type='') {
   closeModal()
@@ -655,6 +661,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
@@ -693,7 +700,7 @@ async function act(button) {
       $('.fragments').open=true
       $('[data-system=fragments]').focus()
       return
-    case 'close': closeModal();return
+    case 'close': if(!frameUI.back()) closeModal();return
     case 'confirm': {
       if($('#trajectory-confirm',modal)) return trajectoryUI.submit()
       if(modal.classList.contains('li-cp-modal')&&!cpConfirmed()) return
@@ -724,6 +731,7 @@ async function act(button) {
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例，或输入 ALPB 研究方向并明确选择一种介质。配对方案只在同一几何做两次单点。气相和介质均成功后才报告差值。</p>
+      <p>已保存的 SDF 构型组或多帧 XYZ 统计可点「选帧另建项目」。预览所选原帧，核对坐标与电子态后另行保存，不需要先运行单点。</p>
       <p>在「计算与导入」打开「多帧 XYZ」，可选取原子，按输入帧号查看距离、夹角与有符号二面角。水二聚体示例可直接填入测量。</p>
       <p>用「水二聚体距离序列」示例选 GFN2-xTB，在多帧比较区选「片段距离序列」。自定义时，先给单个 XYZ 划分两个非共价片段。预览逐帧核对锚间距，结果中的帧号可用于另行松弛。</p>
       <p>GFN2-xTB 默认标准松弛。符合条件的 2–32 原子体系可在松弛时选精细档，或从一条已收敛的标准结果继续精修。两档收敛后均可单独核验频率。请分别检查力阈值、负频和数值敏感性。</p>

@@ -19,6 +19,7 @@ from . import (
     conformer_report,
     difference,
     difference_line,
+    frame_origin,
     frequencies,
     gaussian_records,
     gaussian_report,
@@ -551,6 +552,51 @@ def solvation_details(doc, result, files):
     doc.links([(prefix + key, text) for key, text in links.items() if prefix + key in paths])
 
 
+def original_frame(doc, o):
+    doc.line("独立建项 · 原始帧来源", "h3")
+    location = "SDF 构型组" if o["source"] == "sdf" else f"轨迹 {o['source_run_id']}"
+    doc.line(
+        f"取自 {location} 第 {o['frame']} 帧（共 {o['frame_count']} 帧），"
+        f"原体系 {o['system_id']}，{o['atom_count']} 个原子，坐标单位 Å。"
+        "帧号从 1 起，按归档的原始顺序读取，不使用对齐后的位置或批内提交号。"
+    )
+    doc.line(
+        f"来源项目 {o['source_project_id']} · MolWeave {o['source_version']} · "
+        f"当时方案 {o['plan_id'] or '尚未选择'}",
+        "small",
+    )
+    state = "、".join(
+        name + ("由用户在建项时补填" if o[key] is None else "沿用来源并经用户确认")
+        for key, name in (("charge", "总电荷"), ("multiplicity", "多重度"))
+    )
+    doc.line(
+        f"{state}。建项采用总电荷 {o['selected_charge']:+d}、多重度 {o['selected_multiplicity']}。"
+    )
+    if o["fragments"]:
+        doc.line(f"沿用 {len(o['fragments'])} 组分片，完整原子序号见来源 JSON。")
+    if s := o["sdf"]:
+        doc.line(
+            f"组内帧 {s['group_frame']} ↔ SDF 原条号 {s['position']}（原文件共 {s['record_count']} 条，"
+            f"{s['version']}）。显式图仅用于核对来源，文件形式电荷合计 {s['formal_charge']:+d}。"
+        )
+        for field, label in (
+            ("file", "原 SDF"),
+            ("record", "原条"),
+            ("graph", "显式图"),
+            ("group", "构型组"),
+        ):
+            doc.line(f"{label} SHA-256　" + s[field + "_sha256"], "small")
+    for field, label in (("source", "来源多帧 XYZ"), ("xyz", "所选单帧 XYZ"), ("origin", "项目绑定")):
+        doc.line(f"{label} SHA-256　" + o[field + "_sha256"], "small")
+    doc.items(o["warnings"])
+    doc.links(
+        [
+            (frame_origin.ROOT + "selected.xyz", "所选原帧 XYZ"),
+            (frame_origin.ROOT + "origin.json", "建项来源与核对记录"),
+        ]
+    )
+
+
 def sdf_summary(doc, group):
     doc.line("SDF 构型组 · 原条号与帧号", "h3")
     doc.line(
@@ -1070,6 +1116,8 @@ def documents(
     doc.links(source_files)
     if "sdf_group" in p:
         sdf_summary(doc, p["sdf_group"])
+    if "frame_origin" in p:
+        original_frame(doc, p["frame_origin"])
     if "torsion_origin" in p:
         torsion_snapshot(doc, p["torsion_origin"])
     for fig in p["figures"]:
@@ -1273,6 +1321,7 @@ def snapshot(p, refs, time):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
+    frame_origin.verify(store, p)
     sdf_origin.verify(store, p)
     lithium.verify_project(store, p)
     torsion_followup.verify_project(store, p, replay=False)
@@ -1392,6 +1441,11 @@ def make_archive(store, p):
                     "pyscf_line_count": len(lines),
                     "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
                     "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
+                    **(
+                        {"frame_origin_sha256": p["frame_origin"]["origin_sha256"]}
+                        if "frame_origin" in p
+                        else {}
+                    ),
                     **(
                         {
                             "sdf_frame_count": p["sdf_group"]["frame_count"],

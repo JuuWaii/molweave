@@ -126,6 +126,10 @@ def save_new(store, p, *, sdf_frames=None):
         origin = {}
         if sdf_frames is not None:
             origin["sdf_group_sha256"] = sdf_origin.persist(bundle, sdf_frames)
+        if "frame_origin" in p:
+            from .frame_origin import persist
+
+            origin["frame_origin_sha256"] = persist(bundle, p)
         if "torsion_origin" in p:
             from .torsion_point import save_origin
 
@@ -744,8 +748,12 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
         )
     origin = {}
-    if source == "trajectory" and "sdf_group_sha256" in results[0]:
-        origin["sdf_result_sha256"] = sdf_group.fingerprint(results[0])
+    if source == "trajectory":
+        from .trajectory_source import binding
+
+        origin["trajectory_binding"] = binding(p, results[0])
+        if "sdf_group_sha256" in results[0]:
+            origin["sdf_result_sha256"] = sdf_group.fingerprint(results[0])
     if source in {"rdkit", "xtb-relax"} and len(results) == 1:
         from .geometry_source import source_digest
 

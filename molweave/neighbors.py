@@ -6,7 +6,6 @@ import csv
 import io
 import json
 import math
-import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -22,11 +21,10 @@ from fastapi.responses import Response
 from pydantic import Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, ensemble, measurements, sdf_origin, trajectory_batch, workflow
+from . import __version__, ensemble, trajectory_source, workflow
 from .attribution import ATTRIBUTION, notices, software_files
 from .models import Payload, PlanChoice
 from .storage import Conflict, Missing, encode
-from .visual.formats import xyz_text
 
 _INVALID = "无法核对当前体系、运行或原始多帧 XYZ。请重新打开项目并检查轨迹来源。"
 _EXPIRED = "近邻统计已过期，或参数、轨迹及项目已改变。请重新统计。"
@@ -157,111 +155,6 @@ def _require(condition):
 def _one(rows, key, value):
     (row,) = [r for r in rows if r.get(key) == value]
     return row
-
-
-def _integer(row, name):
-    value = _one(row["values"], "label", name)["value"]
-    _require(type(value) is int)
-    return value
-
-
-def _source(store, p, plan, q):
-    """Check the saved record against its own inputs even without measurement selections."""
-    sdf_origin.verify(store, p)
-    sid, rid = q.system_id, q.run_id
-    row = _one(p["results"], "run_id", rid)
-    event = _one(p["events"], "run_id", rid)
-    _require(
-        row["source"] == row["engine"] == event["action"] == "trajectory"
-        and row["status"] == "success"
-        and event["statuses"] == ["success"]
-        and row["system_id"] == sid
-        and event["plan_id"] == row["plan_id"] == q.plan_id
-        and not row.get("comparison")
-        and not row.get("association")
-        and plan["id"]
-        not in {"xtb-alpb", "li-pbe0-svp", "li-cp-pbe0-svp", "macro-shape", "macro-ensemble"}
-        and sid in plan["system_ids"]
-        and re.fullmatch(r"\d{1,4}\.\d{1,4}\.\d{1,4}", p["version"], re.ASCII)
-    )
-    st = _one(p["structures"], "id", sid)
-    system = _one(p["systems"], "id", sid)
-    n = _integer(row, "每帧原子数")
-    count = _integer(row, "帧数")
-    _require(
-        n == len(st["atoms"])
-        and 2 <= n <= 20_000
-        and 2 <= count <= 2000
-        and n * count <= 250_000
-        and st["format"] == system["format"]
-        and st["format"] in ("xyz", "pdb", "smiles")
-        and st["role"] == system["role"]
-        and st["role"] not in ("macromolecule", "bulk", "surface")
-        and not any(s.get("periodic") or s.get("cell") or any(s.get("pbc", [])) for s in (system, st))
-    )
-    prefix = f"results/{rid}/trajectory/"
-    base = f"structures/{sid}/{sid}"
-    paths = []
-
-    def artifact(path, scope="result"):
-        item = _one(p["files"], "path", path)
-        _require(
-            item["scope"] == scope
-            and item["system_id"] == sid
-            and item.get("run_id") == (rid if scope == "result" else None)
-            and item["kind"] == path.rsplit(".", 1)[-1]
-            and 0 < item["size"] <= 16 * 1024**2
-        )
-        paths.append(path)
-        return item
-
-    def read(item):
-        data = store.file(p, item).read_bytes()
-        _require(sha256(data).hexdigest() == item["sha256"])
-        return data.decode("utf-8")
-
-    structure = artifact(base + ".xyz", "structure")
-    _require(read(structure) == st["xyz"] == xyz_text(st))
-    if st["format"] != "smiles":
-        original = artifact(base + "-original." + st["format"], "structure")
-        _require(read(original) == st["original"] == system["text"])
-    raw = artifact(prefix + "trajectory.xyz")
-    _require(raw["sha256"] == q.trajectory_sha256)
-    table = artifact(prefix + sid + "-trajectory.csv")
-    _require(table["bundle"] == raw["bundle"])
-    rows = csv.DictReader(io.StringIO(read(table).removeprefix("\ufeff")), strict=True)
-    _require([r["frame"] for r in rows] == [str(i + 1) for i in range(count)])
-    measured = prefix + measurements.table_name(sid)
-    if "measurements" in row or "trajectory_sha256" in row:
-        _require(row["trajectory_sha256"] == raw["sha256"] and row["frame_count"] == count)
-        _require(artifact(measured)["bundle"] == raw["bundle"])
-    else:
-        _require(not any(f["path"] == measured for f in p["files"]))
-    if plan["id"] == "xtb-gfn2" and sid == "s1":
-        # Same checks as a hand-off to the batch editor, without issuing a computation ticket.
-        text, available, _, _ = trajectory_batch._source(store, p, plan, rid)
-        _require(available == count)
-        paths.append("inputs/xtb/s1-xtb-job.json")
-        if "origin_sha256" in row:
-            _require(artifact(prefix + "source.json")["bundle"] == raw["bundle"])
-    else:
-        text = read(raw)
-        if "measurements" in row:
-            measurements.replay(store, p, plan, row)
-    receipt = {
-        "project_version": p["version"],
-        "run_id": rid,
-        "system_id": sid,
-        "trajectory_sha256": raw["sha256"],
-        "structure_sha256": structure["sha256"],
-        "trajectory_bytes": raw["size"],
-        "frame_count": count,
-        "atom_count": n,
-        "coordinates": "original XYZ",
-        "distance_unit": "Å",
-        "index_base": 1,
-    }
-    return text, receipt, tuple(paths)
 
 
 def _archive(stats, receipt):
@@ -403,7 +296,9 @@ class Sessions:
     def preview(self, store, p, q):
         plan = workflow.same_plan(p, q)
         try:
-            text, receipt, paths = _source(store, p, plan, q)
+            text, receipt, paths = trajectory_source.verified(
+                store, p, plan, q.system_id, q.run_id, digest=q.trajectory_sha256
+            )
             binding = _binding(p, q)
         except _BAD as exc:
             raise Conflict(_INVALID) from exc
