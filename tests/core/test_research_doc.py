@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from molweave import __version__, bibliography, research_doc
 from molweave.consent import Previews
 from molweave.server import create_app
+from tests.core.test_alpb import PairDesk
 from tests.core.test_library import PLAN, Books
 from tests.core.test_merged_library import BASIS, disk, manual, select
 from tests.core.test_workbench import start, submit
@@ -175,6 +176,31 @@ def test_mixed_writing_static_markers_source_index_and_round_trip(service, tmp_p
     assert "[R1]" not in manuscript(files) and "[B1]" not in manuscript(files)
     assert "本稿未附项目记录" in manuscript(files)
     assert not json.loads(files["index.json"])["scope"]["included"]["references"]
+
+
+def test_alpb_shared_limits_appear_once_in_preview_and_document(service):
+    desk = PairDesk(service)
+    plan = next(p for p in desk.original["plans"] if p["id"] == desk.plan)
+    shared = set(plan["tradeoffs"]) & set(plan["warnings"])
+    assert len(shared) == 4
+    view = preview(desk.c, desk.url, plan_id=desk.plan)
+    sections = {s["heading"]: s["paragraphs"] for s in view["sections"]}
+    text = manuscript(download(desk.c, desk.url, view, plan_id=desk.plan))
+    assert "适用条件与限制" not in sections and "适用条件与限制" not in text
+    for line in shared:
+        assert sections["方法选择与取舍"].count(line) == text.count(line) == 1
+
+
+def test_distinct_blockers_and_similar_warnings_survive_in_order(service):
+    desk = PairDesk(service)
+    plan = next(p for p in desk.original["plans"] if p["id"] == desk.plan)
+    same = plan["tradeoffs"][0]
+    unique = "请先提供完整坐标。"
+    similar = same + "请另行核对离子参照。"
+    variant = dict(plan, blockers=[same, unique], warnings=[unique, similar, same])
+    sections = research_doc._design(desk.original, variant)
+    assert sections[-1].heading == "适用条件与限制"
+    assert sections[-1].paragraphs == [unique, similar]
 
 
 def test_native_ooxml_no_code_links_templates_or_hidden_payload(service):

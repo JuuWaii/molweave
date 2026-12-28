@@ -157,7 +157,9 @@ def _design(p, plan):
     if not plan["ready"]:
         lines.append("当前仅供规划，不能直接执行这套输入。")
     steps = Section("拟开展的工作与判据", steps=plan["steps"])
-    cautions = list(dict.fromkeys([*plan.get("blockers", []), *plan.get("warnings", [])]))
+    # Some plans also list their tradeoffs as warnings. Only omit exact paragraphs.
+    limits = dict.fromkeys([*plan.get("blockers", []), *plan.get("warnings", [])])
+    cautions = [line for line in limits if line not in lines]
     parts = [purpose, Section("方法选择与取舍", lines), steps]
     if cautions:
         parts.append(Section("适用条件与限制", cautions))
