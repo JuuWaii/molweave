@@ -15,6 +15,7 @@ from fastapi.responses import Response
 
 from . import __version__, batches, chemistry, compute, ensemble, relaxation, workflow
 from .attribution import ATTRIBUTION, notices
+from .compute import _frequencies
 from .models import (
     FrequencyMode,
     FrequencyPreview,
@@ -203,7 +204,21 @@ def _matches(row, raw, view):
     )
 
 
+@dataclass(frozen=True)
+class Replay:
+    task: Frequencies
+    result: dict
+    version: str | None
+    rebuilt: dict
+    saved: dict
+
+
 def verified(store, p, request):
+    record = verified_evidence(store, p, request)
+    return record.task, record.result
+
+
+def verified_evidence(store, p, request):
     """Re-read both jobs. Never use a later relaxation or a mode supplied by the client."""
     workflow.same_plan(p, request)
     rid = request.run_id
@@ -260,12 +275,12 @@ def verified(store, p, request):
             or not _matches(row, raw, view)
         ):
             raise Conflict("核验记录与来源、中心几何或双步长输出不一致，请核对原始任务")
-        compute.verify_xtb_frequencies(
+        evidence, saved = _frequencies.replay(
             p, task.plan, xyz=view["xyz"], result=raw, job=job, log=log, hessian=hessian
         )
     except (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
         raise Conflict("频率记录或对应的松弛来源不完整，不能复用") from exc
-    return task, raw
+    return Replay(task, raw, snap.get("version"), evidence, saved)
 
 
 def render(store, p, request, *, download=False):

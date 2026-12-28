@@ -132,6 +132,16 @@ class Verified:
         validate_positions(shifted, 1)
         return frame_text(self.elements, shifted, self.row["charge"])
 
+    def with_masses(self, masses, modes):
+        """Check every Cartesian mode in a derived mass metric before plotting it."""
+        m = np.asarray(masses, dtype=float)
+        rigid = _rigid_basis(self.coords, m)
+        if len(rigid) != self.row["rigid_modes"]:
+            raise ValueError("更换质量后线性判别不稳定，无法比较。")
+        rows, vectors = _mode_rows(modes, len(m), rigid, m)
+        row = dict(self.row, masses_amu=masses, modes=rows)
+        return Verified(row, self.elements, self.coords, vectors, self.xyz)
+
 
 def _provenance(project, plan, xyz, r):
     from ..chemistry import frequency_xtb_plan

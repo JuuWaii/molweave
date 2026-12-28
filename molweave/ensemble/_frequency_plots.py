@@ -146,10 +146,11 @@ def _arrow(c, base, v):
             c.line(tip, tip + size * (s * 0.54 * left - u), color, width)
 
 
-def mode_plot(elements, coords, mode, vectors, amplitude):
+def mode_plot(elements, coords, mode, vectors, amplitude, *, side=None):
     c = Canvas()
     f = mode["frequency_cm1"]
-    c.header(f"GFN2-xTB    /    Mode {mode['index']}", "")
+    prefix = f"Mass {side}    /    " if side else ""
+    c.header(f"GFN2-xTB    /    {prefix}Mode {mode['index']}", "")
     tag = "imaginary" if f < 0 else "zero" if f == 0 else "positive"
     c.text(924, 35, f"{number(f)} cm^-1    /    {tag}", 18, _color(f), "end")
     c.text(35, 96, "Projected arrows    /    + phase", 16, INK)

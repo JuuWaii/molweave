@@ -579,6 +579,10 @@ def exercise(root, version, xtb_python):
             project_guards.check_plan(second, reading)
             project_guards.check_plan(second, completed)
             spectra = frequency.exercise(second, glyme, completed, wait_job)
+            if series >= (0, 53):
+                for asset in ("isotopes.js", "isotope-view.js"):
+                    script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                    assert script and second.request("/assets/" + asset) == script
         if refine:
             project_guards.check_pages(second, reading)
             refine.check_preview(second, glyme)
@@ -738,6 +742,9 @@ def exercise(root, version, xtb_python):
                     frequency.restored(third, item, archive_for, lambda **data: recompute(root, **data))
             if refine and xtb_python:
                 refine.restored(third, refined, archive_for, lambda **data: recompute(root, **data))
+                if series >= (0, 53):
+                    for item in [*spectra, refined]:
+                        frequency.isotopes(third, item)
             if distance:
                 distance.restored(third, sampled, archive_for)
             if alpb:

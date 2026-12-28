@@ -210,12 +210,20 @@ def render_frequency_mode(
 ) -> dict:
     """Write one local mode package using precisely the same endpoints as the draft API."""
     data = check(project, plan, xyz, result)
+    return render_verified_mode(data, out_dir, mode_index)
+
+
+def render_verified_mode(data, out_dir, mode_index, *, side=None):
+    """The original verified job and validated mass variants share the same frame convention."""
+    xyz = data.xyz
     m, direction = data.select(mode_index)
     frames = [data.frame(direction, k / 10) for k in range(-10, 11)]
     out = _output(out_dir)
     f = plots.number(m["frequency_cm1"])
     label = "虚频" if m["frequency_cm1"] < 0 else "零频" if m["frequency_cm1"] == 0 else "正频"
     title = f"模式 {mode_index} · {label} {f} cm⁻¹"
+    if side:
+        title = f"质量组 {side} · {title}"
     top = int(np.argmax(np.linalg.norm(direction, axis=1)))
     caption = (
         f"{title}。青色箭头为正相位位移的正交投影，单独缩放。紫圈为最大位移原子 {data.elements[top]}{top + 1}。"
@@ -234,7 +242,7 @@ def render_frequency_mode(
         title,
         caption,
         analysis,
-        plots.mode_plot(data.elements, data.coords, m, direction, AMPLITUDE),
+        plots.mode_plot(data.elements, data.coords, m, direction, AMPLITUDE, side=side),
     )
     _save(out, "mode.xyz", "振型微扰 · 负向经中心到正向", "".join(frames))
     script = (

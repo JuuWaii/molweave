@@ -264,6 +264,52 @@ def check_mode(client, project, row, raw, xyz):
     assert request(path) == project
 
 
+def isotopes(client, project):
+    """Read the installed project's original gradients after xTB has been disabled."""
+    assert not client.state["capabilities"]["xtb"]["available"]
+    path = "/api/projects/" + project["id"]
+    api = path + "/xtb/isotopes/"
+    for row in (r for r in project["results"] if r["engine"] == ENGINE):
+        key = {"run_id": row["run_id"], "plan_id": PLAN, "updated_at": project["updated_at"]}
+        view = client.request(api + "source", key)
+        assert view["hessian_sha256"] == row["hessian_sha256"]
+        assert view["geometry_sha256"] == row["geometry_sha256"]
+        element, isotope, mass = (
+            ("C", "C-13", 13.00335483507) if row["linear"] else ("H", "H-2", 2.01410177812)
+        )
+        changes = [
+            {"atom": i, "isotope": isotope} for i, el in enumerate(view["elements"], 1) if el == element
+        ]
+        assert changes
+        choice = dict(key, source_sha256=view["source_sha256"], a=[], b=changes)
+        data = client.request(api + "compare", choice)
+        assert data["a"] == data["baseline"] == view["baseline"]
+        assert data["b"]["masses_amu"] == [
+            mass if el == element else v
+            for el, v in zip(view["elements"], row["masses_amu"], strict=True)
+        ]
+        assert len(data["b"]["modes"]) == row["mode_count"]
+        end = data["b"]["modes"][-1]
+        assert 0 < end["frequency_cm1"] < data["a"]["modes"][-1]["frequency_cm1"]
+        mode = dict(choice, preview_id=data["preview_id"], side="b", mode_index=end["index"])
+        frame = client.request(api + "mode", mode)
+        assert frame["frequency_cm1"] == end["frequency_cm1"]
+        payload = client.request(api + "download", mode, filename="MolWeave-isotopes.zip")
+        with ZipFile(io.BytesIO(payload)) as archive:
+            assert archive.testzip() is None
+            summary = json.loads(archive.read("summary.json"))
+            assert summary["b"] == data["b"] and "preview_id" not in summary
+            assert sha256(archive.read("geometry.xyz")).hexdigest() == row["geometry_sha256"]
+            assert archive.read("mode.png") == base64.b64decode(frame["image_base64"])
+            assert len(json.loads(archive.read("hessian.json"))["stencils"]) == 2
+            for line in archive.read("SHA256SUMS").decode().splitlines():
+                digest, name = line.split("  ")
+                assert sha256(archive.read(name)).hexdigest() == digest
+        client.request(api + "mode", dict(mode, b=[]), expected=422)
+        assert client.request(path) == project
+        print("Verified isotope replay", isotope, len(changes), row["mode_count"], "modes")
+
+
 def restored(client, project, archive_for, recompute):
     path = "/api/projects/" + project["id"]
     assert client.request(path) == project and not client.state["capabilities"]["xtb"]["available"]

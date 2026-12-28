@@ -453,7 +453,8 @@ export class Scene {
         tag(ctx,atoms[index].element+(index+1),p.x,p.y,i?'#6055a5ed':'#006e68ed','#fff',5)
       })
     }
-    if(this.labels || this.measuring || this.onAtomPick) {
+    // A linked table can mark atoms without turning on all labels or enabling picking.
+    if(this.labels || this.measuring || this.onAtomPick || this.marked.length) {
       ctx.font='600 12px system-ui'
       for(const [index,p] of this.points.entries()){
         const marked=this.marked.includes(index)

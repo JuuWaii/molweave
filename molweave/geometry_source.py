@@ -67,8 +67,9 @@ def _lookup(p, rid, source, plan):
         and datetime.fromisoformat(row["recorded_at"]).tzinfo is not None
     )
     digest = source_digest(p, row)
-    # Pre-0.29 runs still have the result table, event and independently checkable source files.
-    if "source_digest" in event or tuple(map(int, p["version"].split("."))) >= (0, 29, 0):
+    # Older runs still have the result table, event and independently checkable source files.
+    first = 53 if source == "xtb-frequencies" else 29
+    if "source_digest" in event or tuple(map(int, p["version"].split("."))) >= (0, first, 0):
         _require(event.get("source_digest") == digest)
     prefix = f"results/{rid}/"
     artifacts = [f for f in p["files"] if f.get("run_id") == rid or f["path"].startswith(prefix)]

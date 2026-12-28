@@ -315,6 +315,11 @@ def verify_xtb_frequencies(
     project: dict, plan: dict, *, xyz: str, result: dict, job: str, log: str, hessian: str
 ) -> None:
     """Replay only a completed job from authenticated UTF-8 text. No I/O or backend calls."""
+    replay(project, plan, xyz=xyz, result=result, job=job, log=log, hessian=hessian)
+
+
+def replay(project, plan, *, xyz, result, job, log, hessian):
+    """Return freshly reconstructed force constants only after checking the saved modes."""
     from ._common import MAX_LOG
 
     try:
@@ -330,7 +335,9 @@ def verify_xtb_frequencies(
         for key in checked.keys() - {"summary", "warnings", "modes", "max_force_eh_bohr"}:
             _require(type(result[key]) is type(checked[key]) and result[key] == checked[key])
         _require(math.isclose(result["max_force_eh_bohr"], checked["max_force_eh_bohr"], abs_tol=1e-14))
-        _harmonic.verify_evidence(json.loads(hessian), evidence, result["modes"])
+        saved = json.loads(hessian)
+        _harmonic.verify_evidence(saved, evidence, result["modes"])
+        return evidence, saved
     except (
         ValueError,
         KeyError,

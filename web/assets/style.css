@@ -3206,3 +3206,102 @@ dialog.sv-modal {width:min(900px,95vw)}
   .sv-geometry .scene-tools button:not(.square) {padding:0 5px;gap:4px}
   .sv-export .primary {width:100%}
 }
+
+/* Read-only mass substitutions and two independent vibrational distributions. */
+.iso-entry small,.iso-actions>*:first-child {flex:1 1 225px}
+dialog.iso-modal {width:min(968px,95vw);font-variant-numeric:tabular-nums;scroll-padding-bottom:32px;--iso-a:#5549b3}
+.iso-modal:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+.iso-modal .modal-body {padding:18px 23px}
+#iso-body {display:grid;gap:14px}
+.iso-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.iso-grid>div>small {margin-top:8px}
+#iso-structure .scene:not(.expanded) {height:clamp(344px,43dvh,424px)}
+#iso-structure .scene-title h2 {font-size:16px}
+@media (min-width:791px) {
+  #iso-body:has(#iso-plot) #iso-structure .scene:not(.expanded) {height:clamp(282px,34dvh,344px)}
+}
+.iso-download {display:grid;justify-items:start;gap:7px;margin-top:13px}
+.iso-spectrum .iso-zero {border-left-color:var(--dim)}
+#iso-structure .scene canvas.measure~.scene-help {top:auto;bottom:10px}
+#iso-structure .scene:not(.expanded) .scene-tools {bottom:29px}
+#iso-structure .scene:not(.expanded) .scene-help {bottom:5px}
+#iso-body:has(#iso-pick) [data-act=measure] {display:none}
+#iso-pick,#iso-detail,#iso-body .iso-proof[open] {display:grid;gap:11px}
+.iso-sides,.iso-fields {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.iso-fields label,.iso-fields select {font-size:13px}
+.iso-fields label>select {margin-top:4px}
+.iso-sides>* {text-align:left;display:block;padding:9px 13px;border-radius:9px;background:var(--bg);border:1px solid var(--line)}
+.iso-sides>:first-child b,.iso-spectrum>b:first-child {color:var(--iso-a)}
+.iso-sides>:last-child b,.iso-spectrum>b:not(:first-child) {color:var(--teal)}
+.iso-sides [aria-pressed=true] {background:var(--aqua);border-color:var(--teal)}
+.iso-sides [aria-pressed=true] b:after {content:" · 编辑中";font-weight:500;font-size:12px}
+.iso-sides button:first-child[aria-pressed=true] {border-color:var(--iso-a);background:color-mix(in srgb,var(--iso-a) 9%,var(--paper))}
+.iso-read {font-size:13px;color:var(--body)}
+#iso-fragment {max-width:174px;height:36px;font-size:13px}
+.iso-chips {display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:6px;max-height:150px;overflow:auto;padding:3px;margin:-3px}
+.iso-chips button {border:1px solid var(--line);font-size:13px;min-height:40px}
+.iso-chips button.iso-changed {border-color:var(--teal);color:var(--active);background:var(--aqua)}
+.iso-chips small {grid-column:1/-1}
+.iso-actions {padding-top:14px;border-top:1px solid var(--line)}
+#iso-apply .iso-actions {margin-top:14px}
+.iso-modal summary {font-size:14px;font-weight:550;color:var(--teal)}
+.iso-modal .table-scroll {max-height:246px}
+.iso-modal table {width:100%;border-collapse:collapse;text-align:right;font-size:13px}
+.iso-modal :is(th,td) {padding:7px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}
+.iso-modal th:first-child {text-align:left;position:sticky;left:0;background:var(--paper)}
+.iso-modal thead {position:sticky;top:0;background:var(--bg);z-index:1}
+.iso-modal .iso-sel,.iso-modal .iso-sel th {background:var(--aqua)}
+.iso-modal caption {text-align:left;font-weight:600;margin:9px 0}
+.iso-modal pre {max-height:180px;overflow:auto;padding:10px;background:var(--bg);font-size:13px}
+.iso-spectrum {display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:5px 20px;padding:15px 24px 8px 3px}
+.iso-lane {color:var(--teal)}
+.iso-lane:nth-child(2) {color:var(--iso-a)}
+.iso-track {position:relative;cursor:crosshair;background:var(--bg);border-radius:4px;height:44px;touch-action:pan-y}
+.iso-track::before,.iso-marker::before {content:"";position:absolute}
+.iso-track::before {bottom:0;left:0;right:0;border-bottom:1px solid var(--edge)}
+.iso-tick,.iso-stick,.iso-marker {position:absolute;bottom:0;pointer-events:none}
+.iso-tick {height:100%;border-left:1px solid var(--line)}
+.iso-stick {height:26px;border-left:2px solid currentColor;margin-left:-1px}
+.iso-stick.iso-flag {border-left:2px dashed var(--warning)}
+.iso-marker {height:100%}
+.iso-marker::before {bottom:0;left:-2px;width:4px;height:26px;background:currentColor}
+.iso-marker b {position:absolute;top:0;white-space:nowrap;transform:translateX(-50%);padding:1px 6px;color:var(--paper);background:var(--teal);font-size:12px;border-radius:5px}
+.iso-lane:nth-child(2) .iso-marker b {background:var(--iso-a)}
+.iso-axis {grid-column:2;position:relative;height:19px;font-size:12px;color:var(--dim)}
+.iso-axis span {position:absolute;transform:translateX(-50%);white-space:nowrap}
+.iso-nav {gap:6px}
+.iso-nav select {text-overflow:ellipsis;min-width:0}
+#iso-detail {margin-top:12px}
+.iso-reading {background:var(--bg);border-radius:9px;display:grid;gap:4px;padding:11px 15px;color:var(--body)}
+.iso-reading>b {color:var(--ink)}
+.iso-reading strong {font-size:22px}
+.iso-reading span {font-size:13px}
+.iso-note,#iso-status.iso-error {color:var(--warning)}
+#iso-detail>.text {justify-self:start}
+#iso-live {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+#iso-status:not(:empty) {position:sticky;bottom:0;z-index:2;padding:9px 12px;background:var(--paper);box-shadow:0 -5px 12px #102a4212}
+#iso-verify img {display:block;width:100%;height:auto;margin:10px 0}
+@media (max-width:790px) {
+  .iso-modal .modal-body {padding:12px 14px}
+  .iso-grid {grid-template-columns:1fr;gap:12px}
+  #iso-structure .scene:not(.expanded) {height:clamp(240px,34dvh,310px)}
+  #iso-structure .scene:not(.expanded) .scene-tools {bottom:9px}
+  #iso-structure .scene-help {display:none}
+  #iso-structure .scene-tools button:not(.square) {padding:0 6px;gap:4px}
+  .iso-actions>.primary {width:100%}
+  .iso-modal .table-scroll {max-height:210px}
+  .iso-modal :is(th,td) {padding:7px;font-size:12px}
+}
+@media (max-width:480px) {
+  .iso-fields {grid-template-columns:.8fr 1.2fr}
+  .iso-sides>* {font-size:13px;padding:8px}
+  .iso-nav select,.iso-fields select {font-size:13px;padding-inline:6px}
+  .iso-stick,.iso-marker::before {height:22px}
+  .iso-track {height:42px}
+  .iso-spectrum {padding-inline:2px 19px;column-gap:16px}
+  .iso-axis {font-size:11px}
+  #iso-fragment {max-width:128px;padding-inline:6px}
+}
+@media (prefers-color-scheme:dark) {
+  dialog.iso-modal {--iso-a:#b9acff}
+}

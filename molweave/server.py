@@ -36,6 +36,7 @@ from . import (
     geometry,
     geometry_views,
     grid,
+    isotopes,
     journal_lookup,
     li_comparison,
     library,
@@ -266,6 +267,7 @@ def guard(req, token):
                 *forces.ACTIONS,
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
+                *isotopes.ACTIONS,
                 *media.ACTIONS,
                 *torsion.ACTIONS,
                 *gaussian_exchange.ACTIONS,
@@ -283,6 +285,7 @@ def guard(req, token):
                     questions,
                     reading,
                     conformer_pbe0,
+                    isotopes,
                     media,
                     torsion,
                     gaussian_exchange,
@@ -498,6 +501,7 @@ def create_app(home=None):
     periodic_neighbors.register(app, route, store, jobs, previews)
     forces.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
+    isotopes.register(app, route, store, jobs, previews)
     media.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)

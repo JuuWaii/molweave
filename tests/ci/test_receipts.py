@@ -96,6 +96,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_FIXTURE",
             "MW_WEB_ADVANCED",
             "MW_WEB_FREQUENCIES",
+            "MW_WEB_ISOTOPES",
             "MW_WEB_REFINEMENT",
             "MW_WEB_DISTANCE",
             "MW_WEB_ALPB",
@@ -155,6 +156,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         imports = re.findall(r"""require\(["']\./([^"']+\.cjs)["']\)""", script.read_text("utf-8"))
         assert set(imports) <= scripts, script.name
     assert {
+        "isotopes.cjs",
         "journal-crossref.cjs",
         "journal-favorites.cjs",
         "search-source.cjs",
@@ -169,6 +171,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {}),
         ("workflows.cjs", {"MW_WEB_ADVANCED": "1"}),
         ("workflows.cjs", {"MW_WEB_FREQUENCIES": "1"}),
+        ("workflows.cjs", {"MW_WEB_ISOTOPES": "1"}),
         ("workflows.cjs", {"MW_WEB_REFINEMENT": "1"}),
         ("workflows.cjs", {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", {"MW_WEB_ALPB": "1"}),

@@ -40,7 +40,7 @@ export function modeCounts(modes) {
   return {mode_count:modes.length,negative_count:modes.filter(negative).length,low_count:modes.filter(low).length,
     low_negative_count:modes.filter(m=>low(m)&&negative(m)).length,uncertain_count:modes.filter(m=>m.uncertain).length}
 }
-function checkMode(m,i,modes) {
+export function checkMode(m,i,modes) {
   if(!m||m.index!==i+1) return false
   const {frequency_cm1:f,check_frequency_cm1:g,delta_cm1:d}=m
   if(![f,g,d].every(finite)||d<0||Math.abs(Math.abs(f-g)-d)>1e-6) return false
@@ -100,7 +100,8 @@ const tags=m=>[negative(m)&&'负频',low(m)&&'低频',m.uncertain&&'待复核'].
 export const modeTitle=m=>`振型 ${m.index} · ${waveNumber(m.frequency_cm1)} cm⁻¹${tags(m)?' · '+tags(m):''}`
 export function frequencyEntry(p,r,i) {
   if(!frequencySource(p,r)) return ''
-  return btn('frequencyPreview','核验谐振频率','orbit','outline frequency-launch',`data-i="${i}"`)
+  return btn('frequencyPreview','核验谐振频率','orbit','outline frequency-launch',`data-i="${i}"`)+
+    '<small>核验完成后可换同位素质量，对照波数分布。</small>'
 }
 export function frequencyReport(p,r,i,download,active) {
   if(r.engine!==frequencyEngine) return ''
@@ -119,6 +120,10 @@ export function frequencyReport(p,r,i,download,active) {
       <select aria-label="选择振型" data-mode-list="${i}"><option value="">选择振型 · 主波数</option>
         ${r.modes.map(m=>option(m.index,modeTitle(m))).join('')}</select>
       ${btn('frequencyMode','查看振型','cube','outline',`data-i="${i}" disabled`)}
+    </div>
+    <div class="row wrap iso-entry">
+      ${btn('isotopeOpen','同位素重算','swap','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+      <small>沿用本次力常数，只改质量。无需再运行 xTB。</small>
     </div>
     <details><summary>对照全部波数和数值敏感性</summary>
       <small>单位 cm⁻¹。主步长 0.005 Å，对照 0.010 Å。两组分别排序，同序不保证同一物理振型，尤其在简并或交叉附近。差值只反映步长敏感性。</small>

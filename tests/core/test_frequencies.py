@@ -233,6 +233,14 @@ def test_rdkit_batch_relaxation_and_frequency_must_keep_the_same_chain(service, 
     assert row["source_run_id"] == relax["run_id"] and row["geometry_sha256"] == relax["relaxed_sha256"]
     assert row["source_precision"] == ("standard" if pathway == "standard" else "tight")
     key = {"run_id": row["run_id"], "plan_id": d.plan}
+    iso = {**key, "updated_at": p["updated_at"]}
+    baseline = d.post("/xtb/isotopes/source", iso)
+    choice = dict(
+        iso, source_sha256=baseline["source_sha256"], a=[], b=[{"atom": 1, "isotope": "C-13"}]
+    )
+    check = d.post("/xtb/isotopes/compare", choice)
+    assert check["source_run_id"] == relax["run_id"]
+    assert check["source_precision"] == row["source_precision"] and len(check["b"]["modes"]) == 36
     assert not d.post("/assistant/preview", key)["evidence_ids"]
     args = {**key, "mode_index": 1}
     d.post(FREQ + "/mode", args)
@@ -248,5 +256,6 @@ def test_rdkit_batch_relaxation_and_frequency_must_keep_the_same_chain(service, 
     # Replacing a representative after a successful calculation breaks downstream reuse.
     path = _file(tmp_path, p, "output/s1-conformers.xyz")
     path.write_bytes(path.read_bytes() + b" ")
+    d.post("/xtb/isotopes/compare", choice, 409)
     d.post(FREQ + "/mode", args, 409)
     d.post(DISPLACE + "/preview", {**args, "sign": 1}, 409)

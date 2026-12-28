@@ -147,14 +147,27 @@ def uncertain(f, check):
 
 
 def analyze(job, gradients):
-    m = np.asarray(job["masses_amu"])
-    q, projection = space(job["positions_angstrom"], m)
     g = np.asarray(gradients, dtype=float)
-    n = len(m)
+    n = len(job["masses_amu"])
     if g.shape != (12 * n + 1, n, 3) or not np.isfinite(g).all():
         raise InvalidHessian("中心差分梯度不完整。")
+    pairs = g[1:].reshape(2, 3 * n, 2, 3 * n)
+    # Each displacement gives a column of H, not a row.
+    hessians = [(pairs[i, :, 0] - pairs[i, :, 1]).T / (2 * step / BOHR) for i, step in enumerate(STEPS)]
+    return solve(
+        job["positions_angstrom"],
+        job["masses_amu"],
+        hessians,
+        "CIAAW Abridged Standard Atomic Weights 2024",
+    )
+
+
+def solve(positions, masses, hessians, mass_source):
+    """For each composition rebuild the rigid subspace before projecting either stencil."""
+    m = np.asarray(masses, dtype=float)
+    q, projection = space(positions, m)
     evidence = {
-        "mass_source": "CIAAW Abridged Standard Atomic Weights 2024",
+        "mass_source": mass_source,
         "masses_amu": m.tolist(),
         "coordinate_order": "atom-major xyz",
         "units": {
@@ -169,11 +182,8 @@ def analyze(job, gradients):
         "projection": projection,
         "stencils": [],
     }
-    pairs = g[1:].reshape(2, 3 * n, 2, 3 * n)
-    for i, step in enumerate(STEPS):
-        # Each displacement gives a column of H, not a row.
-        h = (pairs[i, :, 0] - pairs[i, :, 1]).T / (2 * step / BOHR)
-        vectors, block = _diagonalize(h, q, m, step)
+    for i, (step, h) in enumerate(zip(STEPS, hessians, strict=True)):
+        vectors, block = _diagonalize(np.asarray(h, dtype=float), q, m, step)
         if i == 0:
             main = vectors
         evidence["stencils"].append(block)

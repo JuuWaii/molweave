@@ -803,7 +803,7 @@ def record_results(p, plan, bundle, results, run_id, source):
 
         if plan["id"] in ("xtb-gfn2", "pbe0-svp", "li-pbe0-svp"):
             origin["point_binding"] = point_binding(p, plan, results[0])
-    if source in {"rdkit", "xtb-relax"} and len(results) == 1:
+    if source in {"rdkit", "xtb-relax", "xtb-frequencies"} and len(results) == 1:
         from .geometry_source import source_digest
 
         origin["source_digest"] = source_digest(p, results[0])

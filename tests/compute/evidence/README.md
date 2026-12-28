@@ -99,6 +99,8 @@ ALPB 减气相的总能差约为 **−198.83 kJ/mol**。两个模型中的最大
 
 [松弛末态](xtb-frequencies/geometry.xyz) · [复算输入](xtb-frequencies/s1-xtb-frequencies-job.json) · [中心及全部位移梯度](xtb-frequencies/s1-xtb-frequencies.out)
 
+0.53 补入同一内置模型用 tblite 0.8.0 实算的[标准松弛日志](xtb-frequencies/s1-xtb-relax.out)。末态对应上面的几何，后续频率作业输入与 37 次梯度日志均逐字节复现原件。用 `python -m pytest tests/core/test_isotopes.py` 回放。只把 2 号 C 的质量改为 13.00335483507 u 后，主步长四个波数约为 584.1881、584.1881、1424.1539、2519.0918 cm⁻¹。质量替换不再调用电子结构程序。
+
 | 位移步长 (Å) | 有符号波数 (cm⁻¹) | 原始 Hessian 最大不对称度 (Eh/bohr²) |
 | ---: | --- | ---: |
 | 0.005 | 601.1028、601.1028、1424.1539、2592.0301 | 0.000008342 |
