@@ -2717,3 +2717,77 @@ dialog.energy-modal {width:min(900px,95vw)}
   .article-source button.text {min-height:37px}
   .article-wait select {margin-left:auto}
 }
+
+/* Same source frames, measured once. Only the selected horizontal axis changes. */
+#eg-editor,#eg-view {--eg-b:#934221}
+#eg-editor label {display:grid;gap:4px}
+#eg-editor #eg-kind {max-width:340px}
+.eg-condition,.eg-axis-options {display:flex;gap:9px 15px;flex-wrap:wrap}
+.eg-condition label {flex:1 1 160px}
+.eg-axis-options label {display:flex;align-items:center;gap:10px;font-size:13px}
+.eg-axis-options select {width:auto;max-width:185px;margin:0;height:36px}
+#eg-parsed {color:var(--active);font-size:13px}
+#eg-parsed.sdf-alert {color:var(--warning)}
+#eg-atlas {background:var(--bg);border-radius:10px;padding:10px 15px 16px;gap:4px}
+.eg-atoms {display:flex;flex-wrap:wrap;gap:6px}
+.eg-atoms button.outline {height:37px;min-width:46px;padding:7px 10px;font-size:13px}
+.eg-atoms [aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:var(--active)}
+#eg-atom-page {max-width:225px;margin-top:7px}
+.eg-legend {display:flex;gap:4px 22px;flex-wrap:wrap;font-size:13px;font-weight:550}
+.eg-xtb {color:var(--active)}
+.eg-pbe0 {color:var(--eg-b)}
+.eg-panels {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(288px,1fr);gap:18px;align-items:start}
+.eg-plot,#eg-selected {border:1px solid var(--line);border-radius:12px;padding:13px;font-size:13px}
+.eg-plot b {font-weight:550}
+#eg-label {display:block;font-weight:500;text-align:center}
+#eg-chart {margin:5px 0;border-radius:5px}
+.eg-svg {display:block;cursor:crosshair;overflow:visible}
+.eg-svg>path {stroke:var(--line);fill:none}
+.eg-svg>path.eg-axis {stroke:var(--dim)}
+.eg-svg text {font-size:11px;fill:var(--body)}
+.eg-point.eg-xtb {stroke:currentColor;stroke-width:2.5;fill:none}
+.eg-point.eg-pbe0 {fill:currentColor}
+.eg-point .eg-focus {stroke:currentColor;stroke-width:2;stroke-dasharray:3 2;fill:none}
+.eg-caution {border-top:1px solid var(--line);margin-top:9px;padding-top:9px;color:var(--body)}
+.eg-nodata {padding:20px 0;color:var(--dim)}
+#eg-selected {background:var(--bg);border-color:transparent}
+.eg-nav {display:flex;align-items:center;gap:4px}
+.eg-nav select {height:36px;margin:0;padding:0 6px;flex:1;text-overflow:ellipsis}
+#eg-detail h4 {margin:12px 0 5px}
+.eg-values {display:grid;gap:6px}
+.eg-values>div {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:2px 8px}
+.eg-values small,.eg-members small {margin:0}
+.eg-values small:last-child {text-align:right;flex-basis:100%}
+.eg-members {display:grid;gap:8px;margin-top:10px;border-top:1px solid var(--edge);padding-top:9px}
+.eg-members p {font-size:13px}
+.eg-members details,.eg-raw {font-size:12px}
+.eg-raw {margin-top:10px}
+#eg-candidates[open] {padding-bottom:5px}
+#eg-candidate-page {height:36px;margin-top:5px}
+#eg-candidate-values {font-variant-numeric:tabular-nums}
+.eg-distances {display:grid;gap:4px;margin-top:6px;max-height:215px;overflow:auto}
+.eg-swap {color:var(--active)}
+.eg-export {gap:6px}
+.eg-export .outline,.eg-export .primary {min-height:36px;font-size:13px}
+.eg-table {border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px}
+.eg-table caption {text-align:left;color:var(--body);margin-bottom:8px}
+.eg-table .eg-current {background:var(--aqua)}
+.eg-table button.text {flex-wrap:wrap}
+.eg-table button small {margin:0}
+#eg-tbl tr>:first-child {width:19%}
+@media (prefers-color-scheme:dark) {
+  #eg-view {--eg-b:#ffc48c}
+}
+@media (max-width:760px) {
+  .eg-panels {grid-template-columns:minmax(0,1fr);gap:10px}
+  .eg-plot,#eg-selected {padding:11px}
+  #eg-tbl th,#eg-tbl td {font-size:12px;padding:8px 3px}
+  .eg-nav select {font-size:13px}
+  .eg-distances {max-height:170px}
+  .eg-axis-options label {justify-content:space-between;flex-basis:100%}
+  .eg-axis-options select {width:58%}
+  #eg-atlas {padding:8px 10px 12px}
+  .eg-atoms button.outline {min-width:42px}
+  .eg-export button {flex:1;align-self:stretch;padding-inline:6px}
+  .eg-table button small {font-size:11px}
+}

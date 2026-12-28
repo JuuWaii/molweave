@@ -106,6 +106,16 @@ def neighbor_statistics(
     return report
 
 
+def neighborhood(points, center, candidates, cutoffs):
+    """Distances, nearest candidate index and inclusive masks in original atom order."""
+    xyz = points.tolist()
+    origin = xyz[center - 1]
+    # math.dist keeps tiny separations. Increasing original numbers break exact ties.
+    distances = tuple(math.dist(origin, xyz[i - 1]) for i in candidates)
+    nearest = min(range(len(distances)), key=distances.__getitem__)
+    return distances, nearest, [bytes(v <= limit for v in distances) for limit in cutoffs]
+
+
 def _statistics_and_frames(project, plan, system_id, text, center, element, cutoffs):
     """Expose the parsed frames only during this call, never in the retained report."""
     try:
@@ -122,14 +132,8 @@ def _statistics_and_frames(project, plan, system_id, text, center, element, cuto
     totals = [[0] * len(candidates) for _ in limits]
     previous = None
     for number, points in enumerate(frames, 1):
-        xyz = points.tolist()
-        origin = xyz[center - 1]
-        # math.dist avoids underflow for very small nonzero separations. Candidate
-        # order is increasing, so the first minimum resolves exact ties.
-        d = tuple(math.dist(origin, xyz[i - 1]) for i in candidates)
+        d, nearest, masks = neighborhood(points, center, candidates, limits)
         distances.append(d)
-        nearest = min(range(len(d)), key=d.__getitem__)
-        masks = [bytes(v <= limit for v in d) for limit in limits]
         for total, mask in zip(totals, masks, strict=True):
             for i, hit in enumerate(mask):
                 total[i] += hit

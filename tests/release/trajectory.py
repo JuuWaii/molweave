@@ -481,5 +481,39 @@ def check_points(client, parent, saved):
         for line in z.read("SHA256SUMS").decode().splitlines():
             digest, name = line.split("  ")
             assert sha256(z.read(name)).hexdigest() == digest
+    if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 47):
+        _check_point_geometry(client, prefix, body, v)
     assert request(base) == parent
     print("Two real xTB children, original-run isolation, engine-free restart and energy ZIP OK")
+
+
+def _check_point_geometry(client, prefix, body, energy):
+    """One selection, engine removed. Derive values only from frames 2 and 4."""
+    from zipfile import ZipFile
+
+    request = client.request
+    path = prefix + "geometry"
+    distances = request(path, dict(body, metric={"atoms": [1, 4]}))
+    assert [r["values"] for r in distances["rows"]] == [[2.98], [3.22]]
+    metric = {"center": 1, "element": "O", "cutoffs": [2.98, 3.22]}
+    args = dict(body, metric=metric)
+    view = request(path, args)
+    assert view.pop("preview_id") == body["preview_id"]
+    assert view.pop("expires_in") == 600
+    download = dict(args, geometry_id=view.pop("geometry_id"))
+    a, b = view["rows"]
+    assert a["frame"] == 2 and a["values"] == [1, 1, 2.98]
+    assert b["frame"] == 4 and b["values"] == [0, 1, 3.22]
+    assert b["reference_frame"] == 2 and b["shells"][0]["left"] == [4]
+    request(path + "/download", dict(download, metric={"atoms": [1, 4]}), expected=409)
+    raw = request(path + "/download", download, filename="MolWeave-frame-geometry.zip")
+    image = request(path + "/svg", dict(download, axis=2), filename="MolWeave-frame-geometry.svg")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert image == z.read("axis-2.svg") and image.startswith(b"<svg")
+        assert json.loads(z.read("energies.json"))["rows"] == energy["rows"]
+        assert json.loads(z.read("geometry.json")) == view
+        assert len(z.read("geometry.csv").decode("utf-8-sig").splitlines()) == 7
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ")
+            assert sha256(z.read(name)).hexdigest() == digest
+    print("Original distances, inclusive cutoffs, selected-frame changes and geometry archive OK")

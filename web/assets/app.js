@@ -111,9 +111,10 @@ async function api(url,body,file=false,signal) {
         throw Error('未收到本机乙醇 SDF 示例。')
       return response.blob()
     }
-    const mime=file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
+    const svg=file.attachment==='MolWeave-frame-geometry.svg'&&url.endsWith('/frame/energies/geometry/svg')
+    const mime=svg?'image/svg+xml':file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
     if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==mime)
-      throw Error('未返回有效的 '+(mime==='application/zip'?'ZIP':String(file).toUpperCase())+' 文件。')
+      throw Error('未返回有效的 '+(svg?'SVG':mime==='application/zip'?'ZIP':String(file).toUpperCase())+' 文件。')
     if(file.attachment&&response.headers.get('content-disposition')!==`attachment; filename="${file.attachment}"`)
       throw Error('下载包与本次预览不匹配，请重新核对。')
     if(url.endsWith('/questions/download')&&response.headers.get('content-disposition')!=='attachment; filename="MolWeave-research-plan.zip"')

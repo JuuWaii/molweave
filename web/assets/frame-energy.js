@@ -1,6 +1,7 @@
 // Source ids bind a comparison. A title, an equal set of coordinates or a
 // matching record number in another trajectory never establish that binding.
 import { $, btn, esc, icon, option, warnings } from './ui.js'
+import { checkGeometry, clearGeometry, geometryAction, matchesGeometry, metricForm, showGeometry } from './frame-geometry.js'
 import { frameSource } from './frame-project.js'
 import { sha } from './precision.js'
 
@@ -279,7 +280,7 @@ function result(c) {
   return `<section class="stack energy-results">
     <div class="row between wrap">
       <div><h3>气相固定几何 · 单点电子能</h3><small>${formatState(c.picks.values().next().value)}</small></div>
-      <div class="row wrap">${btn('energyEdit','调整选择','edit','text')}${btn('energyZip','下载对照 ZIP','download','primary')}</div>
+      <div class="row wrap">${btn('energyEdit','调整选择','edit','text')}${btn('energyMetric','按几何量看能量','ruler','outline')}${btn('energyZip','下载对照 ZIP','download','primary')}</div>
     </div>
     ${energyTable(c.rows,v)}
     <details id="energy-raw"><summary>逐帧核对总能、原件摘要和运行号</summary>
@@ -322,6 +323,7 @@ export function energyController({state,api,endpoint,dialog,closeModal,openFrame
   function destroy() {
     if(!active) return
     clearTimeout(active.timer)
+    clearGeometry(active)
     active.op?.abort()
     active=null
   }
@@ -356,6 +358,7 @@ export function energyController({state,api,endpoint,dialog,closeModal,openFrame
   }
   function edit(c,focus) {
     clearTimeout(c.timer)
+    clearGeometry(c)
     c.view=null
     c.work.innerHTML=c.list?editor(c):`<div class="row wrap">${reload()}${start()}</div>`
     updateCount(c)
@@ -416,32 +419,41 @@ export function energyController({state,api,endpoint,dialog,closeModal,openFrame
     c.work.focus({preventScroll:true})
     $('dialog').scrollTop=0
   }
-  async function request(c,kind) {
+  async function request(c,kind,metric) {
     if(!live(c)||c.op) return
-    const zip=kind==='download'
-    if(zip&&(!c.view||Date.now()>=c.until)) return stop(c,expired)
+    const svg=kind==='geometry/svg',zip=kind==='download'||kind==='geometry/download'
+    const file=svg||zip
+    const name=svg?'MolWeave-frame-geometry.svg':metric?'MolWeave-frame-geometry.zip':'MolWeave-frame-energies.zip'
+    if((file||metric)&&(!c.view||Date.now()>=c.until)) return stop(c,expired)
     const op=new AbortController(),started=Date.now(),body={...c.src.query}
     if(kind!=='list') body.selections=energyChoices(c.rows,c.picks)
-    if(zip) body.preview_id=c.view.preview_id
+    if(file||metric) body.preview_id=c.view.preview_id
+    if(metric) {
+      body.metric=metric
+      if(file) body.geometry_id=c.geo.g.geometry_id
+      if(svg) body.axis=c.geo.axis
+    }
     if(kind==='list') {
       c.list=null
       c.picks.clear()
       c.work.replaceChildren()
     }
     progress(c,op)
-    message(c,pending[kind])
+    message(c,pending[kind]||(file?'正在核对几何和能量原件并准备下载…':'正在读取原帧，核对几何量与单点记录…'))
     c.stop.focus()
     const current=()=>live(c)&&op===c.op
     try {
-      const v=await api(endpoint('/frame/energies/'+kind),body,zip?{attachment:'MolWeave-frame-energies.zip'}:false,op.signal)
+      const v=await api(endpoint('/frame/energies/'+kind),body,file?{attachment:name}:false,op.signal)
       if(!current()) return
+      if((metric||file)&&Date.now()>=c.until) return stop(c,expired)
       if(zip) {
-        if(Date.now()>=c.until) return stop(c,expired)
         const bytes=new Uint8Array(await v.slice(0,4).arrayBuffer())
         if(!current()) return
         requireMatch(bytes.join(',')==='80,75,3,4')
         if(Date.now()>=c.until) return stop(c,expired)
       }
+      if(metric) requireMatch(matchesGeometry(c,metric))
+      if(svg) requireMatch(v.size>0&&body.axis===c.geo.axis)
       progress(c,null)
       message(c,'')
       if(kind==='list') {
@@ -451,16 +463,23 @@ export function energyController({state,api,endpoint,dialog,closeModal,openFrame
         c.filter='available'
         c.page=0
         edit(c,'#energy-filter')
-      } else if(zip) {
+      } else if(file) {
         const url=URL.createObjectURL(v)
-        downloadPath(url,'MolWeave-frame-energies.zip')
+        downloadPath(url,name)
         setTimeout(()=>URL.revokeObjectURL(url),30000)
         message(c,'已复核本次选择并请求下载。')
-        $('[data-act=energyZip]',c.work).focus()
-      } else show(c,v,started)
+        $(svg?'[data-act=energySVG]':metric?'[data-act=energyData]':'[data-act=energyZip]',c.work).focus()
+      } else if(metric) showGeometry(c,checkGeometry(c.src.st,c.view,metric,v))
+      else show(c,v,started)
     } catch(e) {
       if(!live(c)||op.signal.aborted||c.op&&c.op!==op) return
-      stop(c,problemFor(c,e))
+      if(kind==='geometry'&&e.httpStatus===422) {
+        progress(c,null)
+        metricForm(c)
+        message(c,'请检查原子编号、元素和截断距离，修改后再核对。',true)
+        return
+      }
+      stop(c,metric&&!e.httpStatus?'无法核对原帧、几何量或对应单点，请重新核对所选记录。':problemFor(c,e))
     }
   }
   function open(trigger) {
@@ -487,7 +506,18 @@ export function energyController({state,api,endpoint,dialog,closeModal,openFrame
     if(c.op) return
     if(action==='energyZip') return request(c,'download')
     if(action==='energyEdit') {message(c,'');edit(c,'#energy-filter');$('dialog').scrollTop=0;return}
-    if(c.view) return
+    if(c.view) {
+      if(Date.now()>=c.until) return stop(c,expired)
+      message(c,'')
+      if(action==='energyTotals') {
+        clearGeometry(c)
+        c.work.innerHTML=result(c)
+        $('dialog').scrollTop=0
+        $('[data-act=energyMetric]',c.work).focus({preventScroll:true})
+        return
+      }
+      return geometryAction(c,button,request)
+    }
     if(action==='energyStart') {
       const trigger=$('[data-act=frameOpen]',c.trigger.parentElement)
       if(trigger) {closeModal();return openFrame(trigger)}

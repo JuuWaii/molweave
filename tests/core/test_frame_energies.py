@@ -542,6 +542,15 @@ def test_actual_rks_neutral_li_and_full_water_energy(service, tmp_path, monkeypa
     v, body, _ = _download(c, path, q)
     assert v["methods"][0]["settings"]["grid_level"] == 3
     assert v["rows"][0]["pbe0"]["energy_eh"] == result["steps"][0]["energy_eh"] < 0
+    if li_ion:
+        metric = {"center": 4, "element": "O", "cutoffs": [1.95, 1.99]}
+        expected = [0, 1, 1.99]
+    else:
+        metric = {"atoms": [1, 4 if mode == "dimer" else 2]}
+        expected = [2.98 if mode == "dimer" else 0.96001]
+    g = submit(c, path + "geometry", **body, metric=metric)
+    assert len(g["rows"]) == 1 and g["rows"][0]["values"] == expected
+    assert v["rows"][0]["pbe0"]["relative_kj_mol"] is None
     if mode == "dimer":
         assert result["interaction_cp_kj_mol"] != v["rows"][0]["pbe0"]["energy_eh"]
     store = Store(tmp_path)
@@ -615,8 +624,19 @@ def test_real_same_xyz_two_methods_independent_subsets(service, monkeypatch):
     assert len(choices) == 5
     for subset in ([1, 2, 3], [2, 3]):
         picks = [x for x, y in zip(q["selections"], choices, strict=True) if y["frame"] in subset]
-        v, _, table = _download(c, path, dict(q, selections=picks[::-1]))
+        v, body, table = _download(c, path, dict(q, selections=picks[::-1]))
         assert [r["frame"] for r in v["rows"]] == subset
+        request = dict(body, metric={"atoms": [1, 2]})
+        g = submit(c, path + "geometry", **request)
+        distances = {1: 0.96, 2: 0.96001, 3: 0.96002}
+        assert [r["frame"] for r in g["rows"]] == subset
+        assert [r["values"] for r in g["rows"]] == [[distances[i]] for i in subset]
+        data = dict(request, geometry_id=g["geometry_id"])
+        response = c.post(path + "geometry/download", json=data)
+        assert response.status_code == 200
+        with ZipFile(io.BytesIO(response.content)) as z:
+            assert json.loads(z.read("energies.json")) == v
+            assert json.loads(z.read("geometry.json"))["rows"] == g["rows"]
         for m in v["methods"]:
             key = m["id"]
             selected = {i: value for i, value in energies[key].items() if i in subset}

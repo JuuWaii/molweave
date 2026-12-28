@@ -365,6 +365,7 @@ def sign(data):
         "0.43.0",
         "0.44.0",
         "0.45.0",
+        "0.46.0",
     ],
 )
 def test_old_report_keeps_original_version_checksum_and_selection(service, wire, version):
@@ -375,7 +376,8 @@ def test_old_report_keeps_original_version_checksum_and_selection(service, wire,
     assert report["snapshot_sha256"] != old["snapshot_sha256"]
     book.post(RESTORE, {"text": json.dumps(previous)}, 422)
     assert book.post(RESTORE, {"text": json.dumps(old)}) == old
-    for bad in (None, "0.30.1", "0.3.0", "0.47.0", [], 30):
+    future_version = f"0.{int(__version__.split('.')[1]) + 1}.0"
+    for bad in (None, "0.30.1", "0.3.0", future_version, [], 30):
         invalid = sign(dict(old, software={**old["software"], "version": bad}))
         book.post(RESTORE, {"text": json.dumps(invalid)}, 422)
     assert len(wire.calls) == 2 and book.project() == book.before

@@ -121,6 +121,8 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 - `tests/ci/test-*.txt` 针对 Ubuntu x64，用 uv 从 `requirements-dev.txt` 解析对应 Python 版本的 wheel 后，仅保留平台匹配的 PyPI SHA-256。测试检查锁与应用一致。Linux x64 和 macOS 15+ ARM64 从 `tests/ci/xtb-*.txt` 读取原始 PyPI wheel 地址和哈希。Windows x64 和 Linux ARM64 使用 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 2.10.0-1 的固定哈希及 conda-forge 显式清单，Python 3.11、tblite-python 0.8.0 和 OpenBLAS，未使用默认频道。更新时为两个平台各自重新解析并复核每个包的 SHA-256。测试环境用后清除。
 - 0.46 起核对实包 `search-source.js` 和同一页的查文等待预算，拒绝多源延长和未授权请求。Linux x64 的 `MW_WEB_SOURCE_RECOVERY=1` 门禁用合成响应检查按原入口补查、重新确认、历史和原有选集，不连接公开索引。
 
+- 0.47 起核对实包 `frame-geometry.js`、几何读数与导出模块。水二聚体移除 xTB 重启后，用已核单点量 O1–O4 距离，核对原帧 2、4 的 2.98 和 3.22 Å、含等号的近邻统计与成员变化、SVG 及全轴 ZIP。Linux x64 实包浏览器增加 `MW_WEB_FRAME_GEOMETRY=1`，原有门禁照常执行。
+
 - 0.45 起核对实包 `frame-energy.js` 与无引擎空态。指定 xTB 后，从同一条水二聚体轨迹另建第 4、2 帧两个同名项目，各自完成单点。重启移除引擎后，核对原始运行、相对能和 ZIP，拒绝坐标相同的另一条轨迹。Linux x64 实包浏览器另跑 `MW_WEB_FRAME_ENERGY=1`，保留原有构型组与原帧建项门禁。
 
 - 0.44 起核对实包 `frame-project.js`、原构型与带映射轨迹的非首帧独立建项、未测量 XYZ 原帧 4 的新 Gaussian 输入及重启后的来源和 ZIP。Linux x64 实包浏览器单列 `MW_WEB_FRAME_PROJECT=1`，不替代 `MW_WEB_SDF_GROUP=1`。

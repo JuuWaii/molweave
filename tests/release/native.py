@@ -663,6 +663,9 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "search-source.js").read_bytes()
             assert script and second.request("/assets/search-source.js") == script
             project_guards.check_article_wait(second, reading)
+        if series >= (0, 47):
+            script = (root / "MolWeave" / "web" / "assets" / "frame-geometry.js").read_bytes()
+            assert script and second.request("/assets/frame-geometry.js") == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

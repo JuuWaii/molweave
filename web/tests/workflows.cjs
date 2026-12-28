@@ -347,7 +347,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
-    if(env.MW_WEB_FRAME_ENERGY==='1') {
+    if(env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1') {
       const result=await require('./frame-energy.cjs')({page,el,click,go,wait,shot,resize,post,latest,writes,act,base,type,
         calculate,job,python,env,reopen})
       assert.deepEqual(failures,[])
@@ -705,7 +705,7 @@ async function main(){
         delete runtime.MOLWEAVE_PYSCF_PYTHON
         delete runtime.MW_WEB_KPOINTS
         delete runtime.MW_WEB_VOLUME
-        if(env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_TORSION==='1') delete runtime.MOLWEAVE_XTB_PYTHON
+        if(env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_TORSION==='1') delete runtime.MOLWEAVE_XTB_PYTHON
       }
       const server=start(runtime)
       try {
@@ -720,7 +720,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }

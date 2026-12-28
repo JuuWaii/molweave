@@ -14,7 +14,15 @@ from fastapi import Request, Response
 from pydantic import Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, difference, frame_project, lithium, schema_versions
+from . import (
+    __version__,
+    difference,
+    frame_geometry,
+    frame_geometry_export,
+    frame_project,
+    lithium,
+    schema_versions,
+)
 from .assistant._protocol import decode
 from .attribution import ATTRIBUTION, notices, software_files
 from .compute import _frame_point
@@ -22,7 +30,10 @@ from .models import Payload
 from .sdf_group import fingerprint
 from .storage import Conflict, Missing, encode
 
-ACTIONS = tuple("/frame/energies/" + name for name in ("list", "preview", "download"))
+ACTIONS = tuple(
+    "/frame/energies/" + name
+    for name in ("list", "preview", "download", "geometry", "geometry/download", "geometry/svg")
+)
 MAX_BYTES = 24 * 1024
 INVALID = "请从同一原始入口明确选择 1–64 条记录，同一方法每帧只选一次，不传入坐标或能量。"
 _BROKEN = "无法核对父项、原帧或所选单点原件。请重新查找并检查来源、计算输入与日志。"
@@ -72,6 +83,18 @@ class Compare(frame_project.Locator):
 
 class Download(Compare):
     preview_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+
+class Geometry(Download):
+    metric: frame_geometry.Measurement | frame_geometry.Neighbors
+
+
+class GeometryDownload(Geometry):
+    geometry_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+
+class GeometrySVG(GeometryDownload):
+    axis: int = Field(ge=0, le=3)
 
 
 def _require(ok, msg=_BROKEN):
@@ -363,7 +386,7 @@ def _data(store, p, request, locks, jobs):
     common, group, views = frame_project.read_frames(store, p, request, numbers)
     source = _source(common, group)
     if not selected:
-        return _list(store, p, common, group, source)
+        return _list(store, p, common, group, source), None
     data = {}
     methods = {}
     states = set()
@@ -438,7 +461,7 @@ def _data(store, p, request, locks, jobs):
                 if e["energy_eh"] == low:
                     zeros.append(frame)
         headers.append(dict(methods[key], count=len(pairs), zero_frames=zeros))
-    return {
+    result = {
         "source": source,
         "methods": headers,
         "rows": rows,
@@ -457,6 +480,7 @@ def _data(store, p, request, locks, jobs):
             ),
         ],
     }
+    return result, views
 
 
 def _archive(data):
@@ -499,14 +523,19 @@ def _archive(data):
         "energies.csv": table.getvalue().encode("utf-8-sig"),
         "energies.json": encode(data),
         "README.txt": ("\n".join([*desc, "", *data["warnings"], ""])).encode(),
-        **notices(),
-        **{f"software/{k}": v for k, v in software_files().items()},
     }
+    return _zip(files, _SCOPE, "energies")
+
+
+def _zip(files, kind, suffix, **extra):
+    files.update(notices())
+    files.update({f"software/{k}": v for k, v in software_files().items()})
     files["manifest.json"] = encode(
         {
-            "kind": _SCOPE,
+            "kind": kind,
             "version": __version__,
             "software": ATTRIBUTION,
+            **extra,
             "files": sorted([*files, "manifest.json", "SHA256SUMS"]),
         }
     )
@@ -520,8 +549,28 @@ def _archive(data):
     return Response(
         out.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="MolWeave-frame-energies.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="MolWeave-frame-{suffix}.zip"'},
     )
+
+
+def _geometry(request, parent, data, views, previews):
+    analysis = frame_geometry.analyze(parent, data, views, request.metric)
+    binding = {"preview_id": request.preview_id, "analysis": analysis}
+    scope = "original-frame-geometry"
+    if not isinstance(request, GeometryDownload):
+        key = previews.issue(scope, parent, binding)["preview_id"]
+        return dict(analysis, preview_id=request.preview_id, geometry_id=key, expires_in=previews.TTL)
+    previews.verify(scope, parent, binding, request.geometry_id)
+    if isinstance(request, GeometrySVG):
+        if request.axis >= len(analysis["axes"]):
+            raise frame_geometry.InvalidMetric("请选择本次核对的横轴。")
+        return Response(
+            frame_geometry_export.svg(data, analysis, request.axis),
+            media_type="image/svg+xml",
+            headers={"Content-Disposition": 'attachment; filename="MolWeave-frame-geometry.svg"'},
+        )
+    files, metadata = frame_geometry_export.archive(data, analysis)
+    return _zip(files, scope, "geometry", **metadata)
 
 
 def register(app, route, store, jobs, previews):
@@ -529,15 +578,19 @@ def register(app, route, store, jobs, previews):
         try:
             with ExitStack() as locks:
                 parent = locks.enter_context(jobs.writing(pid))
-                data = _data(store, parent, request, locks, jobs)
+                data, views = _data(store, parent, request, locks, jobs)
                 if not isinstance(request, Compare):
                     return data
                 receipt = {"selections": [s.model_dump() for s in request.selections], "data": data}
                 if isinstance(request, Download):
                     previews.verify(_SCOPE, parent, receipt, request.preview_id)
+                    if isinstance(request, Geometry):
+                        return _geometry(request, parent, data, views, previews)
                     return _archive(data)
                 key = previews.issue(_SCOPE, parent, receipt)["preview_id"]
                 return dict(data, preview_id=key, expires_in=previews.TTL)
+        except frame_geometry.InvalidMetric:
+            raise
         except _ERRORS:
             raise Conflict(_BROKEN) from None
 
@@ -545,7 +598,9 @@ def register(app, route, store, jobs, previews):
         try:
             q = model.model_validate(decode((await request.body()).decode("utf-8")))
         except (ValueError, TypeError, RecursionError, OverflowError):
-            raise ValueError(INVALID) from None
+            raise ValueError(
+                frame_geometry.INVALID if issubclass(model, Geometry) else INVALID
+            ) from None
         return await run_in_threadpool(respond, pid, q)
 
     @app.post(route + ACTIONS[0])
@@ -559,3 +614,15 @@ def register(app, route, store, jobs, previews):
     @app.post(route + ACTIONS[2])
     async def download(pid: str, request: Request):
         return await read(pid, request, Download)
+
+    @app.post(route + ACTIONS[3])
+    async def geometry(pid: str, request: Request):
+        return await read(pid, request, Geometry)
+
+    @app.post(route + ACTIONS[4])
+    async def geometry_download(pid: str, request: Request):
+        return await read(pid, request, GeometryDownload)
+
+    @app.post(route + ACTIONS[5])
+    async def geometry_svg(pid: str, request: Request):
+        return await read(pid, request, GeometrySVG)

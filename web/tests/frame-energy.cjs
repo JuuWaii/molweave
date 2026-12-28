@@ -35,6 +35,8 @@ function fixtures(source,group) {
   return {receipt,response}
 }
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,base,type,calculate,job,python,env,reopen})=>{
+  const geometry=env.MW_WEB_FRAME_GEOMETRY==='1'?require('./frame-geometry.cjs'):null
+  const helpers={page,el,click,go,wait,shot,resize,post,latest,writes,act,base,type,calculate,job,python,env,reopen}
   page.setDefaultTimeout(20000)
   const a=k=>act('energy'+k),s=k=>act('sdf'+k),f=k=>act('frame'+k)
   const open='.sdf-origin '+a('Open'),track='.trajectory-launch '+a('Open')
@@ -95,11 +97,14 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   for col in ('energy_eh','relative_kj_mol'):
    assert x['pbe0_'+col]=='' and float(x['xtb_'+col])==v['xtb'][col]
 `,await dl.path()],{env,input:JSON.stringify(view)})
+    if(geometry) await geometry.measured({...helpers,view,points,waitUI})
     console.log('PASS',type,'actual ethanol xTB projects, CSV JSON SHA256SUMS',reopen?'reopened without engine':'new results')
   }
   if(reopen) {
     await verify(reopen)
-    assert.deepEqual(writes.map(w=>w.path.split('/').at(-1)),['list','preview','download'])
+    const series=['geometry','geometry/svg','geometry/download']
+    assert.deepEqual(writes.map(w=>w.path.split(root)[1]),['list','preview','download',
+      ...(geometry?[...series,'geometry',...series,...series]:[])])
     return
   }
   await press(act('molfileOpen'))
@@ -289,6 +294,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.deepEqual(await parentJSON(),before)
   assert.deepEqual(downloads,[])
   console.log('PASS',type,'abort and late responses, double-submit, wrong trajectory, recover, no mutation or downloads')
+  if(geometry) {
+    await geometry.synthetic({...helpers,parent:p,receipt,response,waitUI,present,open,close,url,track,mapped})
+    assert.deepEqual(await parentJSON(),before)
+  }
   if(!calculate) return
   for(const tail of [list,preview,download]) await page.unroute(url+tail)
   await resize(1280)
@@ -309,7 +318,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const saved=await job(selected,'confirm')
     const point=saved.results.at(-1)
     assert.equal(point.engine,'xtb')
-    points.push({frame,position:view.origin.sdf.position,job:point.run_id,id:saved.id,energy:point.energy_eh})
+    points.push({frame,position:view.origin.sdf.position,job:point.run_id,id:saved.id,energy:point.energy_eh,...(geometry?{xyz:view.xyz}:{})})
   }
   const replay={pid:parent.id,points}
   await verify(replay)
