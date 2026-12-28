@@ -155,6 +155,26 @@ def _neutral(p, plan, files, result):
     return _run._open_result(sid, params, raw)
 
 
+def _align_xtb_rms(replay, saved):
+    """Allow one binary64 step in the derived RMS only, never in the gradient or energy."""
+    key = "rms_gradient_eh_bohr"
+    local, archived = replay[key], saved[key]
+    if local == archived:
+        return
+    # v**2 in the original RMS reduction uses platform libm. A last-bit
+    # difference can propagate through fsum and sqrt, even for identical forces.
+    _require(
+        _li_pbe0._number(archived)
+        and _li_pbe0._same(replay["values"][2]["value"], local)
+        and archived > 0
+        and local > 0
+        and math.nextafter(local, archived) == archived
+    )
+    # Align only the transient reconstruction. The final strict comparison
+    # requires both copies in the archive to match the same float exactly.
+    replay[key] = replay["values"][2]["value"] = archived
+
+
 def verify(p, plan, files, result):
     """Rebuild the non-fragment worker record. No executable or capability probe."""
     engine = result["engine"]
@@ -162,6 +182,7 @@ def verify(p, plan, files, result):
     payload, log = files[stem + "-job.json"], files[stem + ".out"]
     if engine == "xtb":
         expected = _xtb_point(p, plan, files)
+        _align_xtb_rms(expected, result)
     else:
         expected = _neutral(p, plan, files, result)
     expected.update(input_sha256=_sha(payload), job_label=stem, output_sha256=_sha(log))

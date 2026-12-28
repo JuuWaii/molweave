@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import math
 import os
 import sys
 from copy import deepcopy
@@ -14,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from molweave import compute, frame_energies, lithium, workflow
-from molweave.compute import _frame_point, _run
+from molweave.compute import _frame_point, _run, _xtb
 from molweave.consent import Previews
 from molweave.server import create_app
 from molweave.storage import Store, encode
@@ -91,7 +92,7 @@ def simulated(monkeypatch):
             "versions": v,
             "converged": True,
             "energy_eh": e,
-            "gradient_eh_bohr": [[0.0] * 3] * n,
+            "gradient_eh_bohr": settings.get("gradient", [[0.0] * 3] * n),
             "atomic_charges_e": [float(job["charge"])] + [0.0] * (n - 1),
             "orbital_occupations_e": [2.0] * occ + [0.0] * (job["spatial_orbitals"] - occ),
         }
@@ -370,6 +371,77 @@ def test_changes_to_parent_child_event_result_job_and_trace(service, tmp_path, s
                 reject(c, path + "download", body)
                 file.write_bytes(before)
     assert c.post(path + "download", json=body).status_code == 200
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_cross_platform_replay_bounds_only_derived_xtb_rms(
+    service, simulated, tmp_path, monkeypatch, legacy
+):
+    """Replay on a host with different final rounding, keeping the actual archive unchanged."""
+    c, _ = service
+    p = geometry_only(c, q=None)
+    source = p["results"][0]
+    # The squared norms for this synthetic, zero-sum gradient can differ under
+    # native pow(x, 2) vs x*x. Their RMS differs by one binary64 step on arm64 macOS.
+    a, b = 0.006430437925478167, 0.0073857157711651545
+    simulated["gradient"] = [[a, 0.0, 0.0], [0.0, b, 0.0], [-a, -b, 0.0]]
+    if legacy:
+        monkeypatch.setattr(workflow, "__version__", "0.44.0")
+    child = _run_job(c, _prepare(c, p, 2, source))
+    if legacy:
+        doc = tmp_path / child["id"] / "project.json"
+        old = json.loads(doc.read_bytes())
+        old["events"][-1].pop("point_binding")
+        doc.write_bytes(encode(old))
+    path, q, _ = _search(c, p, source)
+    original, body, _ = _download(c, path, q)
+    before = snapshot(tmp_path)
+    # Simulate libm rounding on the receiving machine only. The full check
+    # still goes through the original job, raw data, log, JSON and result hashes.
+    native = _xtb.result
+    key = "rms_gradient_eh_bohr"
+    point = child["results"][0]
+    rms = point[key]
+    assert rms > 0 and rms == point["values"][2]["value"]
+
+    def change(replace):
+        def replay(*args, **kwargs):
+            data = native(*args, **kwargs)
+            replace(data)
+            return data
+
+        monkeypatch.setattr(_xtb, "result", replay)
+
+    def both(value):
+        def alter(data):
+            data[key] = data["values"][2]["value"] = value
+
+        return alter
+
+    for direction in (math.inf, -math.inf):
+        adjacent = math.nextafter(rms, direction)
+        change(both(adjacent))
+        assert _download(c, path, q)[0] == original
+        assert c.post(path + "download", json=body).status_code == 200
+        change(both(math.nextafter(adjacent, direction)))
+        reject(c, path + "preview", q)
+        reject(c, path + "download", body)
+
+    def alter_gradient(data):
+        data["gradient_eh_bohr"][0][0] = math.nextafter(a, math.inf)
+
+    for edit in (
+        lambda data: data.update(rms_gradient_eh_bohr=math.nextafter(rms, math.inf)),
+        lambda data: data["values"][2].update(value=math.nextafter(rms, math.inf)),
+        lambda data: data.update(energy_eh=math.nextafter(point["energy_eh"], math.inf)),
+        lambda data: data.update(
+            max_force_eh_bohr=math.nextafter(point["max_force_eh_bohr"], math.inf)
+        ),
+        alter_gradient,
+    ):
+        change(edit)
+        reject(c, path + "preview", q)
+    assert before == snapshot(tmp_path)
 
 
 def test_legacy_does_not_rely_on_latest_event_or_just_file_hashes(
