@@ -1,3 +1,4 @@
+import { forceEntry } from './force-view.js'
 import { periodicEntry } from './periodic-neighbors.js'
 import { frameOriginPanel } from './frame-project.js'
 import { sdfBanner } from './sdf-origin.js'
@@ -115,7 +116,8 @@ function enginePanel(p,caps,engine) {
   const explanation=!plan.ready?'此路线仅供规划':!support?(drawing?'缺少可视化结构':'该方法不支持此引擎'):
     (!cap?.available?'本机不可用':'已配置')
   return `<div class="engine row between"><div><div class="row"><b>${esc(engineName(engine))}</b> ${chip(explanation,ok?'':'neutral')}</div>
-    <small>${esc(cap?.detail||'未收到能力信息')}</small></div>
+    <small>${esc(cap?.detail||'未收到能力信息')}</small>
+    ${ok&&['xtb','cp2k'].includes(engine)?'<small>本机单点成功后，可在「结果图谱」的对应记录查看受力方向。</small>':''}</div>
     ${btn('run',drawing?'渲染输入几何':'运行','play','outline',`data-engine="${engine}" ${ok?'':'disabled'}`)}</div>`
 }
 export function runView({project:p,boot,job,advice}) {
@@ -259,6 +261,7 @@ export function resultView({project:p,figure,resultAdvice}) {
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
     ${(r.plan_id===liCpId||r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${forceEntry(p,r,p.results.length-i-1)}
     ${geometryEntry(p,r,p.results.length-i-1,figure)}
     ${liCpReport(p,r,download)}
     ${differenceEntry(p,r,p.results.length-i-1)}

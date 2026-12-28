@@ -774,6 +774,14 @@ def record_results(p, plan, bundle, results, run_id, source):
             run_id=run_id,
         )
     origin = {}
+    if source in {"xtb", "cp2k"}:
+        from .force_records import binding
+
+        origin["force_bindings"] = {
+            r["system_id"]: binding(p, plan, r)
+            for r in results
+            if r["status"] == "success" and r.get("force_vectors_au")
+        }
     if source == "trajectory":
         from .trajectory_source import binding
 

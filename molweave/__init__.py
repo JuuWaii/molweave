@@ -1,6 +1,6 @@
 """MolWeave • 机理谱"""
 
-__version__ = "0.48.0"
+__version__ = "0.49.0"
 
 
 def schema_versions(first_minor: int) -> tuple[str, ...]:

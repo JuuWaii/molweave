@@ -122,6 +122,7 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 - 0.46 起核对实包 `search-source.js` 和同一页的查文等待预算，拒绝多源延长和未授权请求。Linux x64 的 `MW_WEB_SOURCE_RECOVERY=1` 门禁用合成响应检查按原入口补查、重新确认、历史和原有选集，不连接公开索引。
 
 - 0.48 起检查实包 `periodic-neighbors.js`、`periodic-map.js` 和只读复核、枚举及归档模块。内置晶体硅 PBE 和 PBE-D3 均无须 CP2K。检查半径 2.3、2.5、4 Å 下 0、4、16 个镜像，核对晶胞、静态 SVG、局域 XYZ、校验清单及过期预览。Linux x64 实包浏览器增加 `MW_WEB_PERIODIC_NEIGHBORS=1` 门禁。
+- 0.49 起核对 `force-view.js` 与 `force-map.js`。启用 xTB 的原生验收用聚醚锂单点核对 24 个坐标、72 个力分量的负梯度符号与受力包，撤去引擎并重启后复核同一条结果。Linux x64 浏览器另跑 `MW_WEB_FORCE_VIEW=1`。CP2K 的离线模拟测试不代表实机执行。
 
 - 0.47 起核对实包 `frame-geometry.js`、几何读数与导出模块。水二聚体移除 xTB 重启后，用已核单点量 O1–O4 距离，核对原帧 2、4 的 2.98 和 3.22 Å、含等号的近邻统计与成员变化、SVG 及全轴 ZIP。Linux x64 实包浏览器增加 `MW_WEB_FRAME_GEOMETRY=1`，原有门禁照常执行。
 

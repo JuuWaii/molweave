@@ -480,6 +480,44 @@ def check_xtb_inputs(client, run):
     return selected
 
 
+def check_force_map(client, project):
+    """Recover the original real point even if newer batches or relaxations exist."""
+    base = "/api/projects/" + project["id"]
+    point = next(r for r in project["results"] if r["source"] == "xtb")
+    args = {
+        k: point[k]
+        for k in ("plan_id", "engine", "system_id", "run_id", "input_sha256", "output_sha256")
+    }
+    args["updated_at"] = project["updated_at"]
+    view = client.request(base + "/forces/preview", args)
+    key = view.pop("preview_id")
+    assert view.pop("expires_in") > 0
+    assert view["source"]["run_id"] == args["run_id"] and not view["periodic"]
+    assert view["energy_eh"] == point["energy_eh"] and len(view["atoms"]) == 24
+    for i, (a, g, site) in enumerate(
+        zip(view["atoms"], point["gradient_eh_bohr"], project["structures"][0]["atoms"], strict=True), 1
+    ):
+        assert (a["index"], a["element"], a["xyz"]) == (i, site["element"], [site[j] for j in "xyz"])
+        assert a["force"] == [-x for x in g]
+        assert math.isclose(a["norm"], math.hypot(*g), rel_tol=1e-14)
+    assert view["max_atoms"] == [point["max_force_atom"]]
+    payload = client.request(
+        base + "/forces/download", dict(args, preview_id=key), filename="MolWeave-forces.zip"
+    )
+    with ZipFile(io.BytesIO(payload)) as archive:
+        assert archive.testzip() is None and json.loads(archive.read("forces.json")) == view
+        assert len(archive.read("forces.csv").splitlines()) == 25
+        assert len(archive.read("structure.xyz").splitlines()) == 26
+        assert b"data-arrow=" in archive.read("forces.svg")
+        assert json.loads(archive.read("manifest.json"))["kind"] == "atomic-forces"
+        for line in archive.read("SHA256SUMS").decode().splitlines():
+            checksum, name = line.split("  ")
+            assert hashlib.sha256(archive.read(name)).hexdigest() == checksum
+    assert client.request(base) == project
+    print("GFN2-xTB force replay, 24 positions, 72 signs and offline package verified")
+    return view
+
+
 def exercise(root, version, xtb_python):
     if xtb_python and version == "0.1.0":
         raise ValueError("GFN2-xTB requires a v0.2.0 or newer build")
@@ -525,6 +563,8 @@ def exercise(root, version, xtb_python):
         check_export(second, restored)
         if version != "0.1.0":
             glyme = check_xtb_inputs(second, xtb_python is not None)
+        if series >= (0, 49) and xtb_python:
+            original_forces = check_force_map(second, glyme)
         if batch:
             check_preview(second, "/api/projects/" + restored["id"], PLAN)
             completed = batch.exercise(second, restored, wait_job)
@@ -670,6 +710,10 @@ def exercise(root, version, xtb_python):
             for asset in ("periodic-neighbors.js", "periodic-map.js"):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 49):
+            for asset in ("force-view.js", "force-map.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -678,6 +722,8 @@ def exercise(root, version, xtb_python):
             assert not third.state["capabilities"]["xtb"]["available"]
             restored = third.request("/api/projects/" + glyme["id"])
             assert restored == glyme
+            if series >= (0, 49) and xtb_python:
+                assert check_force_map(third, restored) == original_forces
             if relax:
                 curation.restored(third, reading, archive_for)
             if series >= (0, 42):

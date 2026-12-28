@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 from hashlib import sha256
 from typing import Annotated
@@ -16,6 +14,7 @@ from . import periodic_export, periodic_images
 from .assistant._protocol import decode
 from .models import Payload
 from .storage import Conflict, Missing, encode
+from .structure_evidence import verify_files
 from .visual import formats
 
 ACTIONS = ("/periodic-neighbors/preview", "/periodic-neighbors/download")
@@ -46,38 +45,6 @@ class Download(Query):
 def _require(ok):
     if not ok:
         raise Conflict(_SOURCE)
-
-
-def _verify_files(store, project, st, original, xyz):
-    """No archive, attachment or file name is supplied by the caller."""
-    sid = st["id"]
-    base = f"structures/{sid}/{sid}"
-    table = io.StringIO(newline="")
-    writer = csv.writer(table)
-    writer.writerow(["index", "element", "x_A", "y_A", "z_A", "pdb_serial"])
-    for i, atom in enumerate(st["atoms"], 1):
-        writer.writerow([i, atom["element"], atom["x"], atom["y"], atom["z"], ""])
-    files = []
-    for suffix, expected in (
-        ("-original." + st["format"], original),
-        (".xyz", xyz),
-        ("-atoms.csv", table.getvalue().encode()),
-    ):
-        (f,) = (entry for entry in project["files"] if entry["path"] == base + suffix)
-        _require(
-            f["scope"] == "structure"
-            and f["system_id"] == sid
-            and f["kind"] == suffix.rsplit(".", 1)[1]
-            and re.fullmatch("[0-9a-f]{32}", f["id"])
-            and f.get("run_id") is None
-            and f["size"] == len(expected)
-            and f["sha256"] == sha256(expected).hexdigest()
-        )
-        # Store.file checks regular files, containment, byte count and SHA-256.
-        store.file(project, f)
-        files.append((f["bundle"], f["id"], f["sha256"]))
-    _require(len({row[0] for row in files}) == 1 and len({row[1] for row in files}) == len(files))
-    return files
 
 
 def _inspect(store, project, q):
@@ -118,7 +85,7 @@ def _inspect(store, project, q):
         and st["xyz"] == xyz
         and all(flag is True for flag in st["pbc"])
     )
-    files = _verify_files(store, project, st, original.encode(), xyz.encode("ascii"))
+    files = verify_files(store, project, st, original.encode(), xyz.encode("ascii"))
     source = {
         "system_id": sid,
         "format": fmt,

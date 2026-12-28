@@ -252,11 +252,11 @@ def _list(store, parent, common, group, source):
     }
 
 
-def _checked_file(store, p, f, *, rid=None):
+def _checked_file(store, p, f, *, rid=None, sid="s1"):
     _require(
         f["scope"] == ("result" if rid else "plan")
         and f.get("run_id") == rid
-        and f["system_id"] == "s1"
+        and f["system_id"] == sid
         and re.fullmatch("[a-f0-9]{32}", f["id"])
         and f["url"] == f"/api/projects/{p['id']}/files/{f['id']}"
         and type(f["size"]) is int

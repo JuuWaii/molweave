@@ -109,7 +109,7 @@ def kpoint_inputs(project: dict, plan: dict) -> dict[str, bytes]:
     return recipe(project, plan)[0]
 
 
-def check_sampling(lines, payload, sample):
+def check_sampling(lines, payload, sample, *, max_points=512):
     """Check the printed grid, including multiplicities of every k ↔ −k pair."""
     from molweave.chemistry.periodic import VALENCE
 
@@ -123,7 +123,7 @@ def check_sampling(lines, payload, sample):
     if (
         len(mesh) != 3
         or not all(type(n) is int and n > 0 for n in mesh)
-        or not 1 <= math.prod(mesh) == nominal <= 512
+        or not 1 <= math.prod(mesh) == nominal <= max_points
     ):
         raise ValueError
     for raw in lines:
@@ -138,7 +138,7 @@ def check_sampling(lines, payload, sample):
         if line.startswith(("BRILLOUIN| List of Kpoints", "List of Kpoints")):
             # The count is the last field. CP2K can print a unit label before it.
             count = line.rsplit(" ", 1)[-1]
-            if declared is not None or table or not re.fullmatch(r"[1-9][0-9]{0,2}", count):
+            if declared is not None or table or not re.fullmatch(r"[1-9][0-9]{0,3}", count):
                 raise ValueError
             declared = int(count)
             if not (nominal + 1) // 2 <= declared <= nominal:
