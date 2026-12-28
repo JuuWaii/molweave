@@ -48,6 +48,8 @@ def exercise(client):
             snapshots.append(_sampling(client, path, plan, args, project))
         if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 36):
             snapshots.append(_volume(client, path, plan, args, project, raw))
+        if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 48):
+            snapshots.append(_neighbors(client, path, project, args["preview_id"]))
     print("Independent CP2K PBE and PBE-D3 grid inputs and checksums OK (no engine)")
     return snapshots
 
@@ -120,8 +122,49 @@ def _volume(client, path, plan, grid_args, project, grid_archive):
     return root, args, raw
 
 
+def _neighbors(client, path, project, grid_ticket=None):
+    """Read the actual installed cell, independently of an engine or grid run."""
+    root = path + "/periodic-neighbors/"
+    query = {
+        "system_id": "s1",
+        "updated_at": project["updated_at"],
+        "plan_id": project["selected_plan_id"],
+        "center": 1,
+        "element": "Si",
+        "cutoffs": [2.3, 2.5, 4],
+    }
+    result = client.request(root + "preview", query)
+    assert [s["count"] for s in result["shells"]] == [0, 4, 16]
+    assert result["shells"][1]["shifted_count"] == 3
+    if grid_ticket:
+        client.request(root + "download", dict(query, preview_id=grid_ticket), expected=409)
+    args = dict(query, preview_id=result.pop("preview_id"))
+    assert result.pop("expires_in") == 600
+    client.request(root + "download", dict(args, center=2), expected=409)
+    raw = client.request(root + "download", args, filename="MolWeave-periodic-neighbors.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert json.loads(z.read("neighbors.json")) == result
+        assert sha256(z.read("cell.xyz")).hexdigest() == result["source"]["structure_sha256"]
+        assert z.read("shell-1.xyz").splitlines()[0] == b"1"
+        assert z.read("shell-3.xyz").splitlines()[0] == b"17"
+        assert b"<svg" in z.read("shell-2.svg")
+        assert len(z.read("images.csv").splitlines()) == 17
+        assert sorted(z.namelist()) == json.loads(z.read("manifest.json"))["files"]
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ", 1)
+            assert sha256(z.read(name)).hexdigest() == digest
+    assert client.request(path) == project
+    print("Silicon periodic images, raw cell, checksums and ticket boundaries OK")
+    return root, args, result
+
+
 def restored(client, snapshots):
     for root, args, raw in snapshots:
+        if root.endswith("/periodic-neighbors/"):
+            client.request(root + "download", args, expected=409)
+            path = root.removesuffix("/periodic-neighbors/")
+            assert _neighbors(client, path, client.request(path))[2] == raw
+            continue
         client.request(root + "inputs", args, expected=409)
         preview = client.request(root + "preview", {"plan_id": args["plan_id"]})
         fresh = dict(args, preview_id=preview["preview_id"])

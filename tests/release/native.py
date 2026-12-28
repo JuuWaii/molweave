@@ -666,6 +666,10 @@ def exercise(root, version, xtb_python):
         if series >= (0, 47):
             script = (root / "MolWeave" / "web" / "assets" / "frame-geometry.js").read_bytes()
             assert script and second.request("/assets/frame-geometry.js") == script
+        if series >= (0, 48):
+            for asset in ("periodic-neighbors.js", "periodic-map.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

@@ -8,7 +8,6 @@ import re
 from contextlib import ExitStack
 from datetime import datetime
 from hashlib import sha256
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import Request, Response
 from pydantic import Field, model_validator
@@ -24,9 +23,9 @@ from . import (
     schema_versions,
 )
 from .assistant._protocol import decode
-from .attribution import ATTRIBUTION, notices, software_files
 from .compute import _frame_point
 from .models import Payload
+from .review_archive import review_zip
 from .sdf_group import fingerprint
 from .storage import Conflict, Missing, encode
 
@@ -528,26 +527,8 @@ def _archive(data):
 
 
 def _zip(files, kind, suffix, **extra):
-    files.update(notices())
-    files.update({f"software/{k}": v for k, v in software_files().items()})
-    files["manifest.json"] = encode(
-        {
-            "kind": kind,
-            "version": __version__,
-            "software": ATTRIBUTION,
-            **extra,
-            "files": sorted([*files, "manifest.json", "SHA256SUMS"]),
-        }
-    )
-    files["SHA256SUMS"] = "".join(
-        f"{sha256(v).hexdigest()}  {k}\n" for k, v in sorted(files.items())
-    ).encode()
-    out = io.BytesIO()
-    with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
-        for k, v in files.items():
-            z.writestr(k, v)
     return Response(
-        out.getvalue(),
+        review_zip(files, kind, **extra),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="MolWeave-frame-{suffix}.zip"'},
     )

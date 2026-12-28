@@ -1,3 +1,4 @@
+import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
 import { molfileController, molfileKind } from './molfile.js'
@@ -72,6 +73,7 @@ const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,bus
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
+const periodicUI=periodicController({state,api,endpoint,dialog,downloadPath})
 const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:frameUI.actions.frameOpen,downloadPath})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
@@ -164,9 +166,10 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  periodicUI.destroy()
   energyUI.destroy()
   frameUI.destroy()
   molfileUI.destroy()
@@ -667,6 +670,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)

@@ -42,6 +42,7 @@ from . import (
     lithium,
     molfile_import,
     neighbors,
+    periodic_neighbors,
     questions,
     reading,
     records,
@@ -247,6 +248,7 @@ def guard(req, token):
                 *geometry.ACTIONS,
                 *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
+                *periodic_neighbors.ACTIONS,
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
                 *torsion.ACTIONS,
@@ -260,6 +262,7 @@ def guard(req, token):
                     geometry,
                     frame_energies,
                     frame_project,
+                    periodic_neighbors,
                     questions,
                     reading,
                     conformer_pbe0,
@@ -474,6 +477,7 @@ def create_app(home=None):
     geometry.register(app, route, store, jobs, previews)
     frame_energies.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
+    periodic_neighbors.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)

@@ -186,6 +186,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_FRAME_PROJECT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FRAME_ENERGY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FRAME_GEOMETRY": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_PERIODIC_NEIGHBORS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_TORSION": "1", "MW_WEB_TORSION_POINT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_STORED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_READING": "1"}),

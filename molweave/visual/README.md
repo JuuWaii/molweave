@@ -40,7 +40,8 @@ HOMO 默认 ±0.04 bohr^(-3/2)，密度默认 0.004 e/bohr³。若最大绝对�
 
 - 单帧、400 万字符、最多 2 万原子。SMILES 仅限可嵌入的普通元素、加氢后最多 160 原子。ETKDGv3 种子 1729，参数齐全时 UFF 松弛。O.O 为两组 OHH 手工初猜。多组分、配位及未覆盖元素请提供明确几何。初猜均未作量化优化。
 - 80 个原子以内输出全部原子对，以上仅列候选连接。超过 400 原子不穷举角度或氢键候选，角度表最多 5000 项。超过 5000 原子以全部原子位置和晶胞概览。几何连线来自输入拓扑或距离启发式，不能确定化学键级。PDB 仅单模型定宽坐标，需先消解替代位置，不补氢或生物装配。
-- POSCAR 支持 VASP 5+、Direct/Cartesian、选择动力学和比例，保留原件中的约束，不读速度。CIF 限单块、显式 P1、单行数据、完整占位分数坐标。其他空间群须先展开。cell 是 Å 行向量，pbc 逐轴保存。仅具备三轴周期且没有待展开对称操作时设置 periodic=true，以匹配当前 CP2K 三维模板。部分周期及非明确 P1 的 CRYST1 保留晶胞预览，仅供规划。连接和测量不含跨胞镜像。
+- POSCAR 支持 VASP 5+、Direct/Cartesian、选择动力学和比例，保留原件中的约束，不读速度。CIF 限单块、显式 P1、单行数据、完整占位分数坐标。其他空间群须先展开。cell 是 Å 行向量，pbc 逐轴保存。仅具备三轴周期且没有待展开对称操作时设置 periodic=true，以匹配当前 CP2K 三维模板。部分周期及非明确 P1 的 CRYST1 保留晶胞预览，仅供规划。输入结构图中的连接和常规测量不含跨胞镜像。
+- “周期近邻”单独核对三维 POSCAR、显式 P1 CIF 和全周期扩展 XYZ 的输入晶胞。它按原编号、晶格平移和距离列出镜像，不能将镜像数量当作成键判断。详见[晶体的周期近邻](../../README.md#晶体的周期近邻)。
 - 核对格式可参考 [RDKit](https://www.rdkit.org/docs/GettingStartedInPython.html)、[POSCAR](https://vasp.at/wiki/POSCAR)、[wwPDB](https://files.wwpdb.org/pub/pdb/doc/format_descriptions/Format_v33_A4.pdf)、[扩展 XYZ](https://docs.ase-lib.org/howtos_generated/howto_io/howto_opls.html)、[VMD](https://www.ks.uiuc.edu/Research/vmd/current/ug/node140.html) 和 [CUBE 格式说明](https://h5cube-spec.readthedocs.io/en/latest/cubeformat.html)。
 
 ## 验证

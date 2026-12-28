@@ -129,7 +129,7 @@ test('large XYZ remains complete without drawing, frame and atom caps are indepe
 })
 
 test('source version, complete fragments, roles and exponent range are rechecked',async()=>{
-  for(const [version,valid] of [['0.8.1',true],['0.10.0',true],['0.43.0',true],['0.44.0',true],['0.45.0',true],['0.46.0',true],['0.47.0',true],['0.1.2',false],['0.99.0',false]]) {
+  for(const [version,valid] of [['0.8.1',true],['0.10.0',true],['0.43.0',true],['0.44.0',true],['0.45.0',true],['0.46.0',true],['0.47.0',true],['0.48.0',true],['0.1.2',false],['0.99.0',false]]) {
     const source=frameSource({...p,version},0)
     assert.equal(Boolean(await checkFrame(source,request,{...preview,origin:{...origin,source_version:version}})),valid)
   }

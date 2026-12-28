@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from hashlib import sha256
 from html import escape
 
 from . import __version__, attribution
-from .assistant._protocol import decode
+from .review_archive import build_commit as _commit
 from .storage import encode
 
 _METHODS = ("xtb", "pbe0")
@@ -18,25 +17,6 @@ _INK = "#142f42"
 _MUTED = "#426077"
 _WIDTH = 1120
 _LEFT, _RIGHT, _TOP, _BOTTOM = 112, 1050, 158, 492
-
-
-def _commit():
-    # A distribution supplies this identifier. A working copy need not have
-    # Git installed, and we never launch a command or read a user's repository.
-    path = attribution.ROOT / "BUILD.json"
-    try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 64 * 1024:
-            return None
-        build = decode(path.read_text(encoding="utf-8"))
-        if (
-            build["version"] == __version__
-            and build["source"] == attribution.SOURCE
-            and re.fullmatch("[0-9a-f]{40}", build["commit"])
-        ):
-            return build["commit"]
-    except (KeyError, TypeError, ValueError, RecursionError, OSError):
-        pass
-    return None
 
 
 def _csv(columns, rows):
