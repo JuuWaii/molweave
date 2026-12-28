@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from copy import deepcopy
@@ -115,6 +116,62 @@ def source_snapshot(ref):
     if ref.get("csl_authors"):
         snapshot["csl_authors"] = deepcopy(ref["csl_authors"])
     return snapshot
+
+
+def source_fingerprint(source):
+    """Locate the same DOI-less keyword snapshot, never resolve an identity across searches."""
+    fields = (
+        "source",
+        "source_id",
+        "mode",
+        "date",
+        "title",
+        "journal",
+        "authors",
+        "issns",
+        "volume",
+        "issue",
+        "pages",
+        "article_number",
+        "document_type",
+        "metadata_incomplete",
+    )
+    values = [source.get(key) for key in fields]
+    return sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def _return_text(text):
+    # Do not duplicate addresses, apparent credentials or hidden controls in the replay file.
+    if (
+        not isinstance(text, str)
+        or len(text) > 600
+        or re.search(
+            r"(?i)(?:https?|file)://|\b(?:authorization|api[_-]?key|access_token)\s*[:=]|\bbearer\s+\S+",
+            text,
+        )
+        or any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} for c in text)
+    ):
+        return ""
+    return text
+
+
+def return_snapshot(ref, conflicts):
+    """Record one retained occurrence before grouping by DOI or joining the local catalog."""
+    source = ref["source_records"][0]
+    doi = source["doi"]
+    title, journal = _return_text(source["title"]), _return_text(source["journal"])
+    return {
+        "source": source["source"],
+        "position": source["position"] or None,
+        "doi": doi,
+        "title": title,
+        "journal": journal,
+        "date": source["date"],
+        "partial_date": bool(source.get("date_match", {}).get("partial")),
+        "metadata_incomplete": bool(source["metadata_incomplete"] or not title or not journal),
+        "metadata_conflict": doi in conflicts,
+        **({} if doi else {"source_sha256": source_fingerprint(source)}),
+    }
 
 
 def _differences(records):

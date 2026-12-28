@@ -369,6 +369,7 @@ def sign(data):
         "0.47.0",
         "0.48.0",
         "0.49.0",
+        "0.50.0",
     ],
 )
 def test_old_report_keeps_original_version_checksum_and_selection(service, wire, version):

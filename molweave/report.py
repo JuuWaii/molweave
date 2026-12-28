@@ -30,6 +30,7 @@ from . import (
     records,
     relaxation,
     sdf_origin,
+    search_returns,
     solvation,
     torsion_followup,
     torsion_records,
@@ -364,6 +365,8 @@ def history_item(hit):
         counts = f"接纳 {hit['returned']} 条 · 跳过 {hit['skipped']} 条 · {counts}"
     if hit.get("kind") == "online" and hit.get("providers") and "returned" in hit:
         counts = f"返回 {hit['returned']} 条 · {counts}"
+        if "return_id" in hit:
+            counts += f" · 各来源共保留 {hit['return_occurrences']} 个位置 · 按 DOI 对照 {hit['return_count']} 行"
         counts += " · " + " · ".join(_topic_result(row) for row in hit["providers"])
         if not hit["added"]:
             counts += (
@@ -1281,6 +1284,13 @@ def documents(
             "small",
         )
         doc.links([("metadata/searches.json", "检索记录与参数")])
+        if any("return_id" in hit for hit in history):
+            doc.line(
+                "按检索记录序号查当次保留的题名、来源位置与题名命中词。相同 DOI 可重复出现，无 DOI 逐条计，"
+                "不按相似题名判为同一篇。题名命中不能证明原文采用该方法。旧记录无逐次清单时不推测。",
+                "small",
+            )
+            doc.links([(search_returns.FILE, "各次主题检索返回清单（JSON）")])
     if p["candidate_count"]:
         doc.line("待核实候选", "h3")
         doc.line(
@@ -1383,6 +1393,7 @@ def make_archive(store, p):
     files = {
         **notices(),
         **software,
+        **search_returns.archive(p),
         "metadata/project.json": encode(data),
         "metadata/evidence.json": encode(refs),
     }

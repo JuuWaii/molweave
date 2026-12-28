@@ -101,7 +101,14 @@ def public_project(p):
         **{
             k: v
             for k, v in p.items()
-            if k not in {"rankings", "review_originals", "saved_bibliographies", *BATCH_INDEXES}
+            if k
+            not in {
+                "rankings",
+                "review_originals",
+                "saved_bibliographies",
+                "search_returns",
+                *BATCH_INDEXES,
+            }
         },
         **{k: [_grid_index(row) for row in p[k]] for k in BATCH_INDEXES if p.get(k)},
         "literature": reference_view(p),

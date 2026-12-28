@@ -27,6 +27,7 @@ from .records import (
     ordinary_only,
     partial_date_note,
     reference_key,
+    return_snapshot,
     source_snapshot,
 )
 
@@ -711,11 +712,15 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
             _describe(ref, preview, searched_at)
             count += 1
         refs[reference_key(ref)] = ref
+    # The merged reference may be a different version (including a built-in one).
+    # Keep the actual source positions and titles even when the project gained no new row.
+    conflicts = {r["doi"] for r in combined if r.get("doi") and r.get("metadata_conflict")}
     return {
         **preview,
         "searched_at": searched_at,
         "providers": providers,
         "returned": count,
+        "return_items": [return_snapshot(r, conflicts) for r in rows_online],
         "warnings": warnings[:],
     }
 

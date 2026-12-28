@@ -251,6 +251,7 @@ def select(store, p, request, *, previews=None):
     p.pop("grid_runs", None)
     p.pop("kpoint_runs", None)
     p.pop("volume_runs", None)
+    p.pop("search_returns", None)
     # Manually curated copies can be costly to recreate. Keep each set local to
     # its original plan and clear the export selection whenever plans change.
     if p.get("curated"):
@@ -515,6 +516,8 @@ def lookup_dois(store, p, request, previews):
 
 def select_bibliography(store, p, request):
     plan = same_plan(p, request)
+    if request.updated_at is not None and request.updated_at != p["updated_at"]:
+        raise Conflict("项目已变更，未覆盖普通书目。请保留所需草稿，刷新后重新核对选集。")
     p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
     p["selected_bibliography_ids"] = request.ids
     rows = records.selected_bibliography(p)

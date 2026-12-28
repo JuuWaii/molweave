@@ -139,9 +139,22 @@ def test_mixed_lookup_shares_access_only_with_openalex_and_never_persists_it(
     (found,) = [r for r in result["literature"] if r.get("doi") == DOI]
     assert set(found["sources"]) == {"openalex", "cnjournals"} and not found["verified"]
     assert_private(result)
+    reply = desk.send(
+        ROUTE + "/returns",
+        dict(
+            desk.plan,
+            updated_at=result["updated_at"],
+            return_ids=[result["search_history"][-1]["return_id"]],
+        ),
+    )
+    assert_private(reply)
+    assert len(reply["rows"]) == 1
+    assert [o["source"] for o in reply["rows"][0]["a"]] == ["cnjournals", "openalex"]
+    assert len(wire.calls) == 3
     desk.send("/bibliography", {**desk.plan, "ids": [found["id"]]})
     assert_private(desk.send("/assistant/preview", desk.plan))
     exported = desk.archive()
+    assert "literature/search-returns.json" in exported
     assert DOI.encode() in exported["bibliography/bibliography.enw"]
     for data in exported.values():
         assert_private(data)
@@ -244,6 +257,16 @@ def test_denied_upstream_never_retries_or_loses_other_sources(service, wire, sta
     result = desk.send(ROUTE, dict(body, openalex_api_key=TEST_KEY))
     assert_private(result)
     first, crossref, skipped = result["search_history"][-1]["providers"]
+    reply = desk.send(
+        ROUTE + "/returns",
+        dict(
+            desk.plan,
+            updated_at=result["updated_at"],
+            return_ids=[result["search_history"][-1]["return_id"]],
+        ),
+    )
+    assert_private(reply)
+    assert reply["rows"] == [] and "未发送" in str(reply["warnings"])
     assert [h for h, _, _ in wire.calls].count(API) == 1
     assert len(wire.calls) == 2 and crossref["source"] == "crossref" and skipped["status"] == "skipped"
     if status == 429:

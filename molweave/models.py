@@ -98,6 +98,20 @@ TopicSource = Literal[
 ]
 
 
+class SearchReturns(PlanChoice):
+    updated_at: str = Field(min_length=1, max_length=64)
+    return_ids: list[Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]] = Field(
+        min_length=1, max_length=2
+    )
+
+    @field_validator("return_ids")
+    @classmethod
+    def different(cls, value):
+        if len(value) != len(set(value)):
+            raise ValueError("请选择两次不同的主题查询")
+        return value
+
+
 class RestoreSearch(PlanChoice):
     updated_at: str = Field(min_length=1, max_length=64)
     index: int = Field(ge=0)
@@ -187,6 +201,7 @@ class ImportBibliography(ImportPreview):
 
 class BibliographyChoice(PlanChoice):
     ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(max_length=5000)
+    updated_at: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("ids")
     @classmethod

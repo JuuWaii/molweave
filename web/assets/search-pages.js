@@ -69,6 +69,30 @@ export function historyActions(i,settings,latest=false) {
   </div>`
 }
 export function pageStats(row) {
-  const returned=Number.isInteger(row.returned)?`返回 ${row.returned} 条 · `:''
+  const returned=row.return_id&&Number.isInteger(row.return_occurrences)?`保留 ${row.return_occurrences} 条 · `:Number.isInteger(row.returned)?`返回 ${row.returned} 条 · `:''
   return `${row.journal_issn?'ISSN '+esc(row.journal_issn)+' · ':''}${row.openalex_journals_only===true?'OpenAlex 期刊论文与综述 · ':''}检索第 ${esc(row.page??1)} 页 · ${returned}新增 ${esc(row.added??'—')} 篇`
+}
+
+export function resultHistory(p,providers) {
+  const ids=new Set(),repeated=new Set(),list=[]
+  for(const [index,r] of (p.search_history||[]).entries()) {
+    if(typeof r?.return_id!=='string'||!/^[0-9a-f]{32}$/.test(r.return_id)) continue
+    if(ids.has(r.return_id)) repeated.add(r.return_id)
+    ids.add(r.return_id)
+    if(!p.selected_plan_id||r.plan_id!==p.selected_plan_id||r.kind!=='online'||
+      !Number.isSafeInteger(r.return_count)||r.return_count<0||!Number.isSafeInteger(r.return_occurrences)||r.return_count>r.return_occurrences||
+      !Array.isArray(r.terms)||!r.terms.length||r.terms.some(t=>typeof t!=='string')||!Array.isArray(r.sources)||!r.sources.length||
+      !r.sources.every(s=>Object.hasOwn(providers,s))) continue
+    list.push({index,row:r})
+  }
+  return list.filter(x=>!repeated.has(x.row.return_id)).reverse()
+}
+
+export function returnControls(list,last) {
+  if(!list.length) return ''
+  const top=list[0],attrs=`data-i="${top.index}" aria-haspopup="dialog"`
+  return `<div class="row wrap sr-launch">
+    ${btn('returnsOpen',top.row===last?'本次返回':'最近主题检索返回','book','outline',attrs)}
+    ${list.length>1?btn('returnsCompare','两次对照','swap','outline',attrs):'<small>再检索一次后，可对照两次返回。</small>'}
+  </div>`
 }

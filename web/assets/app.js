@@ -6,6 +6,7 @@ import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
+import { returnsController } from './search-returns.js'
 import { readingController } from './reading.js'
 import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
@@ -87,6 +88,18 @@ const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pic
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
+const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.reuseReturns,
+  correct:booksUI.actions.bookCorrect,review(ids) {
+    const s=state.search
+    for(const id of ids) s.library.ids.add(id)
+    if(s.view!=='library') Object.assign(s,{view:'library',page:0,source:''})
+    state.archive=null
+    render(true)
+    const button=$('[data-act=saveLibrary]')
+    button?.focus({preventScroll:true})
+    button?.scrollIntoView({block:'center'})
+    toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
+  }})
 const readingUI=readingController({state,api,endpoint,dialog})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
@@ -169,7 +182,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -183,6 +196,7 @@ function closeModal() {
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  returnsUI.destroy()
   readingUI.destroy()
   citingUI.destroy()
   traceUI.destroy()
@@ -242,7 +256,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -682,6 +696,7 @@ async function act(button) {
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
   if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
@@ -921,7 +936,13 @@ async function act(button) {
     }
     case 'saveLibrary': return busy('正在保存一般文库选择…',async()=>{
       const ids=libraryIds(p,s.library)
-      const updated=await api(endpoint('/bibliography'),{plan_id:p.selected_plan_id,ids})
+      const updated=await api(endpoint('/bibliography'),{plan_id:p.selected_plan_id,updated_at:p.updated_at,ids})
+        .catch(e=>{
+          if(e.httpStatus===409) throw Error('项目可能已变更，未保存。勾选仍在当前页，请先记下所选题录，再重新打开项目核对。')
+          throw e
+        })
+      if(state.project!==p||updated.id!==p.id||updated.selected_plan_id!==p.selected_plan_id)
+        throw Error('书目与当前项目或方案不符，请重新打开项目核对。')
       keepSelection(updated)
       s.library.ids=new Set(updated.selected_bibliography_ids)
       render(true)

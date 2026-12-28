@@ -6,7 +6,7 @@ import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, da
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
 import { journalFinder } from './journals.js'
 import { validJournalOption, journalOption, journalScope, journalReport, chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
-import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats } from './search-pages.js'
+import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats, resultHistory, returnControls } from './search-pages.js'
 import { catalogPanel, filterCatalog, issns, journalNote } from './catalog.js'
 import { canInterpret, verifyResultPreview, resultSummary, resultTitle } from './result-ai.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
@@ -185,7 +185,8 @@ export function historyPanel(p) {
   if(!records.length) return ''
   const last=records.at(-1),saved=r=>savedSearch(r,p.selected_plan_id,providers)
   const latest=saved(last),issue=alexIssue(last)
-  return `${latest?`<div class="row between wrap last-query">
+  const entries=resultHistory(p,providers),available=new Set(entries.map(e=>e.index))
+  return `${returnControls(entries,last)}${latest?`<div class="row between wrap last-query">
     <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
     ${paused(last)?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}
     ${sourceResults(last,records.length-1,providers,latest)}
@@ -204,6 +205,8 @@ export function historyPanel(p) {
           r.kind==='import'&&r.format==='gb-journal'?`<small>收到 ${esc(r.received)} 条 · 跳过 ${esc(r.skipped)} 条 · 合并时按已有记录去重</small>`:''}
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
+        ${available.has(i)?btn('returnsOpen','查看返回 · '+r.return_count+' 行','book','text',`data-i="${i}" aria-haspopup="dialog"`):
+          r.kind==='online'?'<small>无可核对的逐次记录，不能从当前文库推断当时返回。</small>':''}
         ${sourceResults(r,i,providers,settings)}${i===records.length-1?'':alexIssue(r)}${journalScope(r)}${journalReport(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
     }).reverse().join('')}
   </details>${latest||issue?'':warnings(last.warnings)}`
@@ -386,7 +389,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   function editQuery(seconds=10,owner=drafts) {
     const previousTrigger=trigger
-    dialog(owner===state?'扩展候选文献':'按来源补查',`<div class="stack">${owner.notice||''}
+    dialog(owner.title||(owner===state?'扩展候选文献':'按来源补查'),`<div class="stack">${owner.notice||''}
       ${queryEditor(owner.query||queryDraft(),owner.undoQuery,state.boot.cnjournals,seconds)}
       <div id="query-preview" class="stack">${noPreview()}</div></div>`,'discovery')
     trigger=previousTrigger
@@ -418,6 +421,17 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     } finally {
       if(op===restoring) restoring=null
     }
+  }
+  function reuseReturns(options,index,first,button) {
+    const query={...queryDraft(options),period:'custom'}
+    const notice=`<div class="article-restored" id="sr-restored">
+      <div class="row between wrap"><strong>来自记录 #${index+1} · 第 ${options.page} 页</strong>
+        ${btn('sourceBack','返回原草稿','back','text')}</div>
+      <small>${first?'已将原第 '+(first+1)+' 行移至首行，其他词顺序不变。':'按记录中的词序填入。'}仅在此窗口编辑，关闭后原草稿保留。预览后另行确认才联网。</small>
+    </div>`
+    editQuery(10,{query,undoQuery:null,notice,title:'复用检索条件'})
+    trigger=button
+    $('#terms').focus({preventScroll:true})
   }
   function replaceQuery(next) {
     drafts.undoQuery=drafts.query||queryDraft()
@@ -767,7 +781,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,dismiss,restoreOne,openSearch,get trigger(){return trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
+  return {actions,input,dismiss,restoreOne,openSearch,reuseReturns,get trigger(){return trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
     openTracedDoi:value=>openDoi(value,'crossref','trace'),
     openImportedDoi:value=>openDoi(value,'crossref','journal')}
 }

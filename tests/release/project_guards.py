@@ -637,6 +637,10 @@ def check_questions(client):
     article = dict(current, terms=draft["terms"], sources=["cn_crossref", "crossref"])
     lookup = request(child_path + "/literature/preview", article)
     assert lookup["terms"] == draft["terms"] and len(lookup["queries"]) == 2
+    # The proposal and the unconfirmed search have no page receipt.
+    returns = child_path + "/literature/returns"
+    request(returns, dict(current, return_ids=["0" * 32]), expected=409)
+    request(returns, dict(current, return_ids=["0" * 32] * 2), expected=422)
     assert request(child_path) == child
     assert request(path) == source
     print(

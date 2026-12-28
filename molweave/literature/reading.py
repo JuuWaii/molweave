@@ -385,6 +385,13 @@ def _match(title, terms):
     return "missed", [], "题名未见所列词，仍可能在正文中使用。"
 
 
+def match_query_title(title, terms):
+    """Use exactly the saved page's topic words. Never fall back to current plan suggestions."""
+    if not terms:
+        return "review", [], "该来源只限定期刊，没有可核对的题名主题词。"
+    return _match(title, [(term, _key(term)) for term in terms])
+
+
 def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
     """Return a stable local view. Do not mutate, sort, select or disclose any citation text."""
     if (

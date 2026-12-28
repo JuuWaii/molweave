@@ -523,6 +523,45 @@ def article_page(args):
     }
 
 
+def return_articles(params):
+    """Synthetic source positions only. Real service handles every page, DOI, and title."""
+    primary = params.get("query.title")
+    if primary == "timeout demo":
+        raise TimeoutError
+    if params.get("offset") or primary == "empty demo":
+        return []
+
+    def entry(key, title):
+        return {
+            "type": "journal-article",
+            "DOI": "10.5555/mw-returns-" + key,
+            "title": [title + " (fictional test)"],
+            "container-title": ["Synthetic journal"],
+            "author": [{"given": "Only", "family": "Example"}],
+            "volume": "7",
+            "page": "12-15",
+            "published": {"date-parts": [[2025, 5, 1]]},
+            "ISSN": ["1234-5679"],
+        }
+
+    shared = entry("shared", "Water dimer model with PBE0 and BSSE")
+    if primary == "PBE0":
+        incomplete = entry("incomplete", "PBE0 partial authors")
+        incomplete["author"].append({"name": "Omitted organization"})
+        return [shared, entry("first", "BSSE of a water cluster"), shared, incomplete]
+    if primary == "counterpoise correction":
+        later = [
+            entry("later-" + str(n), f"Counterpoise correction example {n}")
+            for n in range(1, 9)
+        ]
+        return [
+            dict(shared, DOI=shared["DOI"].upper()),
+            entry("unrelated", "Electrical grounding systems"),
+            *later,
+        ][: params["rows"]]
+    return []
+
+
 def sample_dates(params):
     """Replace only the upstream page, leaving domestic date and title checks intact."""
     topic = params.get("query.title", "")
@@ -689,11 +728,24 @@ def serve():
         def paged_doaj(params):
             if params.get("page", 1) > 2:
                 return []
+            if returns_test:
+                shared = {
+                    "id": "b" * 32,
+                    "bibjson": {
+                        **doaj["bibjson"],
+                        "title": "PBE0 water dimer alternative title (fictional test)",
+                        "identifier": [{"type": "doi", "id": "10.5555/mw-returns-shared"}],
+                    },
+                }
+                return [doaj, shared]
             return [doaj]  # The second page deliberately repeats one test record.
 
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
-        if source_test:
+        returns_test = os.getenv("MW_WEB_SEARCH_RETURNS") == "1"
+        if returns_test:
+            sample.update(title="水二聚体的氢键（合成题录）", year=2025, date="2025-04-01")
+        if source_test or returns_test:
             doaj["bibjson"]["year"] = "2025"
             sample.update(year=2025, date="2025-04-01")
         date_test = os.getenv("MW_WEB_DATES") == "1" or source_test
@@ -717,7 +769,9 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)
             if source_test
-            else patch.object(online, "_request", side_effect=TimeoutError),
+            else patch.object(
+                online, "_request", side_effect=return_articles if returns_test else TimeoutError
+            ),
             patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_read_json", side_effect=sample_crossref_journals)
             if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1"

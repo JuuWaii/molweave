@@ -162,7 +162,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     $('.book-tabs').scrollIntoView({block:'start'})
     toast(message)
   }
-  function edit(index) {
+  function edit(index,origin) {
     const r=Number.isInteger(index)?state.project.literature[index]:null
     if(Number.isInteger(index)&&(!editable(r)||r.plan_id!==plan().plan_id)) throw Error('请核对题录范围。')
     const d=state.bookDrafts.get(editKey(r))||{values:bookFields(r||{}),basis:''}
@@ -172,7 +172,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       throw Error('这条草稿与原题录已不匹配。请重新打开项目再核对。')
     dialog(r?'校补题录':'手工录入书目',editor(r,d,online),'discovery curation-modal')
     ref=r
-    trigger=r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]')
+    trigger=origin?.isConnected?origin:r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]')
     comparison=d.comparison||null
     if($('#stored-root')) stored=storedEditor({
       state,ref,initial:d.stored,raw,remember,hasComparison:()=>!!comparison,busy,call,

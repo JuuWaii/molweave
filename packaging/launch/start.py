@@ -403,7 +403,8 @@ def check_stored():
 
 def check_reading():
     """Local screening needs neither an AI configuration nor a public source."""
-    from molweave.literature.reading import screen_titles
+    from molweave import search_returns
+    from molweave.literature.reading import match_query_title, screen_titles
 
     refs = [
         {"id": "sample-A", "title": "二维 MoS₂ 的吸附", "sources": ["import"]},
@@ -415,6 +416,8 @@ def check_reading():
         [row["status"] for row in rows] != ["matched", "review", "missed"]
         or rows[0]["hits"] != ["MoS2"]
         or any(row["ai_eligible"] for row in rows)
+        or match_query_title("Water dimer BSSE", ["PBE0", "BSSE"])[1] != ["BSSE"]
+        or search_returns.archive({"search_history": []})
     ):
         raise RuntimeError("本机题名初筛或候选来源检查失败，请核对便携包。")
 

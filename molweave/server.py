@@ -50,6 +50,7 @@ from . import (
     reference_trace,
     relaxation,
     sdf_origin,
+    search_returns,
     solvation,
     term_helper,
     torsion,
@@ -199,6 +200,17 @@ def guard(req, token):
                 return error(422, molfile_import.INVALID)
             if int(length) > molfile_import.MAX_REQUEST:
                 return error(413, molfile_import.LIMIT)
+        if req.url.path.endswith(search_returns.ROUTE):
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+            ):
+                return error(422, search_returns.INVALID)
+            if int(length) > search_returns.MAX_REQUEST:
+                return error(413, search_returns.INVALID)
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
         if req.url.path.endswith(citing_works.ACTIONS):
@@ -562,8 +574,20 @@ def create_app(home=None):
     def restore_search(pid: str, request: RestoreSearch):
         with jobs.writing(pid) as project:
             form = workflow.restore_search(project, request)
+            if "return_id" in project["search_history"][request.index]:
+                search_returns.verified(project, request.index)
             previews.discard_scope(("literature", pid))
             return form
+
+    @app.post(route + search_returns.ROUTE)
+    async def returns(pid: str, request: Request):
+        query = search_returns.parse(await request.body())
+
+        def read():
+            with jobs.writing(pid) as project:
+                return search_returns.view(project, query)
+
+        return await run_in_threadpool(read)
 
     @app.post(route + "/literature")
     def lookup(pid: str, request: Lookup):

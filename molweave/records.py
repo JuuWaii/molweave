@@ -7,7 +7,7 @@ import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import curation, literature
+from . import curation, literature, search_returns
 from .storage import Conflict, Missing, safe_path, timestamp
 
 CSL_LIBRARIES = {
@@ -162,6 +162,7 @@ def merge(project, refs):
 
 
 def add_search(project, refs, view, *, imported=None, warnings=()):
+    previous = project["literature"]
     added = merge(project, refs)
     warnings = list(dict.fromkeys([*warnings, *getattr(refs, "warnings", [])]))
     project["warnings"].extend(warnings)
@@ -206,6 +207,8 @@ def add_search(project, refs, view, *, imported=None, warnings=()):
             note = f"第 {page} 页没有可加入的题录。请检查来源状态、日期与筛选条件，不能由此断定后续页为空。"
         warnings.append(note)
         project["warnings"].append(note)
+    if record["kind"] == "online" and "return_items" in info:
+        search_returns.record(project, record, previous, info["return_items"])
     project.setdefault("search_history", []).append(record)
     return record
 
