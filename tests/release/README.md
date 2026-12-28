@@ -103,6 +103,10 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.56.0 的中文研究方案
+
+`start.py --check` 在内存中生成中文 DOCX，检查标题、列表、可重复表头与页码。`project_guards.check_research_doc` 在已安装工作台预览水二聚体，拒绝变更条件后沿用票据，核对正文、附件清单、校验值和项目未修改。`MW_WEB_RESEARCH_DOC=1` 在浏览器中测试两类文献、预览失效、空项目与有记录的项目。保持原报告与合并书目各自的独立验证。
+
 ## 0.55.0 的前线轨道
 
 `project_guards.check_frontier` 检查水分子、HF/STO-3G 与 PBE0/def2-SVP 的输入摘要、网格、独立下载与无引擎拒绝。`MW_WEB_FRONTIER=1` 走浏览器工作流。单独指定 `MW_WEB_PYSCF_PYTHON` 时才跑实算，复核同盒 CUBE 和当前层 CSV。以上检查不启动 VMD。

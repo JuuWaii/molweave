@@ -471,6 +471,45 @@ def check_journal_url(query, number):
         assert unquote(url.path) == "/api/search/articles/" + expression
 
 
+def check_research_doc(client):
+    """Check the installed archive, static numbering and fresh binding without Office."""
+    import io
+    import json
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    request = client.request
+    example = next(ex for ex in client.state["examples"] if ex["name"] == "水二聚体")
+    p = request("/api/projects", {k: v for k, v in example.items() if k != "description"})
+    url = "/api/projects/" + p["id"]
+    options = {"plan_id": "binding-wb97xd"}
+    selected = request(url + "/select", options)
+    args = dict(
+        options,
+        title="水二聚体 & 频移",
+        include_results=True,
+        include_references=True,
+        include_bibliography=False,
+    )
+    view = request(url + "/research-doc/preview", args)
+    assert view["counts"] == {"systems": 1, "results": 0, "references": 0, "bibliography": 0}
+    payload = dict(args, preview_id=view["preview_id"])
+    request(url + "/research-doc/download", dict(payload, include_results=False), expected=409)
+    raw = request(url + "/research-doc/download", payload, filename="MolWeave-research-doc.zip")
+    with ZipFile(io.BytesIO(raw)) as files:
+        assert sorted(files.namelist()) == view["files"] and files.testzip() is None
+        assert not json.loads(files.read("index.json"))["references"]
+        assert "references.ris" not in view["files"] and "bibliography.enw" not in view["files"]
+        for line in files.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ")
+            assert hashlib.sha256(files.read(name)).hexdigest() == digest
+        with ZipFile(io.BytesIO(files.read("research-plan.docx"))) as doc:
+            text = "".join(ET.fromstring(doc.read("word/document.xml")).itertext())
+            assert args["title"] in text and "wB97XD" in text and "未见" in text
+            assert p["id"] not in text
+    assert request(url) == selected
+
+
 def check_frontier(client):
     """No PySCF required on native runners. A preview is never an orbital result."""
     import io

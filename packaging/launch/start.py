@@ -342,6 +342,29 @@ def check_lithium():
         raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
 
 
+def check_research_doc():
+    """Create a tiny, editable manuscript entirely in memory. No office suite needed."""
+    from io import BytesIO
+    from xml.etree.ElementTree import fromstring
+    from zipfile import ZipFile
+
+    from molweave.research_ooxml import Section, document
+
+    sample = Section(
+        "研究问题", ["电子能与构型"], ["核对输入"], [("体系", "总电荷"), ("H₂O", "0")], (4680, 4680)
+    )
+    with ZipFile(BytesIO(document("水 & 结构", [sample]))) as z:
+        doc = fromstring(z.read("word/document.xml"))
+        if (
+            z.testzip()
+            or "水 & 结构" not in "".join(doc.itertext())
+            or doc.find(".//{*}numPr") is None
+            or doc.find(".//{*}tblHeader") is None
+            or fromstring(z.read("word/footer.xml")).findtext(".//{*}instrText") != "PAGE"
+        ):
+            raise RuntimeError("研究方案的中文文本、列表、表头或页码不可用，请核对安装包。")
+
+
 def check_frontier():
     """Offline input, axis and occupation check. No engine discovery or SCF."""
     from molweave.compute import _frontier_worker as worker
@@ -681,6 +704,7 @@ def check():
     check_neighbors()
     check_lithium()
     check_frontier()
+    check_research_doc()
     check_grid()
     check_questions()
     check_geometry()

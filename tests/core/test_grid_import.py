@@ -703,6 +703,20 @@ def test_stored_native_and_external_records_remain_separate(service, native, mon
     assert imported["origin"]["run_id"] != old["run_id"]
     items = c.get(base).json()["grid_runs"]
     assert len(items) == 2 and items[0]["origin"] == imported["origin"] and "origin" not in items[1]
+    view = submit(
+        c,
+        base + "/research-doc/preview",
+        title="",
+        plan_id=PLAN,
+        include_results=True,
+        include_references=False,
+        include_bibliography=False,
+    )
+    assert view["counts"]["results"] == 2
+    rows = [s for section in view["sections"] for s in section["paragraphs"] if "实空间网格四点 ·" in s]
+    assert len(rows) == 2
+    assert "外部回读" in rows[0] and items[0]["id"][:12] in rows[0]
+    assert "本机" in rows[1] and items[1]["id"][:12] in rows[1]
     assert c.post(base + PREFIX + "download", json=args).status_code == 409
     _, fresh = read(c, base, index=1)
     assert c.post(base + PREFIX + "download", json=fresh).content == original

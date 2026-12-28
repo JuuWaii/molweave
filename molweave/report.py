@@ -1368,8 +1368,8 @@ def snapshot(p, refs, time):
     return data
 
 
-def make_archive(store, p):
-    """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
+def verified_records(store, p):
+    """Replay the same scientific evidence for a full report or its editable synopsis."""
     plan = selected(p)
     frame_origin.verify(store, p)
     sdf_origin.verify(store, p)
@@ -1392,6 +1392,13 @@ def make_archive(store, p):
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
         elif row["source"] == "xtb-relax" and row["status"] == "success":
             relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
+    return conformers, gaussian_reviews, torsions, media, frontiers, lines
+
+
+def make_archive(store, p):
+    """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
+    plan = selected(p)
+    conformers, gaussian_reviews, torsions, media, frontiers, lines = verified_records(store, p)
     time = timestamp()
     p = reference_state(p)
     refs = matching_references(p)

@@ -377,6 +377,19 @@ def test_gaussian_comparison_is_opt_in_and_checks_measurements(service):
     assert record["comparison"] and record["status"] == "partial"
     assert record["association"] == "comparison" and record["parser_status"] == "success"
     assert record["method"].lower() == "hf" and record["basis"].lower() == "sto-3g"
+    view = submit(
+        c,
+        base + "/research-doc/preview",
+        plan_id=other["selected_plan_id"],
+        include_results=True,
+        include_references=False,
+        include_bibliography=False,
+        title="",
+    )
+    summary = str(view["sections"])
+    assert view["counts"]["results"] == 2
+    assert "外部导入" in summary and "外部对照" in summary and "不计为本机运行" in summary
+    assert "SCF Done" not in summary and "本机 Gaussian" not in summary
     mark = "外部对照·非所选方案"
     figures = other["figures"][len(p["figures"]) :]
     assert figures and all(

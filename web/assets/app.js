@@ -6,6 +6,7 @@ import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
+import { researchDoc } from './research-doc.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
 import { readingController } from './reading.js'
@@ -107,6 +108,7 @@ const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.r
     button?.scrollIntoView({block:'center'})
     toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
   }})
+const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
 const readingUI=readingController({state,api,endpoint,dialog})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
@@ -190,7 +192,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(researchUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -204,6 +206,7 @@ function closeModal() {
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  researchUI.destroy()
   mergedUI.destroy()
   returnsUI.destroy()
   readingUI.destroy()
@@ -708,6 +711,7 @@ async function act(button) {
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)

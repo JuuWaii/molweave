@@ -39,7 +39,7 @@ def _stored_provider(row):
     return ""
 
 
-def _record(r, doi, *, candidate=False, general=False, merged=False):
+def _record(r, doi, *, candidate=False, general=False, merged=False, citation_label=""):
     pages = _line(r.get("pages") or r.get("page"))
     number = _line(r.get("article_number"))
     pieces = re.split(r"\s*[-–—]\s*", pages, maxsplit=1)
@@ -67,7 +67,10 @@ def _record(r, doi, *, candidate=False, general=False, merged=False):
     language = r["language"] if r.get("language") in ("zh", "en") else ""
     if candidate:
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
-    if merged:
+    if citation_label and general:
+        marker = "MolWeave 普通书目"
+        note = "本组仅作补读，不作为严格引用或分区依据。"
+    elif merged:
         marker = "MolWeave 普通书目"
         note = "跨项目合并的普通书目。请对照原文核查，不作为严格引用或分区依据。"
     elif general:
@@ -96,6 +99,8 @@ def _record(r, doi, *, candidate=False, general=False, merged=False):
         sources = [
             s for s in sources if isinstance(s, str) and (s in LABELS or s in ("manual", "reuse"))
         ]
+    if citation_label:
+        note = " · ".join(filter(None, [citation_label, note]))
     if sources and not stored:
         note += " · 来源 " + " / ".join(sources)
     if r.get("search_terms") and not ordinary_only(r):

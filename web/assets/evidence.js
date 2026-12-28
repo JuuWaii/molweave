@@ -236,7 +236,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const allChecked=visible.length&&visible.every(r=>s.library.ids.has(r.id))
   const librarySaved=!libraryChanged(p,s.library)
   const files=archive?.files||[]
-  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · 期刊引用等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料','archive','outline compact'),`
+  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · 期刊引用等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料 · Word','archive','outline compact'),`
     <div class="columns literature">
       <section class="pane">
         <div class="tabs book-tabs">
@@ -286,6 +286,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
       </section>
       <aside class="pane package">
         <div class="row between wrap"><h2 tabindex="-1">交付资料</h2>${citationEntry(boot)}</div>
+        ${btn('researchOpen',`<span><strong>中文研究方案 · Word</strong><small>预览可编辑文档与所选题录</small></span>${icon('right',16)}`,'file','rdoc-launch','aria-haspopup="dialog"')}
         ${general?libraryPanel(p,s.library):`<p>已选 ${count} 篇 · ${schemes[scheme]} ${chosen.map(r=>label(scheme,r)).join(' / ')}</p>
         ${btn('saveRefs',saved?'选择已保存':'保存筛选与选择','check','outline',saved?'disabled':'')}
         <div class="separator"></div>

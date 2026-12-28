@@ -208,6 +208,13 @@
 5. 「交互查看差分截面」用整簇密度减去在同一全簇基组下的 Li⁺ 和中性配体整体密度。默认仅投影 Li、O，场计算仍包含所有原子。可选择各个 Li–O 中点或 Li、O 的位置，点「定位」读取最近格点，三维间距用 Å。局部增减不用于确定转移电荷量或键级。其余取样和下载操作同下节。保留完整项目即可在无引擎时复核。
 6. 核对近期论文时，须另外确认相同的气相单锂两片段反平衡步骤，方法和基组按原文分别填写。整簇单点和内置方法参照不代替这项证据。差分密度、SCIE、JCR JIF 和中科院大类仍各自核查。
 
+## 中文研究方案 · Word
+
+1. 以「水二聚体」为例，生成并选择方案后进「文献与导出 → 交付资料 → 中文研究方案 · Word」。窄屏可先点顶部的「交付资料 · Word」。仅规划、没有计算或尚未选文献时也可预览。
+2. 可改标题（单行最多 80 字），分别选择记录摘要、严格文献和普通书目。只读取已保存的选择，两组题录合计最多 200 条。若要采用当前的勾选或筛选，请先回到对应文库保存。勾选记录会按实际状态汇总，记录条数不能用作成功计算次数。
+3. 点「本机预览」核对摘要、统计、警告及文件清单。转交前请检查标题、体系名、研究方向原文、所选方案、记录和题录是否适合分享。点「调整内容」可修改设置，需重新预览。过期、重启或项目变动时也需重新核对。
+4. 「下载方案 ZIP」仅导出这份可编辑的 DOCX 及配套资料。严格文献和普通书目有记录时分别生成 RIS 和 ENW，用 `index.json` 按静态编号 [R1]、[B1] 核对。编号不含 EndNote 插件域，修改文档后请复核。完整报告、文献核对清单和合并书目仍从原入口使用。`research-doc.js` 只向本机服务发送标题、方案编号、三个开关及下载所需的本次预览标识。
+
 ## 前线轨道对照
 
 1. 载入「水分子」，生成方案并选择 HF/STO-3G 或 PBE0/def2-SVP。在「计算与导入 → 本机软件」点「预览前线轨道对照」。也可用合格的单锂专项 PBE0 单点。核对坐标、电荷、多重度、电子数和计算预算。无 PySCF 时可先下载输入 ZIP。
@@ -353,6 +360,7 @@ MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_RESEARCH_DOC=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_FRONTIER=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_GRID=1 node web/tests/workflows.cjs chromium webkit
@@ -406,6 +414,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_LI_COMPARISON=1` 使用隔离浏览器的合成数据，验证独立零点、错配、过期下载和新草稿预览。另设 `MW_WEB_LI_QA` 时仅可指向专用离线测试清单，JSON 对象的 `xtb`、`1`、`2`、`3`、`empty`、`relaxed` 分别映射到同目录下的六个测试项目 ID。测试只复制这些项目的 `project.json` 和 `files/`，使用本机服务复核三帧记录和下载的 ZIP。两种模式都不会提交计算。
 
 在 `MW_WEB_DIFFERENCE=1` 或 `MW_WEB_LI_CP=1` 的实算测试上另加 `MW_WEB_DIFFERENCE_LINE=1`，可运行 `difference-line.cjs`。其中锂氧路线在服务重启并移除 PySCF 配置后测曲线。测试核对全部 201 个最近格点与实际 CUBE、正反向直接值、同片段选取、移动零请求、切片回定位、窄屏、PNG、CSV、拒绝错配与迟到响应。组件测试 `difference-line.test.mjs` 使用两套不同的合成值检验直接与网格读数分离，不用于检验量化算法。
+
+`MW_WEB_RESEARCH_DOC=1` 运行 `research-doc.cjs`，使用隔离本机服务和合成题录、核对及分区夹具，检查仅规划、两组选择、草稿保留、键盘、320 px 暗色、下载、重新预览失效与重启。检验 ZIP 校验和、DOCX 的 XML、索引与 RIS / ENW 的选集对应。延迟响应和错配附件用拦截模拟。无需安装 Office 或运行引擎，不代表实际办公软件排版和插件验收。
 
 `MW_WEB_FRONTIER=1` 运行 `frontier.cjs`，使用隔离项目检查无引擎输入下载、键盘、预览过期与撤回、320 px 暗色和重启。另配 `MW_WEB_PYSCF_PYTHON` 才会在本机实算水分子 HF/STO-3G，可加 `MW_WEB_FRONTIER_PBE0=1` 改为 PBE0/def2-SVP。可选 `MW_WEB_FRONTIER_SAMPLE=co2` 用线性二氧化碳的 PBE0 检查近简并提示，或选 `MW_WEB_FRONTIER_SAMPLE=li` 用合成单水合锂 XYZ 测单锂专项。核对轨道编号与振幅、四份 CUBE 的哈希、切片全部 2,401 点、PNG、ZIP、另一预览使旧票据失效、暂时移开测试 LUMO 文件后拒绝下载与恢复，以及移除引擎后的重启回读。不执行 VMD。浏览器时钟过期、预览迟到和首次轮询断开由测试模拟。单独加 `MW_WEB_FRONTIER_CANCEL=1` 和实算开关测试运行中发出取消与项目不变。此检查需要在保存前完成取消，建议用 PBE0。
 
