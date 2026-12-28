@@ -590,5 +590,8 @@ def build_preview(
         "systems": systems,
         "mechanisms": mechanisms,
         "method": known_method,
-        "rationale": "从体系通用名或分子式、机理和所选方法生成建议。仅发送预览中列明的检索参数。Crossref 额外按首词匹配标题，Europe PMC 和 OpenAlex 要求首词及至少一个其余词（如有）。建议首词用通用体系名，化学式或罕见名称可能减少召回。",
+        "rationale": "默认词参考体系通用名或分子式、机理和所选方法。本次按检索框中的词和顺序预览。"
+        "仅发送预览中列明的检索参数。通用 Crossref 额外按首词匹配标题，"
+        "Europe PMC 和通用 OpenAlex 要求首词及至少一个其余词（如有）。"
+        "若结果太少，可将通用体系名放在首行，化学式或罕见名称可能减少召回。",
     }

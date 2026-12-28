@@ -349,6 +349,8 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   assert.equal(await removing.issued,200)
   await page.keyboard.press('Escape')
   await click(act('new'))
+  assert.match(await page.innerText('dialog'),/检索词/)
+  await click(act('confirm'))
   const second=await plan('丁烷','rdkit-conformers')
   await draft()
   const shared=await open()

@@ -1,5 +1,6 @@
 import { articleWait, checkedRecovery, paused, recoveryError, recoveryNotice, sourceRequest,
   sourceResults, syncWait, validWait, waitNotice, waitOption } from './search-source.js'
+import { guideButton, guideHost, guideController } from './search-guide.js'
 import { termAssistant, termEntry } from './terms.js'
 import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, datePolicy, dateReport } from './domestic-dates.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
@@ -63,8 +64,9 @@ const undoControl=undo=>undo?btn('undoQuery',Object.hasOwn(undo,'termText')?'撤
 function queryEditor(d,undo,catalog,seconds) {
   return `<div class="stack" id="query-editor">
     <div class="row between wrap"><label for="terms">检索词 <span class="optional">一行一项，最多 12 项</span></label>
-      <div class="row wrap"><span id="query-undo">${undoControl(undo)}</span>${btn('defaultQuery','按体系与方案生成','molecule','text')}</div></div>
-    <textarea rows="4" id="terms" aria-describedby="term-tip" spellcheck="false" autocomplete="off" placeholder="可编辑或删除系统建议词">${esc(d.text)}</textarea>
+      <div class="row wrap"><span id="query-undo">${undoControl(undo)}</span>${guideButton()}${btn('defaultQuery','生成默认词','molecule','text')}</div></div>
+    <textarea rows="4" id="terms" aria-describedby="guide-tip term-tip" spellcheck="false" autocomplete="off" placeholder="可编辑或删除系统建议词">${esc(d.text)}</textarea>
+    <small id="guide-tip" role="status"></small>${guideHost}
     <small id="term-tip">分子式不能唯一确定物质。首行建议填公开通用名，或从下方助手查词表。请勿填项目代号、文件名和坐标。</small>
     ${termEntry()}
     <div class="row wrap"><strong>来源</strong>${Object.entries(providers).map(([id,title])=>
@@ -321,7 +323,26 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       el.setSelectionRange(start,start+edit.text.length)
     }
   })
+  const guide=guideController({
+    api,state,endpoint,discard,readDraft,
+    apply(next,original) {
+      const el=$('#terms')
+      const undo={termText:original.text,guidePage:original.page,previous:drafts.undoQuery,guided:drafts.guided,queryEdited:drafts.queryEdited}
+      // One undo for a guide edit. Do not retain an unbounded history of past query texts.
+      if(undo.previous?.guidePage) undo.previous=null
+      el.value=next
+      $('#query-page').value='1'
+      if(original.page!==1) $('#article-wait').value='10'
+      input(el)
+      drafts.guided=true
+      drafts.undoQuery=undo
+      $('#query-undo').innerHTML=undoControl(undo)
+      $('#guide-tip').textContent='已按方案改词 · 第 1 页 · 请预览后另行确认'
+      el.focus()
+    }
+  })
   function invalidate() {
+    guide.destroy()
     finder.destroy()
     helper.destroy()
     ticket=null
@@ -405,14 +426,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   async function previewQuery(reset=false,use=false) {
     invalidate()
-    const previous=readDraft(),project=state.project,editor=$('#query-editor')
+    const previous=readDraft(),project=state.project,revision=project.updated_at,planId=project.selected_plan_id,editor=$('#query-editor')
     const options=reset&&!drafts.query?{}:searchOptions(reset?{...previous,text:'auto'}:previous)
     if(reset) delete options.terms
     $('#query-preview').innerHTML=noPreview()
     return busy('正在本机生成检索预览…',async()=>{
-      const data=await api(endpoint('/literature/preview'),{...plan(),...options,...alexOption(use)})
+      const data=await api(endpoint('/literature/preview'),{plan_id:planId,updated_at:revision,...options,...alexOption(use)})
       if(!editor.isConnected||project!==state.project||state.step!==4) return
-      if(!validWait(data)||(data.wait_seconds??10)!==(options.wait_seconds??10)||
+      if(revision!==project.updated_at||planId!==project.selected_plan_id||!validWait(data)||(data.wait_seconds??10)!==(options.wait_seconds??10)||
         JSON.stringify(previous)!==JSON.stringify(readDraft())||!data.preview_id||!data.queries?.length||!data.date_from||!data.date_to||!data.terms?.length||
         !data.sources?.length||(data.page??1)!==(options.page??1)||!validPage(data.page??1)||
         !validDateOption(data)||(data.include_partial_dates??false)!==(options.include_partial_dates??false)||
@@ -430,18 +451,34 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       if(options.date_from) drafts.query.period=previous.period
       editQuery(data.wait_seconds??10)
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals,mode)
-      ticket={kind:'search',mode,id:data.preview_id,values:JSON.stringify(readDraft()),
+      ticket={kind:'search',mode,id:data.preview_id,project,revision,plan:planId,values:JSON.stringify(readDraft()),
         options:{terms:data.terms,sources:data.sources,...waitOption(data),...dateOption(data),...journalOption(data),date_from:data.date_from,date_to:data.date_to,limit:data.limit,...(data.journal_issn?{journal_issn:data.journal_issn}:{}),...(data.page>1?{page:data.page}:{})}}
     })
   }
+  function openSearch(project,terms,index) {
+    if(project!==state.project||state.step!==4||state.query) return
+    state.query=queryDraft({terms})
+    state.guided=true
+    trigger=$('[data-act=lookup]')
+    editQuery(10,state)
+    $('#guide-tip').textContent=`来自第 ${index+1} 问 · 仅填入草稿，尚未联网`
+    $('#terms').focus({preventScroll:true})
+  }
   function openQuery() {
+    trigger=$('[data-act=lookup]')
     editQuery()
+    if(drafts.guided) {
+      $('#guide-tip').textContent='检索草稿 · 请预览后另行确认'
+      $('#terms').focus({preventScroll:true})
+      return
+    }
     if(!drafts.query||!pmcBlocked(drafts.query)&&!issnError(drafts.query)) return previewQuery(!drafts.query)
   }
   async function searchOnce() {
     if(ticket?.kind!=='search'||!$('#search-consent')?.checked) return
     const draft=readDraft()
-    const body=consumePreview('query',noPreview,ticket.values===JSON.stringify(draft),
+    const body=consumePreview('query',noPreview,ticket.project===state.project&&ticket.revision===state.project.updated_at&&
+      ticket.plan===state.project.selected_plan_id&&ticket.values===JSON.stringify(draft),
       {...plan(),...ticket.options,online:true})
     return collect('/literature',body)
   }
@@ -465,6 +502,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       if(editor&&(!editor.isConnected||state.project!==previous||state.step!==4)) return
       if(p.id!==previous.id||p.selected_plan_id!==previous.selected_plan_id)
         throw Error('检索结果与当前项目不符，请重新打开项目核对。')
+      if(editor) Object.assign(drafts,{guided:false,queryEdited:false})
       keepSelection(p,true)
       const record=p.search_history?.at(-1)
       const s=state.search
@@ -601,8 +639,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(el.closest('#journal-finder')) return finder.input(el)
     if(el.closest('#term-helper')) return helper.input(el)
     if(el.closest('#query-editor')) {
+      $('#guide-tip').textContent=''
       if(el.id==='journal-issn') $('#journal-selection').textContent=''
       if(el.id==='terms') {
+        drafts.queryEdited=true
         $('#term-status').textContent='本机词表 · 无需 AI'
         if(drafts.undoQuery&&Object.hasOwn(drafts.undoQuery,'termText')) {
           drafts.undoQuery=null
@@ -644,7 +684,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(el.name==='suggestion') $('[data-act=useTerms]').disabled=!$('[name=suggestion]:checked')
   }
   const actions={
-    ...helper.actions,...finder.actions,
+    ...helper.actions,...finder.actions,...guide.actions,
     lookup:openQuery,previewQuery:async()=>{
       await previewQuery()
       const panel=$('#query-preview .request-preview')
@@ -694,8 +734,16 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     undoQuery:()=>{
       if(drafts.undoQuery&&Object.hasOwn(drafts.undoQuery,'termText')) {
         const el=$('#terms')
-        el.value=drafts.undoQuery.termText
+        const undo=drafts.undoQuery
+        el.value=undo.termText
+        if(undo.guidePage) $('#query-page').value=String(undo.guidePage)
         input(el)
+        if(undo.guidePage) {
+          drafts.undoQuery=undo.previous
+          drafts.guided=undo.guided
+          drafts.queryEdited=undo.queryEdited
+          $('#query-undo').innerHTML=undoControl(undo.previous)
+        }
         $('#term-status').textContent='已撤销改词 · 请重新预览'
         el.focus()
         return
@@ -707,7 +755,10 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     assistant:()=>selectAssistant(),interpret:selectAssistant,newAdvice,previewAi,advise,
     useTerms:()=>{
       const chosen=$$('[name=suggestion]:checked').map(el=>answer().terms[Number(el.value)])
-      if(chosen.length) replaceQuery({...drafts.query||queryDraft(),text:chosen.join('\n')})
+      if(chosen.length) {
+        drafts.queryEdited=true
+        replaceQuery({...drafts.query||queryDraft(),text:chosen.join('\n')})
+      }
     },
     forgetAi:()=>{
       if(activeRun) state.resultAdvice.delete(activeRun)
@@ -716,7 +767,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,dismiss,restoreOne,get trigger(){return trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
+  return {actions,input,dismiss,restoreOne,openSearch,get trigger(){return trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
     openTracedDoi:value=>openDoi(value,'crossref','trace'),
     openImportedDoi:value=>openDoi(value,'crossref','journal')}
 }

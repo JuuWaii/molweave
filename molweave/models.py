@@ -141,7 +141,8 @@ class SearchConfirmation(Payload):
 
 
 class SearchPreview(SearchOptions, PlanChoice, OpenAlexChoice):
-    pass
+    # Optional for clients predating the per-plan editor. Never part of outgoing parameters.
+    updated_at: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class Lookup(SearchOptions, OpenAlexChoice, SearchConfirmation):

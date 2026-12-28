@@ -482,6 +482,19 @@ def check_questions():
     first = [row["plans"][0]["id"] for row in view["rows"]]
     if first != ["binding-wb97xd", "vibration-b3lyp"] or not question_report.archive(view):
         raise RuntimeError("多问题规划与路线简报自检失败，请核对便携包。")
+    for row, plan_id, terms in zip(
+        view["rows"],
+        ("pbe0-svp", "vibration-b3lyp"),
+        (["PBE0", "def2-SVP"], ["B3LYP", "infrared spectroscopy"]),
+        strict=True,
+    ):
+        if not any(
+            focus["terms"] == terms
+            for guide in row["search_guides"]
+            if guide["plan_id"] == plan_id
+            for focus in guide["focuses"]
+        ):
+            raise RuntimeError("研究问题与检索建议不符，请核对便携包。")
 
 
 def check_grid():

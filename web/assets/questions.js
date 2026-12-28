@@ -1,5 +1,6 @@
 // All options come from the same planner as a new project. Keep only a temporary
-// text draft across dialogs. No project contents, tickets or credentials persist.
+// text draft across dialogs. No results, tickets or credentials persist.
+import { bindGuide, checkedDraft, guideHTML, summaryTerms, validGuide } from './search-guide.js'
 import { $, $$, btn, tool, esc, engineName, option, warnings } from './ui.js'
 import { roles, formats } from './model.js'
 
@@ -34,7 +35,9 @@ export function validPreview(v,texts) {
     !Array.isArray(v.rows)||v.rows.length!==texts.length) return false
   if(!v.rows.every((r,i)=>r?.id===`q${i+1}`&&r.direction===texts[i]&&plain(r.next_step)&&
     strings(r.related)&&strings(r.notes)&&strings(r.public_terms)&&Array.isArray(r.plans)&&r.plans.length&&
-    r.plans.every(validPlan)&&new Set(r.plans.map(p=>p.id)).size===r.plans.length)) return false
+    r.plans.every(validPlan)&&new Set(r.plans.map(p=>p.id)).size===r.plans.length&&
+    (r.search_guides===undefined||Array.isArray(r.search_guides)&&r.search_guides.length===r.plans.length&&
+      r.search_guides.every((g,j)=>validGuide(g,r.plans[j].id))))) return false
   return v.rows.every(r=>{
     const other=v.rows.filter(x=>x!==r&&x.plans[0].id===r.plans[0].id)
     return other.length===r.related.length&&other.every((x,i)=>x.id===r.related[i])
@@ -67,7 +70,7 @@ const systemLine=s=>`${esc(s.id)} · ${esc(roles[s.role]||s.role)} · ${esc(form
 function editor(c,message) {
   return `<section id="questions-editor" class="stack">
     <div><h3>同一套输入，分开看 2–4 个问题</h3>
-      <p>每问单独给出方法和备选。只读预览，原项目的方案和结果保持不变。</p></div>
+      <p>每问单独给出方法、备选与检索建议。只读预览，原项目的方案和结果保持不变。</p></div>
     <div class="q-source"><small>原研究方向</small><p>${esc(c.source.direction)}</p>
       <div class="row wrap">${btn('questionsSplit','按原方向分题','layers','text')}
         ${btn('questionsSample','试填水二聚体问题','edit','text')}
@@ -98,7 +101,7 @@ export function matrixHTML(v) {
       </button>`
     }).join('')}</div>
     <div class="q-brief row between wrap"><div><small>选一问查看备选与缺项。可准备仅指输入或流程条件，运行需另查环境并授权。</small>
-      <small>简报含全部子问题原文和方案，下载前请检查题文。ZIP 含可打印 HTML 和 JSON。</small></div>
+      <small>简报含全部子问题原文、方案与检索建议，下载前请检查题文。ZIP 含可打印 HTML 和 JSON。</small></div>
       ${btn('questionsDownload','下载路线简报 ZIP','download','outline')}</div>
     <details class="q-assumptions"><summary>共同输入与适用边界 · ${v.systems.length} 个体系</summary>
       ${v.systems.map(s=>`<p>${systemLine(s)}</p>`).join('')}${list(v.warnings)}</details>
@@ -108,7 +111,7 @@ export function matrixHTML(v) {
 export function detailHTML(row,choice,caps={}) {
   const p=row.plans[choice],i=indexOfRow(row)
   const notes=p.warnings.filter(w=>!p.blockers.includes(w))
-  const terms=row.public_terms.length?row.public_terms:p.keywords
+  const guide=row.search_guides?.[choice]
   const label=j=>j===0?'首选':'备选 '+j
   const prepared=x=>x.ready&&x.engines.some(k=>caps[k]?.available===true)
   const engines=p.engines.map(k=>engineName(k)+(caps[k]?(caps[k].available?'（已配置）':'（本机不可用）'):'')).join(' / ')
@@ -123,6 +126,7 @@ export function detailHTML(row,choice,caps={}) {
       <div><small>相对成本 · ${esc(p.cost)}</small><strong>${status(p)}${p.ready?' · '+esc(engines):''}</strong></div>
       ${btn('questionsContinue','用本问新建项目','next','primary')}
     </div>
+    ${guide?`<details id="q-guide"><summary>按本方案选词 · 带到文献检索</summary>${guideHTML(guide,p)}</details>`:''}
     <div><p>${esc(p.summary)}</p><p><strong>方法与基组取舍　</strong>${esc(p.rationale)}</p></div>
     ${warnings(p.ready?[]:p.blockers.length?p.blockers:['此路线仅供规划，暂不能准备计算输入。'])}
     <div class="q-next"><strong>${choice?'备选第一步':'下一步'}</strong>
@@ -131,13 +135,10 @@ export function detailHTML(row,choice,caps={}) {
     </div>
     <details><summary>分析步骤、限制与注意事项</summary>
       ${list(p.steps)}${list(p.tradeoffs)}${list(notes)}
-      ${choice?`<strong>首选路线提示</strong>${list([...row.notes,row.next_step])}`:''}</details>
-    ${terms.length?`<details><summary>本题公开检索词 · ${terms.length} 条</summary>
-      <small>可选取复制，在新项目「文献与导出」核对后再检索。检索词不代表已有论文支持。</small>
-      <textarea readonly aria-label="本题公开检索词" rows="4">${esc(terms.join('\n'))}</textarea></details>`:''}`
+      ${choice?`<strong>首选路线提示</strong>${list([...row.notes,row.next_step])}`:''}</details>`
 }
 
-function confirmation(c,unsaved) {
+function confirmation(c,unsaved,focus) {
   const row=c.view.rows[c.index],p=row.plans[c.choices[c.index]]
   return `<section id="questions-confirm" class="stack">
     <div><h3 tabindex="-1">新建独立项目 · 第 ${c.index+1} 问</h3>
@@ -146,23 +147,28 @@ function confirmation(c,unsaved) {
       ${c.view.systems.map(s=>`<p>${systemLine(s)}</p>`).join('')}</div>
     <div><strong>${esc(p.title)} · ${status(p)}</strong>
       <p>${method(p)} · 相对成本 ${esc(p.cost)}</p>
-      <small>${p.ready?'选定方案后，按常规流程准备输入。':'选定该方案仅供规划，可继续查阅文献。'}也可只新建项目，稍后再比较。</small></div>
+      <small>${p.ready?'选定方案后，按常规流程准备输入。':'选定该方案仅供规划，可继续查阅文献。'}${focus?'':'也可只新建项目，稍后再比较。'}</small></div>
+    ${focus?`<section class="sg sg-confirm"><small>将带到新项目的检索草稿</small>${summaryTerms(focus)}
+      <small>只填入这些词，仍可编辑。请先预览，确认后才会联网。</small></section>`:''}
     <p>只在本机保存这个问题的新项目。原项目不变，不带入结果、题录、分区表、检索记录或授权。不会运行计算或联网。</p>
-    <small>可在新项目顶部返回原问题组。刷新页面或另开项目后，临时题文会清空。</small>
+    <small>点「返回原问题组」取回题文${c.parentQuery?'和原检索草稿':''}。刷新或另开项目会清空暂存内容。</small>
     ${unsaved?`<label class="row check"><input type="checkbox" id="q-discard">我同意放弃原项目尚未保存的书目草稿或文献选择。</label>`:''}
     <div class="row wrap end">${btn('questionsBack','返回规划','back','text')}
-      ${btn('questionsCreateOnly','只新建，稍后选方案','','outline',unsaved?'disabled':'')}
-      ${btn('questionsCreate','新建并选择本方案','check','primary',unsaved?'disabled':'')}</div>
+      ${focus?btn('questionsCreateSearch','新建并带到检索','search','primary',unsaved?'disabled':''):
+        btn('questionsCreateOnly','只新建，稍后选方案','','outline',unsaved?'disabled':'')+
+        btn('questionsCreate','新建并选择本方案','check','primary',unsaved?'disabled':'')}</div>
   </section>`
 }
 
-export function questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges}) {
+export function questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges,openSearch}) {
   let active=null,draft=null
   const trail=[]
   const current=c=>c&&active===c&&state.project===c.source&&state.step===1&&c.host.isConnected
   function invalidate(c) {
     clearTimeout(c.timer)
     c.view=null
+    c.selection=null
+    c.choice=null
   }
   function destroy() {
     if(active) invalidate(active)
@@ -225,7 +231,10 @@ export function questionController({state,dialog,busy,api,endpoint,load,download
   }
   function detail(c) {
     const row=c.view.rows[c.index]
+    const guide=row.search_guides?.[c.choices[c.index]]
     $('#q-detail').innerHTML=detailHTML(row,c.choices[c.index],state.boot.capabilities)
+    c.choice=null
+    c.selection=guide?bindGuide($('#q-guide',c.host),guide):null
     $('#questions-plan').onchange=e=>{
       if(!current(c)||!c.view) return
       const i=row.plans.findIndex(x=>x.id===e.target.value)
@@ -298,30 +307,39 @@ export function questionController({state,dialog,busy,api,endpoint,load,download
     })
     if(current(c)) focus(c,c.view?'[data-act=questionsDownload]':'#questions-error',false)
   }
-  function confirm() {
+  function confirm(search=false) {
     const c=active
-    if(!valid(c)) return
-    c.host.innerHTML=confirmation(c,hasChanges())
+    if(!valid(c)||!$('#q-detail',c.host)) return
+    const selected=search?c.selection?.():null
+    if(search&&!selected) return
+    const g=c.view.rows[c.index].search_guides?.[c.choices[c.index]]
+    c.choice=selected?{guide_id:g.guide_id,focus_id:selected.id}:null
+    c.parentQuery=state.query?{planId:c.source.selected_plan_id,query:state.query,undoQuery:state.undoQuery}:null
+    c.host.innerHTML=confirmation(c,hasChanges(),selected)
     const discard=$('#q-discard')
     if(discard) discard.onchange=()=>{
       for(const b of $$('[data-act^="questionsCreate"]',c.host)) b.disabled=!discard.checked
     }
     focus(c,'#questions-confirm h3')
   }
-  async function create(select) {
+  async function create(select,search=false) {
     const c=active
     if(!valid(c)||!$('#questions-confirm')||c.creating||(hasChanges()&&!$('#q-discard')?.checked)) return
     const row=c.view.rows[c.index],planId=select?row.plans[c.choices[c.index]].id:null
+    if(Boolean(c.choice)!==search) return
     const body={...receipt(c),question_id:row.id,plan_id:planId,confirmed:true}
+    if(search) body.search_choice=c.choice
     c.creating=true
     invalidate(c)
     await busy('正在本机新建独立项目…',async()=>{
       try {
-        const p=await api(endpoint('/questions/create'),body)
+        const {search_draft,...p}=await api(endpoint('/questions/create'),body)
         if(!current(c)) return
         if(!validChild(p,c.source,row,planId)) throw Error('未能核对新项目与目标路线。')
-        trail.push({child:p.id,pid:c.source.id,values:c.values,index:c.index})
-        load(p,select?2:1)
+        const terms=checkedDraft(search_draft,p,row,body.search_choice)
+        trail.push({child:p.id,pid:c.source.id,values:c.values,index:c.index,parentQuery:c.parentQuery})
+        load(p,terms?4:select?2:1)
+        if(terms) return openSearch(p,terms,c.index)
         toast('已新建独立项目。原项目已保留，尚未执行计算。')
       } catch(e) {
         if(!current(c)) return
@@ -345,9 +363,12 @@ export function questionController({state,dialog,busy,api,endpoint,load,download
         const parent=await api('/api/projects/'+encodeURIComponent(back.pid))
         if(back!==trail.at(-1)||state.project?.id!==back.child) return
         if(parent?.id!==back.pid) throw Error('原项目不符，请检查历史项目。')
+        const saved=back.parentQuery
+        if(saved&&parent.selected_plan_id!==saved.planId) throw Error('原项目方案已变化，不能恢复旧检索草稿。请从历史项目重新打开。')
         trail.pop()
         draft={pid:parent.id,values:back.values}
         load(parent,1)
+        if(saved) Object.assign(state,{query:saved.query,undoQuery:saved.undoQuery,guided:true})
         open($('[data-act=questionsOpen]'))
       })
       if(active?.source.id===back.pid) focus(active,'#q-text-0')
@@ -381,7 +402,7 @@ export function questionController({state,dialog,busy,api,endpoint,load,download
         detail(active)
         focus(active,'#q-detail h3',false)
       },
-      questionsContinue:confirm,
+      questionsContinue:()=>confirm(),questionsToSearch:()=>confirm(true),questionsCreateSearch:()=>create(true,true),
       questionsBack:()=>{
         if(!valid(active)) return
         matrix(active)

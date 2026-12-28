@@ -68,7 +68,7 @@ function openIndependent(p,source) {
   const open=()=>{state.draftOrigin=null;load(p,1)}
   if(!hasChanges()) return open()
   confirmAction(source+'已另存为独立项目',`<p>「${esc(p.name)}」可从历史项目打开。取消或关闭此窗会保留当前编辑。</p>`,
-    '放弃修改并打开新项目',open,'放弃当前未保存的输入、书目草稿或选择，前往新项目。')
+    '放弃修改并打开新项目',open,'放弃当前未保存的输入、检索词、书目草稿或选择，前往新项目。')
 }
 const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
@@ -96,7 +96,8 @@ const conformerUI=conformerController({state,dialog,busy,api,endpoint,load,toast
 const torsionUI=torsionController({state,dialog,busy,api,endpoint,load,toast,downloadPath,hasChanges:()=>hasChanges()})
 const geometryUI=geometryController({state,dialog,busy,api,endpoint,load,toast,format:formatValue})
 const gridUI=gridController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
-const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,hasChanges:()=>hasChanges()})
+const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downloadPath,toast,replaceDraft,
+  hasChanges:()=>hasChanges(true),openSearch:discoveryUI.openSearch})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
 async function api(url,body,file=false,signal) {
@@ -234,9 +235,11 @@ function choices(title,content,count) {
     <p id="no-match" hidden>没有匹配项，请调整关键词。</p>`,count?'project-history':'')
   $('#choice-search').focus({preventScroll:true})
 }
-const hasChanges=()=>state.dirty||Boolean(state.bookDrafts?.size)||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
+const unsentQuery=()=>Boolean(state.guided||state.queryEdited)
+const hasChanges=(preserveQuery=false)=>state.dirty||(!preserveQuery&&unsentQuery())||
+  Boolean(state.bookDrafts?.size)||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
 function replaceDraft(fn) {
-  if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
+  if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
@@ -282,7 +285,7 @@ function render(keep=false) {
 }
 function resetDiscovery() {
   importUI.forget()
-  Object.assign(state,{bookDrafts:new Map(),query:null,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null,distanceDraft:null})
+  Object.assign(state,{bookDrafts:new Map(),query:null,guided:false,queryEdited:false,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null,distanceDraft:null})
 }
 function fresh(example=null,fromResult=false,draftOrigin=null) {
   questionsUI.forget()
@@ -369,8 +372,8 @@ async function create() {
   const data=payload(state.draft)
   if(new Blob([JSON.stringify(data)]).size>24*1024**2) throw Error('项目输入合计超过 24 MiB。请减少体系或用文字描述规划。')
   const submit=()=>busy('正在本机解析结构、生成方案…',async()=>load(await api('/api/projects',data),1))
-  if(state.project&&(state.bookDrafts?.size||changed(state.project,state.search)||libraryChanged(state.project,state.search.library))) {
-    confirmAction('用当前输入另建项目？','<p>原项目已保存的内容仍会保留。尚未保存的书目草稿和文献选择会丢失。</p>','另建项目',submit)
+  if(state.project&&(unsentQuery()||state.bookDrafts?.size||changed(state.project,state.search)||libraryChanged(state.project,state.search.library))) {
+    confirmAction('用当前输入另建项目？','<p>原项目已保存的内容仍会保留。尚未保存的检索词、书目草稿和文献选择会丢失。</p>','另建项目',submit)
   } else await submit()
 }
 async function selectPlan() {

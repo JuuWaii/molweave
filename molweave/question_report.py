@@ -74,6 +74,20 @@ aside{break-inside:avoid}h1,h2,h3,small{break-after:avoid}footer{break-inside:av
 """
 
 
+def _advice(item):
+    return {
+        "plan_id": item["plan_id"],
+        "guide_id": item["guide_id"],
+        "groups": [
+            {k: group[k] for k in ("kind", "label", "terms", "reason")} for group in item["groups"]
+        ],
+        "focuses": [
+            {k: focus[k] for k in ("id", "label", "terms", "reason")} for focus in item["focuses"]
+        ],
+        "notes": item["notes"],
+    }
+
+
 def document(view):
     # Never serialize a whole project or future plan extras such as local files or coordinates.
     return {
@@ -83,7 +97,7 @@ def document(view):
         "systems": [{k: s[k] for k in _SYSTEM} for s in view["systems"]],
         "warnings": [
             *view["warnings"],
-            "本简报只列研究问题和规划建议。检索词取自方案与本机词表，需核对语境，未检索或核实论文。",
+            "本简报只列研究问题和规划建议。各方案的检索重点供分别试用，未检索或核实论文。",
             "部分方案列出原子编号、接触距离或晶胞体积等结构特征。分享前请检查题文与方案。",
             "继续时在工作台选择一个问题，新建独立项目。准备输入、确认计算和筛选文献分别进行。",
         ],
@@ -91,6 +105,7 @@ def document(view):
             {
                 **{k: row[k] for k in _ROW},
                 "plans": [{k: p[k] for k in _PLAN if k in p} for p in row["plans"]],
+                "search_guides": [_advice(item) for item in row["search_guides"]],
             }
             for row in view["rows"]
         ],
@@ -127,7 +142,7 @@ def _status(plan):
     return "可准备 · " + " / ".join(_ENGINES.get(k, k) for k in plan["engines"])
 
 
-def _plan(plan, index):
+def _plan(plan, index, guide):
     tag = f"备选 {index}" if index else "当前首选"
     label = f"{plan['method']} · {plan['basis']} · 成本{plan['cost']}"
     blocks = [
@@ -148,6 +163,19 @@ def _plan(plan, index):
         blocks.append("<strong>适用条件与取舍</strong>" + _list(limits))
     if plan["steps"]:
         blocks.append("<strong>拟开展的步骤</strong>" + _list(plan["steps"], ordered=True))
+    if plan["id"] != guide["plan_id"]:
+        raise ValueError("检索建议与方案不一致，请重新预览。")
+    blocks.append("<p><b>本方案的检索建议 · 尚未查询</b></p>")
+    for items, label in ((guide["groups"], "分组与用词依据"), (guide["focuses"], "选一个重点试查")):
+        if items:
+            blocks.append(f"<strong>{label}</strong><ul>")
+            blocks.extend(
+                f"<li><b>{escape(item['label'])}</b>　{escape(' · '.join(item['terms']))}"
+                f"<br><small>{escape(item['reason'])}</small></li>"
+                for item in items
+            )
+            blocks.append("</ul>")
+    blocks.append(_list(guide["notes"]))
     blocks.append("</article>")
     return "".join(blocks)
 
@@ -181,11 +209,8 @@ def _html(record):
         if row["notes"]:
             blocks.append(_list(row["notes"]))
         blocks.append(f"<aside><b>下一步</b>　{escape(row['next_step'])}</aside>")
-        if row["public_terms"]:
-            blocks.append(
-                f"<p><strong>检索词备选</strong>　{escape(' · '.join(row['public_terms']))}</p>"
-            )
-        blocks.extend(_plan(plan, i) for i, plan in enumerate(row["plans"]))
+        pairs = zip(row["plans"], row["search_guides"], strict=True)
+        blocks.extend(_plan(plan, i, guide) for i, (plan, guide) in enumerate(pairs))
         blocks.append("</section>")
     software = record["software"]
     blocks.append(

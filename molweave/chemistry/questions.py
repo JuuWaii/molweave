@@ -138,9 +138,8 @@ def _guidance(model, plans):
     return notes, first["steps"][0]
 
 
-def plan_questions(project: dict, questions: list[str]) -> list[dict]:
-    """Evaluate 2–4 separate goals against one fresh, already prepared project in memory."""
-    directions = _check_questions(questions)
+def question_inputs(project: dict) -> dict:
+    """Apply the same scope to both local planning and single-plan search suggestions."""
     if not isinstance(project, dict) or not isinstance(project.get("systems"), list):
         raise ValueError("请先准备研究体系。")  # noqa: TRY004 - public validation API
     # Use only input fields. In particular, no saved plan, result, permission,
@@ -159,6 +158,13 @@ def plan_questions(project: dict, questions: list[str]) -> list[dict]:
             scope.append(system.get("text", ""))
     if any(not isinstance(text, str) or _outside(text) for text in scope):
         raise ValueError("请核对体系。多问题规划仅支持常规非生物物化与无害材料。")
+    return inputs
+
+
+def plan_questions(project: dict, questions: list[str]) -> list[dict]:
+    """Evaluate 2–4 separate goals against one fresh, already prepared project in memory."""
+    directions = _check_questions(questions)
+    inputs = question_inputs(project)
 
     rows = []
     for number, direction in enumerate(directions, 1):

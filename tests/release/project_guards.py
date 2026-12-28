@@ -610,8 +610,18 @@ def check_questions(client):
         assert plan["version"] == client.state["version"]
         assert [r["direction"] for r in plan["rows"]] == query["questions"]
         assert all(q in archive.read("index.html").decode() for q in query["questions"])
-    create = dict(query, question_id="q2", plan_id="vibration-b3lyp", confirmed=True)
+        for row, live in zip(plan["rows"], preview["rows"], strict=True):
+            assert row["search_guides"] == live["search_guides"]
+            assert [g["plan_id"] for g in row["search_guides"]] == [p["id"] for p in row["plans"]]
+    guide = preview["rows"][1]["search_guides"][0]
+    choice = {"guide_id": guide["guide_id"], "focus_id": "goal"}
+    create = dict(
+        query, question_id="q2", plan_id="vibration-b3lyp", confirmed=True, search_choice=choice
+    )
     child = request(path + "/questions/create", create)
+    draft = child.pop("search_draft")
+    assert draft["terms"] == ["B3LYP", "infrared spectroscopy"]
+    assert draft["guide_id"] == guide["guide_id"] and draft["project_id"] == child["id"]
     assert child["id"] != source["id"] and child["direction"] == query["questions"][1]
     assert (
         child["plans"] == preview["rows"][1]["plans"] and child["selected_plan_id"] == "vibration-b3lyp"
@@ -621,8 +631,17 @@ def check_questions(client):
     )
     assert any(f["scope"] == "plan" and f["kind"] == "gjf" for f in child["files"])
     request(path + "/questions/create", create, expected=409)
+    child_path = "/api/projects/" + child["id"]
+    current = {"updated_at": child["updated_at"], "plan_id": child["selected_plan_id"]}
+    assert request(child_path + "/literature/guide", current)["guide"] == guide
+    article = dict(current, terms=draft["terms"], sources=["cn_crossref", "crossref"])
+    lookup = request(child_path + "/literature/preview", article)
+    assert lookup["terms"] == draft["terms"] and len(lookup["queries"]) == 2
+    assert request(child_path) == child
     assert request(path) == source
-    print("Independent questions, offline brief, local inputs and replay protection OK")
+    print(
+        "Independent questions, plan-specific terms, editable preview, offline brief and replay protection OK"
+    )
     return source, child
 
 

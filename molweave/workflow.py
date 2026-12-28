@@ -302,6 +302,9 @@ def same_plan(p, request):
 
 
 def search_preview(p, request):
+    revision = getattr(request, "updated_at", None)
+    if revision is not None and revision != p["updated_at"]:
+        raise Conflict("项目已变更，请重新打开当前方案并核对检索词。")
     view = literature.preview_search(p, same_plan(p, request), **request.options())
     if view.get("include_partial_dates", False) is not request.include_partial_dates:
         raise Conflict("日期筛选与所选条件不一致，请重新预览")
