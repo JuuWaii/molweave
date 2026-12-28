@@ -208,6 +208,15 @@
 5. 「交互查看差分截面」用整簇密度减去在同一全簇基组下的 Li⁺ 和中性配体整体密度。默认仅投影 Li、O，场计算仍包含所有原子。可选择各个 Li–O 中点或 Li、O 的位置，点「定位」读取最近格点，三维间距用 Å。局部增减不用于确定转移电荷量或键级。其余取样和下载操作同下节。保留完整项目即可在无引擎时复核。
 6. 核对近期论文时，须另外确认相同的气相单锂两片段反平衡步骤，方法和基组按原文分别填写。整簇单点和内置方法参照不代替这项证据。差分密度、SCIE、JCR JIF 和中科院大类仍各自核查。
 
+## 本地分区表 · 先核对影响
+
+1. 在「文献与导出 → 本地分区表」选择 JCR JIF 或中科院大类，下载模板，选择有权使用的 UTF-8 CSV，点「预览替换」。需要撤掉所选体系的整张表时，单独点「预览清除」。两种预览都只在本机运行，关闭后不改项目。
+2. 先看当前方案已保存的严格勾选能保留多少，再展开表格概况和逐篇对照。预览按已保存的筛选核对，可能和本次换表体系不同。未采用的行最多列出前 100 条，从首个非空数据行起编号，表头不计。可以按题名、刊名或 DOI 查找，也能单看证据变化但资格不变的题录。
+3. 「下载全部核对单」导出 JSON，包含本方案题录的题名、刊名、DOI 与核对结果，分享前请检查。查找、翻页不改变下载和保存范围。学校表内的来源标签、学科名、JIF 及未用行不随清单导出。
+4. 「核对保存」默认清空原严格勾选。可选择只保留原来已勾选且前后都符合原条件的文献，核实来源和影响后再确认。新增符合者仍需手选。需要保留未保存的严格筛选或勾选时，请先退出并保存这些编辑。普通书目、计算结果与其他项目不变。预览过期、重启或项目发生变化时，重新打开项目并预览。
+
+2026 年 6 月发布的 JIF 数据年度为 2025。据昆明医科大学机构库 2026-12-29 的三刊复核快照，Multidisciplinary Sciences 类中 Nature Communications 位列 9/141（JIF 18.1）、Scientific Data 17/141（7.2）、Scientific Reports 21/141（4.9），均为 Q1。范围仅限这三刊，未接入商业数据库。中科院大类沿用停更前的历史版本。两套分区分开核对，SCIE 收录依据可能同时影响两套资格，分区不能代替原文方法核验。
+
 ## 中文研究方案 · Word
 
 1. 以「水二聚体」为例，生成并选择方案后进「文献与导出 → 交付资料 → 中文研究方案 · Word」。窄屏可先点顶部的「交付资料 · Word」。仅规划、没有计算或尚未选文献时也可预览。
@@ -360,6 +369,7 @@ MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_RANK_PREVIEW=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_RESEARCH_DOC=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_FRONTIER=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit
@@ -414,6 +424,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_LI_COMPARISON=1` 使用隔离浏览器的合成数据，验证独立零点、错配、过期下载和新草稿预览。另设 `MW_WEB_LI_QA` 时仅可指向专用离线测试清单，JSON 对象的 `xtb`、`1`、`2`、`3`、`empty`、`relaxed` 分别映射到同目录下的六个测试项目 ID。测试只复制这些项目的 `project.json` 和 `files/`，使用本机服务复核三帧记录和下载的 ZIP。两种模式都不会提交计算。
 
 在 `MW_WEB_DIFFERENCE=1` 或 `MW_WEB_LI_CP=1` 的实算测试上另加 `MW_WEB_DIFFERENCE_LINE=1`，可运行 `difference-line.cjs`。其中锂氧路线在服务重启并移除 PySCF 配置后测曲线。测试核对全部 201 个最近格点与实际 CUBE、正反向直接值、同片段选取、移动零请求、切片回定位、窄屏、PNG、CSV、拒绝错配与迟到响应。组件测试 `difference-line.test.mjs` 使用两套不同的合成值检验直接与网格读数分离，不用于检验量化算法。
+
+`MW_WEB_RANK_PREVIEW=1` 运行 `rank-preview.cjs`。使用隔离本机服务、水二聚体、内置题录和合成表格，检查替换、部分保留与默认移除、清除、检索、核对单下载、过期和跨窗口冲突。含 320 px 暗色、键盘及重启。迟到、错配与短时过期响应用拦截模拟。无需外网、商业数据库或计算引擎。
 
 `MW_WEB_RESEARCH_DOC=1` 运行 `research-doc.cjs`，使用隔离本机服务和合成题录、核对及分区夹具，检查仅规划、两组选择、草稿保留、键盘、320 px 暗色、下载、重新预览失效与重启。检验 ZIP 校验和、DOCX 的 XML、索引与 RIS / ENW 的选集对应。延迟响应和错配附件用拦截模拟。无需安装 Office 或运行引擎，不代表实际办公软件排版和插件验收。
 

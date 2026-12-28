@@ -172,7 +172,7 @@ def test_offline_hydrogen_bond_and_same_paper_multiple_disciplines():
     assert "极小点" in public["relevance"] and public["locator"] == "PMC12692938"
     assert public["scie_source"].startswith("https://")
     both = next(r for r in data if r["eligible"]["cas"])
-    assert both["rankings"]["jcr"][0]["position"] == "8/140"
+    assert both["rankings"]["jcr"][0]["position"] == "9/141"
     assert both["coverage"] == "method" and both["cited_basis"] != PLAN["basis"]
     assert not both["selected"] and not both["issues"]
     line = next(r for r in csv_rows if r["DOI"] == HB)

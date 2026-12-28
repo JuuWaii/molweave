@@ -87,7 +87,11 @@ def _matches(p, ref, filters):
 
 
 def build(project, today):
-    p = workflow.reference_state(project, as_of=today)
+    return evaluated(workflow.reference_state(project, as_of=today), today)
+
+
+def evaluated(p, today, *, include_ordinary=True):
+    """Evaluate a freshly classified set against all three actual export gates."""
     plan = workflow.selected(p)
     saved = References(ids=p["selected_literature_ids"], **p["reference_filter"])
     filters = saved.model_dump(exclude={"ids"})
@@ -106,7 +110,7 @@ def build(project, today):
         allowed[r["id"]] = grades
     if not set(saved.ids) <= allowed.keys():
         raise Conflict(_BAD_DATA)
-    ordinary = list(_ordinary(p, refs, today))
+    ordinary = list(_ordinary(p, refs, today)) if include_ordinary else []
     for r in ordinary:
         allowed[r["id"]] = {"jcr": False, "cas": False, "saved": False}
     rows = [*refs, *ordinary]

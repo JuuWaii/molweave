@@ -635,20 +635,37 @@ def explain(p, request, previews, *, store=None):
     return answer
 
 
-def import_table(store, p, request):
-    selected(p)
-    if not request.trusted:
-        raise Forbidden("请确认授权来源、版本及表格内容可信")
+def table_rows(request):
     scheme = request.scheme
     rows = literature.import_rankings(request.text, scheme=scheme) if request.text.strip() else []
     if scheme == "cas" and any(int(row["year"]) > 2025 for row in rows):
         raise ValueError("中科院分区表自 2026 年起停更，仅支持不晚于 2025 年的历史版本")
-    p["rankings"][scheme] = rows
-    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
-    p["selected_literature_ids"] = []
-    event(p, "rankings", scheme=scheme, count=len(rows))
-    store.save(p)
-    return p
+    return rows
+
+
+def with_table(p, scheme, rows, *, as_of=None):
+    """Apply exactly the same classification to a prospective replacement and a legacy import."""
+    tables = {**p["rankings"], scheme: rows}
+    options = {} if as_of is None else {"as_of": as_of}
+    refs = literature.apply_rankings(p["literature"], tables, **options)
+    return {
+        **p,
+        "rankings": tables,
+        "literature": refs,
+        "selected_literature_ids": [],
+        "events": list(p["events"]),
+    }
+
+
+def import_table(store, p, request):
+    selected(p)
+    if not request.trusted:
+        raise Forbidden("请确认授权来源、版本及表格内容可信")
+    rows = table_rows(request)
+    updated = with_table(p, request.scheme, rows)
+    event(updated, "rankings", scheme=request.scheme, count=len(rows))
+    store.save(updated)
+    return updated
 
 
 def replace_reference(store, p, ref, action):

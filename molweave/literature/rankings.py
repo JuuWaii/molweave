@@ -6,6 +6,7 @@ import csv
 import io
 import re
 import unicodedata
+from collections import defaultdict
 from datetime import date
 
 _KMMU = "https://ir.kmmu.edu.cn/Document/Detail/{}.html"
@@ -15,6 +16,11 @@ _DATA = _KMMU.format("BC3869E60BB97A738C030048C0406CC1")
 _REPORTS = _KMMU.format("716410708375A146D906EE7DC0B1D619")
 _IJMS = _KMMU.format("D6748FC2FFA9C4DE26EA0A9DA0165764")
 _MOLECULES = _KMMU.format("20CD51E395C421C1B22352AC00D7E1F9")
+
+# Scope of the 2026-12-29 recheck of the June 2026 institutional records.
+# Other subjects, CAS tables and full-text method evidence are independent.
+POSITION_SNAPSHOT = "2026-12-29"
+POSITION_ISSNS = frozenset({"2041-1723", "2052-4463", "2045-2322"})
 
 # JIF data year 2025 (2026 release). Institutional records show separate
 # SCIE, JIF rank and CAS major category rows, even for the same journal.
@@ -39,7 +45,7 @@ JOURNALS = {
         "scie_source": _DATA,
         "jif": "7.2",
         "jif_source": "https://www.nature.com/sdata/journal-impact",
-        "jcr": [("Multidisciplinary Sciences", "Q1", _DATA, "17/140")],
+        "jcr": [("Multidisciplinary Sciences", "Q1", _DATA, "17/141")],
         "cas": ("综合性期刊", "2", _DATA),
     },
     "2045-2322": {
@@ -47,7 +53,7 @@ JOURNALS = {
         "scie_source": _REPORTS,
         "jif": "4.9",
         "jif_source": "https://www.nature.com/srep/",
-        "jcr": [("Multidisciplinary Sciences", "Q1", _REPORTS, "21/140")],
+        "jcr": [("Multidisciplinary Sciences", "Q1", _REPORTS, "21/141")],
         "cas": ("综合性期刊", "3", _REPORTS),
     },
     "2041-1723": {
@@ -55,7 +61,7 @@ JOURNALS = {
         "scie_source": _NATURE,
         "jif": "18.1",
         "jif_source": "https://www.nature.com/ncomms/journal-impact",
-        "jcr": [("Multidisciplinary Sciences", "Q1", _NATURE, "8/140")],
+        "jcr": [("Multidisciplinary Sciences", "Q1", _NATURE, "9/141")],
         "cas": ("综合性期刊", "1", _NATURE),
     },
     "1420-3049": {
@@ -164,6 +170,18 @@ def _validate(row: dict, scheme: str) -> dict:
     return dict(row, scheme=scheme, issn=issn, year=year, origin="user")
 
 
+def row_key(row):
+    return (
+        journal_key(row),
+        row["year"],
+        _name(row["category"]) if row["scheme"] == "jcr" else "",
+    )
+
+
+def journal_key(row):
+    return row["issn"] or _name(row["journal"])
+
+
 def import_rankings(text: str, *, scheme: str) -> list[dict]:
     """Parse a user-attested UTF-8 CSV. Empty text clears just this scheme."""
     if scheme not in ("jcr", "cas") or not isinstance(text, str):
@@ -184,11 +202,7 @@ def import_rankings(text: str, *, scheme: str) -> list[dict]:
             if len(values) != len(header):
                 raise ValueError("列数不符，含逗号的单元格请用双引号包围")
             record = _validate(dict(zip(header, values)), scheme)
-            key = (
-                record["issn"] or _name(record["journal"]),
-                record["year"],
-                _name(record["category"]) if scheme == "jcr" else "",
-            )
+            key = row_key(record)
             if key in seen:
                 raise ValueError("同一期刊、年度及分类出现重复记录")
             seen.add(key)
@@ -225,6 +239,7 @@ def _builtin(issn: str, scheme: str, today: date) -> list[dict]:
                 source="昆明医科大学机构库 · 中科院大类历史版 " + url,
             )
         ]
+    check = f"昆明医科大学机构库 · {POSITION_SNAPSHOT} 复核" if issn in POSITION_ISSNS else ""
     return [
         dict(
             common,
@@ -234,22 +249,47 @@ def _builtin(issn: str, scheme: str, today: date) -> list[dict]:
             release_year=2026,
             position=position,
             jif_source=journal["jif_source"],
-            source=" ".join(filter(None, [f"JCR 2026 发布 · JIF {journal['jif']}", position, url])),
+            source=" ".join(
+                filter(None, [f"JCR 2026 发布 · JIF {journal['jif']}", position, check, url])
+            ),
         )
         for category, rank, url, position in journal["jcr"]
     ]
 
 
+class TableIndex:
+    """Narrow the rows considered for each paper without changing the original table order."""
+
+    def __init__(self, rows):
+        self.by_code = defaultdict(list)
+        self.by_name = defaultdict(list)
+        for i, row in enumerate(rows):
+            if row["issn"]:
+                self.by_code[row["issn"]].append((i, row))
+            else:
+                self.by_name[_name(row["journal"])].append((i, row))
+
+    def candidates(self, ref):
+        candidates = list(self.by_name.get(_name(ref["journal"]), ()))
+        for issn in dict.fromkeys(ref["issns"]):
+            candidates.extend(self.by_code.get(issn, ()))
+        return (row for _, row in sorted(candidates))
+
+
+def matches_journal(row, ref):
+    if row["issn"]:
+        if row["issn"] not in ref["issns"]:
+            return False
+        if not row["journal"]:
+            return True
+    return _name(row["journal"]) == _name(ref["journal"])
+
+
 def _matched(rows, ref, scheme, today):
     # Use one edition per scheme. Never rescue a lower rank with an older edition.
     hits = []
-    for row in rows:
-        if row["issn"]:
-            if row["issn"] not in ref["issns"]:
-                continue
-            if row["journal"] and _name(row["journal"]) != _name(ref["journal"]):
-                continue
-        elif _name(row["journal"]) != _name(ref["journal"]):
+    for row in rows.candidates(ref) if isinstance(rows, TableIndex) else rows:
+        if not matches_journal(row, ref):
             continue
         if row["scheme"] != scheme:
             raise ValueError("本地分区数据与所选体系不符")

@@ -236,7 +236,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const allChecked=visible.length&&visible.every(r=>s.library.ids.has(r.id))
   const librarySaved=!libraryChanged(p,s.library)
   const files=archive?.files||[]
-  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · 期刊引用等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','分区表','layers','outline')+btn('package','交付资料 · Word','archive','outline compact'),`
+  return page(p,'文献与导出',btn('lookup','检索文献','search','primary')+btn('importRefs','导入题录 · 期刊引用等','upload','outline')+aiButton(boot?.assistant,advice)+btn('rankings','本地分区表','layers','outline','aria-haspopup="dialog"')+btn('package','交付资料 · Word','archive','outline compact'),`
     <div class="columns literature">
       <section class="pane">
         <div class="tabs book-tabs">
@@ -314,17 +314,3 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
     </div>`)
 }
 export const csvHeader='journal,issn,year,category,rank,source'
-export function rankForm(scheme) {
-  return `<div class="stack">
-    <label>导入到<select id="rank-type">${Object.entries(schemes).map(([key,name])=>`<option value="${key}" ${key===scheme?'selected':''}>${name}</option>`).join('')}</select></label>
-    <p>UTF-8 CSV，期刊名和 ISSN 至少填写一个。每行需有分区年份、学科或大类、区间、出处。</p>
-    <code>${csvHeader}</code>
-    <div class="row">${btn('template','下载空白模板','download','text')}${btn('templateExtra','含 SCIE 证据的模板','download','text')}</div>
-    <small>扩展表增加 index、index_source、jif 三列。必须单独填写索引与索引出处，JIF 数值仅适用于 JCR，可留空。</small>
-    <p>JCR 请填写 JIF 数据年度和 Q1–Q4。中科院请填写大类版本年（2019–2023 或 2025）和 1–4。${historyNote}${scieNote}</p>
-    <label>本机表格<input type="file" id="csv" accept=".csv,text/csv"></label>
-    <p>仅替换本项目对应体系的表格，重新匹配现有题录，并清空严格筛选的已选文献。</p>
-    <label class="check"><input type="checkbox" id="consent">我有权使用该表，已核对版本、来源和内容。</label>
-    <div class="row between">${btn('clearTable','清除该体系表格','','text danger')}${btn('trust','导入并匹配','upload','primary','disabled')}</div>
-  </div>`
-}

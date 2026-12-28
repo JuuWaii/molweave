@@ -471,6 +471,38 @@ def check_journal_url(query, number):
         assert unquote(url.path) == "/api/search/articles/" + expression
 
 
+def check_rank_preview(client):
+    """Verify the installed impact preview against synthetic local rows, even after papers age."""
+    request = client.request
+    example = next(ex for ex in client.state["examples"] if ex["name"] == "水二聚体")
+    p = request("/api/projects", {k: v for k, v in example.items() if k != "description"})
+    url = "/api/projects/" + p["id"]
+    plan_id = "binding-wb97xd"
+    original = request(url + "/select", {"plan_id": plan_id})
+    args = {
+        "plan_id": plan_id,
+        "updated_at": original["updated_at"],
+        "scheme": "jcr",
+        "action": "replace",
+        "text": "journal,issn,year,category,rank,source\nSynthetic,,2023,A,Q3,private-label",
+    }
+    view = request(url + "/rankings/preview", args)
+    assert view["after"]["unused"] == 1 and not view["summary"]["changed"]
+    ticket = dict(args, preview_id=view["preview_id"])
+    report = request(url + "/rankings/download", ticket, filename="MolWeave-ranking-impact.json")
+    assert report["summary"] == view["summary"] and "private-label" not in str(report)
+    assert "unused" not in report and "preview_id" not in report
+    confirm = dict(ticket, trusted=True, keep_selected=False)
+    request(url + "/rankings/apply", dict(confirm, text=args["text"] + "\n"), expected=409)
+    assert request(url) == original
+    view = request(url + "/rankings/preview", args)
+    confirm["preview_id"] = view["preview_id"]
+    saved = request(url + "/rankings/apply", confirm)
+    assert saved["ranking_counts"] == {"jcr": 1, "cas": 0}
+    request(url + "/rankings/apply", confirm, expected=409)
+    assert request(url) == saved
+
+
 def check_research_doc(client):
     """Check the installed archive, static numbering and fresh binding without Office."""
     import io

@@ -49,6 +49,7 @@ from . import (
     neighbors,
     periodic_neighbors,
     questions,
+    ranking_impact,
     reading,
     records,
     reference_trace,
@@ -274,6 +275,7 @@ def guard(req, token):
                 *media.ACTIONS,
                 *frontier.ACTIONS,
                 *merged_library.ACTIONS,
+                *ranking_impact.ACTIONS,
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
                 *gaussian_exchange.ACTIONS,
@@ -295,6 +297,7 @@ def guard(req, token):
                     media,
                     frontier,
                     merged_library,
+                    ranking_impact,
                     research_doc,
                     torsion,
                     gaussian_exchange,
@@ -518,6 +521,7 @@ def create_app(home=None):
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     merged_library.register(app, route, store, jobs, previews)
+    ranking_impact.register(app, route, store, jobs, previews)
     research_doc.register(app, route, store, jobs, previews)
     reading.register(app, route, store, jobs, previews)
     frequencies.register(app, route, store, jobs, previews)

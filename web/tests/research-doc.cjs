@@ -181,8 +181,11 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     const csv=['journal,issn,year,category,rank,source,index,index_source,jif',
       [journal,'',Math.min(2025,year),'合成测试类',rank,privateMark,'SCIE','合成演练 '+privateMark,''].join(',')].join('\n')
     await page.setInputFiles('#csv',{name:'synthetic.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})
-    await page.check('#consent')
-    await post(act('trust'),'/rankings')
+    await post(act('rankPreview'),'/rankings/preview')
+    await click(act('rankDecide'))
+    assert.ok(!await el(act('trust')).isEnabled())
+    await page.check('#rp-consent')
+    await post(act('trust'),'/rankings/apply')
   }
   await click(act('verified'))
   await paper(0).locator('[data-ref]').check()

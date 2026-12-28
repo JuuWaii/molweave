@@ -737,6 +737,10 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave/web/assets/research-doc.js").read_bytes()
             assert script and second.request("/assets/research-doc.js") == script
             project_guards.check_research_doc(second)
+        if series >= (0, 57):
+            script = (root / "MolWeave/web/assets/rank-preview.js").read_bytes()
+            assert script and second.request("/assets/rank-preview.js") == script
+            project_guards.check_rank_preview(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

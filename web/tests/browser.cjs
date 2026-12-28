@@ -456,18 +456,21 @@ async function main(){
   await click(act('rankings'))
   await download(act('templateExtra'),'csv')
   for(let attempt=0;attempt<2;attempt++){
-    await page.check('#consent')
-    await click(act('trust'))
-    await page.waitForSelector('.modal-notice.error')
-    await page.uncheck('#consent')
+    await click(act('rankPreview'))
+    await page.waitForSelector('#rp-status.rp-risk')
+    assert.match(await page.innerText('#rp-status'),/非空文本文件/)
+    assert.equal(await page.locator(act('trust')).count(),0)
   }
   const row=p.literature.flatMap(r=>r.rankings.jcr)[0]
   if(row) {
     const csv='journal,issn,year,category,rank,source\n'+[row.journal,row.issn,row.year,row.category,row.rank,row.source].map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')
     await page.setInputFiles('#csv',{name:'local.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})
+    const preview=await actionResponse(act('rankPreview'),'/rankings/preview')
+    assert.equal(preview.after.count,1)
+    await click(act('rankDecide'))
     assert.ok(!await enabled(act('trust')))
-    await page.check('#consent')
-    const imported=await actionResponse(act('trust'),'/rankings')
+    await page.check('#rp-consent')
+    const imported=await actionResponse(act('trust'),'/rankings/apply')
     assert.equal(imported.ranking_counts.jcr,1)
     assert.equal(imported.ranking_counts.cas,0)
   } else await click('dialog '+act('close'))

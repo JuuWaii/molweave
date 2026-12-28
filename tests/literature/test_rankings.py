@@ -113,3 +113,51 @@ def test_reject_invalid_scie_sources(source):
     row = "\nFixture,,2025,Testing,Q2,fixture,SCIE," + source + ","
     with pytest.raises(ValueError):
         import_rankings(HEADER + EXTRA + row, scheme="jcr")
+
+
+@pytest.mark.parametrize(
+    ("issn", "position", "jif", "cas"),
+    [
+        ("2041-1723", "9/141", "18.1", "1"),
+        ("2052-4463", "17/141", "7.2", "2"),
+        ("2045-2322", "21/141", "4.9", "3"),
+    ],
+)
+def test_june_2026_three_journal_snapshot_retains_independent_cas(issn, position, jif, cas):
+    from molweave.literature.rankings import _builtin
+
+    assert not _builtin(issn, "jcr", date(2026, 6, 16))
+    day = date(2026, 12, 29)
+    (row,) = _builtin(issn, "jcr", day)
+    assert (row["year"], row["release_year"], row["category"], row["rank"]) == (
+        2025,
+        2026,
+        "Multidisciplinary Sciences",
+        "Q1",
+    )
+    assert row["position"] == position and row["jif"] == jif
+    assert "2026-12-29" in row["source"] and "ir.kmmu.edu.cn/Document/Detail/" in row["source"]
+    (history,) = _builtin(issn, "cas", day)
+    assert history["rank"] == cas and history["year"] == 2025 and "position" not in history
+    assert all(
+        not r["position"] and "2026-12-29" not in r["source"] for r in _builtin("1420-3049", "jcr", day)
+    )
+
+
+def test_indexed_journal_table_has_the_same_authority_and_order_as_direct_matches():
+    from molweave.literature import rank_changes
+
+    table = import_rankings(
+        HEADER + "\nMolecules,,2025,A,Q3,local\n,1420-3049,2025,B,Q1,local", scheme="jcr"
+    )
+    ignored = import_rankings(
+        HEADER + "\n" + "\n".join(f"Not used {i},,2025,T,Q1,local" for i in range(65)), scheme="jcr"
+    )
+    ref = article()
+    expected = apply_rankings([ref], {"jcr": table}, as_of=DAY)
+    indexed = [table[0], *ignored, table[1]]
+    assert apply_rankings([ref], {"jcr": indexed}, as_of=DAY) == expected
+    with pytest.raises(ValueError, match="组合过多"):
+        rank_changes.check_volume([ref] * 2000, ([table[0]] * 51,))
+    with pytest.raises(ValueError, match="10000"):
+        rank_changes.check_volume([ref] * 10001, (table,))

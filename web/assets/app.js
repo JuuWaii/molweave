@@ -6,6 +6,7 @@ import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
+import { rankPreview } from './rank-preview.js'
 import { researchDoc } from './research-doc.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
@@ -41,7 +42,7 @@ import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
 import { formatValue, download, plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
-import { evidenceView, referenceLocation, resetSearch, matches, changed, searchPayload, rankForm, csvHeader, schemes, canReview, reviewForm } from './evidence.js'
+import { evidenceView, referenceLocation, resetSearch, matches, changed, searchPayload, schemes, canReview, reviewForm } from './evidence.js'
 
 const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
 const root=$('#app'), modal=$('dialog'), notice=$('#notice')
@@ -108,6 +109,7 @@ const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.r
     button?.scrollIntoView({block:'center'})
     toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
   }})
+const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,updated:rankingUpdated})
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
 const readingUI=readingController({state,api,endpoint,dialog})
@@ -140,9 +142,10 @@ async function api(url,body,file=false,signal) {
       return response.blob()
     }
     const svg=file.attachment==='MolWeave-frame-geometry.svg'&&url.endsWith('/frame/energies/geometry/svg')
-    const mime=svg?'image/svg+xml':file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
+    const impact=file.attachment==='MolWeave-ranking-impact.json'&&url.endsWith('/rankings/download')
+    const mime=svg?'image/svg+xml':impact?'application/json':file==='csv'?'text/csv':file==='json'?'application/json':'application/zip'
     if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==mime)
-      throw Error('未返回有效的 '+(svg?'SVG':mime==='application/zip'?'ZIP':String(file).toUpperCase())+' 文件。')
+      throw Error('未返回有效的 '+(svg?'SVG':mime==='application/zip'?'ZIP':impact?'JSON':String(file).toUpperCase())+' 文件。')
     if(file.attachment&&response.headers.get('content-disposition')!==`attachment; filename="${file.attachment}"`)
       throw Error('下载包与本次预览不匹配，请重新核对。')
     if(url.endsWith('/questions/download')&&response.headers.get('content-disposition')!=='attachment; filename="MolWeave-research-plan.zip"')
@@ -192,7 +195,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(researchUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -206,6 +209,7 @@ function closeModal() {
   geometryUI.destroy()
   questionsUI.destroy()
   gridUI.destroy()
+  rankUI.destroy()
   researchUI.destroy()
   mergedUI.destroy()
   returnsUI.destroy()
@@ -595,18 +599,14 @@ function structures(index=0) {
   const title=`<h2>${esc(s.name)}</h2><div class="meta"><span>${formats[s.format]}</span><span>${data?esc(data.formula)+' · '+data.atoms.length+' 个原子':'仅规划'}</span></div>`
   dialogScene.set(data,title,legend(data?.atoms),'<p>没有可用的几何结构，仍可查看规划。</p>')
 }
-function rankingUpdate(scheme,text) {
-  return busy('正在本机重新匹配分区…',async()=>{
-    const p=await api(endpoint('/rankings'),{scheme,text,trusted:true})
-    keepSelection(p)
-    const previous=state.search
-    state.search=resetSearch(p)
-    state.search.library=previous.library
-    state.search.view=previous.view
-    state.search.scheme=scheme
-    render()
-    toast(`${schemes[scheme]} 已更新，本地表 ${p.ranking_counts?.[scheme]||0} 行。`)
-  })
+function rankingUpdated(p,scheme) {
+  const {library,view}=state.search
+  state.project=p
+  state.archive=null
+  // The edited table and the saved strict filter need not use the same scheme.
+  state.search={...resetSearch(p),library,view}
+  render(true)
+  toast(`${schemes[scheme]} 本地表 ${p.ranking_counts[scheme]} 行，严格勾选保留 ${p.selected_literature_ids.length} 篇。普通书目不变。`)
 }
 async function reviewChange(index,form=null) {
   const {project:p,search:s}=state
@@ -711,6 +711,7 @@ async function act(button) {
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
+  if(Object.hasOwn(rankUI.actions,action)) return rankUI.actions[action](button)
   if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
@@ -988,26 +989,6 @@ async function act(button) {
     case 'unreview': confirmAction('撤回用户核对记录？',
       `<p>「${esc(p.literature[index].title)}」将恢复原有题录与证据，取消该条选择。分区表保持不变。</p>`,
       '确认撤回',()=>reviewChange(index));return
-    case 'rankings':dialog('本地分区表',rankForm(s.scheme));return
-    case 'templateExtra': case 'template': {
-      const url=URL.createObjectURL(new Blob(['\uFEFF' +csvHeader+(action==='templateExtra'?',index,index_source,jif':'')+'\r\n'],{type:'text/csv;charset=utf-8'}))
-      downloadPath(url,`MolWeave-${$('#rank-type').value}.csv`)
-      setTimeout(()=>URL.revokeObjectURL(url),30000)
-      return
-    }
-    case 'trust': {
-      if(!$('#consent').checked) return
-      const scheme=$('#rank-type').value,file=$('#csv').files[0]
-      const text=await readFile(file,24*1024**2)
-      if(!modal.open||!$('#consent')?.checked||$('#csv')?.files[0]!==file||$('#rank-type')?.value!==scheme) return
-      closeModal()
-      return rankingUpdate(scheme,text)
-    }
-    case 'clearTable': {
-      const scheme=$('#rank-type').value
-      confirmAction('清空本地分区表？',`<p>仅清除本项目的 ${schemes[scheme]} 表，重新匹配并重置已选题录。</p>`,'确认清空',()=>rankingUpdate(scheme,''))
-      return
-    }
     case 'saveRefs': return busy('正在核验所选题录…',async()=>{
       const updated=await api(endpoint('/references'),searchPayload(p,s))
       state.project=updated
@@ -1122,11 +1103,7 @@ document.addEventListener('change',e=>{
     box.scrollTop=0
   }
   if(el.id==='consent'||el.id==='li-cp-fragments') {
-    $('[data-act=confirm],[data-act=trust]',modal).disabled=modal.classList.contains('li-cp-modal')?!cpConfirmed():!el.checked
-  }
-  if(el.id==='rank-type'||el.id==='csv') {
-    $('#consent').checked=false
-    $('[data-act=trust]').disabled=true
+    $('[data-act=confirm]',modal).disabled=modal.classList.contains('li-cp-modal')?!cpConfirmed():!el.checked
   }
   const s=state.search
   if(el.id==='source-filter') {

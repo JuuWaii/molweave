@@ -14,7 +14,7 @@ from . import _openalex
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve, validate_article_wait
 from .query import build_preview, validate_page
-from .rankings import JOURNALS, classify
+from .rankings import JOURNALS, TableIndex, classify
 from .records import (
     IMPORT_SOURCES,
     LABELS,
@@ -462,6 +462,15 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
     results = References()
     today = as_of or date.today()
     directory = domestic_directory()
+    # Multiple records may refer to one journal in a large institutional CSV.
+    try:
+        tables = dict(rankings)
+        for scheme in ("jcr", "cas"):
+            rows = tables.get(scheme, ())
+            if references and len(rows) > 64:
+                tables[scheme] = TableIndex(rows)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError("分区表字段不完整，请核对期刊表") from exc
     for item in references:
         ref = deepcopy(item)
         try:
@@ -470,7 +479,7 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
             classify_fields(ref)
             journal_origin(ref, directory)
             _dated(ref, today)
-            classify(ref, rankings, today)
+            classify(ref, tables, today)
             shared = {
                 "crossref": "Crossref",
                 "openalex": "OpenAlex",

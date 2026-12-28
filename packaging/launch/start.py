@@ -342,6 +342,23 @@ def check_lithium():
         raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
 
 
+def check_ranking_impact():
+    """Exercise the empty intersection without a project, a licensed table or a network."""
+    from molweave import ranking_impact, workflow
+    from molweave.literature.rank_changes import table_info
+
+    query = ranking_impact.Preview(
+        plan_id="example",
+        updated_at="test",
+        scheme="jcr",
+        action="replace",
+        text="journal,issn,year,category,rank,source\nSynthetic,,2021,Test,Q3,test only",
+    )
+    counts, unused = table_info(workflow.table_rows(query), query.scheme, [], samples=True)
+    if counts["used"] or counts["unused"] != 1 or unused[0]["number"] != 1:
+        raise RuntimeError("分区表影响预览自检失败，请核对安装包。")
+
+
 def check_research_doc():
     """Create a tiny, editable manuscript entirely in memory. No office suite needed."""
     from io import BytesIO
@@ -705,6 +722,7 @@ def check():
     check_lithium()
     check_frontier()
     check_research_doc()
+    check_ranking_impact()
     check_grid()
     check_questions()
     check_geometry()
