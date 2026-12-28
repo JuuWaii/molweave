@@ -16,6 +16,7 @@ import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
 import { trajectoryReport, seriesFigure } from './geometry-series.js'
 import { trajectoryEntry, trajectorySystems } from './trajectory.js'
 import { completePair, pairEngine, pairPlan, pairPanels, pairReport } from './alpb.js'
+import { espEntry, espHistory } from './esp-view.js'
 import { frontierEntry, frontierHistory, methods as frontierPlans } from './frontier-view.js'
 import { solventEntry, solventHistory } from './solvent-view.js'
 import { validRelaxation, relaxationLabel } from './precision.js'
@@ -86,7 +87,7 @@ export function plansView({project:p,focus,boot}) {
     <section class="pane plan-info">
       <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
       <p>${esc(plan.summary)}</p>
-      ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>要看 HOMO 与 LUMO？选定后在「计算与导入」单独预览前线轨道对照，需核对闭壳层与规模。</small>':''}
+      ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>选定后可在「计算与导入」另行预览分子表面静电势或前线轨道对照，需核对闭壳层与规模。</small>':''}
       ${plan.id===pairEngine?pairPlan(p,plan):''}
       <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
       ${warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
@@ -181,6 +182,7 @@ export function runView({project:p,boot,job,advice}) {
         ${cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
+        ${espEntry(p,boot)}
         ${frontierEntry(p,boot)}
         ${gridEntry(p,'volume')}${gridEntry(p)}${gridEntry(p,true)}
         ${plan.ready?batchEntry(p,boot)+(pointOrigin(p)?'':relaxEntry(p)):''}
@@ -244,7 +246,7 @@ function batchFigures(p,r,current) {
   return links?`<div class="row wrap batch-figures">${links}</div>`:''
 }
 export function resultView({project:p,figure,resultAdvice,boot}) {
-  const front=frontierHistory(p)
+  const esp=espHistory(p),front=frontierHistory(p)
   const media=solventHistory(p,boot)
   const fig=p.figures[figure]
   const drawn=['rdkit','xtb-relax'].includes(fig?.geometry_source)||p.geometry_views?.some(v=>v.run_id===fig?.run_id)
@@ -321,13 +323,13 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     ${conformerHistory(p)}
     ${torsionHistory(p)}
     ${gaussianHistory(p)}
-    ${front}${media}
+    ${esp}${front}${media}
     ${!front&&Object.hasOwn(frontierPlans,p.selected_plan_id)&&p.results.some(r=>r.engine==='pyscf')?`<div class="cg-shortcut row between wrap">
       <span>普通单点没有同盒 HOMO / LUMO 对照。可另行预览，核对后再授权。</span>${go(2,'前线轨道对照入口')}</div>`:''}
-    ${(front||media)&&!fig&&!cards?go(2,front?'返回计算与导入':'返回配对单点与输入文件'):`<div class="columns results">
+    ${(esp||front||media)&&!fig&&!cards?go(2,esp||front?'返回计算与导入':'返回配对单点与输入文件'):`<div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>
-        ${cards||(front?`<div class="no-results">${icon('orbit',38)}<h3>轨道对照已单独保存</h3>
+        ${cards||(esp?`<div class="no-results">${icon('molecule',38)}<h3>静电势已单独保存</h3><p>在上方选择批次核对表面采样值及 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:front?`<div class="no-results">${icon('orbit',38)}<h3>轨道对照已单独保存</h3>
           <p>在上方选择批次核对能级、格点和 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:
           `<div class="no-results">${icon('lab',38)}<h3>暂无计算结果</h3>
           <p>输入几何仅供检查，不能据此判断稳定性或能量。</p>${go(2,'运行或导入日志')}</div>`)}

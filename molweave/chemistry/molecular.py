@@ -203,6 +203,11 @@ def pbe0(c, words):
     else:
         steps.append("只读取输入构型的总能，不能据此判断稳定性、相互作用能或动力学。")
         notes.append("没有片段，单点只给整体总能。")
+    if c.has(r"静电势|\besp\b|electrostatic potential") and not c.unrestricted and s["charge"] == 0:
+        steps.append(
+            "若需等密度面上的静电势，在“计算与导入”单独点“预览表面静电势”。"
+            "仅支持符合该入口限制的气相闭壳层体系，需另行核对并授权。"
+        )
     return c.plan(
         "pbe0-svp",
         "PBE0 固定几何与反平衡校正" if s["fragments"] else "PBE0 固定几何单点",

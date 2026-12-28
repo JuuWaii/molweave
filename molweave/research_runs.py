@@ -114,7 +114,7 @@ def _primary(store, p, plan):
 
 
 def _runs(store, p, plan):
-    conformers, external, torsions, media, frontiers, _ = report.verified_records(store, p)
+    conformers, external, torsions, media, frontiers, surfaces, _ = report.verified_records(store, p)
     yield from _primary(store, p, plan)
     for name, items in (("本机 PySCF 构象复算", conformers), ("本机 GFN2-xTB 刚性扭转扫描", torsions)):
         for item in items:
@@ -137,6 +137,13 @@ def _runs(store, p, plan):
             "本机 PySCF 前线轨道",
             "步骤完成",
             label + f"　LUMO − HOMO 为 {item['gap_ev']:.5f} eV，不能直接当作吸收能。",
+        )
+    for item, _ in surfaces:
+        yield (
+            "本机 PySCF 分子表面静电势",
+            "步骤完成",
+            _identity(item["run_id"], item["created_at"])
+            + f"　ρ = 0.001 e/bohr³ 格边采样范围 {item['minimum_au']:.5g} 至 {item['maximum_au']:.5g} Eh/e，不代表原子电荷。",
         )
     for scope, key in grid.INDEX.items():
         for item in p.get(key, []):

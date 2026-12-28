@@ -17,6 +17,7 @@ _WORKERS = {
     "pyscf": "_worker.py",
     "pyscf-conformer": "_conformer_worker.py",
     "pyscf-frontier": "_frontier_worker.py",
+    "pyscf-esp": "_esp_worker.py",
     "xtb": "_xtb_worker.py",
     "xtb-alpb": "_alpb_worker.py",
     "xtb-relax": "_opt_worker.py",
@@ -201,6 +202,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
             failure = "SCF 未收敛，未采纳数值。"
         elif b"FRONTIER_PYSCF_VERSION" in diag:
             failure = "前线轨道对照需要 PySCF 2.15.0，请核对独立引擎环境。"
+        elif b"ESP_PYSCF_VERSION" in diag:
+            failure = "分子表面静电势需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"CONFORMER_PYSCF_VERSION" in diag:
             failure = "代表构象复算需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"CP_PYSCF_VERSION_MISMATCH" in diag:

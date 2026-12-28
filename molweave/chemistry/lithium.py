@@ -1,8 +1,10 @@
 """Independent gas-phase RKS single point for a small, explicitly assembled Li/O cluster."""
 
 import math
+import re
 import unicodedata
 from collections import Counter
+from dataclasses import replace
 from itertools import combinations
 
 from .complexes import METAL_ION, ion_mismatch, neighbors
@@ -144,7 +146,15 @@ def _environment(c: Context):
 
 
 def _scope(c: Context):
-    _environment(c)
+    # Only the explicit molecular isosurface in the research question is
+    # distinct from a slab. Keep names, XYZ headers, and other surface terms.
+    question = re.sub(
+        r"分子表面静电势|\bmolecular surface electrostatic potential\b",
+        "molecular electrostatic potential",
+        c.query,
+        flags=re.IGNORECASE | re.ASCII,
+    )
+    _environment(replace(c, text=question + c.text[len(c.query) :]))
     if c.has(
         r"自由能|热力学|热化学|焓变|熵变|结合能|配位能|相互作用能|解离|反平衡|配位数|分布函数|"
         r"过渡态|反应|能垒|势垒|鞍点|扫描|速率|动力学|迁移|电导|输运|扩散|"
@@ -163,7 +173,8 @@ def _scope(c: Context):
     if not c.has(
         r"单点|(?:能量|同构型|固定几何)复[算核]|电子结构|电子能|总能|配位|螯合|水合锂|水合簇|前线轨道|电子密度|"
         r"single[- ]?point|electronic (?:structure|energy)|total energy|coordination|chelat|"
-        r"hydrated lithium|electron density|\b(?:homo|lumo|pbe0)\b"
+        r"hydrated lithium|electron density|\b(?:homo|lumo|pbe0)\b|分子(?:表面)?静电势|"
+        r"\bmolecular (?:surface )?electrostatic potential\b"
     ):
         raise ValueError("请明确目标，例如气相单锂含氧簇的固定几何单点复算。")
 

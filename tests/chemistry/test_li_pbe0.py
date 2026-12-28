@@ -323,3 +323,18 @@ def test_composition_budget_and_proximity(build, make_system, xyz, reason):
     p = build(GOAL, make_system(xyz, charge=1))
     with pytest.raises(ValueError, match=reason):
         li_pbe0_plan(p)
+
+
+@pytest.mark.parametrize(
+    "extra", ["固体表面", "表面单点", "电极", "solid surface", "solvation model", "晶胞", "表面吸附"]
+)
+def test_molecular_esp_does_not_override_another_environment(small, extra):
+    p = dict(small, direction="气相分子表面静电势与" + extra)
+    with pytest.raises(ValueError):
+        li_pbe0_plan(p)
+
+
+def test_molecular_esp_cannot_hide_a_contradictory_header(small):
+    p = dict(small, direction="分子表面静电势", name="固体表面")
+    with pytest.raises(ValueError, match="界面"):
+        li_pbe0_plan(p)

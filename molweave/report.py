@@ -19,6 +19,7 @@ from . import (
     conformer_report,
     difference,
     difference_line,
+    esp_export,
     frame_origin,
     frequencies,
     frontier_export,
@@ -1067,6 +1068,7 @@ def documents(
     torsions=(),
     media_runs=(),
     frontiers=(),
+    surfaces=(),
 ):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
@@ -1163,7 +1165,7 @@ def documents(
         if fig["scope"] == "structure":
             doc.figure(fig)
     doc.line("03　计算与图像", "h2")
-    if not p["results"] and not media_runs and not frontiers:
+    if not p["results"] and not media_runs and not frontiers and not surfaces:
         doc.line(
             "尚无计算记录。结构图、距离和角度来自输入或生成的初猜，不能证明已收敛或能量稳定。", "aside"
         )
@@ -1227,6 +1229,7 @@ def documents(
     torsion_report.section(doc, torsions)
     media_export.section(doc, media_runs)
     frontier_export.section(doc, frontiers)
+    esp_export.section(doc, surfaces)
     for view in p.get("geometry_views", []):
         g = view["geometry"]
         rid = view["run_id"]
@@ -1381,6 +1384,7 @@ def verified_records(store, p):
     torsions = [r for r, _ in torsion_records.verified(store, p)]
     media = media_records.verified(store, p)
     frontiers = frontier_records.verified(store, p)
+    surfaces = frontier_records.verified(store, p, field=frontier_records.ESP)
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1392,13 +1396,15 @@ def verified_records(store, p):
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
         elif row["source"] == "xtb-relax" and row["status"] == "success":
             relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
-    return conformers, gaussian_reviews, torsions, media, frontiers, lines
+    return conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines
 
 
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
-    conformers, gaussian_reviews, torsions, media, frontiers, lines = verified_records(store, p)
+    conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines = verified_records(
+        store, p
+    )
     time = timestamp()
     p = reference_state(p)
     refs = matching_references(p)
@@ -1430,6 +1436,9 @@ def make_archive(store, p):
     for v, originals in frontiers:
         for name, content in frontier_export.files(v, originals).items():
             files[f"frontier/{v['run_id']}/{name}"] = content
+    for v, originals in surfaces:
+        for name, content in esp_export.files(v, originals).items():
+            files[f"esp/{v['run_id']}/{name}"] = content
     source_links = []
     for s in p["systems"]:
         path = f"source/{s['id']}.{SUFFIX[s['format']]}"
@@ -1473,6 +1482,7 @@ def make_archive(store, p):
                 torsions=torsions,
                 media_runs=[v for v, _ in media],
                 frontiers=[v for v, _ in frontiers],
+                surfaces=[v for v, _ in surfaces],
             )
         )
         temporary = tmp / "report.zip"
@@ -1527,6 +1537,7 @@ def make_archive(store, p):
                     ),
                     "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
                     "xtb_media_count": len(media),
+                    **({"esp_count": len(surfaces)} if surfaces else {}),
                     **({"frontier_count": len(frontiers)} if frontiers else {}),
                     "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
                     "xtb_trajectory_batch_count": sum(

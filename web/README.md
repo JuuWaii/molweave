@@ -224,6 +224,15 @@
 3. 点「本机预览」核对摘要、统计、警告及文件清单。转交前请检查标题、体系名、研究方向原文、所选方案、记录和题录是否适合分享。点「调整内容」可修改设置，需重新预览。过期、重启或项目变动时也需重新核对。
 4. 「下载方案 ZIP」仅导出这份可编辑的 DOCX 及配套资料。严格文献和普通书目有记录时分别生成 RIS 和 ENW，用 `index.json` 按静态编号 [R1]、[B1] 核对。编号不含 EndNote 插件域，修改文档后请复核。完整报告、文献核对清单和合并书目仍从原入口使用。`research-doc.js` 只向本机服务发送标题、方案编号、三个开关及下载所需的本次预览标识。
 
+## 分子表面静电势
+
+1. 在「示例库」选择「水分子」，生成方案并选择 HF/STO-3G 教学路线或 PBE0/def2-SVP。在「计算与导入 → 本机软件」点「预览表面静电势」。也可从合格的单锂专项 PBE0 单点进入。核对原子顺序、构型、电荷、多重度、电子数和计算预算。无 PySCF 可以下载本次输入 ZIP。
+2. 勾选授权后点「计算表面静电势」。只对当前固定几何整体做一次气相闭壳层自洽场计算。密度和静电势由同一密度矩阵生成，在同一 49³ 网格上取值，格点避开原子核。普通单点、轨道和反平衡均是独立任务。计算时可请求取消，异常断开可查询已提交任务的状态。
+3. 在「结果图谱 → 分子表面静电势」按运行号点「查看静电势图」。图中每点对应 ρ = 0.001 e/bohr³ 面与格边的交点，坐标和 V 按格边线性内插。核电势减去电子贡献，无穷远为零。对单位正试探电荷，红色负势对应较无穷远更低的静电势能，蓝色正势对应更高。固定对称色阶 ±0.05 Eh/e，白色近零，越界仅颜色饱和。+1 单锂体系可手选 ±0.60 Eh/e 复查同号区域，数值不变。
+4. 拖动或聚焦点图后按方向键转动，Shift 加方向键小幅转动，Home 复位。可切 XY、XZ、YZ，切换原子编号和点大小。点击图中前方采样点，或输入点号、按 Page Up / Down 逐点核对。点号从 1 起，与 `surface.csv` 同序。原子标签投影可能重叠，圈选点也可能被遮挡。可按「朝前」或旋转核实。「最小值」「最大值」定位首个对应采样点。精确读数提供坐标、0 起格边索引和交点比例。
+5. 「保存与 VMD」可定位到下载区。「当前视角 PNG」保留当前方向、点号、定量图例与观察范围。「双场与数据 ZIP」包含结构与输入、真实 `density.cube` 和 `potential.cube`、交点 CSV、图、核验资料和 VMD 脚本。确认可分享后再转交。仅手动打开可信包，`view.tcl` 会改变 VMD 的全局色阶。也可按密度、电势的顺序导入同一分子，以 Isosurface 数据 0 和 Volume 数据 1 着色。三角化、光照与点云外观可能不同，请用 CSV 核数。查看和保存均会复核原件，缺失或变更需恢复同批原件再核验。打开已有记录不要求 PySCF。
+6. 采样极值受几何、方法、基组、分辨率和密度阈值影响。单一表面的正负分布不能用于推断空间其他位置的符号、原子电荷、酸碱性、反应位点、能垒或溶剂自由能。
+
 ## 前线轨道对照
 
 1. 载入「水分子」，生成方案并选择 HF/STO-3G 或 PBE0/def2-SVP。在「计算与导入 → 本机软件」点「预览前线轨道对照」。也可用合格的单锂专项 PBE0 单点。核对坐标、电荷、多重度、电子数和计算预算。无 PySCF 时可先下载输入 ZIP。
@@ -371,6 +380,7 @@ MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_RANK_PREVIEW=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_RESEARCH_DOC=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_ESP=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_FRONTIER=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_GRID=1 node web/tests/workflows.cjs chromium webkit
@@ -428,6 +438,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_RANK_PREVIEW=1` 运行 `rank-preview.cjs`。使用隔离本机服务、水二聚体、内置题录和合成表格，检查替换、部分保留与默认移除、清除、检索、核对单下载、过期和跨窗口冲突。含 320 px 暗色、键盘及重启。迟到、错配与短时过期响应用拦截模拟。无需外网、商业数据库或计算引擎。
 
 `MW_WEB_RESEARCH_DOC=1` 运行 `research-doc.cjs`，使用隔离本机服务和合成题录、核对及分区夹具，检查仅规划、两组选择、草稿保留、键盘、320 px 暗色、下载、重新预览失效与重启。检验 ZIP 校验和、DOCX 的 XML、索引与 RIS / ENW 的选集对应。延迟响应和错配附件用拦截模拟。无需安装 Office 或运行引擎，不代表实际办公软件排版和插件验收。
+
+`MW_WEB_ESP=1` 运行 `esp.cjs`，检查本机预览、输入 ZIP、过期与错配阻断、键盘、暗色 320 px 和无引擎重启。无引擎时仅用合成坐标单测绘图，不写入虚构结果。显式配置 `MW_WEB_PYSCF_PYTHON` 后会实算水分子 HF/STO-3G，可加 `MW_WEB_ESP_PBE0=1` 改为 PBE0，或 `MW_WEB_ESP_SAMPLE=li` / `co2` 测单水合锂或线性二氧化碳的 PBE0。实算场景逐点从导出的两份 CUBE 和格边索引复算交点并检查 CSV、PNG、任务续查、原件缺失及撤去引擎后的重开。另用 `MW_WEB_ESP_CANCEL=1` 测真实取消。脚本仅检查交付内容，不启动 VMD。
 
 `MW_WEB_FRONTIER=1` 运行 `frontier.cjs`，使用隔离项目检查无引擎输入下载、键盘、预览过期与撤回、320 px 暗色和重启。另配 `MW_WEB_PYSCF_PYTHON` 才会在本机实算水分子 HF/STO-3G，可加 `MW_WEB_FRONTIER_PBE0=1` 改为 PBE0/def2-SVP。可选 `MW_WEB_FRONTIER_SAMPLE=co2` 用线性二氧化碳的 PBE0 检查近简并提示，或选 `MW_WEB_FRONTIER_SAMPLE=li` 用合成单水合锂 XYZ 测单锂专项。核对轨道编号与振幅、四份 CUBE 的哈希、切片全部 2,401 点、PNG、ZIP、另一预览使旧票据失效、暂时移开测试 LUMO 文件后拒绝下载与恢复，以及移除引擎后的重启回读。不执行 VMD。浏览器时钟过期、预览迟到和首次轮询断开由测试模拟。单独加 `MW_WEB_FRONTIER_CANCEL=1` 和实算开关测试运行中发出取消与项目不变。此检查需要在保存前完成取消，建议用 PBE0。
 

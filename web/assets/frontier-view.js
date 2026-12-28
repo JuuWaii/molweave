@@ -1,7 +1,8 @@
 import { btn, esc, option, warnings } from './ui.js'
 import { energy, fmt, symbol, unit, planeName } from './frontier-plot.js'
 
-export const methods={'hf-sto3g':['HF','STO-3G'],'pbe0-svp':['PBE0','def2-SVP'],'li-pbe0-svp':['PBE0','def2-SVP']}
+import { fieldMethods as methods } from './pyscf-task.js'
+export { methods }
 const limit='轨道正负表示相位，整体符号可翻转，不能据此判断电荷或电子密度。简并或近简并时，轨道混合可改变单条轨道的形状。'
 const gapNote='HOMO–LUMO 间隔不能直接当成吸收能或实验带隙，也不能单独判断反应性或机理。'
 const basisNote='有限基组缺少额外弥散函数，虚轨道可能对基组敏感。盒子边界会截去向外延伸的部分，边缘仍有明显振幅时尤其要谨慎。'

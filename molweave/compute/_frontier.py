@@ -137,15 +137,16 @@ def _fields(data, record, files, c):
     return fields
 
 
-def verify(data, rid, files, *, viewer=False):
-    """No engine needed. Check transcript, occupation, eigenproblem and all grid values."""
-    import numpy as np
-
+def verify_scf(data, rid, files, *, extra_keys=()):
     require(files["job.json"] == encode(data) and files["run.txt"] == rid.encode("ascii"))
     require(files["geometry.xyz"] == worker.xyz(data["atoms"]))
     raw = files["done.json"]
     record = json.loads(raw)
-    require(record.keys() == _KEYS and encode(record) == raw and record["converged"] is True)
+    require(
+        record.keys() == _KEYS.union(extra_keys)
+        and encode(record) == raw
+        and record["converged"] is True
+    )
     require(record["schema"] == data["schema"] and record["run_id"] == rid)
     require(record["input_sha256"] == digest(encode(data)))
     versions = record["versions"]
@@ -160,7 +161,16 @@ def verify(data, rid, files, *, viewer=False):
     energies = record["orbital_eh"]
     require(len(energies) == n and all(map(ao._numeric, energies)) and sorted(energies) == energies)
     require(max(map(abs, energies)) < 1e5)
-    c = _matrices(data, record, energies)
+    return record, _matrices(data, record, energies)
+
+
+def verify(data, rid, files, *, viewer=False):
+    """No engine needed. Check transcript, occupation, eigenproblem and all grid values."""
+    import numpy as np
+
+    record, c = verify_scf(data, rid, files)
+    n, h = data["basis_functions"], data["electrons"] // 2
+    energies = record["orbital_eh"]
     fields = _fields(data, record, files, c)
     levels = [
         {"index": i, "occupation": 2 if i <= h else 0, "energy_eh": e, "energy_ev": e * EV_PER_EH}
@@ -201,7 +211,7 @@ def verify(data, rid, files, *, viewer=False):
         "levels": levels,
         "orbitals": orbitals,
         "warnings": warnings,
-        "versions": versions,
+        "versions": record["versions"],
         "grid_points": record["grid_points"],
         "ev_per_eh": EV_PER_EH,
     }
@@ -219,24 +229,28 @@ def limits(data):
 
 
 def execute(data, rid, *, cancelled, deadline):
+    return execute_field(data, rid, "pyscf-frontier", limits(data), cancelled, deadline)
+
+
+def execute_field(data, rid, engine, bounds, cancelled, deadline):
     files = {
         "job.json": encode(data),
         "run.txt": rid.encode("ascii"),
         "geometry.xyz": worker.xyz(data["atoms"]),
     }
-    with TemporaryDirectory(prefix="mw-frontier-") as directory:
+    with TemporaryDirectory(prefix=f"mw-{engine}-") as directory:
         root = Path(directory)
         for name, content in files.items():
             (root / name).write_bytes(content)
         log, _, error = _process.execute(
-            "pyscf-frontier", _process.executable("pyscf"), root, deadline, cancelled=cancelled
+            engine, _process.executable("pyscf"), root, deadline, cancelled=cancelled
         )
         if error:
             raise RuntimeError(error)
         if cancelled() or time.monotonic() >= deadline:
-            raise RuntimeError("前线轨道任务已取消或超时。")
+            raise RuntimeError("网格任务已取消或超时。")
         files["output.log"] = log
-        for name, limit in limits(data).items():
+        for name, limit in bounds.items():
             if name != "output.log":
                 path = root / name
                 require(path.is_file() and not path.is_symlink() and path.stat().st_size <= limit)

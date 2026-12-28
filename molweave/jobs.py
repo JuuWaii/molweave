@@ -57,19 +57,20 @@ class Jobs:
             item["message"] = f"正在取消{label}，等待清理并保存可核验的诊断"
             return item.copy()
 
-    def cancel_frontier(self, pid, query):
+    def cancel_frontier(self, pid, query, field):
         with self.lock:
             task = self.batches.get(query.job_id)
             item = self.items.get(query.job_id)
             if (
                 not isinstance(task, frontier.Task)
+                or task.field is not field
                 or not item
                 or item["project_id"] != pid
                 or task.query.plan_id != query.plan_id
                 or not task.cancel()
             ):
-                raise Conflict("未找到当前项目可取消的前线轨道计算，或已进入保存阶段。")
-            item["message"] = "正在取消前线轨道对照，等待清理"
+                raise Conflict(f"未找到当前项目可取消的{field.label}计算，或已进入保存阶段。")
+            item["message"] = f"正在取消{field.label}，等待清理"
             return item.copy()
 
     def cancel_media(self, pid, query):
@@ -205,11 +206,12 @@ class Jobs:
                 if isinstance(request, conformer_pbe0.Batch):
                     self.batches[jid] = request
                     tag = {
-                        frontier.Task: "frontier_run_id",
                         media.Batch: "media_run_id",
                         torsion.Scan: "torsion_batch_id",
                     }.get(type(request), "conformer_batch_id")
-                    self.items[jid][tag] = request.id
+                    self.items[jid][
+                        request.field.tag if isinstance(request, frontier.Task) else tag
+                    ] = request.id
             self.pool.submit(self.execute, jid, p, request)
         except Exception:
             with self.lock:

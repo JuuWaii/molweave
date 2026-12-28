@@ -570,6 +570,35 @@ def check_frontier(client):
         assert request(url) == selected and not selected.get("frontier_runs")
 
 
+def check_esp(client):
+    """No PySCF required on native runners. A preview is never an ESP result."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    example = next(e for e in client.state["examples"] if e["name"] == "水分子")
+    request = client.request
+    for plan, basis in (("hf-sto3g", "STO-3G"), ("pbe0-svp", "def2-SVP")):
+        p = request("/api/projects", {k: v for k, v in example.items() if k != "description"})
+        url = "/api/projects/" + p["id"]
+        args = {"plan_id": plan}
+        selected = request(url + "/select", args)
+        v = request(url + "/esp/preview", args)
+        assert not v["available"] and v["electrons"] == 10 and v["basis"] == basis
+        assert v["grid"]["size"] == 49 and v["pyscf_version"] == "2.15.0"
+        assert v["isovalue"] == 0.001 and v["grid"]["margin_bohr"] == 5.5 and v["task"] == "esp"
+        args["preview_id"] = v["preview_id"]
+        raw = request(url + "/esp/inputs", args, filename="MolWeave-esp-inputs.zip")
+        with ZipFile(io.BytesIO(raw)) as z:
+            job = z.read("job.json")
+            assert hashlib.sha256(job).hexdigest() == v["input_sha256"]
+            assert json.loads(job)["basis"] == basis and json.loads(job)["schema"] == "molweave.esp.v1"
+            assert hashlib.sha256(z.read("geometry.xyz")).hexdigest() == v["geometry_sha256"]
+            assert not any(k.endswith(".cube") for k in z.namelist())
+        request(url + "/esp/run", {**args, "consent": True}, expected=409)
+        assert request(url) == selected and not selected.get("esp_runs")
+
+
 def check_lithium(client, archive_for, *, cp=False):
     """Run unconditionally in isolated release checks. No PySCF installation required."""
     import hashlib

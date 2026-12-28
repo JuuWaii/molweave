@@ -400,6 +400,32 @@ def check_frontier():
         raise RuntimeError("前线轨道网格或占据边界自检失败，请核对便携包。")
 
 
+def check_esp():
+    """Grid guard and edge interpolation only. No external calculation."""
+    import numpy as np
+
+    from molweave.compute import _esp
+    from molweave.compute import _esp_worker as worker
+    from molweave.frontier_records import ESP, describe
+
+    atoms = [["H", [0.0, 0.0, 0.0]], ["H", [0.0, 0.0, 0.74]]]
+    sha = worker.digest(worker.xyz(atoms))
+    job = worker.job("hf-sto3g", atoms, sha, sha, [])
+    view = describe(job, ESP)
+    _, origin, step = worker.grid(job)
+    rho = np.zeros((worker.SIZE,) * 3)
+    rho[24, 24, 24] = 2 * worker.ISO
+    cuts = _esp.surface(rho, rho, origin, step)
+    if (
+        view["grid"]["margin_bohr"] != 5.5
+        or view["task"] != "esp"
+        or cuts["point_count"] != 6
+        or cuts["minimum_au"] != 0.001
+        or min(abs(origin[0] + i * step[0]) for i in range(worker.SIZE)) <= 0.003
+    ):
+        raise RuntimeError("静电势共同网格或格边插值自检失败，请核对便携包。")
+
+
 def check_reference_trace():
     """No credentials or network access. Only check the single-work preview."""
     from molweave import reference_trace
@@ -721,6 +747,7 @@ def check():
     check_neighbors()
     check_lithium()
     check_frontier()
+    check_esp()
     check_research_doc()
     check_ranking_impact()
     check_grid()

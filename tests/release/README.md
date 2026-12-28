@@ -103,6 +103,10 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.58.0 的分子表面静电势
+
+`start.py --check` 在内存检查核避让和格边插值。`project_guards.check_esp` 核对水分子 HF 与 PBE0 预览、下载、无引擎拒绝与只读边界。`MW_WEB_ESP=1` 在实包 Chromium 验证操作，另指定 `MW_WEB_PYSCF_PYTHON` 才进行真实实算。可用 `MW_WEB_ESP_PBE0=1` 或 `MW_WEB_ESP_SAMPLE=li` 复验水或单水合锂。导出的 Tcl 仅供人工核读与启动，不据此认定已通过 VMD 图形验证。
+
 ## 0.57.0 的分区表影响
 
 `start.py --check` 在内存核对无匹配的合成行。`project_guards.check_rank_preview` 经回环服务确认预览和下载不改项目、错表与重放均被拒绝。`MW_WEB_RANK_PREVIEW=1` 在已安装应用中走 Chromium 交互，用合成题录、人工核对和模拟分区测试单刊多学科、SCIE 变化、清除与保留。无须接入订阅数据库。

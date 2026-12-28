@@ -176,7 +176,7 @@ EXAMPLES = [
     example(
         "水分子",
         "几何优化与振动频率",
-        "读取 PDB 中的完整分子坐标。",
+        "读取 PDB 中的完整分子坐标。选 PBE0 或 HF 后，可单独计算并旋转查看分子表面静电势。",
         system("水分子", WATER_PDB, "pdb"),
     ),
     example(

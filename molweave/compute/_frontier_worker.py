@@ -143,11 +143,18 @@ def indices(data):
 
 def header(data, index, label, binding):
     centers, origin, step = grid(data)
-    lines = [
+    return cube_header(
+        data,
+        centers,
+        origin,
+        step,
         f"MolWeave MO {index} {label} signed amplitude bohr^(-3/2)",
         "X outer, Z inner. SCF SHA256 " + binding,
-        f"{len(centers):5d} " + " ".join(map(repr, origin)),
-    ]
+    )
+
+
+def cube_header(data, centers, origin, step, title, comment):
+    lines = [title, comment, f"{len(centers):5d} " + " ".join(map(repr, origin))]
     for axis in range(3):
         vector = [0.0] * 3
         vector[axis] = step[axis]
@@ -159,7 +166,11 @@ def header(data, index, label, binding):
 
 def cube(data, index, label, binding, values):
     # Positive atom count: each file contains just one signed scalar field.
-    out = io.BytesIO(header(data, index, label, binding))
+    return scalar_cube(header(data, index, label, binding), values)
+
+
+def scalar_cube(preamble, values):
+    out = io.BytesIO(preamble)
     out.seek(0, 2)
     for row in values.reshape(-1, SIZE).tolist():
         out.writelines(
@@ -208,14 +219,14 @@ def _settings(mol, solver, data, lib):
         require(solver.xc == "PBE0" and solver.grids.level == 3)
 
 
-def main():
+def solve(make_job, version_error):
     import json
 
     payload = Path("job.json").read_bytes()
     data = json.loads(payload)
     require(
         encode(
-            job(
+            make_job(
                 *(
                     data[k]
                     for k in ("plan_id", "atoms", "source_sha256", "origin_sha256", "input_groups")
@@ -233,7 +244,7 @@ def main():
     from pyscf import dft, gto, lib, scf
 
     if pyscf.__version__ != data["pyscf_version"]:
-        raise RuntimeError("FRONTIER_PYSCF_VERSION")
+        raise RuntimeError(version_error)
     if lib.num_threads() != 1:
         lib.num_threads(1)
     versions = {
@@ -332,11 +343,19 @@ def main():
         "coefficients": _water.pack(coefficients),
         "fock": _water.pack(final_fock),
     }
-    hashes = _sample(data, mol, coefficients, digest(encode(raw)))
+    return data, mol, coefficients, raw, transcript
+
+
+def save(raw, hashes, transcript):
     result = encode(dict(raw, cubes=hashes))
     with Path("done.json").open("xb") as file:
         file.write(result)
     sys.stdout.buffer.write(transcript + b"result_sha256=" + digest(result).encode("ascii") + b"\n")
+
+
+def main():
+    data, mol, coefficients, raw, transcript = solve(job, "FRONTIER_PYSCF_VERSION")
+    save(raw, _sample(data, mol, coefficients, digest(encode(raw))), transcript)
 
 
 if __name__ == "__main__":

@@ -741,6 +741,11 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave/web/assets/rank-preview.js").read_bytes()
             assert script and second.request("/assets/rank-preview.js") == script
             project_guards.check_rank_preview(second)
+        if series >= (0, 58):
+            for asset in ("esp.js", "esp-view.js", "esp-plot.js", "pyscf-task.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            project_guards.check_esp(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
