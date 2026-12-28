@@ -3395,3 +3395,68 @@ dialog.merge-modal {width:min(870px,96vw);overflow:hidden;font-variant-numeric:t
   .ml-bulk button,.ml-pages button {min-height:34px}
   .ml-reference {margin-left:0}
 }
+
+/* Frontier orbital reader. Both plots have an identical physical scale and
+   neutral white zero even when the surrounding workbench is dark. */
+.fo-start {border-top:1px solid var(--line);margin-top:20px;padding-top:18px;gap:10px}
+.fo-start p {margin:6px 0 0}
+.fo-history {border-top:1px solid var(--line);margin-top:15px;padding:14px 0 0}
+dialog.fo-modal {width:min(650px,96vw);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dialog.fo-wide {width:min(1056px,96vw);height:min(922px,94dvh);max-height:95dvh;scrollbar-gutter:stable}
+.fo-modal .modal-body {padding:19px 24px 23px}
+.fo-modal :is(button,summary,canvas,label) {scroll-margin:75px 0 10px}
+.fo-modal .stack {grid-template-columns:minmax(0,1fr)}
+.fo-modal .row {row-gap:6px}
+.fo-modal .fo-brief {padding:13px 16px;border-radius:10px;background:var(--bg)}
+.fo-brief p,.fo-brief small {margin:5px 0 0}
+.fo-modal .fo-info {padding-top:12px;gap:8px}
+.fo-info pre {font-size:13px;line-height:1.6;overflow:auto;max-height:230px;white-space:pre-wrap}
+#fo-status:not(:empty) {position:sticky;bottom:0;background:var(--paper);padding:12px 0;color:var(--teal)}
+#fo-view {gap:12px}
+.fo-tools {display:grid;grid-template-columns:auto auto minmax(80px,1fr) auto;gap:15px;align-items:center}
+.fo-tools .row {gap:4px}
+.fo-tools .outline {padding:5px 11px;min-height:34px}
+.fo-tools .outline[aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:var(--teal)}
+#fo-slice {accent-color:var(--teal);margin:0;padding:0;border:0;height:30px;cursor:pointer}
+.fo-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fo-field {border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.fo-name {padding:8px 14px;font-size:13px}
+.fo-name label {color:var(--teal)}
+.fo-modal select {margin:0;min-width:0;text-overflow:ellipsis;width:auto;max-width:100%;padding:3px 9px;font-size:14px;height:34px}
+.fo-field canvas {display:block;width:100%;height:auto;cursor:crosshair}
+.fo-field canvas:focus-visible {outline:3px solid var(--teal);outline-offset:-3px}
+.fo-field output {display:block;text-align:center;font-weight:600;font-size:14px;padding:5px}
+.fo-scale {display:grid;grid-template-columns:auto 1fr auto;width:min(100%,610px);justify-self:center;align-items:center;gap:12px;font-size:13px}
+#fo-color {width:100%;height:13px;border-radius:3px;outline:1px solid var(--line)}
+.fo-note {text-align:center;margin-top:-7px}
+#fo-guide {margin-top:7px}
+.fo-table {padding-top:10px;font-size:13px}
+.fo-table>div {display:grid;grid-template-columns:1fr .7fr 1.2fr 1.2fr;border-top:1px solid var(--line);padding:5px 0;gap:6px}
+#fo-offsets>div {grid-template-columns:1fr 3fr 2fr}
+.fo-modal .fo-footer {padding-top:16px;border-top:1px solid var(--line)}
+@media(max-width:860px) {
+  .fo-tools {grid-template-columns:auto 1fr;gap:5px 15px}
+  .fo-tools .text {grid-row:1;grid-column:2}
+  .fo-modal .modal-body {padding:14px}
+  .fo-name {min-height:81px;align-content:center}
+  .fo-name div {flex-basis:100%}
+}
+@media(max-width:600px) {
+  .fo-pair {grid-template-columns:minmax(0,1fr);gap:10px}
+  .fo-tools {grid-template-columns:auto 1fr;gap:6px}
+  .fo-tools .text {font-size:13px;white-space:normal;text-align:left;padding:4px}
+  .fo-tools .text .icon {display:none}
+  .fo-tools .outline {padding:4px 8px}
+  #fo-layer {font-size:12px}
+  .fo-modal .modal-body {padding:12px}
+  .fo-modal>header {padding:10px 13px}
+  .fo-modal .fo-brief {padding:10px}
+  .fo-modal .row.wrap button {max-width:100%;flex-wrap:wrap}
+  .fo-scale {font-size:12px;gap:6px}
+  .fo-modal .fo-footer button {flex:1 1 145px}
+  .fo-name {min-height:0;padding:7px 10px}
+  .fo-name div {flex-basis:auto}
+  .fo-table>div,#fo-offsets>div {grid-template-columns:1fr 1fr;gap:2px}
+  #fo-offsets>div span:nth-child(2) {grid-column:1/-1;grid-row:2}
+}
+dialog.fo-wide:not(:has(#fo-view)) {width:min(645px,96vw);height:auto}

@@ -1,0 +1,146 @@
+{
+  "atoms": [
+    [
+      "O",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        0.957,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        -0.239,
+        0.927,
+        0.0
+      ]
+    ]
+  ],
+  "scf": {
+    "coefficients": "x2IysejP7z+FuAzus8vNvzId3dcEdQo/Q3LJXItsuj+De8Tw56W5PFjEW5x58cC/qaeh4WGcKD+87oOwMTObPxZLljm3q+o/TbhYxQUSMr+PqdCEpi/hv/qioBMF2uC8AgsYQWlP7D9+w3yKwc5WvwseDqP+1WU/MP+2kipatD+6q/xlprDeP5PJxd7Ib94/yJF7GfLU3jyQiKrNow3dP879HMSHEum/rn+hZkAmbD+4LcAhgjq6P8UQ+srrxNe/OmnL/Q2l4z93Y53HoJPhPPF1ESv/zuI/LmBjnV5j4z+s0SgMm7wUPKDJRcKF4KC8JRBYLe9UpDxxXBClj3rwvAIAAAAAAPA/WoL7UhaPgTzS0fWH542wPKre0hlseHi/altpIrlSxD8e8b6yeHvcPxSIvi8ex9E/Chxcf4JByTwoY2DRg3rpvwsGDUl+4Oo/EKA2o/FzeL+gu99rtk7EPwJui8Jte9y/+J43TnXK0T+guVXhZt/WPCCISMWRiem/Lka/fSnO6r8=",
+    "converged": true,
+    "cycles": 7,
+    "energy_eh": -74.96294133683588,
+    "fock": "C2zTh6U7NMAc2LY5/6YUwGBzVtpYdpK/SnQ3kkPQl79nMTgwSrRTvErq7fWJIvO/1HhLzewe878c2LY5/6YUwDCbQ8WWkQPA5N8qKGLxs7/636CuHrO5v8jwSEP0TGw8+AF4Aopl8L+C7wB0ZGPwv2BzVtpYdpK/5N8qKGLxs79QHAO0SjbVv1x+fP4OPpC/rH/9ClVymryITAhbozrhvwDDcClYWrY/SnQ3kkPQl7/636CuHrO5v1x+fP4OPpC/IDw3K1q51b8k/bJ3coygPPu5pVhr46i/bG6o3lER4b9nMTgwSrRTvMjwSEP0TGw8rH/9ClVymrwk/bJ3coygPLBSjcv8Ctm/qXBcrzdjlDyKzCBSHDGCvErq7fWJIvO/+AF4Aopl8L+ITAhbozrhv/u5pVhr46i/qXBcrzdjlDzwj9l6dofiv/CE6nR9Odm/1HhLzewe87+C7wB0ZGPwvwDDcClYWrY/bG6o3lER4b+KzCBSHDGCvPCE6nR9Odm/YKjotPWD4r8=",
+    "grid_points": null,
+    "occupations": [
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      0.0,
+      0.0
+    ],
+    "orbital_eh": [
+      -20.241821760343566,
+      -1.2685077178833728,
+      -0.6178549041607269,
+      -0.45315136270573664,
+      -0.39129562261704676,
+      0.6058302315338927,
+      0.7422673144430796
+    ],
+    "scf_history_eh": [
+      -74.91279913745359,
+      -74.96241339832477,
+      -74.96291513083332,
+      -74.96294133518404,
+      -74.96294133669161,
+      -74.9629413368269,
+      -74.96294133683588
+    ],
+    "scf_log_sha256": "3d7eb49d7e936e5ce7d116c83b4a30b3d271e09fc5b6c7d2d475bd3ebd588499",
+    "schema": "molweave.frontier.v1",
+    "shells": {
+      "H": [
+        [
+          0,
+          [
+            3.42525091,
+            0.62391373,
+            0.1688554
+          ],
+          [
+            0.9817067490371573,
+            0.9494640084217569,
+            0.29590645432346807
+          ]
+        ]
+      ],
+      "O": [
+        [
+          0,
+          [
+            130.70932,
+            23.808861,
+            6.4436083
+          ],
+          [
+            15.072746491370875,
+            14.57770167457583,
+            4.543233586562156
+          ]
+        ],
+        [
+          0,
+          [
+            5.0331513,
+            1.1695961,
+            0.380389
+          ],
+          [
+            -0.8486969982288295,
+            1.13520078524025,
+            0.856753041179671
+          ]
+        ],
+        [
+          1,
+          [
+            5.0331513,
+            1.1695961,
+            0.380389
+          ],
+          [
+            3.4290657073966995,
+            2.156288562438211,
+            0.34159238646916873
+          ]
+        ]
+      ]
+    },
+    "trace_ds": 9.999999999999998,
+    "versions": {
+      "libxc": "7.1.2",
+      "numpy": "2.4.6",
+      "pyscf": "2.15.0",
+      "scipy": "1.17.1"
+    }
+  },
+  "transcript": [
+    "method = RHF",
+    "SCF conv_tol = 1e-10",
+    "SCF max_cycles = 80",
+    "direct_scf = True",
+    "init E= -74.8377130371823",
+    "cycle= 1 E= -74.9127991374536  delta_E= -0.0751  |g|= 0.37  |ddm|= 1.69",
+    "cycle= 2 E= -74.9624133983248  delta_E= -0.0496  |g|= 0.0424  |ddm|= 0.56",
+    "cycle= 3 E= -74.9629151308333  delta_E= -0.000502  |g|= 0.00832  |ddm|= 0.0432",
+    "cycle= 4 E= -74.962941335184  delta_E= -2.62e-05  |g|= 6.15e-05  |ddm|= 0.015",
+    "cycle= 5 E= -74.9629413366916  delta_E= -1.51e-09  |g|= 1.35e-05  |ddm|= 9.59e-05",
+    "cycle= 6 E= -74.9629413368269  delta_E= -1.35e-10  |g|= 3.4e-06  |ddm|= 3.87e-05",
+    "cycle= 7 E= -74.9629413368359  delta_E= -8.98e-12  |g|= 2.76e-09  |ddm|= 1.26e-05",
+    "Extra cycle  E= -74.9629413368359  delta_E=    0  |g|= 9.3e-10  |ddm|= 4.61e-09",
+    "converged SCF energy = -74.9629413368359"
+  ]
+}

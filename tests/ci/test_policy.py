@@ -18,6 +18,11 @@ RUNNERS = {
 }
 
 
+def test_python_suite_budget_only():
+    assert re.findall(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW) == ["60", "20", "40", "15"]
+    assert "run: python -B -m pytest -q\n" in WORKFLOW
+
+
 def test_public_read_only_workflow():
     assert "branches: [main]" in WORKFLOW and "  pull_request:" in WORKFLOW
     assert "  workflow_dispatch:" in WORKFLOW and "  contents: read" in WORKFLOW

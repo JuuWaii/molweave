@@ -173,6 +173,14 @@ PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10�
 
 上表方案的 PySCF 计算输出复算 JSON、原始 .out、带校验值的结果 JSON 及全体系预览 Cube。总密度（quantity=density）和闭壳层 HOMO 振幅（quantity=orbital）均为 49³ 网格，边距 3 bohr，可在截面入口或 VMD 中读取，不用于精确积分。绘图还可读取 `scf_history_eh`、`values` 中的前线轨道和相互作用能。
 
+### 独立前线轨道对照
+
+`_frontier_worker.py` 在独立 Python 中执行原方案的限制性气相 SCF。只用一次收敛后的能级、占据与球谐系数矩阵，在同一 49³ 笛卡尔盒内分块求 `GTOval_sph @ C[:,i-1]`。保留所有能级和至多四条轨道的有符号 CUBE，含 HOMO 和 LUMO，边距 4 bohr。固定几何下，水簇只算整体，单锂须通过原有专项准入。详见[用户操作](../../README.md#前线轨道对照)。
+
+`_frontier.py` 复核原始输入、轨道编号、占据数与迭代截取记录。独立按规范化球谐函数构造 S，核对 CᵀSC、Tr(DS) 与最后一次实际对角化的 FC = SCε，在每一个格点重建同序振幅（绝对误差小于 10⁻⁹ bohr⁻³ᐟ²）。不二次求解 SCF，不根据图像反推波函数。相邻能级间距不超过 0.01 eV、盒面振幅峰值超过盒内 1% 时提醒复核，阈值只用于提示。方法和基组也会改变结果。
+
+`tests/compute/evidence/frontier-water.json` 保存内置水分子 PySCF 2.15.0 RHF/STO-3G 的几何、自洽数据和无路径日志行。默认回归用独立 s/p 展开式产生测试场。另行配置 `MOLWEAVE_PYSCF_PYTHON` 并明确设 `MOLWEAVE_TEST_PYSCF=1` 后，可用 `python -m pytest tests/compute/test_frontier.py tests/core/test_frontier.py` 实测。
+
 ### RDKit 代表构象的固定几何复算
 
 在已选择 `rdkit-conformers` 的项目里，从同一轮有 `source_digest` 的历史筛查选择 1–4 个不同的代表序号。工作台核对同次 XYZ、SDF、势能表和审计记录，再按用户选择次序逐帧调用上述专用接口。原筛查为 partial 时只允许通过校验的代表。缺少来源证据的旧项目仍可使用原功能，另行授权一次 RDKit 筛查后可选新来源。

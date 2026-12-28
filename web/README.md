@@ -208,6 +208,15 @@
 5. 「交互查看差分截面」用整簇密度减去在同一全簇基组下的 Li⁺ 和中性配体整体密度。默认仅投影 Li、O，场计算仍包含所有原子。可选择各个 Li–O 中点或 Li、O 的位置，点「定位」读取最近格点，三维间距用 Å。局部增减不用于确定转移电荷量或键级。其余取样和下载操作同下节。保留完整项目即可在无引擎时复核。
 6. 核对近期论文时，须另外确认相同的气相单锂两片段反平衡步骤，方法和基组按原文分别填写。整簇单点和内置方法参照不代替这项证据。差分密度、SCIE、JCR JIF 和中科院大类仍各自核查。
 
+## 前线轨道对照
+
+1. 载入「水分子」，生成方案并选择 HF/STO-3G 或 PBE0/def2-SVP。在「计算与导入 → 本机软件」点「预览前线轨道对照」。也可用合格的单锂专项 PBE0 单点。核对坐标、电荷、多重度、电子数和计算预算。无 PySCF 时可先下载输入 ZIP。
+2. 勾选本次授权再运行。`frontier.js` 独立提交一次气相整体固定几何 SCF，可取消。水簇按整体计算，不做片段或反平衡校正。普通单点的密度、HOMO 或能量记录不能替代本次计算。正常完成才在「结果图谱」追加独立批次。
+3. 点「对照轨道」读取经本机服务重验的同一批次。`frontier-view.js` 与 `frontier-plot.js` 初选 HOMO 和 LUMO，可选已有相邻轨道。A 或 B 选中另一栏时互换。顶部能隙始终按 LUMO 减 HOMO，和下方所选组合无关。能级、原子与格点编号均从 1 起。
+4. 选 XY、XZ 或 YZ。两幅图共用同一切片、十字和对称色阶。移动滑块换层，点图联动读值，或聚焦图后用方向键逐格走，Page Up / Down 换层，按住 Shift 一次走 5 格。定位原子时取最近格点，投影重叠时用下方原子坐标、层距与其他轴交叉核对。空白处可试「定位强信号层」，取两条轨道各层振幅平方和乘积最大的层。需对比多层时可锁定全盒色阶。
+5. 「保存与 VMD」可定位到下载区。双图 PNG 与 2,401 行数据的 CSV 跟随 A、B 和当前层。两图按 Å 保持同一物理比例，显示用平滑颜色，数值取原 CUBE 有符号格点，单位 bohr⁻³ᐟ²。ZIP 含本批所有轨道文件、能级、输入与固定脚本等，独立于当前视图。完整解压并检查 `view.vmd` 和 README.txt，确认来源可信后才手动加载。系统不会自动打开外部程序。交接前留意坐标和计算数据。
+6. 单条轨道的全局相位可翻转，蓝负橙正不表示电荷、密度或电子移动。近简并子空间的选取、基组弥散性和有限采样盒均会影响读图。轨道能隙不能直接解释为吸收能、实验带隙、反应性或机理。切片和格点操作留在本页。打开与每次保存均核对原件，过期或缺失须先恢复同批原件并重新核验。
+
 ## 水簇的差分电子密度
 
 1. 在「示例」载入水二聚体，保留气相、中性单重态和两个水片段，生成并选择带「差分电子密度」标记的方案。HF/STO-3G 仅支持两水，适合快速演示。PBE0/def2-SVP 支持 2–8 水，使用 3 级 DFT 积分网格。没有配置 PySCF 时仍可查看带完整原件的历史项目。
@@ -344,6 +353,7 @@ MW_WEB_TRAJECTORY_BATCH=1 node web/tests/workflows.cjs chromium
 MW_WEB_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_NEIGHBOR_STRUCTURE=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_DIFFERENCE=1 node web/tests/workflows.cjs chromium webkit
+MW_WEB_FRONTIER=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_LI_CP=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_GRID=1 node web/tests/workflows.cjs chromium webkit
 MW_WEB_VOLUME=1 node web/tests/workflows.cjs chromium webkit
@@ -396,6 +406,8 @@ MW_WEB_TERMS=1 node web/tests/workflows.cjs chromium webkit
 `MW_WEB_LI_COMPARISON=1` 使用隔离浏览器的合成数据，验证独立零点、错配、过期下载和新草稿预览。另设 `MW_WEB_LI_QA` 时仅可指向专用离线测试清单，JSON 对象的 `xtb`、`1`、`2`、`3`、`empty`、`relaxed` 分别映射到同目录下的六个测试项目 ID。测试只复制这些项目的 `project.json` 和 `files/`，使用本机服务复核三帧记录和下载的 ZIP。两种模式都不会提交计算。
 
 在 `MW_WEB_DIFFERENCE=1` 或 `MW_WEB_LI_CP=1` 的实算测试上另加 `MW_WEB_DIFFERENCE_LINE=1`，可运行 `difference-line.cjs`。其中锂氧路线在服务重启并移除 PySCF 配置后测曲线。测试核对全部 201 个最近格点与实际 CUBE、正反向直接值、同片段选取、移动零请求、切片回定位、窄屏、PNG、CSV、拒绝错配与迟到响应。组件测试 `difference-line.test.mjs` 使用两套不同的合成值检验直接与网格读数分离，不用于检验量化算法。
+
+`MW_WEB_FRONTIER=1` 运行 `frontier.cjs`，使用隔离项目检查无引擎输入下载、键盘、预览过期与撤回、320 px 暗色和重启。另配 `MW_WEB_PYSCF_PYTHON` 才会在本机实算水分子 HF/STO-3G，可加 `MW_WEB_FRONTIER_PBE0=1` 改为 PBE0/def2-SVP。可选 `MW_WEB_FRONTIER_SAMPLE=co2` 用线性二氧化碳的 PBE0 检查近简并提示，或选 `MW_WEB_FRONTIER_SAMPLE=li` 用合成单水合锂 XYZ 测单锂专项。核对轨道编号与振幅、四份 CUBE 的哈希、切片全部 2,401 点、PNG、ZIP、另一预览使旧票据失效、暂时移开测试 LUMO 文件后拒绝下载与恢复，以及移除引擎后的重启回读。不执行 VMD。浏览器时钟过期、预览迟到和首次轮询断开由测试模拟。单独加 `MW_WEB_FRONTIER_CANCEL=1` 和实算开关测试运行中发出取消与项目不变。此检查需要在保存前完成取消，建议用 PBE0。
 
 `MW_WEB_DIFFERENCE=1` 运行 `difference.cjs`，默认检查未配置引擎时的引导和禁用状态。另将 `MW_WEB_PYSCF_PYTHON` 明确指向含 PySCF 2.15.0 的本机解释器时，测试通过浏览器确认一次真实 HF/STO-3G 水二聚体计算。加 `MW_WEB_DIFFERENCE_PBE0=1` 改测 PBE0/def2-SVP 水二聚体，或加 `MW_WEB_DIFFERENCE_TRIMER=1` 改测同一方法的合成三水。每个浏览器会独立实算。测试从下载的 CUBE 直接核对三向切片、像素颜色、CSV、极值与坐标，检查 PNG、键盘、320 像素暗色、历史重开和未修改记录。错误分支用合成响应模拟错位、来源变化和迟到的下载。
 

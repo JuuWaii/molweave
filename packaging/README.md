@@ -138,6 +138,8 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 
 0.28 起，`--check` 用水二聚体的两个问题核对首选路线和[独立简报](../README.md#多问题规划)，不保存项目、不运行引擎。便携包包含本机规划模块与浏览器入口，开发测试文件仅随源码包提供。
 
+0.55 起，`--check` 离线检查前线轨道的输入与网格边界。原生门禁检查水分子的两种预览与输入 ZIP，在缺少引擎时验证拒绝执行。Linux x64 的 `MW_WEB_FRONTIER=1` 保留无引擎路径，实算需另行配置 PySCF 2.15.0。便携包不增加计算引擎。双 Python 回归各限 60 分钟，其他作业额度与权限不变。
+
 0.54 起，包内保留 `molweave/merged_library.py`、`molweave/literature/merged.py`、`web/assets/merged-library.js` 和 `web/assets/merged-view.js`。原生门禁用两个本机项目检查合并导出及重启失效。Linux x64 浏览器门禁 `MW_WEB_MERGED_LIBRARY=1` 用合成题录检查冲突取舍、筛选与只读下载。
 
 0.51 起，包内须有 `molweave/search_returns.py` 与 `web/assets/search-returns.js`。自检验证题名命中词与无逐次记录的旧档。原生门禁检查未确认的检索没有可回放记录。Linux x64 浏览器门禁 `MW_WEB_SEARCH_RETURNS=1` 用合成来源测试本次返回、两次对照、重启和书目导出，无须外网或密钥。

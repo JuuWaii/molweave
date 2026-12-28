@@ -162,6 +162,7 @@ def selection_preview(p, request):
         "kpoint_runs",
         "volume_runs",
         "media_runs",
+        "frontier_runs",
         "conformer_batches",
         "gaussian_batches",
         "torsion_batches",
@@ -187,6 +188,8 @@ def selection_preview(p, request):
             warnings.append("重置会删除刚性扭转扫描历史、逐点文件与曲线。请先下载批次或导出报告。")
         if p.get("conformer_batches"):
             warnings.append("重置会删除构象复算历史和逐帧文件，请先下载批次或导出报告。")
+        if p.get("frontier_runs"):
+            warnings.append("重置会删除前线轨道对照历史及其原件。请先下载对照包或导出报告。")
         if p.get("media_runs"):
             warnings.append("重置会删除多介质对照的批次和单点原件。请先下载批次或导出报告。")
         if p.get("volume_runs"):
@@ -255,6 +258,7 @@ def select(store, p, request, *, previews=None):
     p.pop("kpoint_runs", None)
     p.pop("volume_runs", None)
     p.pop("media_runs", None)
+    p.pop("frontier_runs", None)
     p.pop("search_returns", None)
     # Manually curated copies can be costly to recreate. Keep each set local to
     # its original plan and clear the export selection whenever plans change.

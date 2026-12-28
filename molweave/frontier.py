@@ -1,0 +1,172 @@
+"""An explicit authorization for exactly one local SCF and a signed orbital set."""
+
+import time
+from dataclasses import dataclass
+from typing import Literal
+
+from fastapi import Request
+from pydantic import Field
+from starlette.concurrency import run_in_threadpool
+
+from . import conformer_pbe0, frontier_export, workflow
+from . import frontier_records as records
+from .assistant._protocol import decode
+from .compute import _frontier as calc
+from .compute import _process
+from .geometry_source import fingerprint
+from .models import Payload
+from .storage import Conflict, Forbidden
+
+INVALID = "请核对前线轨道方案、历史编号和本次授权，不接受其他字段。"
+MAX_BYTES = 2048
+_HISTORY = "frontier-history"
+
+
+class Choice(Payload):
+    plan_id: Literal["hf-sto3g", "pbe0-svp", "li-pbe0-svp"]
+
+
+class Inputs(Choice):
+    preview_id: str = Field(pattern="^[a-zA-Z0-9_-]{32}$")
+
+
+class Run(Inputs):
+    consent: bool
+
+
+class Cancel(Choice):
+    job_id: str = Field(pattern="^[a-f0-9]{32}$")
+
+
+class Result(Choice):
+    run_id: str = Field(pattern="^[a-f0-9]{12}$")
+
+
+class Check(Result, Inputs):
+    pass
+
+
+class Download(Check):
+    pass
+
+
+_REQUESTS = {
+    "preview": Choice,
+    "inputs": Inputs,
+    "run": Run,
+    "cancel": Cancel,
+    "result": Result,
+    "check": Check,
+    "download": Download,
+}
+ACTIONS = tuple("/frontier/" + key for key in _REQUESTS)
+
+
+@dataclass
+class Task(conformer_pbe0.Batch):
+    query: Choice
+
+
+def _proposal(store, p, query):
+    workflow.same_plan(p, query)
+    data = records.prepare(store, p)
+    capability = _process.capabilities()["pyscf"]
+    target = None
+    if capability["available"]:
+        try:
+            path = _process.executable("pyscf")
+            st = path.stat()
+            target = [str(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns]
+        except (RuntimeError, OSError) as error:
+            raise Conflict("PySCF 环境已变更，请重新预览。") from error
+    if not records.fits(p, data):
+        capability = {
+            "available": False,
+            "detail": "本项目已达 8 次或剩余配额不足，可下载输入或另建项目。",
+        }
+    view = dict(records.describe(data), **capability)
+    return data, view, {"binding": fingerprint([p, target, view])}
+
+
+def authorize(store, p, request, previews):
+    try:
+        if not request.consent:
+            raise Forbidden("请核对气相固定几何与资源预算，单独授权前线轨道对照。")
+        _, view, proof = _proposal(store, p, request)
+        previews.consume(records.ENGINE, p, proof, request.preview_id)
+        if not view["available"]:
+            raise Conflict(view["detail"])
+        return Task(Choice(plan_id=request.plan_id), proof)
+    finally:
+        previews.discard(request.preview_id)
+
+
+def run(store, p, task):
+    def current():
+        data, view, proof = _proposal(store, store.load(p["id"]), task.query)
+        if not view["available"] or proof != task.proof:
+            raise Conflict("项目、输入或引擎已改变，不能保存本次轨道。")
+        return data
+
+    data = current()
+    deadline = time.monotonic() + data["timeout_seconds"]
+    try:
+        files = calc.execute(data, task.id, cancelled=task.stopped, deadline=deadline)
+        result = calc.verify(data, task.id, files)
+    except records._BAD as error:
+        raise Conflict(
+            "SCF、轨道系数或有符号网格未通过核验。请核对输入、PySCF 版本和计算环境。"
+        ) from error
+    current()
+    if task.finish() or time.monotonic() >= deadline:
+        raise Conflict("前线轨道任务已取消或超时，本轮未保存。")
+    return records.save(store, p, data, task.id, files, result)
+
+
+def register(app, route, store, jobs, previews):
+    def issue(kind, p, proof, view):
+        scope = (kind, p["id"])
+        previews.discard_scope(scope)
+        ticket = previews.issue(kind, p, proof, scope=scope)
+        return dict(view, preview_id=ticket["preview_id"], expires_in=previews.TTL)
+
+    def handle(pid, query):
+        if isinstance(query, Run):
+            return jobs.submit(pid, query, previews=previews)
+        if isinstance(query, Cancel):
+            return jobs.cancel_frontier(pid, query)
+        with jobs.writing(pid) as p:
+            workflow.same_plan(p, query)
+            if isinstance(query, Result):
+                proof = {"binding": fingerprint([p, query.run_id])}
+                if isinstance(query, Check):
+                    previews.verify(_HISTORY, p, proof, query.preview_id)
+                (entry,) = records.verified(store, p, query.run_id, viewer=not isinstance(query, Check))
+                view, files = entry
+                if isinstance(query, Check):
+                    previews.verify(_HISTORY, p, proof, query.preview_id)
+                    if isinstance(query, Download):
+                        return frontier_export.archive(view, files)
+                    return {"valid": True, "run_id": query.run_id}
+                return issue(_HISTORY, p, proof, view)
+            data, view, proof = _proposal(store, p, query)
+            if isinstance(query, Inputs):
+                previews.verify(records.ENGINE, p, proof, query.preview_id)
+                return frontier_export.inputs(data)
+            return issue(records.ENGINE, p, proof, view)
+
+    def endpoint(model):
+        async def action(pid: str, request: Request):
+            body = await request.body()
+            try:
+                if len(body) > MAX_BYTES:
+                    raise ValueError
+                query = model.model_validate(decode(body.decode()))
+            except (ValueError, TypeError, RecursionError, OverflowError):
+                raise ValueError(INVALID) from None
+            return await run_in_threadpool(handle, pid, query)
+
+        return action
+
+    for action, model in zip(ACTIONS, _REQUESTS.values(), strict=True):
+        app.post(route + action)(endpoint(model))

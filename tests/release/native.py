@@ -728,6 +728,11 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             merged = csl_libraries.merged_library(second, citations, journal)
+        if series >= (0, 55):
+            for asset in ("frontier.js", "frontier-view.js", "frontier-plot.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            project_guards.check_frontier(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

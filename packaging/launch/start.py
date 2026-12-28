@@ -342,6 +342,24 @@ def check_lithium():
         raise RuntimeError("单锂含氧簇气相单点输入自检失败，请核对便携包。")
 
 
+def check_frontier():
+    """Offline input, axis and occupation check. No engine discovery or SCF."""
+    from molweave.compute import _frontier_worker as worker
+    from molweave.frontier_records import describe
+
+    atoms = [["H", [0.0, 0.0, 0.0]], ["H", [0.0, 0.0, 0.74]]]
+    geometry = worker.digest(worker.xyz(atoms))
+    job = worker.job("hf-sto3g", atoms, geometry, geometry, [])
+    view = describe(job)
+    if (
+        view["electrons"] != 2
+        or view["grid"]["size"] != 49
+        or view["geometry_sha256"] != geometry
+        or worker.indices(job) != [(1, "HOMO", "homo.cube"), (2, "LUMO", "lumo.cube")]
+    ):
+        raise RuntimeError("前线轨道网格或占据边界自检失败，请核对便携包。")
+
+
 def check_reference_trace():
     """No credentials or network access. Only check the single-work preview."""
     from molweave import reference_trace
@@ -662,6 +680,7 @@ def check():
     check_terms()
     check_neighbors()
     check_lithium()
+    check_frontier()
     check_grid()
     check_questions()
     check_geometry()

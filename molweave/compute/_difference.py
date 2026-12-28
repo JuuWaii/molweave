@@ -231,7 +231,7 @@ def _transcript(job, evidence, log, digest):
     require(lines[pos:] == ["difference_evidence_sha256=" + digest, ""])
 
 
-def _check_shells(job, shells):
+def _check_shells(job, shells, *, expected=None):
     require(shells.keys() == {e for e, _ in job["atoms"]})
     rounded = {}
     for element, rows in shells.items():
@@ -248,6 +248,10 @@ def _check_shells(job, shells):
             rounded[element].append(
                 [order, [format(x, ".9g") for x in exponents], [format(x, ".9g") for x in coeff]]
             )
+    if expected is not None:
+        for element, rows in rounded.items():
+            require(sha256(encode({element: rows}).rstrip()).hexdigest() == expected[element])
+        return
     if "cp_fragments" in job:
         for element, digest in _LI_CP_SHELLS.items():
             if element in rounded:
@@ -294,18 +298,15 @@ def _contract(ao, delta):
     return np.einsum("ij,ij->j", flat, delta @ flat).reshape(ao.shape[1:])
 
 
-def _reconstruct(job, shells, delta):
-    """Independent real spherical AO expansion on the whole grid, using only NumPy."""
+def _ao_slabs(atoms, shells, coords, axes, n):
+    """Real spherical AO expansion shared by density and orbital verification."""
     import numpy as np
 
-    coords, origin, step = water.geometry(job)
-    axes = np.array(origin)[:, None] + np.arange(GRID) * np.array(step)[:, None]
     # Reuse the three sets of one-dimensional factors for every grid slab.
-    terms = list(_shell_factors(job["atoms"], coords, shells, axes))
-    values = np.empty((GRID, GRID, GRID), dtype=float)
-    for first in range(0, GRID, 4):
-        slab = values[first : first + 4]
-        ao = np.empty((delta.shape[0], *slab.shape), dtype=float)
+    terms = list(_shell_factors(atoms, coords, shells, axes))
+    size = axes.shape[1]
+    for first in range(0, size, 4):
+        ao = np.empty((n, min(4, size - first), size, size), dtype=float)
         offset = 0
         for order, (x, y, z), factors in terms:
             a = x[first : first + 4, None, None]
@@ -317,8 +318,19 @@ def _reconstruct(job, shells, delta):
                     radial + fx[first : first + 4, None, None] * fy[None, :, None] * fz[None, None, :]
                 )
             offset = _fill_shell(ao, offset, order, radial, a, b, c)
-        require(offset == delta.shape[0])
-        slab[:] = _contract(ao, delta)
+        require(offset == n)
+        yield first, ao
+
+
+def _reconstruct(job, shells, delta):
+    """Independent real spherical AO expansion on the whole grid, using only NumPy."""
+    import numpy as np
+
+    coords, origin, step = water.geometry(job)
+    axes = np.array(origin)[:, None] + np.arange(GRID) * np.array(step)[:, None]
+    values = np.empty((GRID, GRID, GRID), dtype=float)
+    for first, ao in _ao_slabs(job["atoms"], shells, coords, axes, delta.shape[0]):
+        values[first : first + 4] = _contract(ao, delta)
     return values
 
 

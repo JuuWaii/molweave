@@ -31,6 +31,7 @@ from . import (
     frame_energies,
     frame_project,
     frequencies,
+    frontier,
     gaussian_exchange,
     gaussian_records,
     geometry,
@@ -270,6 +271,7 @@ def guard(req, token):
                 *conformer_pbe0.ACTIONS,
                 *isotopes.ACTIONS,
                 *media.ACTIONS,
+                *frontier.ACTIONS,
                 *merged_library.ACTIONS,
                 *torsion.ACTIONS,
                 *gaussian_exchange.ACTIONS,
@@ -289,6 +291,7 @@ def guard(req, token):
                     conformer_pbe0,
                     isotopes,
                     media,
+                    frontier,
                     merged_library,
                     torsion,
                     gaussian_exchange,
@@ -506,6 +509,7 @@ def create_app(home=None):
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
     media.register(app, route, store, jobs, previews)
+    frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
