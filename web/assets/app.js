@@ -38,6 +38,7 @@ import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
 import { isotopes } from './isotopes.js'
 import { infrared } from './infrared.js'
+import { gaussianOptimization } from './g09-opt.js'
 import { gaussianVibrations } from './g09-vibrations.js'
 import { switchPrompt } from './switch.js'
 import { curation } from './curation.js'
@@ -96,6 +97,7 @@ const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const rdfUI=periodicRdf({state,api,dialog,downloadPath})
+const g09OptUI=gaussianOptimization({state,api,dialog,downloadPath})
 const g09ModesUI=gaussianVibrations({state,api,dialog,downloadPath})
 const infraredUI=infrared({state,api,endpoint,dialog,downloadPath})
 const isotopeUI=isotopes({state,api,endpoint,dialog,downloadPath})
@@ -220,7 +222,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||rdfUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||rdfUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -256,6 +258,7 @@ function closeModal() {
   liUI.destroy()
   relaxUI.destroy()
   rdfUI.destroy()
+  g09OptUI.destroy()
   g09ModesUI.destroy()
   infraredUI.destroy()
   isotopeUI.destroy()
@@ -272,7 +275,7 @@ function closeModal() {
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
-window.addEventListener('pagehide',()=>{if($('#openalex-key')||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
+window.addEventListener('pagehide',()=>{if($('#openalex-key')||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
@@ -765,6 +768,7 @@ async function act(button) {
   if(Object.hasOwn(trajectoryUI.actions,action)) return trajectoryUI.actions[action](button)
   if(Object.hasOwn(importUI.actions,action)) return importUI.actions[action](button)
   if(Object.hasOwn(booksUI.actions,action)) return booksUI.actions[action](index,button.dataset.field)
+  if(Object.hasOwn(g09OptUI.actions,action)) return g09OptUI.actions[action](button)
   if(Object.hasOwn(g09ModesUI.actions,action)) return g09ModesUI.actions[action](button)
   if(Object.hasOwn(infraredUI.actions,action)) return infraredUI.actions[action](button)
   if(Object.hasOwn(isotopeUI.actions,action)) return isotopeUI.actions[action](button)
@@ -826,6 +830,7 @@ async function act(button) {
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>选「晶体硅」生成方案，点「粉末衍射」预览几何峰位。查 111 与 200 比对相消，核对后可另行授权 Gemmi 计算结构因子。无需 CP2K。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
+      <p>点「读取 Gaussian 优化」，选常规 G09 Opt 日志，或用「步数耗尽」合成示例看能量为何下降但仍未收敛。点曲线逐步查判据和结构，确认坐标后可下载供 VMD 查看。</p>
       <p>有 Gaussian 09 的独立 Freq 日志时，在「体系与机理」或「计算与导入 → 计算日志」点「读取 Gaussian 振动」。可先用合成水分子示例试读。只在本机查看和下载，不关联当前项目。点「对照红外曲线」可查看本地两列数据，或用合成曲线练习标记。</p>
       <p>想看相对红外棒谱，可选「线性二氧化碳」或「四水合锂离子」的 GFN2-xTB 方案。若用「水分子」，先把研究方向改为「GFN2-xTB 几何松弛与谐振模式核验」。分别授权气相松弛与频率核验，在本次频率结果点「红外棒谱」。也可点「对照红外曲线」按步长逐组核对。选峰组看位移，两种步长分别核对；旧记录若缺总偶极，需从原松弛末点重新授权核验。</p>
       <p>选「线性二氧化碳」或「四水合锂离子」的气相 GFN2-xTB 方案，先在本机分别授权局部松弛与谐振频率核验。频率结果下点「同位素重算」，可试 ¹³C 或把氢换为氘。沿用已存力常数，换质量时无需引擎。</p>

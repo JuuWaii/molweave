@@ -333,3 +333,9 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.69.0 核心合集纯文本
 
 `native.py` 使用 `csl_libraries.wos_subset` 和 `restored_wos`，从纯文本的第 1、3 条可用记录只取第 3 条。核对跳过项、同一次授权不能复用、重启后旧预览失效、隐私字段未写入、普通书目三种格式与报告字节一致。`MW_WEB_WOS_IMPORT=1 node web/tests/workflows.cjs chromium webkit` 覆盖文件、粘贴、选择、授权、下载、重新打开与大批量。样例完全虚构，本机回读不代表在机构库或 EndNote 客户端实测。
+
+## 0.70.0 外部 Gaussian 优化
+
+- 先跑 `tests/compute/test_g09_optimization.py` 和 `tests/core/test_g09_optimization.py`。两份内置教学结构和其余格式片段均用自造数值。安装自检只读合成文本。原生验收还要比对两份静态资源、两种结局、坐标确认、下载校验和重启失效。
+- `MW_WEB_G09_OPT=1 node web/tests/workflows.cjs chromium webkit`。从空工作台打开“读取 Gaussian 优化”，对照完成和耗尽、按键切步、窄屏、归档读回、文件切换和原项目保护。无需商业程序或外部服务。
+- 若另有合法的 [cclib-data 固定提交中的 G09 测试输出](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09)，可只读核对 `dvb_gopt_revA.02.out` 和 `dvb_gopt_unconverged.log`，分别应为完成与步数耗尽，各 5 步。不要把输出、截屏或衍生包带入仓库或发行物。读取测试不能替代 Gaussian 与 VMD 原厂软件联调。

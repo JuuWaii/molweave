@@ -642,8 +642,20 @@ def check_conformer():
 
 def check_gaussian_exchange():
     """Only inspect local code. Never probe a Gaussian binary, VMD or user files."""
-    from molweave import compute, g09_vibrations, gaussian_exchange, gaussian_records
+    from molweave import compute, g09_optimization, g09_vibrations, gaussian_exchange, gaussian_records
     from molweave.compute import _g09_exchange, _g09_vibrations
+
+    for status in ("converged", "exhausted"):
+        result = g09_optimization.parser.parse(g09_optimization._EXAMPLES[status])
+        if (
+            result["status"] != status
+            or not result["synthetic"]
+            or result["step_count"] != 3
+            or not result["trailing_orientation_line"]
+            or result["steps"][-1]["delta_previous_kj_mol"] >= 0
+            or result["steps"][-1]["criteria"][2]["flag"] != ("YES" if status == "converged" else "NO")
+        ):
+            raise RuntimeError("合成示例的优化步、终止信号和位移判据核对失败，请核对便携包。")
 
     sample = _g09_vibrations.parse(g09_vibrations._EXAMPLE)
     if (

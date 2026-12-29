@@ -114,6 +114,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
       <div class="row between wrap gm-entry"><h1 tabindex="-1">体系与机理</h1>
         ${btn('examples','示例库'+icon('down',14),'layers','text')}</div>
       <div class="row rdf-direct">
+        ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
         ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
         ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
       </div>

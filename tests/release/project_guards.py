@@ -1018,3 +1018,38 @@ def check_torsion_inputs(client, original, configured):
     )
     assert request(root) == original
     print("Butane RDKit representative to 12 rigid torsion points, inputs and revoked consent OK")
+
+
+def check_g09_opt(client):
+    """Two invented jobs, no commercial executable or third-party file."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/gaussian/optimization/"
+    for name in ("converged", "exhausted"):
+        view = client.request(root + "view", {"example": name})
+        assert view["status"] == name and view["example"] and view["synthetic"]
+        assert len(view["steps"]) == 3 and view["trailing_orientation_line"]
+        assert view["steps"][-1]["criteria"][2]["flag"] == ("YES" if name == "converged" else "NO")
+        q = {
+            "example": name,
+            "preview_id": view["preview_id"],
+            "source_sha256": view["source_sha256"],
+            "step_index": 2,
+            "confirm_coordinates": True,
+        }
+        client.request(root + "download", dict(q, confirm_coordinates=False), expected=422)
+        raw = client.request(root + "download", q, filename="MolWeave-G09-optimization.zip")
+        with ZipFile(io.BytesIO(raw)) as z:
+            assert z.testzip() is None
+            assert json.loads(z.read("optimization.json"))["steps"] == view["steps"]
+            assert z.read("selected.xyz").decode() == view["steps"][1]["xyz"]
+            assert z.read("trajectory.xyz").decode() == "".join(s["xyz"] for s in view["steps"])
+            checked = set()
+            for row in z.read("SHA256SUMS").decode().splitlines():
+                digest, file = row.split("  ")
+                assert digest == hashlib.sha256(z.read(file)).hexdigest()
+                checked.add(file)
+            assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q

@@ -794,6 +794,11 @@ def exercise(root, version, xtb_python):
             ):
                 script = (root / "MolWeave" / name).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 70):
+            for asset in ("g09-opt.js", "g09-opt-view.js"):
+                script = (root / "MolWeave/web/assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            opt_request = project_guards.check_g09_opt(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -848,6 +853,8 @@ def exercise(root, version, xtb_python):
                 third.request("/api/periodic-rdf/download", dump_request, expected=409)
             if series >= (0, 68):
                 third.request("/api/periodic-rdf/download", detail_request, expected=409)
+            if series >= (0, 70):
+                third.request("/api/gaussian/optimization/download", opt_request, expected=409)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 69):

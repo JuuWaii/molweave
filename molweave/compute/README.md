@@ -52,6 +52,10 @@ conda deactivate
 
 从继承该变量的终端启动工作台。管理员须指定可信的本地解释器绝对路径。默认不运行探测。打包时须保留 `_xtb_worker.py`、`_alpb_worker.py`、`_opt_worker.py` 和 `_freq_worker.py` 四份独立脚本。用户每次授权后，工作台调用对应的计算接口，单点为 `run_calculation(project, plan, out_dir, engine="xtb", inputs=[], timeout=300)`。所有计算在单独目录用固定脚本、隔离 Python 和单线程设置执行。不能传入外部文件、命令或可执行路径。请为选择方案和运行结果分别创建空目录。
 
+### 离线检查 Gaussian 09 优化
+
+`_g09_optimization.parse(data)` 核查受限的 G09 常规 Opt 字节，沿用标准取向表读取与元素检查，按原行将取向、标准基组、SCF、步号和四项判据作为一组。保留打印能量、原标记和收敛或耗尽依据。只在重印取向与末步相同时略去该无新 SCF 的重印。输出仅供内存诊断或用户确认后的独立交接，见[读取 Gaussian 优化](../../README.md#读取-gaussian-优化)。不进入计算调度或原有项目结果。
+
 ### PySCF 和 Gaussian
 
 从仓库根目录在独立环境安装 [PySCF](https://pyscf.org/user/install.html)。服务进程须继承配置，保持 Python 虚拟环境入口，不要解引用为基础解释器。主程序仅需标准库即可导入本模块。

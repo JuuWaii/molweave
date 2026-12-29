@@ -175,7 +175,14 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,plan,job,
   assert.equal(await page.inputValue('#direction'),navBefore)
   console.log('PASS delayed load, local search and privacy, keyboard, IME, groups, synthetic Gaussian and curve, explicit export')
 
-  for(const w of [1191,1031,901,768,540,481,390,320]) {await resize(w);await checkLayout()}
+  for(const w of [1191,1031,901,768,540,481,390,320]) {
+    await resize(w)
+    // WebKit can report the new viewport while the previous breakpoint
+    // still styles the masthead. Check every width after a painted frame.
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+    assert.equal(await page.evaluate(()=>innerWidth),w)
+    await checkLayout()
+  }
   await page.emulateMedia({colorScheme:'dark'})
   await open()
   await page.selectOption('#finder-category',{label:'光谱与文件'})

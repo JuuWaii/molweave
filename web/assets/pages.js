@@ -146,7 +146,8 @@ export function runView({project:p,boot,job,advice}) {
       <label>日志格式<select id="log-engine">${option('gaussian','Gaussian',plan.engines.includes('cp2k')?'':'gaussian')}${option('cp2k','CP2K',plan.engines.includes('cp2k')?'cp2k':'')}</select></label>
       <label>对应体系<select id="log-system">${choices}</select></label>
       <div class="row end">${btn('importLog','选择日志并解析','upload','outline')}</div>
-      <div class="gm-shortcut"><small>只查看 G09 独立 Freq，不存入项目</small>
+      <div class="gm-shortcut"><small>独立查看 G09 日志，不存入项目</small>
+        ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
         ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}</div>
     </div>
     <div class="stack" data-import hidden>
@@ -332,7 +333,8 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     ${torsionHistory(p)}
     ${gaussianHistory(p)}
     ${p.results.some(r=>r.engine==='gaussian')?`<div class="cg-shortcut row between wrap">
-      <span>有独立的 G09 Freq 文件？另选原日志读振型，不改本页记录。</span>
+      <span>另选单独的 G09 Opt 或 Freq 日志，不改本页记录。</span>
+      ${btn('g09OptOpen','读取 Gaussian 优化','layers','outline','aria-haspopup="dialog"')}
       ${btn('g09ModesOpen','读取 Gaussian 振动','profile','outline','aria-haspopup="dialog"')}</div>`:''}
     ${esp}${front}${media}
     ${!front&&Object.hasOwn(frontierPlans,p.selected_plan_id)&&p.results.some(r=>r.engine==='pyscf')?`<div class="cg-shortcut row between wrap">

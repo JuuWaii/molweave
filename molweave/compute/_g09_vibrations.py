@@ -169,7 +169,7 @@ def _theory(lines, header, charge, orientation, table):
     return method, printed_label, e[1].upper(), raman, "NORAMAN" in options[0], "".join(fields)
 
 
-def _structure(lines, start):
+def _structure(lines, start, *, limit=MAX_ATOMS):
     header = [" ".join(line.split()) for line in lines[start + 1 : start + 5]]
     if (
         len(header) != 4
@@ -180,7 +180,7 @@ def _structure(lines, start):
     ):
         raise InvalidVibration(_ORIENT_ERROR)
     count = 0
-    for line in lines[start + 5 : start + 6 + MAX_ATOMS]:
+    for line in lines[start + 5 : start + 6 + limit]:
         if line == header[0]:
             break
         if not re.fullmatch(
@@ -189,9 +189,9 @@ def _structure(lines, start):
             raise InvalidVibration(_ORIENT_ERROR)
         count += 1
     else:
-        raise InvalidVibration("仅支持 2–100 个显式原子。请检查取向表是否完整。")
-    if not 2 <= count <= MAX_ATOMS:
-        raise InvalidVibration("仅支持 2–100 个显式原子。")
+        raise InvalidVibration(f"仅支持 2–{limit} 个显式原子。请检查取向表是否完整。")
+    if not 2 <= count <= limit:
+        raise InvalidVibration(f"仅支持 2–{limit} 个显式原子。")
     atoms = g09._geometry(lines, start)
     if len(atoms) != count:
         raise InvalidVibration(_ORIENT_ERROR)
