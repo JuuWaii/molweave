@@ -18,6 +18,7 @@ _WORKERS = {
     "pyscf-conformer": "_conformer_worker.py",
     "pyscf-frontier": "_frontier_worker.py",
     "pyscf-esp": "_esp_worker.py",
+    "gemmi-it92": "_it92_worker.py",
     "xtb": "_xtb_worker.py",
     "xtb-alpb": "_alpb_worker.py",
     "xtb-relax": "_opt_worker.py",
@@ -27,7 +28,10 @@ _WINDOWS = os.name == "nt"
 
 
 def _executable(engine):
-    raw = os.environ.get(_KEYS[engine], "")
+    return configured_executable(os.environ.get(_KEYS[engine], ""))
+
+
+def configured_executable(raw):
     path = Path(raw)
     if not raw or not path.is_absolute() or raw.startswith(("//", "\\\\")):
         return None
@@ -189,7 +193,12 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
         failure = "输出超过 16 MiB，保留截断日志，计算不可采信。"
     if process.returncode and not failure:
         failure = f"程序异常退出（代码 {process.returncode}），请核查诊断日志。"
-        if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
+        if engine == "gemmi-it92":
+            failure = {
+                b"IT92_VERSION": "请在独立 Python 安装 Gemmi 0.7.5，再重新预览。",
+                b"IT92_ELEMENT": "Gemmi 没有该元素的中性 IT92 参数。可保留几何结果。",
+            }.get(diag.strip(), "本机 Gemmi 未能完成 IT92 计算。请检查独立环境。")
+        elif engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
             messages = {
                 b"XTB_SCC_NOT_CONVERGED": "GFN2-xTB 电荷自洽迭代未收敛，未采纳数值。",
                 b"TBLITE_VERSION_MISMATCH": "tblite 版本不匹配，请配置 0.8.0。",

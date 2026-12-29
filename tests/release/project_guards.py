@@ -570,6 +570,45 @@ def check_frontier(client):
         assert request(url) == selected and not selected.get("frontier_runs")
 
 
+def check_xrd(client):
+    """Exercise the physical input, geometric archive and one-shot save without Gemmi."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    request = client.request
+    ex = next(e for e in client.state["examples"] if e["name"] == "晶体硅")
+    p = request("/api/projects", {k: v for k, v in ex.items() if k != "description"})
+    url = "/api/projects/" + p["id"]
+    base = url + "/xrd/"
+    ctx = {"plan_id": None, "system_id": "s1", "updated_at": p["updated_at"]}
+    q = {**ctx, "wavelength": 1.540598, "two_theta_min": 10, "two_theta_max": 90}
+    v = request(base + "preview", q)
+    assert not v["available"] and request(url) == p
+    assert v["reflection_count"] == 484 and v["cancelled_count"] == 386 and v["peak_count"] == 21
+    assert all(r["f0"] is None for r in v["reflections"])
+    payload = {**q, "consent": True, "preview_id": v["preview_id"], "mode": "it92"}
+    request(base + "save", payload, expected=409)
+    assert request(url) == p
+    payload.update(mode="geometry", preview_id=request(base + "preview", q)["preview_id"])
+    saved = request(base + "save", payload)
+    request(base + "save", payload, expected=409)
+    ctx.update(updated_at=saved["project"]["updated_at"])
+    rid = saved["view"]["run_id"]
+    result = request(base + "result", {**ctx, "run_id": rid})
+    assert result["reflections"] == v["reflections"]
+    raw = request(
+        base + "download",
+        {**q, **ctx, "run_id": rid, "mode": "geometry", "preview_id": result["preview_id"]},
+        filename="MolWeave-xrd.zip",
+    )
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert "factors.json" not in z.namelist()
+        assert hashlib.sha256(z.read("input.json")).hexdigest() == v["input_sha256"]
+        assert json.loads(z.read("pattern.json"))["peaks"] == v["peaks"]
+        assert len(z.read("reflections.csv").splitlines()) == 485
+
+
 def check_esp(client):
     """No PySCF required on native runners. A preview is never an ESP result."""
     import io

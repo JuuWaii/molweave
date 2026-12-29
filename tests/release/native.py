@@ -746,6 +746,11 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             project_guards.check_esp(second)
+        if series >= (0, 59):
+            for asset in ("xrd.js", "xrd-view.js", "xrd-plot.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            project_guards.check_xrd(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

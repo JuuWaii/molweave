@@ -39,7 +39,7 @@ def test_pins(target):
         item = data["files"][name]
         assert re.fullmatch("[a-f0-9]{64}", item["sha256"])
         assert item["url"].startswith(bundle.inputs.SITES)
-        assert not re.search(r"(?i)pyscf|gaussian|pymol|vmd|cp2k|pytest|ruff", name)
+        assert not re.search(r"(?i)pyscf|gaussian|pymol|vmd|cp2k|gemmi|pytest|ruff", name)
     for ver in ["3.11", "3.12"]:
         wheels = config[ver]
         assert all(w.endswith(".whl") for w in wheels)
@@ -353,6 +353,15 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "molweave/compute/_frontier_worker.py",
         "molweave/frontier.py",
         "molweave/esp_export.py",
+        "molweave/powder.py",
+        "molweave/xrd.py",
+        "molweave/xrd_records.py",
+        "molweave/xrd_export.py",
+        "molweave/compute/_it92.py",
+        "molweave/compute/_it92_worker.py",
+        "web/assets/xrd.js",
+        "web/assets/xrd-view.js",
+        "web/assets/xrd-plot.js",
         "molweave/frontier_export.py",
         "molweave/frontier_records.py",
         "web/assets/esp.js",

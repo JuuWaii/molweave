@@ -400,6 +400,26 @@ def check_frontier():
         raise RuntimeError("前线轨道网格或占据边界自检失败，请核对便携包。")
 
 
+def check_xrd():
+    """Diamond basis cancellation, with no optional interpreter lookup or launch."""
+    from molweave.examples import SILICON
+    from molweave.powder import geometry
+    from molweave.visual.formats import read_poscar
+
+    source = read_poscar(SILICON)
+    rows = geometry(source.cell, source.atoms, 1.540598, 10, 90)["reflections"]
+    gone = {tuple(r["hkl"]): r["cancelled"] for r in rows}
+    if (
+        len(gone) != 484
+        or gone[(1, 1, 1)]
+        or gone[(2, 2, 0)]
+        or not gone[(2, 0, 0)]
+        or not gone[(-2, -2, -2)]
+        or any(r["f2"] is not None for r in rows)
+    ):
+        raise RuntimeError("晶体硅的粉末衍射峰位或相消检查失败，请核对便携包。")
+
+
 def check_esp():
     """Grid guard and edge interpolation only. No external calculation."""
     import numpy as np
@@ -748,6 +768,7 @@ def check():
     check_lithium()
     check_frontier()
     check_esp()
+    check_xrd()
     check_research_doc()
     check_ranking_impact()
     check_grid()

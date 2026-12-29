@@ -1,4 +1,5 @@
 import { forceEntry } from './force-view.js'
+import { xrdEntry } from './xrd.js'
 import { periodicEntry } from './periodic-neighbors.js'
 import { frameOriginPanel } from './frame-project.js'
 import { sdfBanner } from './sdf-origin.js'
@@ -60,7 +61,7 @@ export function page(p,title,action,content) {
 export function plansView({project:p,focus,boot}) {
   const plans=p.plans,plan=plans[focus]
   const structures = btn('questionsOpen','多问题规划','layers','outline','aria-haspopup="dialog"')+
-    btn('structures','检查结构','cube','outline')+periodicEntry(p)
+    btn('structures','检查结构','cube','outline')+periodicEntry(p)+xrdEntry(p)
   if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${go(0,'返回编辑')}</div>`)
   const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
@@ -157,7 +158,7 @@ export function runView({project:p,boot,job,advice}) {
       ${trajectoryEntry(p,boot)}
     </div>
   </section>`
-  return page(p,'计算与导入',periodicEntry(p)+aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
+  return page(p,'计算与导入',xrdEntry(p)+periodicEntry(p)+aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
     ${originPanel(p,2,plan.id)}
     ${frameOriginPanel(p,download)}
     ${sdfBanner(p,2,p.sdf_group&&trajectorySystems(p).some(st=>st.id==='s1'),download)}
@@ -314,7 +315,7 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     <small>${esc(fig.caption)}</small>
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
-  return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+periodicEntry(p)+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+  return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+xrdEntry(p)+periodicEntry(p)+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}
     ${originPanel(p,3)}
@@ -331,7 +332,7 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
       <section class="pane"><h2>计算记录</h2>
         ${cards||(esp?`<div class="no-results">${icon('molecule',38)}<h3>静电势已单独保存</h3><p>在上方选择批次核对表面采样值及 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:front?`<div class="no-results">${icon('orbit',38)}<h3>轨道对照已单独保存</h3>
           <p>在上方选择批次核对能级、格点和 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:
-          `<div class="no-results">${icon('lab',38)}<h3>暂无计算结果</h3>
+          `<div class="no-results">${icon('lab',38)}<h3>${p.xrd_runs?.length?'粉末衍射已独立保存':'暂无计算结果'}</h3>${p.xrd_runs?.length?'<p>从页首「粉末衍射」重核并下载。此处只列常规计算与导入。</p>':''}
           <p>输入几何仅供检查，不能据此判断稳定性或能量。</p>${go(2,'运行或导入日志')}</div>`)}
       </section>
     </div>`}`)

@@ -23,6 +23,7 @@ const env={...process.env,PYTHONDONTWRITEBYTECODE:'1',TMPDIR:work,TEMP:work,TMP:
 for(const k of Object.keys(env)) if(k.startsWith('MOLWEAVE_')) delete env[k]
 const calculate=Boolean(env.MW_WEB_XTB_PYTHON)
 if(calculate) env.MOLWEAVE_XTB_PYTHON=env.MW_WEB_XTB_PYTHON
+if(env.MW_WEB_XRD==='1'&&env.MW_WEB_GEMMI_PYTHON) env.MOLWEAVE_GEMMI_PYTHON=env.MW_WEB_GEMMI_PYTHON
 if(env.MW_WEB_PYSCF_PYTHON) env.MOLWEAVE_PYSCF_PYTHON=env.MW_WEB_PYSCF_PYTHON
 const start=(runtime=env)=>spawn(python,['-c',"import runpy; runpy.run_path('web/tests/offline_service.py',run_name='__main__')",
   '--port','0','--no-browser'],{cwd:root,env:runtime,stdio:['ignore','pipe','inherit']})
@@ -331,7 +332,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     console.log('PASS ZIP contains batch inputs, records and CSV, without mock AI answer')
   }
   try {
-    console.log(type,browser.version(),reopen?'restarted without test engines':calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
+    console.log(type,browser.version(),reopen?'restarted without test engines':env.MOLWEAVE_GEMMI_PYTHON?'real local Gemmi path configured':calculate||env.MW_WEB_PYSCF_PYTHON?'real local CPU jobs enabled':'no engine')
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
@@ -355,6 +356,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     }
     if(env.MW_WEB_RESEARCH_DOC==='1') {
       const result=await require('./research-doc.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,env,work,python,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
+    }
+    if(env.MW_WEB_XRD==='1') {
+      const result=await require('./xrd.cjs')({page,el,click,go,wait,shot,resize,post,latest,writes,act,base,boot,type,env,work,python,reopen})
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return result
@@ -774,6 +781,7 @@ async function main(){
     async function run(reopen) {
       const runtime={...env}
       if(reopen) {
+        delete runtime.MOLWEAVE_GEMMI_PYTHON
         delete runtime.MOLWEAVE_PYSCF_PYTHON
         delete runtime.MW_WEB_KPOINTS
         delete runtime.MW_WEB_VOLUME
@@ -792,7 +800,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_XRD==='1'||env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }

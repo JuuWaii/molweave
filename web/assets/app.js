@@ -1,4 +1,5 @@
 import { forceController } from './force-view.js'
+import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
@@ -83,6 +84,7 @@ const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,bus
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
 const forceUI=forceController({state,api,endpoint,dialog,downloadPath})
+const xrdUI=xrdController({state,api,endpoint,dialog,busy,render,downloadPath})
 const periodicUI=periodicController({state,api,endpoint,dialog,downloadPath})
 const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:frameUI.actions.frameOpen,downloadPath})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
@@ -197,10 +199,11 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
+  xrdUI.destroy()
   periodicUI.destroy()
   energyUI.destroy()
   frameUI.destroy()
@@ -279,7 +282,7 @@ function replaceDraft(fn) {
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();mergedUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -709,6 +712,7 @@ async function act(button) {
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
   if(action.startsWith('force')) return forceUI.act(button)
+  if(action.startsWith('xrd')) return xrdUI.act(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
@@ -787,6 +791,7 @@ async function act(button) {
       <h3>方案、文件与计算</h3>
       <p>生成方案时会在本机保存项目。可检查结构、并列比较各方法和基组。修改输入会新建项目。仅规划路线也可导出。运行引擎须本机已配置且逐次同意。</p>
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
+      <p>选「晶体硅」生成方案，点「粉末衍射」预览几何峰位。查 111 与 200 比对相消，核对后可另行授权 Gemmi 计算结构因子。无需 CP2K。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
       <p>选「线性二氧化碳」或「四水合锂离子」的气相 GFN2-xTB 方案，先在本机分别授权局部松弛与谐振频率核验。频率结果下点「同位素重算」，可试 ¹³C 或把氢换为氘。沿用已存力常数，换质量时无需引擎。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例选择 ALPB 配对方案。可按原设定做气相与乙腈两次单点，也可在「多介质对照」点「选择介质」，试填水与乙腈。两种操作独立，均可先预览，另行授权后才运行。</p>
@@ -824,7 +829,7 @@ async function act(button) {
       ${btn('help','返回使用说明','back','outline')}
     </div>`);return
     case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
-      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
+      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
     case 'example': return replaceDraft(()=>fresh(boot.examples[index]))
     case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
     case 'direction':

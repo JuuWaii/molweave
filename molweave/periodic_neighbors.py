@@ -47,10 +47,11 @@ def _require(ok):
         raise Conflict(_SOURCE)
 
 
-def _inspect(store, project, q):
+def verified_cell(store, project, q, *, require_project_url=False, stale=_STALE):
+    """Recover an unchanged full input cell, independently of any periodic job."""
     sid = q.system_id
     if (q.updated_at, q.plan_id) != (project["updated_at"], project["selected_plan_id"]):
-        raise Conflict(_STALE)
+        raise Conflict(stale)
     _require(
         project["schema_version"] == 1
         and re.fullmatch(r"0\.[0-9]{1,3}\.[0-9]{1,3}", project["version"])
@@ -85,14 +86,26 @@ def _inspect(store, project, q):
         and st["xyz"] == xyz
         and all(flag is True for flag in st["pbc"])
     )
-    files = verify_files(store, project, st, original.encode(), xyz.encode("ascii"))
+    files = verify_files(
+        store,
+        project,
+        st,
+        original.encode(),
+        xyz.encode("ascii"),
+        require_project_url=require_project_url,
+    )
     source = {
         "system_id": sid,
         "format": fmt,
         "atom_count": len(st["atoms"]),
         "source_sha256": files[0][2],
-        "structure_sha256": files[1][2],
+        "structure_sha256": files[-2][2],
     }
+    return system, st, files, source
+
+
+def _inspect(store, project, q):
+    _, st, files, source = verified_cell(store, project, q)
     data = periodic_images.enumerate_images(
         st["cell"],
         [(a["x"], a["y"], a["z"]) for a in st["atoms"]],
@@ -101,7 +114,7 @@ def _inspect(store, project, q):
         q.element,
         q.cutoffs,
     )
-    if fmt == "cif":
+    if source["format"] == "cif":
         data["warnings"].append("P1 CIF 采用所给晶胞与分数坐标中心值，未传播标准不确定度。")
     data["source"] = source
     binding = sha256(encode([files, project["version"], st["role"], data])).hexdigest()

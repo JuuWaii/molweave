@@ -63,6 +63,7 @@ from . import (
     torsion_followup,
     torsion_records,
     workflow,
+    xrd,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
@@ -268,6 +269,7 @@ def guard(req, token):
                 *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
                 *periodic_neighbors.ACTIONS,
+                *xrd.ACTIONS,
                 *forces.ACTIONS,
                 *reading.ACTIONS,
                 *conformer_pbe0.ACTIONS,
@@ -289,6 +291,7 @@ def guard(req, token):
                     frame_energies,
                     frame_project,
                     periodic_neighbors,
+                    xrd,
                     forces,
                     questions,
                     reading,
@@ -511,6 +514,7 @@ def create_app(home=None):
     frame_energies.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
     periodic_neighbors.register(app, route, store, jobs, previews)
+    xrd.register(app, route, store, jobs, previews)
     forces.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)

@@ -103,6 +103,10 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.59.0 的粉末衍射
+
+`start.py --check` 仅在内存检查硅的几何及相消。`project_guards.check_xrd` 检查未选方案、无引擎、一次确认、保存及 ZIP。`MW_WEB_XRD=1` 在实包 Chromium 跑通几何、查峰、下载和重启。可在已有可信 Gemmi 0.7.5 的隔离环境，另给 `MW_WEB_GEMMI_PYTHON` 指向解释器做结构因子实测。主安装和 CI 无此依赖。后端合成 f₀ 只验接口和算术，独立实算请对照导出的 s²、f₀、复相位与逐项 |F|²。
+
 ## 0.58.0 的分子表面静电势
 
 `start.py --check` 在内存检查核避让和格边插值。`project_guards.check_esp` 核对水分子 HF 与 PBE0 预览、下载、无引擎拒绝与只读边界。`MW_WEB_ESP=1` 在实包 Chromium 验证操作，另指定 `MW_WEB_PYSCF_PYTHON` 才进行真实实算。可用 `MW_WEB_ESP_PBE0=1` 或 `MW_WEB_ESP_SAMPLE=li` 复验水或单水合锂。导出的 Tcl 仅供人工核读与启动，不据此认定已通过 VMD 图形验证。
