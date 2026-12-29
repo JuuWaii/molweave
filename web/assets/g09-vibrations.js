@@ -65,7 +65,7 @@ export function validateModes(v,parsed,version) {
   return geometry
 }
 
-export function gaussianVibrations({state,api,dialog,downloadPath,openPair}) {
+export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openThermo}) {
   let active
   const live=c=>c&&active===c&&c.root.isConnected&&c.step===state.step&&c.project===state.project&&
     c.updated===state.project?.updated_at&&c.plan===state.project?.selected_plan_id
@@ -342,13 +342,14 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair}) {
   const start=fn=>b=>{if(live(active)&&active.root.contains(b)) return fn(active,b)}
   const run=fn=>start((c,b)=>{if(fresh(c)) return fn(c,b)})
   const zoom=factor=>run(c=>{c.zoom=Math.max(1,Math.min(128,c.zoom*factor));draw(c)})
+  const transfer=show=>start(c=>{
+    if(c.op||c.view&&!fresh(c)||c.content.classList.contains('ic-on')) return
+    return show(c.trigger,c.view&&!c.view.example?{kind:'freq',file:c.source,hash:c.view.source_sha256,mode:c.mode.index}:null)
+  })
   const actions={
     g09ModesOpen:open,
-    g09ModesPair:b=>{
-      const c=active
-      if(!live(c)||c.op||!c.root.contains(b)||c.view&&!fresh(c)||c.content.classList.contains('ic-on')) return
-      openPair(c.trigger,c.view&&!c.view.example?{kind:'freq',file:c.source,hash:c.view.source_sha256}:null)
-    },
+    g09ModesPair:transfer(openPair),
+    g09ModesThermo:transfer(openThermo),
     g09ModesChoose:start(c=>c.file.click()),
     g09ModesExample:start(c=>load(c)),
     g09ModesClear:start(c=>clear(c)),

@@ -14,6 +14,8 @@ const catalog = [
     'gaussian gaussian09 高斯 g09 opt gopt optimization 优化 结构优化 几何优化 优化诊断 优化过程 优化收敛 不收敛 未收敛 步数耗尽 步数超限 最大力 最大位移 收敛判据 高斯优化 log out 日志'],
   ['gaussian-pair', files, '核对 Gaussian 优化与频率', '一份已完成的 G09 Opt，或 Opt 与独立 Freq 两份输出', '准备频率输入，或核对末步结构、计算层级和虚频',
     'gaussian gaussian09 高斯 g09 opt freq 优化 频率 配对 核对优化与频率 优化与频率 振动 结构一致 末步结构 叠合 频率输入 生成频率输入 频率作业 频率gjf g09rmsd optfreq'],
+  ['gaussian-thermo', files, '核对 Gaussian 热化学', '一份完整的 Gaussian 09 气相 Freq 输出', '分清校正与总量，核对吉布斯自由能、熵和零点能',
+    'gaussian g09 gaussian09 高斯 热化学 热化学核对 核对热化学 核对gaussian热化学 频率热化学 热校正 零点能 零点校正 自由能 吉布斯自由能 吉布斯 吉布斯能 熵 焓 热容 gibbs entropy enthalpy thermochemistry zpe rrho'],
   ['ir-compare', files, '对照红外曲线', '两列 CSV / TSV 和一份计算棒谱，或合成示例', '手选原采样点与振型，核对波数差',
     '红外曲线 红外 红外对照 红外对比 透射比 透射率 透过率 百分透射 吸光度 吸收光谱 仪器 实测谱 csv tsv txt ftir ir 对峰 指认峰 读峰 波数 峰位 叠图 absorbance transmittance %t'],
   ['sdf', start, '从 MOL / SDF 选构型', '有三维坐标的本地结构文件', '逐条预览或选同拓扑构型组，转 XYZ',
@@ -446,6 +448,7 @@ function navigator(s, options) {
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
       case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')
       case 'gaussian-pair': return direct(button(0,'g09PairOpen','核对优化与频率'),'用一份 Opt 准备独立 Freq 输入，或用两份输出核对末步。无需项目或引擎。')
+      case 'gaussian-thermo': return direct(button(0,'g09ThermoOpen','核对 Gaussian 热化学'),'选一份 Freq 输出对账，或试虚构示例。无需项目或引擎。')
       case 'gaussian-opt': return direct(button(0,'g09OptOpen','读取 Gaussian 优化'),'选完整的常规 Opt 日志或合成示例，查看完成状态和逐步结构。无需项目或 Gaussian。')
       case 'gaussian': return direct(gaussian,'选独立的标准精度 Freq 文件，或打开合成示例。无需安装 Gaussian。')
       case 'ir-compare': return ir('在红外棒谱内选步长，再点「对照红外曲线」。换步长前请导出标记。') ||

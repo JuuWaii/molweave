@@ -344,3 +344,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_G09_PAIR=1 node web/tests/workflows.cjs chromium webkit`。核对虚构示例、文件带入、换文件失效、单份 Opt 输入与双文件 ZIP 的单独确认、键盘和窄屏。`native.py` 在 0.71 起检验新资源、两个示例、下载、散列和重启后旧票据失效。无需商业软件或网络。
 - 数值测试用自造标准精度文本和非对称四点结构，覆盖正旋转、平移、镜像、换序、近共线、阈值、未完成和明示设置差异。可另按许可在本机以 [cclib-data 固定版的 Gaussian09](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09) 的 `dvb_gopt_revA.02.out`、`dvb_ir_revA.02.out` 交叉阅读，并用 `dvb_gopt_unconverged.log` 复查不可交付路径。仓库和便携包不附第三方日志或其衍生文件。解析测试不代表运行过 Gaussian 或 VMD。
+
+## 0.72.0 核对 Gaussian 09 热化学
+
+- 无需项目或商业程序。`MW_WEB_G09_THERMO=1 node web/tests/workflows.cjs chromium webkit`。经“找工具”进入“核对 Gaussian 热化学”，验证 G 校正与总量、低频、误加 ZPE 拒绝、本人选件、带编号双向重读、换件、窄屏、确认下载与重启。`native.py` 对 0.72 起的应用检查静态文件、虚构示例、错误路径、独立导出及失效。
+- `tests/compute/test_g09_thermo.py` 和 `tests/core/test_g09_thermo.py` 仅用自造打印数据，包括不同温压的线性及非线性分子。处理有权在本机验读的独立输出时，可按原件逐行复查校正、总量、热量表和打印精度。仓库不收录第三方日志、截图或其导出文件，解析验收不代表运行过 Gaussian。

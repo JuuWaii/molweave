@@ -82,7 +82,8 @@ export function upload() {
         <h3>用已有的频率输出看振型</h3>
         <p>选择一份 Gaussian 09 独立 Freq 的 .log 或 .out 文件（最多 4 MiB）。也可用合成水分子试读，并在「对照红外曲线」中练习标记。</p>
         <div class="row wrap">${entry('Choose','选择日志','upload','primary')}${entry('Example','合成示例','molecule','outline')}
-          ${entry('Pair','核对优化与频率','swap','text')}</div>
+          ${entry('Pair','核对优化与频率','swap','text')}
+          ${entry('Thermo','核对热化学','ruler','text')}</div>
       </div>
       <small>选择后仅在本机服务内存中核对。日志可能含路径和姓名，请确认有权读取。不会写入项目、联网、运行计算或发给 AI。</small>
       <details><summary>支持哪些输出？</summary>
@@ -99,6 +100,7 @@ export function viewer(v) {
         <strong>${esc(v.method)} / ${esc(v.basis)}</strong></div>
         <small>${esc(v.revision)} · ${esc(v.scf_method)} · ${v.linear?'线性':'非线性'} · ${v.atom_count} 个原子 · ${v.mode_count} 个振型 · 虚频 ${v.negative_count} · 低频 ${v.low_count}</small></div>
       ${entry('Pair',v.example?'核对优化与频率':'用此文件核对优化末步','swap','text')}
+      ${entry('Thermo',v.example?'核对热化学':'用此文件核对热化学','ruler','text')}
       ${entry('Clear','换文件','file','outline')}
     </div>
     ${v.negative_count?'<p class="ir-alert">有虚频，请核对结构与计算条件。非正波数只标位置，不作为正常吸收峰。</p>':''}

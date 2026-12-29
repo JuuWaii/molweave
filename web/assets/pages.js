@@ -149,7 +149,8 @@ export function runView({project:p,boot,job,advice}) {
       <div class="gm-shortcut"><small>独立查看 G09 日志，不存入项目</small>
         ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
         ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
-        ${btn('g09PairOpen','核对优化与频率','swap','text','aria-haspopup="dialog"')}</div>
+        ${btn('g09PairOpen','核对优化与频率','swap','text','aria-haspopup="dialog"')}
+        ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}</div>
     </div>
     <div class="stack" data-import hidden>
       <p>从 Gaussian Cube 单个标量场绘制 xy 截面，保留原始样点和 CSV。上限 16 MiB。</p>
@@ -337,7 +338,8 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
       <span>另选单独的 G09 Opt 或 Freq 日志，不改本页记录。</span>
       ${btn('g09OptOpen','读取 Gaussian 优化','layers','outline','aria-haspopup="dialog"')}
       ${btn('g09ModesOpen','读取 Gaussian 振动','profile','outline','aria-haspopup="dialog"')}
-      ${btn('g09PairOpen','核对优化与频率','swap','outline','aria-haspopup="dialog"')}</div>`:''}
+      ${btn('g09PairOpen','核对优化与频率','swap','outline','aria-haspopup="dialog"')}
+      ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','outline','aria-haspopup="dialog"')}</div>`:''}
     ${esp}${front}${media}
     ${!front&&Object.hasOwn(frontierPlans,p.selected_plan_id)&&p.results.some(r=>r.engine==='pyscf')?`<div class="cg-shortcut row between wrap">
       <span>普通单点没有同盒 HOMO / LUMO 对照。可另行预览，核对后再授权。</span>${go(2,'前线轨道对照入口')}</div>`:''}

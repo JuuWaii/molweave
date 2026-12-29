@@ -115,6 +115,14 @@ def test_check_gaussian_exchange_rejects_drift(launcher, monkeypatch):
         launcher.check_gaussian_exchange()
 
 
+def test_gaussian_thermo_check_rejects_missing_conflict(launcher, monkeypatch):
+    from molweave import g09_thermo
+
+    monkeypatch.setitem(g09_thermo._EXAMPLES, "conflict", g09_thermo._EXAMPLES["lesson"])
+    with pytest.raises(RuntimeError, match="重复零点能"):
+        launcher.check_gaussian_exchange()
+
+
 def test_gaussian_pair_check_rejects_swapped_other_structure(launcher, monkeypatch):
     from molweave import g09_pair
 

@@ -646,6 +646,7 @@ def check_gaussian_exchange():
         compute,
         g09_optimization,
         g09_pair,
+        g09_thermo,
         g09_vibrations,
         gaussian_exchange,
         gaussian_records,
@@ -674,6 +675,22 @@ def check_gaussian_exchange():
             or (not ok and pair["vibrations"] is not None)
         ):
             raise RuntimeError("合成示例的优化末步与独立频率核对失败，请核对便携包。")
+
+    audit = g09_thermo.parser.parse(g09_thermo._EXAMPLES["lesson"])
+    if (
+        not audit["synthetic"]
+        or audit["low_count"] != 1
+        or audit["terms"][-1]["total"]["printed"] != "-74.005137"
+        or not any(row["key"] == "total_ts" for row in audit["checks"])
+    ):
+        raise RuntimeError("合成热化学示例的校正与总量核对失败，请核对便携包。")
+    try:
+        g09_thermo.parser.parse(g09_thermo._EXAMPLES["conflict"])
+    except g09_thermo.parser.InvalidThermo as exc:
+        if "ZPE" not in str(exc):
+            raise RuntimeError("合成热化学冲突示例的诊断不符。") from None
+    else:
+        raise RuntimeError("未识别合成热化学示例中的重复零点能，请核对便携包。")
 
     sample = _g09_vibrations.parse(g09_vibrations._EXAMPLE)
     if (

@@ -54,6 +54,7 @@ test('Finder: registered outcomes and prerequisites render in search order, quer
 test('Finder: startup file and draft routes require no execution and all tasks become unavailable while busy',()=>{
   for(const [q,id,selector] of [
     ['无结构先提方案','plan','#direction'],['我有 Gaussian 的 log 想看振动','gaussian','g09ModesOpen'],
+    ['核对 Gaussian 热化学','gaussian-thermo','g09ThermoOpen'],
     ['核对优化与频率','gaussian-pair','g09PairOpen'],['G09 优化','gaussian-opt','g09OptOpen'],['透过率 红外','ir-compare','g09ModesOpen'],['.sDf','sdf','molfileOpen'],['CIF 粉末衍射','xrd','structureFile']
   ]) {
     const route=findTools(q,sample).find(t=>t.id===id)

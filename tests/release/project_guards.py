@@ -1095,3 +1095,41 @@ def check_g09_pair(client):
                 checked.add(file)
             assert checked == set(z.namelist()) - {"SHA256SUMS"}
     return q
+
+
+def check_g09_thermo(client):
+    """Portable reader and coordinate-free audit of invented data only."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/gaussian/thermo/"
+    client.request(root + "view", {"example": "conflict"}, expected=422)
+    v = client.request(root + "view", {"example": "lesson"})
+    assert v["synthetic"] and v["low_count"] == 1 and len(v["modes"]) == 3
+    assert v["terms"][-1]["total"]["printed"] == "-74.005137"
+    assert {x["key"] for x in v["checks"]} >= {"total_rt", "total_ts", "thermal_energy", "sum_cv"}
+    q = {
+        "example": "lesson",
+        "preview_id": v["preview_id"],
+        "source_sha256": v["source_sha256"],
+        "confirm_export": True,
+    }
+    client.request(root + "download", dict(q, confirm_export=False), expected=422)
+    raw = client.request(root + "download", q, filename="MolWeave-G09-thermochemistry.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert z.testzip() is None
+        doc = json.loads(z.read("thermochemistry.json"))
+        assert {"preview_id", "xyz", "coordinates", "content_base64"}.isdisjoint(doc)
+        for key in ("source_sha256", "terms", "checks", "components", "modes"):
+            assert doc[key] == v[key]
+        assert {"terms.csv", "components.csv", "checks.csv", "modes.csv", "thermochemistry.svg"} <= set(
+            z.namelist()
+        )
+        checked = set()
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, file = line.split("  ")
+            assert digest == hashlib.sha256(z.read(file)).hexdigest()
+            checked.add(file)
+        assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q
