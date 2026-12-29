@@ -1,11 +1,12 @@
-// Independent periodic XYZ analysis. No project identity, trajectory file
+// Independent periodic XYZ and LAMMPS dump analysis. No project identity, trajectory file
 // names, original project systems or saved execution grants cross this API.
 import { $ } from './ui.js'
-import { start, setup, results, shellInfo, shellTable, precision, pageSize, chartLayout, chart, marker, nearestBin, fmt } from './rdf-view.js'
+import {verifyDump, verifyDumpView, dumpFields, dumpSelection, dumpHint, updateElements} from './lammps-dump.js'
+import { start, inputForm, setup, results, shellInfo, shellTable, precision, pageSize, chartLayout, chart, marker, nearestBin, fmt } from './rdf-view.js'
 
 const base='/api/periodic-rdf/',attachment='MolWeave-periodic-rdf.zip'
 const maxBytes=8*1024*1024
-const oversize='XYZ 超过 8 MiB。请按完整帧缩小样本并核对采样间隔。'
+const oversize='轨迹超过 8 MiB。请按完整帧缩小样本并核对采样间隔。'
 const invalid='返回内容与轨迹或参数不符，请重新核对。'
 const expired='结果已过期。请重新确认来源与条件后再计算。'
 const check=(ok,message=invalid)=>{if(!ok) throw Error(message)}
@@ -14,7 +15,7 @@ const almost=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8*
 const sum=(a,key)=>a.reduce((s,x)=>s+x[key],0)
 
 export async function sourceHash(text) {
-  check(typeof text==='string'&&text.length>0,'请先选择文件、粘贴多帧 XYZ 或载入手工示例。')
+  check(typeof text==='string'&&text.length>0,'请先选择文件、粘贴多帧 XYZ 或 LAMMPS dump，或载入手工示例。')
   check(text.length<=maxBytes,oversize)
   const bytes=new TextEncoder().encode(text)
   check(bytes.length<=maxBytes,oversize)
@@ -22,11 +23,19 @@ export async function sourceHash(text) {
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export function verifySource(s,hash) {
+function verifySize(s,hash) {
   check(/^[0-9a-f]{64}$/.test(hash)&&s?.source_sha256===hash&&typeof s.example==='boolean'&&
     integer(s.frames,2,2000)&&integer(s.atoms,2,2048)&&s.positions===s.frames*s.atoms&&
-    s.positions<=200000&&s.pairs===s.positions*(s.atoms-1)/2&&s.pairs<=12500000&&
-    Array.isArray(s.elements)&&s.elements.length<=118&&s.elements.every(e=>
+    s.positions<=200000&&s.pairs===s.positions*(s.atoms-1)/2&&s.pairs<=12500000)
+}
+export function verifySource(s,hash,dump=false) {
+  verifySize(s,hash)
+  if(dump) return verifyDump(s)
+  check(s.format===undefined&&s.dump===undefined)
+  verifyElements(s)
+}
+function verifyElements(s) {
+  check(Array.isArray(s.elements)&&s.elements.length<=118&&s.elements.every(e=>
       typeof e?.symbol==='string'&&/^[A-Z][a-z]?$/.test(e.symbol)&&integer(e.count,1,s.atoms))&&
     new Set(s.elements.map(e=>e.symbol)).size===s.elements.length&&sum(s.elements,'count')===s.atoms)
 }
@@ -41,12 +50,14 @@ const lengths=f=>['x','y','z'].map(k=>decimal(f[k],1,1000,'请将 '+k.toUpperCas
 const sizeOf=(s,symbol)=>s.elements.find(e=>e.symbol===symbol)?.count
 export function params(s,f) {
   check(s.example?f.kind==='example':['md','test'].includes(f.kind),'请先核对并选择采样来源。')
-  check(sizeOf(s,f.a)&&sizeOf(s,f.b),'请选择本轨迹中实际存在的中心和近邻元素。')
-  check(f.a!==f.b||sizeOf(s,f.a)>1,'同元素统计至少需要两个该元素的原子，自身不计入近邻。')
-  const box=lengths(f),max=Math.min(...box)/2
+  const d=s.format==='lammps'?dumpSelection(s,f):null
+  const counts=d||s
+  check(sizeOf(counts,f.a)&&sizeOf(counts,f.b),'请选择本轨迹中实际存在的中心和近邻元素。')
+  check(f.a!==f.b||sizeOf(counts,f.a)>1,'同元素统计至少需要两个该元素的原子，自身不计入近邻。')
+  const box=d?s.box:lengths(f),max=Math.min(...box)/2
   const radius=decimal(f.radius,.01,max,'最大半径须在 0.01 至 '+fmt(max,12)+' Å 之间，不能超过最短边的一半。')
   check(/^\d+$/.test(f.bins.trim())&&integer(+f.bins,1,500),'分箱数须是 1–500 的整数。')
-  return {box,radius,bins:+f.bins,source_type:f.kind,center:f.a,neighbor:f.b}
+  return {...d?.request,box,radius,bins:+f.bins,source_type:f.kind,center:f.a,neighbor:f.b}
 }
 
 function verifySegment(v,s,frames) {
@@ -62,19 +73,22 @@ function verifySegment(v,s,frames) {
   }
 }
 export function verifyView(v,q,s) {
-  verifySource(v,q.source_sha256)
-  check(['atoms','frames','example'].every(k=>v[k]===s[k])&&
-    v.elements.length===s.elements.length&&v.elements.every((e,i)=>e.symbol===s.elements[i].symbol&&e.count===s.elements[i].count)&&
-    ['center','neighbor','source_type','radius','bins'].every(k=>q[k]===v[k])&&
+  verifySize(v,q.source_sha256)
+  verifyElements(v)
+  check(s.source_sha256===q.source_sha256&&v.atoms===s.atoms&&v.example===s.example)
+  if(s.format==='lammps') verifyDumpView(v,q,s)
+  else check(v.format===undefined&&v.dump===undefined&&q.format===undefined&&v.frames===s.frames&&
+    v.elements.length===s.elements.length&&v.elements.every((e,i)=>e.symbol===s.elements[i].symbol&&e.count===s.elements[i].count))
+  check(['center','neighbor','source_type','radius','bins'].every(k=>q[k]===v[k])&&
     Array.isArray(v.box)&&v.box.length===3&&v.box.every((x,i)=>x===q.box[i])&&
     almost(v.volume,q.box.reduce((a,b)=>a*b))&&almost(v.bin_width,q.radius/q.bins)&&
-    v.n_a===sizeOf(s,q.center)&&v.n_b===sizeOf(s,q.neighbor)&&v.effective_b===v.n_b-Number(q.center===q.neighbor)&&
+    v.n_a===sizeOf(v,q.center)&&v.n_b===sizeOf(v,q.neighbor)&&v.effective_b===v.n_b-Number(q.center===q.neighbor)&&
     Array.isArray(v.blocks)&&v.blocks.length===2&&Array.isArray(v.notes)&&v.notes.every(x=>typeof x==='string')&&
     typeof v.preview_id==='string'&&/^[\w-]{32}$/.test(v.preview_id)&&integer(v.expires_in,1,600))
-  verifySegment(v,v,s.frames)
-  const middle=Math.floor(s.frames/2)
+  verifySegment(v,v,v.frames)
+  const middle=Math.floor(v.frames/2)
   v.blocks.forEach((b,i)=>{
-    check(b?.first===(i?middle+1:1)&&b.last===(i?s.frames:middle)&&b.frames===b.last-b.first+1)
+    check(b?.first===(i?middle+1:1)&&b.last===(i?v.frames:middle)&&b.frames===b.last-b.first+1)
     verifySegment(v,b,b.frames)
   })
   check(v.rows.every((r,i)=>r.count===v.blocks[0].rows[i].count+v.blocks[1].rows[i].count))
@@ -164,7 +178,7 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     c.op?.abort()
     resetResult(c)
     c.get('file').value=c.get('text').value=''
-    c.text=c.display=c.source=null
+    c.text=c.display=c.source=c.drafts=c.visibleMapping=null
   }
   function show(c,stage) {
     c.stage=stage
@@ -189,6 +203,11 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     release(c)
     resetResult(c)
     clearConsent(c)
+    if(c.dump) {
+      // Controls can change while the results are displayed or a request is in flight.
+      if(JSON.stringify(dumpFields(c).mapping)!==c.visibleMapping) updateElements(c)
+      hint(c)
+    }
     show(c,'setup')
     if(msg) message(c,msg,true)
   }
@@ -242,12 +261,38 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     $('h3',c.get(c.stage)).focus()
     message(c,'已取消等待，较晚返回的结果不会使用。')
   }
-  const readFields=c=>Object.fromEntries(['x','y','z','radius','bins','kind','a','b'].map(id=>[id,c.get(id).value]))
+  function setFormat(c,dump) {
+    if(c.dump===dump) return
+    const display=c.get('text').value
+    c.drafts[c.dump]={display,text:sameInput(c)?c.text:null}
+    c.dump=dump
+    c.replace=null
+    const draft=c.drafts[dump]
+    c.display=draft?.display||''
+    c.text=draft?.text||null
+    c.get('setup').classList.toggle('rdf-dump',dump)
+    c.get('editor').innerHTML=inputForm(dump)
+    c.get('text').value=c.display
+    for(const id of ['xyz','dump']) command(c,id).setAttribute('aria-pressed',String((id==='dump')===dump))
+    message(c)
+  }
+  function readFields(c) {
+    const keys=['radius','bins','kind','a','b']
+    if(!c.dump) keys.push('x','y','z')
+    return {...Object.fromEntries(keys.map(k=>[k,c.get(k).value])),...(c.dump?dumpFields(c):{})}
+  }
+  function verifySelection(c,q) {
+    const chosen=params(c.source,readFields(c))
+    check(sameInput(c)&&c.text===q.text&&c.source.source_sha256===q.source_sha256&&
+      Object.keys(chosen).every(k=>JSON.stringify(chosen[k])===JSON.stringify(q[k])),
+      '轨迹或条件已变化，请重新核对。')
+  }
   function hint(c) {
     const f=readFields(c)
+    if(c.dump) dumpHint(c)
     let text='半径 ≤ 最短边一半。边长与半径最多 8 位小数。'
     try {
-      text='半径上限 '+fmt(Math.min(...lengths(f))/2,12)+' Å'
+      text='半径上限 '+fmt(Math.min(...(c.dump?c.source.box:lengths(f)))/2,12)+' Å'
       const q=params(c.source,f)
       text+=' · 壳宽 '+fmt(q.radius/q.bins,10)+' Å'
       if(q.center===q.neighbor) text+='。排除自身，双向计数。'
@@ -263,9 +308,10 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     return request(c,'正在本机核对轨迹…',async signal=>{
       const hash=example?null:await sourceHash(text)
       signal.throwIfAborted()
-      const s=await api(base+'inspect',example?{editor:c.editor,example:true}:{editor:c.editor,text},false,signal)
+      const body={editor:c.editor,...(c.dump?{format:'lammps'}:{}),...(example?{example:true}:{text})}
+      const s=await api(base+'inspect',body,false,signal)
       if(example) check(s.example===true)
-      verifySource(s,hash||await sourceHash(s.text))
+      verifySource(s,hash||await sourceHash(s.text),c.dump)
       return s
     },s=>{
       c.source=s
@@ -273,8 +319,9 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
       if(example) c.get('text').value=c.text
       c.display=c.get('text').value
       c.get('setup').innerHTML=setup(s)
+      if(c.dump) updateElements(c)
       if(s.example) {
-        for(const k of ['x','y','z']) c.get(k).value='8'
+        if(!c.dump) for(const k of ['x','y','z']) c.get(k).value='8'
         c.get('radius').value=c.get('bins').value='4'
       }
       hint(c)
@@ -283,19 +330,19 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
   }
   function file(c,f) {
     return request(c,'正在本机读取文件…',async()=>{
-      check(/\.xyz$/i.test(f.name),'请选择 .xyz 文件。')
+      if(!c.dump) check(/\.xyz$/i.test(f.name),'请选择 .xyz 文件。')
       check(f.size>0,'文件为空，请重新选择。')
       check(f.size<=maxBytes,oversize)
       try {
         return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer())
-      } catch {throw Error('无法读取 UTF-8 多帧 XYZ。请检查文件与编码。')}
+      } catch {throw Error('无法读取 UTF-8 文本。请检查文件与编码。')}
     },text=>{
       c.get('text').value=text
       c.text=text // Keep the original CRLF bytes until the text is edited.
       c.display=c.get('text').value
       c.get('replace').hidden=true
       command(c,'inspect').focus()
-      message(c,'已载入本机文本。请检查后核对帧与元素。')
+      message(c,'已载入本机文本。请检查后核对'+(c.dump?'步号与类型。':'帧与元素。'))
     })
   }
   function run(c) {
@@ -305,6 +352,8 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
       const q={editor:c.editor,text:c.text,source_sha256:s.source_sha256,...params(s,readFields(c)),confirmed:true}
       check(c.get('consent').checked,'请先核对来源与单位。')
       const v=await api(base+'view',q,false,signal)
+      signal.throwIfAborted()
+      verifySelection(c,q)
       verifyView(v,q,s)
       return {q,v}
     },({q,v})=>{
@@ -326,16 +375,16 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     c.get('share').checked=false
     command(c,'download').disabled=true
     return request(c,'正在复核原坐标并生成 ZIP…',async signal=>{
-      const q=params(c.source,readFields(c))
-      check(Object.keys(q).every(k=>JSON.stringify(q[k])===JSON.stringify(c.q[k])))
+      verifySelection(c,c.q)
       const blob=await api(base+'download',{...c.q,preview_id:c.v.preview_id,include_coordinates:true},{attachment},signal)
       check(blob.size>4&&new DataView(await blob.slice(0,4).arrayBuffer()).getUint32(0)===0x504b0304,'未收到有效的复核包，请重新核对条件。')
       return blob
     },blob=>{
+      verifySelection(c,c.q)
       const url=URL.createObjectURL(blob)
       try {downloadPath(url,attachment)} finally {setTimeout(()=>URL.revokeObjectURL(url),30000)}
       c.get('share').focus({preventScroll:true})
-      message(c,'已请求下载全部帧与各壳结果。再次下载前请重新确认坐标范围。')
+      message(c,'已请求下载'+(c.dump?'选用帧':'全部帧')+'与各壳结果。再次下载前请重新确认坐标范围。')
     })
   }
   function click(c,e) {
@@ -345,11 +394,12 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     if(id==='stop') return stop(c)
     if(c.op) return
     if(c.stage==='input') {
+      if(id==='dump'||id==='xyz') return setFormat(c,id==='dump')
       if(id==='file'&&!c.get('text').value) return c.get('file').click()
       if(id==='keep') {c.get('replace').hidden=true;c.get('text').focus()}
       if((id==='example'||id==='file')&&c.get('text').value) {
         c.replace=id
-        c.get('prompt').textContent=(id==='example'?'载入手工示例':'读取新文件')+'将替换此处的 XYZ 文本。'
+        c.get('prompt').textContent=(id==='example'?'载入手工示例':'读取新文件')+'将替换此处的 '+(c.dump?'dump':'XYZ')+' 文本。'
         c.get('replace').hidden=false
         command(c,'keep').focus()
       } else if(id==='replace'||id==='example') {
@@ -360,6 +410,15 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
       if(id==='inspect') return inspect(c)
     } else if(c.stage==='setup') {
       if(id==='source') return source(c)
+      if(c.dump&&(id==='skip'||id==='all')) {
+        c.get('first').value=id==='skip'?'2':'1'
+        if(id==='all') c.get('last').value=String(c.source.frames)
+        clearConsent(c)
+        message(c)
+        hint(c)
+        if(node.disabled) c.get('first').focus({preventScroll:true})
+        return
+      }
       if(id==='run') return run(c)
     } else if(c.stage==='results') {
       if(id==='edit') return edit(c)
@@ -385,6 +444,7 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     } else if(c.get('setup').contains(node)) {
       if(c.stage!=='setup'||c.op) return edit(c)
       message(c)
+      if(c.dump&&node.hasAttribute('data-rdf-type')) updateElements(c)
       if(node.id==='rdf-consent') command(c,'run').disabled=!node.checked
       else {clearConsent(c);hint(c)}
     } else if(node.id==='rdf-share') command(c,'download').disabled=!node.checked
@@ -393,7 +453,7 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
     if(active||$('dialog[open]')) return
     dialog('周期径向分布 · RDF',start(),'rdf-modal')
     const root=$('#rdf-root')
-    const c=active={root,project:state.project,modal:root.closest('dialog'),trigger,editor:crypto.randomUUID().replaceAll('-',''),
+    const c=active={root,dump:false,drafts:{},project:state.project,modal:root.closest('dialog'),trigger,editor:crypto.randomUUID().replaceAll('-',''),
       get:id=>$('#rdf-'+id,root)}
     root.addEventListener('click',e=>click(c,e))
     for(const type of ['input','change']) root.addEventListener(type,e=>input(c,e))

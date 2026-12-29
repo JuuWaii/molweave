@@ -29,6 +29,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             row=rows[k*data['bins']+i]
             assert int(row['ordered_pairs'])==item['count'] and int(row['cumulative_pairs'])==item['cumulative']
             assert float(row['g_AB'])==item['g'] and float(row['N_AB_lt_hi'])==item['n']
+    if 'dump' in data:
+        dump=json.loads(z.read('dump.json'))
+        for k,item in data['dump'].items():
+            assert dump[k]==item,k
+        assert dump['xyz_sha256']==data['snapshot_sha256']
+        assert dump['source_sha256']==data['source_sha256']
+        assert dump['selected_steps']==dump['steps'][dump['first']-1:dump['last']]
+        print(json.dumps([dump, z.read('trajectory.xyz').decode()]))
+    else:
+        assert 'dump.json' not in z.namelist()
     for file in z.namelist():
         assert not any(word.encode() in z.read(file) for word in v['secret'])
 `
@@ -378,3 +388,5 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   assert.equal(downloads.length,3)
   console.log('PASS md-liquid plan and chosen route, original nonperiodic importer and project untouched')
 }
+
+module.exports.zipCheck=zipCheck

@@ -181,6 +181,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_MERGED_LIBRARY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_EVIDENCE_MATRIX": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_PERIODIC_RDF": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_LAMMPS_DUMP": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FRONTIER": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ESP": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_XRD": "1"}),

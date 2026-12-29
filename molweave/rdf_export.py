@@ -19,6 +19,17 @@ _REFERENCES = [
     "https://docs.mdanalysis.org/stable/documentation_pages/analysis/rdf.html",
     "https://freud.readthedocs.io/en/stable/modules/density.html#freud.density.RDF",
 ]
+_DUMP_REFERENCES = [
+    "https://docs.lammps.org/dump.html",
+    "https://docs.lammps.org/dump_modify.html",
+    "https://docs.lammps.org/units.html",
+]
+
+
+def _references(view):
+    return _REFERENCES + (_DUMP_REFERENCES if "dump" in view else [])
+
+
 _METHOD = {
     "pbc": [True, True, True],
     "box_axes": ["x", "y", "z"],
@@ -43,6 +54,10 @@ _METHOD = {
 def _csv(view):
     out = io.StringIO(newline="")
     writer = csv.writer(out)
+    origin = view.get("dump")
+    source_columns = (
+        ["source_first_frame", "source_last_frame", "first_step", "last_step"] if origin else []
+    )
     writer.writerow(
         [
             "segment",
@@ -63,6 +78,7 @@ def _csv(view):
             "g_AB",
             "cumulative_pairs",
             "N_AB_lt_hi",
+            *source_columns,
         ]
     )
     for key, group in zip(("all", "first", "last"), (view, *view["blocks"]), strict=True):
@@ -77,6 +93,11 @@ def _csv(view):
             view["n_b"],
             view["effective_b"],
         ]
+        source_range = []
+        if origin:
+            start = origin["first"] + group.get("first", 1) - 1
+            stop = start + group["frames"] - 1
+            source_range = [start, stop, origin["steps"][start - 1], origin["steps"][stop - 1]]
         for row in group["rows"]:
             writer.writerow(
                 [
@@ -95,6 +116,7 @@ def _csv(view):
                             "n",
                         )
                     ],
+                    *source_range,
                 ]
             )
     return out.getvalue().encode("utf-8-sig")
@@ -165,14 +187,17 @@ def _panel(view, key, top, label):
 
 def _svg(view):
     box = " × ".join(str(x) for x in view["box"])
+    scope = f"{view['frames']} 帧"
+    if dump := view.get("dump"):
+        scope = f"LAMMPS 原帧 {dump['first']}–{dump['last']}（{scope}）"
     title = f"{view['center']} → {view['neighbor']}　周期轨迹径向分布与累计近邻数"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="870" viewBox="0 0 1120 870" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
 <title id="title">{title}</title>
-<desc id="desc">全帧。柱高为各半开球壳的 g，圆点为严格小于各壳上沿的每中心平均近邻数。</desc>
+<desc id="desc">所选全部帧。柱高为各半开球壳的 g，圆点为严格小于各壳上沿的每中心平均近邻数。</desc>
 <rect width="1120" height="870" fill="white"/>
 <g fill="#163745" font-size="16" font-family="system-ui, sans-serif">
 <text x="50" y="45" font-size="27" font-weight="bold">{title}</text>
-<text x="50" y="80">{view["frames"]} 帧 · {view["atoms"]} 原子/帧 · {box} Å · 外沿 {view["radius"]} Å · {view["bins"]} 分箱</text>
+<text x="50" y="80">{scope} · {view["atoms"]} 原子/帧 · {box} Å · 外沿 {view["radius"]} Å · {view["bins"]} 分箱</text>
 <text x="50" y="110">{_SOURCES[view["source_type"]]} · 三维最小镜像 · A {view["n_a"]} 个，每个 A 有 {view["effective_b"]} 个可选 B</text>
 {_panel(view, "g", 176, "径向分布 g_AB(r)　无量纲 · 每个柱对应 [下沿, 上沿)")}
 {_panel(view, "n", 499, "累计 N_AB(&lt;r)　个 / 中心 · 圆点位于各壳上沿")}
@@ -180,6 +205,26 @@ def _svg(view):
 <text x="50" y="832">MolWeave 机理谱 {__version__} · MolWeave contributors　原输入 SHA-256 前 16 位 {view["source_sha256"][:16]} · 详见 shells.csv</text>
 </g></svg>
 """.encode()
+
+
+def _conversion(view):
+    if "dump" not in view:
+        return "该文件含全部原始位置、元素与行序，十进制数值不变，不包回盒内，不含原注释。"
+    d = view["dump"]
+    kind = " ".join(d["columns"])
+    conversion = "原盒下界 + 分数坐标 × 原盒长" if d["scaled"] else "直接取 x、y、z"
+    pairs = "、".join(f"{item['type']} → {item['symbol']}" for item in d["mapping"])
+    steps = d["steps"]
+    return f"""原文件为 LAMMPS dump custom，共 {d["frames"]} 帧，步号 {steps[0]}–{steps[-1]}，间隔 {d["stride"]} 步。
+采用原帧 {d["first"]}–{d["last"]}，对应步号 {steps[d["first"] - 1]}–{steps[d["last"] - 1]}。首末均计入。
+源列 {kind}，原点 {d["origin"]} Å，用户确认单位 {d["units"]}。类型映射为 {pairs}。
+转换采用{conversion}。盒长取 8 位小数，坐标取 12 位小数（Å，最近值、正中取偶），边界处的计数可能变化。
+全文件有 {d["rounded_coordinates"]} 个坐标分量发生舍入，盒长{"已" if d["rounded_box"] else "未"}舍入。
+trajectory.xyz 仅含所选帧，按 id 从小到大排列，保持原点和越界位置。
+核对 dump.json 的逐号对应、实际步号、原始边界及转换规则。表中 first_frame 和 last_frame 从选段的第 1 帧开始。
+source_first_frame、source_last_frame 对照原帧，first_step、last_step 是对应的模拟步号。
+按转换后的 XYZ 与上述盒长复算。若是教学样例，重读 XYZ 时选择教学或测试来源。
+不包含原 dump。复查转换前数值需另行持有同摘要的原文件。"""
 
 
 def _readme(view, snapshot):
@@ -191,7 +236,7 @@ x、y、z 盒边长依次为 {"、".join(map(str, view["box"]))} Å，外沿 R =
 
 复算方法
 在「找工具」打开「周期轨迹径向分布」，选择 trajectory.xyz 后按上面参数核对。
-该文件含全部原始位置、元素与行序，十进制数值不变，不包回盒内，不含原注释。
+{_conversion(view)}
 盒长独立给出。请与轨迹一起交接。原输入摘要针对提交的 UTF-8 文本，换行、注释或写法变化都会改变它。
 原输入 SHA-256 {view["source_sha256"]}
 快照 SHA-256 {snapshot}
@@ -204,29 +249,54 @@ x、y、z 盒边长依次为 {"、".join(map(str, view["box"]))} Å，外沿 R =
 H 为壳内计数，g = H V / [F NA (NB−δAB) ΔV]，同元素 δAB=1，否则为 0。
 该有限尺寸约定下均匀独立分布的 g 期望为 1。N(<hi) = 累计 H / (F NA)。
 
-rdf.svg 显示全帧。shells.csv 的 all、first、last 依次为全体、前半、后半，奇数帧时后半多一帧。
+rdf.svg 显示所选全部帧。shells.csv 的 all、first、last 依次为全体、前半、后半，奇数帧时后半多一帧。
 帧号和壳号从 1 开始。rdf.json 含参数、归一公式、各段数值与来源。SHA256SUMS 供逐文件核对。
 {notes}
 比较外部软件请核对有限粒子数修正、同一原子排除、拓扑排除、周期边界、分箱与帧权重。
 方法参考（仅作来源说明，复算无需联网）
-{chr(10).join(_REFERENCES)}
+{chr(10).join(_references(view))}
 软件引用与许可见 software/、LICENSE 和 NOTICE。分享前请确认坐标及衍生数据可对外提供。
 """.encode()
 
 
-def archive(view, xyz):
+def archive(view, xyz, receipt=None):
     digest = hashlib.sha256(xyz).hexdigest()
     data = dict(
         view,
         version=__version__,
         software=attribution.NAME,
         method=_METHOD,
-        references=_REFERENCES,
+        references=_references(view),
         source_description=_SOURCES[view["source_type"]],
         snapshot_sha256=digest,
     )
+    extra = {}
+    files = {}
+    if "dump" in view:
+        d = view["dump"]
+        if receipt is None or digest != d["xyz_sha256"]:
+            raise ValueError("转换快照与该次预览不一致。")
+        origin = dict(
+            d,
+            **receipt,
+            version=__version__,
+            format="LAMMPS dump custom",
+            source_type=view["source_type"],
+            source_sha256=view["source_sha256"],
+            selected_steps=d["steps"][d["first"] - 1 : d["last"]],
+            coordinate_units="angstrom",
+            conversion="lo + scaled*(hi-lo)" if d["scaled"] else "x y z",
+            order="increasing atom id; inclusive 1-based frame numbers",
+            rounding="decimal half-even after conversion; 8 places for box lengths, 12 for coordinates",
+            statistics_scope="rounded_coordinates and outside count the entire source",
+            pbc=[True] * 3,
+            references=_DUMP_REFERENCES,
+        )
+        files["dump.json"] = encode(origin)
+        extra.update(format="lammps", first=d["first"], last=d["last"])
     return review_zip(
         {
+            **files,
             "trajectory.xyz": xyz,
             "rdf.json": encode(data),
             "shells.csv": _csv(view),
@@ -239,4 +309,5 @@ def archive(view, xyz):
         snapshot_sha256=digest,
         source_type=view["source_type"],
         includes_coordinates=True,
+        **extra,
     )

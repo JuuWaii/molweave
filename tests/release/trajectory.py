@@ -554,3 +554,70 @@ def periodic_rdf(client):
             digest, name = row.split("  ")
             assert digest == sha256(z.read(name)).hexdigest()
     return request
+
+
+def lammps_dump(client):
+    """Offline cross-format replay using the shipped hand-built dump."""
+    from zipfile import ZipFile
+
+    prefix = "/api/periodic-rdf/"
+    source = {"editor": "b5" * 16, "format": "lammps"}
+    sample = client.request(prefix + "inspect", dict(source, example=True))
+    assert sample["example"] and sample["units"] == "metal" and sample["scaled"]
+    assert sample["steps"] == [0, 100, 200, 300] and sample["origin"] == [-4, 2, -1]
+    assert sample["source_sha256"] == sha256(sample["text"].encode()).hexdigest()
+    client.request(
+        prefix + "inspect",
+        dict(source, text=sample["text"].replace("pp pp pp", "pp pp ff")),
+        expected=422,
+    )
+    params = {
+        "source_type": "example",
+        "box": [8, 8, 8],
+        "center": "Ar",
+        "neighbor": "Ne",
+        "radius": 4,
+        "bins": 4,
+        "confirmed": True,
+    }
+    body = dict(
+        source,
+        **params,
+        text=sample["text"],
+        source_sha256=sample["source_sha256"],
+        units="metal",
+        first=2,
+        last=4,
+        mapping=[{"type": 4, "symbol": "Ar"}, {"type": 9, "symbol": "Ne"}],
+    )
+    client.request(prefix + "view", dict(body, units="real"), expected=422)
+    view = client.request(prefix + "view", body)
+    assert [row["count"] for row in view["rows"]] == [1, 1, 3, 0]
+    assert view["rows"][-1]["n"] == 5 / 3
+    request = dict(body, preview_id=view["preview_id"], include_coordinates=True)
+    client.request(prefix + "download", dict(request, first=1), expected=409)
+    client.request(prefix + "download", dict(request, include_coordinates=False), expected=422)
+    data = client.request(prefix + "download", request, filename="MolWeave-periodic-rdf.zip")
+    with ZipFile(io.BytesIO(data)) as z:
+        receipt = json.loads(z.read("dump.json"))
+        assert receipt["selected_steps"] == [100, 200, 300] and receipt["mapping"] == body["mapping"]
+        assert [atom["id"] for atom in receipt["atoms_in_xyz_order"]] == [11, 23, 92]
+        assert receipt["source_sha256"] == sample["source_sha256"]
+        for row in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = row.split("  ")
+            assert digest == sha256(z.read(name)).hexdigest()
+        xyz = z.read("trajectory.xyz")
+        assert sha256(xyz).hexdigest() == receipt["xyz_sha256"] == view["dump"]["xyz_sha256"]
+        assert b"ITEM:" not in xyz and xyz.startswith(b"3\n\nAr -3.5 3 1\nNe 2.5 3 1\n")
+        replay = client.request(
+            prefix + "view",
+            dict(
+                params,
+                editor="c6" * 16,
+                text=xyz.decode(),
+                source_sha256=receipt["xyz_sha256"],
+                source_type="test",
+            ),
+        )
+        assert replay["rows"] == view["rows"] and replay["blocks"] == view["blocks"]
+    return request

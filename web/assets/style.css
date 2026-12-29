@@ -4388,6 +4388,24 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
 .rdf-stack .check input {margin-top:3px;flex:none}
 #rdf-input textarea {font:13px/1.5 "SFMono-Regular",Consolas,monospace;margin:7px 0;background:var(--bg);white-space:pre}
 .rdf-demo,#rdf-replace {background:var(--bg);border-left:3px solid var(--teal);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px}
+.rdf-formats {display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:10px;background:var(--bg);gap:4px}
+.rdf-formats .text {font-size:13px;color:var(--body);min-height:36px;padding:5px}
+.rdf-formats [aria-pressed=true] {background:var(--paper);color:var(--active);box-shadow:0 1px 3px #172d3a20}
+#rdf-editor {gap:10px}
+#rdf-editor textarea::placeholder {white-space:pre-wrap;overflow-wrap:anywhere}
+#rdf-setup.rdf-dump {gap:12px}
+.rdf-dump .rdf-fields :is(input,select),.rdf-types select {height:38px}
+.rdf-meta,#rdf-origin {background:var(--bg);padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.7}
+.rdf-meta details {margin-top:5px}
+.rdf-meta summary {min-height:21px}
+.rdf-types {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:9px 12px;margin-top:8px}
+.rdf-types label {font-size:13px}
+.rdf-types select:disabled,.rdf-fields select:disabled {color:var(--body);opacity:1;background:var(--bg)}
+.rdf-steps {margin-top:4px;gap:5px}
+.rdf-steps .text {min-height:30px;padding:3px 6px}
+#rdf-selection:not(.rdf-error) {color:var(--active);font-weight:600}
+#rdf-selection.rdf-error {color:var(--warning)}
+#rdf-origin small {display:block}
 .rdf-fields {display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:14px}
 .rdf-fields label {font-size:13px}
 .rdf-bins {align-items:end}
@@ -4463,6 +4481,8 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
   .rdf-data td:nth-child(2) {grid-column:auto}
   .rdf-data td:nth-child(n+3):before {display:inline;margin-right:6px}
   .rdf-stack h3 {font-size:15px}
+  .rdf-types {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .rdf-types select {padding:0 4px}
   .rdf-fields {gap:7px}
   .rdf-fields :is(input,select) {padding:0 7px}
 }

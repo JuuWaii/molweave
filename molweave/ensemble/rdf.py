@@ -19,7 +19,7 @@ from ..chemistry.context import Z
 MAX_BYTES = 8 * 1024**2
 MAX_FRAMES, MAX_ATOMS = 2000, 2048
 MAX_POSITIONS, MAX_PAIRS = 200_000, 12_500_000
-_SCALE = 10**12
+SCALE = 10**12
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[dDeE][+-]?[0-9]{1,3})?")
 _METADATA = re.compile(
     r"(?i)(?:lattice|properties|pbc|(?<![a-z])(?:periodic\s*[:=]|box|(?:unit)?cell|l[xyz]\s*=|[abc]\s*=\s*[+-]?\d)|"
@@ -61,9 +61,13 @@ class Series:
     frames: tuple[tuple[tuple[int, int, int], ...], ...]
     source_sha256: str
     snapshot: bytes | None
+    # An independent importer identifies its own teaching sample before slicing.
+    teaching: bool | None = None
 
     @property
     def example(self):
+        if self.teaching is not None:
+            return self.teaching
         # Identical teaching input remains labelled after removing comments or changing notation.
         return (
             self.symbols == ("Ar", "Ne", "Ne")
@@ -107,6 +111,11 @@ class SizeLimit(ValueError):
     """Submitted XYZ exceeds the decoded UTF-8 budget."""
 
 
+def check_budget(f, n):
+    if f > MAX_FRAMES or f * n > MAX_POSITIONS or f * n * (n - 1) // 2 > MAX_PAIRS:
+        raise ValueError("超过 2000 帧、20 万个原子位置或 1250 万对检查预算，请按完整帧分段。")
+
+
 def parse(text, *, keep_snapshot=False):
     """Read every frame of strict ordinary XYZ; never skip an invalid row."""
     if not isinstance(text, str) or not text:
@@ -133,8 +142,7 @@ def parse(text, *, keep_snapshot=False):
         n = int(header)
         if not 2 <= n <= MAX_ATOMS or (f > 1 and n != len(symbols)):
             raise ValueError(f"第 {f} 帧原子数须为 2–2048，所有帧须相等。")
-        if f > MAX_FRAMES or f * n > MAX_POSITIONS or f * n * (n - 1) // 2 > MAX_PAIRS:
-            raise ValueError("超过 2000 帧、20 万个原子位置或 1250 万对检查预算，请按完整帧分段。")
+        check_budget(f, n)
         _check_comment(stream.readline(2050).removesuffix("\n"), f)
         if snapshot is not None:
             snapshot.write(f"{n}\n\n".encode("ascii"))
@@ -214,7 +222,7 @@ def _histogram(counts, frame, number, a, b, sides, edges):
 
 def _rows(counts, frames, na, effective, volume, radius, bins):
     # Difference of cubes expanded to avoid cancellation in thin outer shells.
-    unit = (4 * math.pi / 3) * (radius / (bins * _SCALE)) ** 3
+    unit = (4 * math.pi / 3) * (radius / (bins * SCALE)) ** 3
     rows, cumulative = [], 0
     for i, count in enumerate(counts):
         cumulative += count
@@ -222,9 +230,9 @@ def _rows(counts, frames, na, effective, volume, radius, bins):
         rows.append(
             {
                 "index": i + 1,
-                "lo": radius * i / (bins * _SCALE),
-                "hi": radius * (i + 1) / (bins * _SCALE),
-                "mid": radius * (2 * i + 1) / (2 * bins * _SCALE),
+                "lo": radius * i / (bins * SCALE),
+                "hi": radius * (i + 1) / (bins * SCALE),
+                "mid": radius * (2 * i + 1) / (2 * bins * SCALE),
                 "shell_volume": shell,
                 "count": count,
                 "cumulative": cumulative,
@@ -251,7 +259,7 @@ def analyze(series, *, box, radius, bins, center, neighbor, source_type):
     # rational bin edges exact without computing either sqrt(D²) or an epsilon.
     edges = [((limit * k) ** 2 + bins**2 - 1) // bins**2 for k in range(1, bins + 1)]
     f = len(series.frames)
-    volume = math.prod(sides) / _SCALE**3
+    volume = math.prod(sides) / SCALE**3
     combined, blocks = [0] * bins, []
     for start, end in ((0, f // 2), (f // 2, f)):
         counts = [0] * bins
@@ -267,8 +275,10 @@ def analyze(series, *, box, radius, bins, center, neighbor, source_type):
             }
         )
     notes = [
-        "仅适用三维、等权、恒定轴向正交盒。按行序认原子，无法发现同元素互换，盒与采样需本人核对。",
-        "逐轴取最小镜像。按未舍入值分箱 [下沿, 上沿)，外沿不计。无拓扑，分子内原子对也计入。",
+        "仅适用三维、等权、恒定轴向正交盒。按行序认原子，无法发现同元素互换，盒与采样需本人核对。"
+        if series.teaching is None
+        else "请核对固定三维正交盒和等权采样。id 对齐无法验证采样是否来自同一模拟，等步号间隔也不保证实际时间间隔相同。",
+        "逐轴取最小镜像。按 XYZ 十进制坐标分箱 [下沿, 上沿)，外沿不计。无拓扑，分子内原子对也计入。",
         "H 按方向计，同元素排除自身、每对计两次。g 按每个中心可选目标数和球壳体积归一。",
         "N(<r) 是每个中心的累计平均数。均匀体相是假设，短轨迹或非平衡不能据此判定体相、成键、价态或配位。",
         "前后两段分别归一，仅供对照采样差异，不能当作误差条或收敛证明。",
@@ -277,14 +287,14 @@ def analyze(series, *, box, radius, bins, center, neighbor, source_type):
         notes.insert(0, "手工教学或测试构型，不代表平衡采样、真实模拟或实验测量。")
     return dict(
         series.summary(),
-        box=[v / _SCALE for v in sides],
-        radius=limit / _SCALE,
+        box=[v / SCALE for v in sides],
+        radius=limit / SCALE,
         center=center,
         neighbor=neighbor,
         source_type=source_type,
         bins=bins,
         volume=volume,
-        bin_width=limit / (_SCALE * bins),
+        bin_width=limit / (SCALE * bins),
         n_a=na,
         n_b=nb,
         effective_b=effective,

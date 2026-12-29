@@ -103,6 +103,11 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.67.0 的 LAMMPS dump 离线读取
+
+- `MW_WEB_LAMMPS_DUMP=1 node web/tests/workflows.cjs chromium`，配合已有 `MW_WEB_PERIODIC_RDF` 分别运行。检查文件读取、分数与笛卡尔坐标、映射、排除第 0 步、过期、恢复及下载后普通 XYZ 回读。测试输入均为构造数据。
+- 启动器 `--check` 核对跳号 ID、原帧选段、计数和快照。原生包测试检查 `lammps-dump.js`，使用 `trajectory.lammps_dump` 核验拒绝条件、选段、身份、逐文件摘要、数表与两个分段的复算一致性，并在重启后拒用旧预览。此项不启动外部模拟器。
+
 ## 0.66.0 的周期轨迹径向分布
 
 - `MW_WEB_PERIODIC_RDF=1 node web/tests/workflows.cjs chromium` 单独运行。首屏和液相方案入口、手工 Ar–Ne 例、普通轨迹、图表、错误处理、无坐标授权不能下载、改动失效与 ZIP 复读。无需 MD 引擎。

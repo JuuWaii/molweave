@@ -295,7 +295,7 @@ def check_terms():
 
 
 def check_periodic_rdf():
-    from molweave.ensemble import rdf
+    from molweave.ensemble import lammps_dump, rdf
 
     source = rdf.parse(rdf.EXAMPLE)
     view = rdf.analyze(
@@ -303,6 +303,24 @@ def check_periodic_rdf():
     )
     if [row["count"] for row in view["rows"]] != [1, 2, 3, 1] or view["rows"][-1]["n"] != 1.75:
         raise RuntimeError("周期轨迹最小镜像与壳层边界无法复核，请检查程序包。")
+
+    dump = lammps_dump.parse(lammps_dump.EXAMPLE)
+    converted, snapshot = dump.analyze(
+        units="metal",
+        first=2,
+        last=4,
+        mapping=[{"type": 4, "symbol": "Ar"}, {"type": 9, "symbol": "Ne"}],
+        box=[8, 8, 8],
+        center="Ar",
+        neighbor="Ne",
+        radius=4,
+        bins=4,
+        source_type="example",
+    )
+    if [row["count"] for row in converted["rows"]] != [1, 1, 3, 0] or rdf.parse(
+        snapshot.decode()
+    ).frames != dump.frames[1:]:
+        raise RuntimeError("LAMMPS dump 的 ID、坐标或步号核对失败，请检查程序包。")
 
 
 def check_neighbors():
