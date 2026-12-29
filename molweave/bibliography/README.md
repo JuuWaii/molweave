@@ -22,6 +22,16 @@
 
 题录中的中文姓名如有空格或相邻短片段，会提示核对分隔和次序。不会自行拼接、反转或翻译姓名。页码字段里的单个数字有可能是单页或文章号，按原字段保留，明确标注的文章号另列。没有提示也要以原刊为准。导入不会自动勾选、核验或授予严格引用资格。
 
+## Web of Science 核心合集
+
+`format="wos"` 支持有权使用的 Plain Text 全记录的期刊子集。参看 [Clarivate 标记列表导出说明](https://webofscience.zendesk.com/hc/en-us/articles/20135824927505-Saving-and-Exporting-Marked-Lists) 与[字段标签帮助存档](https://www.bibliometrix.org/documents/Field_Tags_bibliometrix.pdf)。教学示例及单元测试均为自写虚构题录，不分发数据库内容。可用[工作台步骤](../../README.md#导入-web-of-science-纯文本)离线练习。
+
+- 识别 `FN Clarivate Web of Science` 等已知文件头、`VR 1.0`、成对 `PT … ER`、一次终止 `EF`。接受 LF、CRLF 或 CR。字段续行缩进三个半角空格。标签错位、缺失终止、制表符、拼接或超限整批拒绝。文件最多 800 万字节，正文最多 200 万字符、500 条（含跳过项），每条纳入解析的题录字段和续行合计不超过 2,048 行。
+- 每条要求 `PT J`，`DT` 限 Article 或 Review，可后接 `; Early Access`。要求 `TI`、`SO` 和独立有效的 `PY`。折行处一般用空格连接，两边都是汉字时直接连接。只给年精度，不用 `PD`、`EA/EY`、`DA` 推算。会议混合类型、会议标记、明确的团体或图书作者及同一单值字段冲突均提示跳过。
+- `AU` 与 `AF` 每行算一位，保留顺序和姓名内的逗号。有 AU 时仅在人数和各位置的姓名或姓与首字母都能对照时取 AF，否则保留整列 AU。无 AU 时可按 AF 提示核对。无法凭缩写排除同姓同首字母者排错。缺作者、署名截断或 AF 比 AU 人数更多时留待补全。
+- `LA` 映射语种，`VL/IS` 记卷期，`BP/EP` 记页码，`AR` 记文章号，前导零保留。无法判定的卷期页或文章号留空并提示。单有 EP 不推起页。只在 `DI` 读取本文 DOI，不借用 `D2` 或 `CR`。`SN/EI` 分别校验印刷及电子 ISSN，保留两类标签和去重集合。无效标识丢弃并提示，同一字段多个不同有效标识则跳过整条。
+- 不取 `CR` 或其续行、摘要、关键词、通讯信息、地址、账户、机构、计量、标识号或收录声明。来源限定 `auto/import`，按 `import` 存入。文件可被编辑，标签只作格式提示。入库不授予原文核对、分区、SCIE 或导出选集资格。
+
 ## 期刊引用文本（常见 GB/T 7714 写法）
 
 选择自动识别或 `gb-journal`，来源选择自动或本地导入。每批仅粘贴一种格式，去掉“参考文献”等标题。先在本机预览，按原序号和行号逐条核对。确认合并后，接纳项才进入项目。以下为**虚构示例，请勿引用**。
@@ -79,7 +89,7 @@
 | BibTeX 子集 | 仅解析花括号、双引号、数字字面量，保留普通文本。请先去除宏、拼接表达式、前导定义与 `@comment`。不运行 TeX。 |
 
 - 每批至多 500 条、200 万字符。二进制文献库、PDF、其他排版格式和表格工作簿请先导出为支持的纯文本。未知字段会忽略。不同平台或版本的自定义模板须先用少量条目核对。
-- 缺题名、载体或有效年份的条目跳过并提示。缺作者或作者列表疑似截断的记录留待补充。一般字段最多 600 字符，作者最多 500 人，关键词和分类各最多 100 项。不确定的中英文混排姓名请在文本中用分号分开。
+- 缺题名、载体或有效年份的条目跳过并提示。缺作者或作者列表疑似截断的记录留待补充。一般字段最多 600 字符，作者最多 500 人，关键词和分类各最多 100 项。WoS 保持原行序，其他支持分号的格式可用分号分隔作者。
 - 来源按用户选择或明确的平台标记记录。来源冲突会提示。中文题名和数据库来源均不推定出版国、语种或分区。分类原文可来自中图分类号、学科等字段。分区、收录和核查状态由独立流程处理。
 - 只保留必要的结构化字段。平台地址仅允许部分不含查询和片段的 HTTPS 地址作为纯文本。请勿粘贴账号信息、私人备注或含凭据的链接。
 
@@ -96,9 +106,9 @@ assert result["records"][0]["doi"] == ""
 
 `decode_text(data, *, encoding="auto")` 最多接收 800 万字节。自动识别 UTF-8、UTF-8 BOM、GB18030 和带 BOM 的 UTF-16，也可指定编码。工作台由浏览器解码后提交文本。
 
-`parse(text, *, source="auto", format="auto")` 返回 `records`、`warnings`、`source`、`format`、`total`、`skipped`。来源可选 `auto/cnki/wanfang/vip/import`，格式可选 `auto/refworks/noteexpress/ris/endnote/bibtex/csl-json/gb-journal`。混合来源批次用 `import`，各条保留独立来源。批次保留重复记录，工作台交给 `literature.normalize_references` 与 `merge_references` 统一去重。
+`parse(text, *, source="auto", format="auto")` 返回 `records`、`warnings`、`source`、`format`、`total`、`skipped`。来源可选 `auto/cnki/wanfang/vip/import`，格式可选 `auto/refworks/noteexpress/ris/endnote/bibtex/csl-json/gb-journal/wos`。混合来源批次用 `import`，各条保留独立来源。批次保留重复记录，工作台交给 `literature.normalize_references` 与 `merge_references` 统一去重。
 
-无法识别、结构错误或整批超限会抛出中文 `ValueError`。原 `parse` 接口在 `gb-journal` 格式额外返回 `entries`，其他格式无有效题录时抛出 `ValueError`。
+无法识别、结构错误或整批超限会抛出中文 `ValueError`。原 `parse` 接口在 `gb-journal` 和 `wos` 格式额外返回 `entries`，其他格式无有效题录时抛出 `ValueError`。
 
 ### 逐条预览和选择
 
@@ -115,7 +125,7 @@ chosen = bibliography.select_items(batch, [3])
 assert chosen["records"][0]["title"] == "虚构样本丙"
 ```
 
-`parse_items(text, *, source="auto", format="auto")` 支持上述七种格式。每个 `entry` 有连续原序号 `index`、原文标号 `number`（无则为空）、含首尾的物理行号 `start_line` 与 `end_line`、可用状态 `accepted` 和提示 `warnings`。序号与行号从 1 开始。表头不算条目，带引号的多行表格单元格仍属于同一条。多个 CSL 或 BibTeX 条目可以在同一行。
+`parse_items(text, *, source="auto", format="auto")` 支持上述八种格式。每个 `entry` 有连续原序号 `index`、原文标号 `number`（无则为空）、含首尾的物理行号 `start_line` 与 `end_line`、可用状态 `accepted` 和提示 `warnings`。序号与行号从 1 开始。表头不算条目，带引号的多行表格单元格仍属于同一条。多个 CSL 或 BibTeX 条目可以在同一行。
 
 跳过项占原序号，只有可用项依次对应 `records`。结构合法但全部跳过时仍可查看原因。逐条流程只保留来源平台，清空本地记录号和来源网址。可识别的可疑链接、路径等混入题录字段时会跳过该条。请预先移除私人信息，文本检查不能识别所有敏感内容。
 

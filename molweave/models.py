@@ -178,7 +178,7 @@ class ImportPreview(PlanChoice):
     text: str = Field(min_length=1, max_length=2_000_000)
     source: Literal["auto", "cnki", "wanfang", "vip", "import"] = "auto"
     format: Literal[
-        "auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json", "gb-journal"
+        "auto", "ris", "endnote", "noteexpress", "refworks", "bibtex", "csl-json", "gb-journal", "wos"
     ] = "auto"
     review_items: bool = False
     selected_indices: list[Annotated[int, Field(ge=1, le=500)]] | None = Field(

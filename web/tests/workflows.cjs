@@ -645,8 +645,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
-    if(env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1') {
-      const suite=env.MW_WEB_IMPORT_REVIEW==='1'?require('./import-review.cjs'):require('./journal.cjs')
+    if(env.MW_WEB_WOS_IMPORT==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1') {
+      const suite=env.MW_WEB_WOS_IMPORT==='1'?require('./wos.cjs'):
+        env.MW_WEB_IMPORT_REVIEW==='1'?require('./import-review.cjs'):require('./journal.cjs')
       const result=await suite({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,boot,type,work,python,env,base,reopen})
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
@@ -864,7 +865,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_RDF_NEIGHBORS==='1'||env.MW_WEB_LAMMPS_DUMP==='1'||env.MW_WEB_INFRARED==='1'||env.MW_WEB_METHOD_READER==='1'||env.MW_WEB_XRD==='1'||env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_RDF_NEIGHBORS==='1'||env.MW_WEB_LAMMPS_DUMP==='1'||env.MW_WEB_INFRARED==='1'||env.MW_WEB_METHOD_READER==='1'||env.MW_WEB_XRD==='1'||env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_WOS_IMPORT==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }

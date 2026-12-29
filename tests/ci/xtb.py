@@ -168,6 +168,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_CSL": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_JOURNAL": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_IMPORT_REVIEW": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_WOS_IMPORT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DATES": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_LITHIUM": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_LI_COMPARISON": "1"}),

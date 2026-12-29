@@ -69,6 +69,11 @@ def _hints(row):
 # Issue descriptions that cannot be reconstructed from retained fields alone.
 # Include only fixed parser text, never cross-row notes or locator literals.
 _LOCAL_WARNINGS = (
+    "AF 全名不齐或与 AU 顺序无法逐一核对，仅按 AU 保留，不拼接",
+    "含 Early Access，按 PY 记年，卷期页和最终出版时间请核对原刊",
+    "SN 刊号无效，已忽略该项",
+    "EI 刊号无效，已忽略该项",
+    "BP / EP 页码范围不明确，未采用",
     "日期不完整或无效，未推定月日",
     "年份与日期不一致，保留年份待核",
     "多条日期冲突，保留年份待核",

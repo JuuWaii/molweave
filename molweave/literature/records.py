@@ -113,6 +113,9 @@ def source_snapshot(ref):
     )
     if "journal_languages" in ref:
         snapshot["journal_languages"] = ref["journal_languages"][:]
+    if ref.get("import_format") == "wos":
+        for field in ("print_issn", "electronic_issn"):
+            snapshot[field] = ref.get(field, "")
     if ref.get("csl_authors"):
         snapshot["csl_authors"] = deepcopy(ref["csl_authors"])
     return snapshot
@@ -412,6 +415,10 @@ def normalize_paper(item, source):
         )
     for key in ("volume", "issue", "article_number", "pages", "import_format"):
         record[key] = _text(item.get(key))
+    if source == "import" and record["import_format"] == "wos":
+        for field in ("print_issn", "electronic_issn"):
+            code = item.get(field)
+            record[field] = code if code in record["issns"] else ""
     record["source_id"] = "" if csl else _text(item.get("source_id"))
     if csl:
         record.update(country="unknown", domestic=None)
@@ -570,6 +577,8 @@ def _merge_group(group):
             row.get("metadata_url"),
             row.get("source_id"),
             row.get("import_format"),
+            row.get("print_issn"),
+            row.get("electronic_issn"),
             row.get("country"),
             row.get("domestic"),
             row.get("metadata_incomplete"),

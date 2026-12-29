@@ -60,6 +60,7 @@ REQUIRED = {
     "molweave/bibliography/_bibtex.py",
     "molweave/bibliography/_csl.py",
     "molweave/bibliography/_gb_journal.py",
+    "molweave/bibliography/_wos.py",
     "molweave/bibliography/_review.py",
     "molweave/bibliography/_normalize.py",
     "molweave/bibliography/_tagged.py",

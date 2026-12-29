@@ -59,6 +59,10 @@ def _difference(row, other, source):
         )
         if row.get(field) != other.get(field) and (row.get(field) or other.get(field))
     ]
+    if row.get("import_format") == other.get("import_format") == "wos" and any(
+        row.get(key) != other.get(key) for key in ("print_issn", "electronic_issn")
+    ):
+        changed.append("印刷或电子刊号")
     if not changed:
         return ""
     return f"与{source}的 DOI 相同，{'、'.join(changed)}不同，请对照原文核实"
@@ -87,6 +91,12 @@ def _items(project, content, candidates, selected):
             duplicate_of=None,
             status="skip",
         )
+        if content["format"] == "wos":
+            item.update(
+                issns=row.get("issns", []),
+                print_issn=row.get("print_issn", ""),
+                electronic_issn=row.get("electronic_issn", ""),
+            )
         if not row:
             continue
         key = keys[index]

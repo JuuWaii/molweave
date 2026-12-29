@@ -6,7 +6,7 @@ import codecs
 import re
 import unicodedata
 
-from . import _csl, _gb_journal
+from . import _csl, _gb_journal, _wos
 from ._bibtex import Reader
 from ._normalize import normalize
 from ._tagged import blocks, detect
@@ -15,7 +15,17 @@ __all__ = ["decode_text", "parse", "parse_items", "select_items"]
 
 _MAX_CHARS = 2_000_000
 _MAX_RECORDS = 500
-_FORMATS = ("auto", "refworks", "noteexpress", "ris", "endnote", "bibtex", "csl-json", "gb-journal")
+_FORMATS = (
+    "auto",
+    "refworks",
+    "noteexpress",
+    "ris",
+    "endnote",
+    "bibtex",
+    "csl-json",
+    "gb-journal",
+    "wos",
+)
 _SOURCES = ("auto", "cnki", "wanfang", "vip", "import")
 _BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffd]")
 
@@ -90,6 +100,16 @@ def _parse(text, source, format, *, detailed):
         if source not in {"auto", "import"} or format not in {"auto", "csl-json"}:
             raise ValueError("CSL-JSON 请使用自动识别或本地导入，不可指定其他平台或文件格式。")
         return _csl.parse(text, _MAX_RECORDS, detailed=detailed)
+    if format == "wos" or _wos.detected(text):
+        if source not in {"auto", "import"} or format not in {"auto", "wos"}:
+            raise ValueError("WoS 纯文本请使用自动识别或本机导入，不可指定其他平台或混入其他格式。")
+        batch = _wos.parse(text, _MAX_RECORDS)
+        if detailed:
+            return batch
+        # Keep direct Python use subject to the same local safety checks as the UI.
+        from ._review import review
+
+        return review(batch)
     if format == "gb-journal" or journal:
         if source not in {"auto", "import"} or format not in {"auto", "gb-journal"} or not journal:
             raise ValueError("期刊引用文本请选本地导入，使用 [序号] 作者. 题名[J]. 刊名, 年 的写法。")

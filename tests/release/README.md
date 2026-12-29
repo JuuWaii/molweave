@@ -329,3 +329,7 @@ python -I -B tests/release/native.py dist/bundles
 原生包重启后用已保存的 RDKit 代表 1 核对 C1–C2–C3–C4、两侧编号和 12 个独立输入。检查原 XYZ、目标角、实测角和逐点摘要。拒绝未授权请求，确认旧票失效且原项目未变。该检查不启动扭转单点。
 
 `MW_WEB_TORSION=1` 运行离线浏览器流程。另行指定 `MW_WEB_XTB_PYTHON` 时，可在合成丁烷上验本机实际计算、取消和无引擎重启。源码测试 `tests/core/test_torsion.py` 和 `tests/compute/test_torsion.py` 的实算用例需显式启用 `MOLWEAVE_TEST_XTB=1` 并配置 `MOLWEAVE_XTB_PYTHON`，其余用例使用本地样例或替身。
+
+## 0.69.0 核心合集纯文本
+
+`native.py` 使用 `csl_libraries.wos_subset` 和 `restored_wos`，从纯文本的第 1、3 条可用记录只取第 3 条。核对跳过项、同一次授权不能复用、重启后旧预览失效、隐私字段未写入、普通书目三种格式与报告字节一致。`MW_WEB_WOS_IMPORT=1 node web/tests/workflows.cjs chromium webkit` 覆盖文件、粘贴、选择、授权、下载、重新打开与大批量。样例完全虚构，本机回读不代表在机构库或 EndNote 客户端实测。

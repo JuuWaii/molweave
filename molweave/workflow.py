@@ -393,6 +393,8 @@ _PREVIEW_IMPORTS = {"csl-json": "CSL-JSON", "gb-journal": "期刊引用文本"}
 def _parse_bibliography(p, request):
     plan = same_plan(p, request)
     content = bibliography.parse(request.text, source=request.source, format=request.format)
+    if content["format"] == "wos":
+        raise Forbidden("WoS 纯文本须先逐条预览，核对所选条号并单独确认。")
     source = content["source"] if content["source"] not in {"auto", ""} else "import"
     if content["format"] == "gb-journal":
         records.prepare_journal_import(p, content)
@@ -469,7 +471,7 @@ def import_bibliography(store, p, request, previews=None):
         return trial
     try:
         content, source, refs = _parse_bibliography(p, request)
-    except (ValueError, Conflict):
+    except (ValueError, Conflict, Forbidden):
         if previews and request.preview_id:
             previews.discard(request.preview_id)
         raise

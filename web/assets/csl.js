@@ -7,6 +7,45 @@ import { digest } from './precision.js'
 import { collectionTitles, decodeBibliography, importForm } from './library.js'
 
 const csl='csl-json'
+// A header hint only. Neither a filename nor an incidental tag in an abstract
+// can determine a source. The local parser verifies the complete file.
+export const wosHeader=text=>/^FN +(?:Clarivate|Thomson|ISI|Web of Science)\b[^\t\r\n]*\r?\n[\r\n \uFEFF]*VR +1\.0 *(?:\r?\n|$)/i.test(text.trimStart())
+export const wosSample=`FN Clarivate Web of Science
+VR 1.0
+PT J
+AU Liu, X
+   Müller, A
+AF Liu, Xiao
+   Müller, Anna
+TI 教学虚构样例：氩原子
+   与固体材料
+SO 虚构材料教学刊
+DT Article
+LA Chinese
+PY 2024
+VL 3
+IS 2
+AR 010301
+ER
+
+PT B
+DT Book
+TI 教学虚构样例：本条为图书，将跳过
+ER
+
+PT J
+AU Jones, L
+TI Fictional teaching example of silica
+SO Fictional Materials Journal
+DT Review
+LA English
+PY 2023
+VL 5
+BP 22
+EP 27
+ER
+
+EF`
 const note='CSL-JSON 统一记为本机导入。预览不会改动项目。'
 const isFile=file=>/\.json$/i.test(file?.name||'')
 
@@ -25,12 +64,12 @@ export function cslCount(text) {
   return items.length
 }
 export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi}) {
-  let form,project,plan,ticket,beforeFile,timer,view,parked,restore
+  let form,project,plan,ticket,beforeFile,timer,view,parked,restore,pending
   let revision=0
   function destroy() {
     revision++
     clearTimeout(timer)
-    form=project=plan=ticket=beforeFile=view=restore=null
+    form=project=plan=ticket=beforeFile=view=restore=pending=null
   }
   function forget() {parked=null}
   const current=()=>form?.isConnected&&state.project===project&&project.selected_plan_id===plan
@@ -40,6 +79,7 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
   function mode() {
     const {format,text}=fields()
     if(isFile($('#ref-file').files[0])||isCSL(format.value,text.value)) return csl
+    if(format.value==='wos'||format.value==='auto'&&wosHeader(text.value)) return 'wos'
     return format.value===journal||format.value==='auto'&&journalText(text.value)?journal:''
   }
   function revoke() {
@@ -49,7 +89,8 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
   function reset() {
     revision++
     clearTimeout(timer)
-    ticket=view=restore=null
+    ticket=view=restore=pending=null
+    $('#ref-replace').hidden=true
     const {authorized,format,source,text}=fields()
     const active=mode(),empty=!text.value.trim()
     revoke()
@@ -67,10 +108,12 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     }
     if(!active&&source.disabled) source.value=source.dataset.previous||'auto'
     source.disabled=Boolean(active)
-    $('#csl-status').textContent=active===csl?note:active===journal?'期刊引用文本 · 仅在本机解析。预览不会导入或访问链接。':'可在本机预览后逐条选择，确认后才合并。'
-    $('#journal-guide').hidden=active===csl||!active&&(!empty||format.value!=='auto')
-    $('#csl-guide').hidden=active===journal||!active&&(!empty||format.value!=='auto')
-    $('.ref-format',form).hidden=$('#journal-guide').hidden&&$('#csl-guide').hidden
+    $('#csl-status').textContent=active===csl?note:active===journal?'期刊引用文本 · 仅在本机解析。预览不会导入或访问链接。':
+      active==='wos'?'WoS 纯文本 · 只在本机解析。引文 CR、地址、邮箱、摘要和被引次数不入库。':'可在本机预览后逐条选择，确认后才合并。'
+    const overview=empty&&format.value==='auto'
+    for(const [id,kind] of [['csl',csl],['journal',journal],['wos','wos']])
+      $('#'+id+'-guide').hidden=!overview&&active!==kind
+    $('.ref-format',form).hidden=!overview&&!active
     for(const sample of $$('.ref-examples button',form)) sample.disabled=!empty
     if(active===csl&&format.value!==csl&&format.value!=='auto') {
       preview().disabled=true
@@ -124,7 +167,10 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
       }
       return
     }
-    if(el.name==='format') beforeFile=null
+    if(el.name==='format') {
+      beforeFile=null
+      $('#wos-guide').open=el.value==='wos'
+    }
     if(el.name==='text') $('#ref-file').value=''
     if(el.name==='text'||el.id==='ref-file') $('#ref-decoded').textContent=''
     reset()
@@ -168,8 +214,9 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
   }
   function example(kind) {
     if(!current()||fields().text.value.trim()) return
-    const text=kind===csl?state.boot.csl_example:state.boot.journal_example
-    if(typeof text!=='string'||(kind===csl?cslCount(text)!==2:!journalText(text))) throw Error('本机示例不可用，请粘贴题录。')
+    const text=kind==='wos'?wosSample:kind===csl?state.boot.csl_example:state.boot.journal_example
+    if(typeof text!=='string'||kind===csl&&cslCount(text)!==2||kind===journal&&!journalText(text))
+      throw Error('本机示例不可用，请粘贴题录。')
     if(fields().format.value!==kind) beforeFile=fields().format.value
     fields().format.value=kind
     fields().text.value=text
@@ -186,16 +233,39 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     if(file.size>8_000_000) throw Error('题录文件过大，请分批导入。')
     const {text,encoding}=decodeBibliography(new Uint8Array(await file.arrayBuffer()))
     if(!current()||target!==form||$('#ref-file').files[0]!==file) return
+    const draft=fields().text.value
+    if(draft.trim()&&(wosHeader(text)||wosHeader(draft)||fields().format.value==='wos')) {
+      $('#ref-file').value=''
+      pending={text,encoding,json:isFile(file),draft}
+      $('#ref-replace').hidden=false
+      preview().disabled=true
+      // busy() keeps the dialog inert until decoding completes.
+      const choice=pending
+      setTimeout(()=>{if(current()&&pending===choice) $('[data-act=keepRefs]',form).focus()},0)
+      return
+    }
+    useFile(text,encoding,isFile(file))
+  }
+  function decide(replace) {
+    if(!current()||!pending) return
+    const {text,encoding,json,draft}=pending
+    reset()
+    if(replace&&fields().text.value===draft) useFile(text,encoding,json)
+    else $('#ref-decoded').textContent='已保留文本框内容，请重新预览。'
+    fields().text.focus()
+  }
+  function useFile(text,encoding,json) {
     const {format}=fields()
-    if(isFile(file)||isCSL('auto',text)) {
+    if(json||isCSL('auto',text)) {
       if(encoding!=='utf-8') throw Error('请选择 UTF-8 编码的 CSL-JSON 文件。')
       if(format.value!==csl) beforeFile=format.value
       format.value=csl
     } else if(beforeFile) {
-      format.value=beforeFile
+      format.value=wosHeader(text)?'auto':beforeFile
       beforeFile=null
     }
     fields().text.value=text
+    fields().text.scrollTop=0
     reset()
     $('#ref-decoded').textContent=`已按 ${encoding.toUpperCase()} 解码，共 ${text.length} 字符。以文本框里的内容为准。`
   }
@@ -216,7 +286,7 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     }
   }
   async function look() {
-    if(!current()||preview().disabled) return
+    if(!current()||pending||preview().disabled) return
     const target=form,body=request(),kind=mode(),old=view
     if(old) {
       unchanged()
@@ -322,6 +392,7 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
     list()
   })
   return {destroy,forget,input,read,readError,save,actions:{
+    keepRefs:()=>decide(false),replaceRefs:()=>decide(true),wosExample:()=>example('wos'),
     importRefs:open,cslExample:()=>example(csl),journalExample:()=>example(journal),cslPreview:look,
     reviewOnly:bulk('only'),reviewAll:bulk('all'),reviewNone:bulk('none'),reviewCheck:action(look),
     reviewEnd:action(()=>{if(ticket) fields().authorized.focus()}),
@@ -342,7 +413,9 @@ export function referenceImporter({state,api,endpoint,busy,dialog,finish,openDoi
         list()
       } else syncJournal(v)
     }),
-    journalLocate:gbAction((v,b)=>locateJournal(v,fields().text,Number(b.dataset.row))),
+    journalLocate:action((v,b)=>{
+      if(v.gb||v.data.format==='wos') locateJournal(v,fields().text,Number(b.dataset.row))
+    }),
     journalBack:()=>{if(parked&&$('#doi-from-journal')) open()}
   }}
 }

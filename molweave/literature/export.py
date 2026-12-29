@@ -39,6 +39,21 @@ def _stored_provider(row):
     return ""
 
 
+def _wos_serials(row):
+    """Preserve a labelled WoS pair on its own citation, never borrow identifiers."""
+    if row.get("import_format") != "wos" or ordinary_only(row):
+        return ()
+    from .journal import journal_code
+
+    try:
+        codes = tuple(journal_code(row.get(f)) for f in ("print_issn", "electronic_issn"))
+    except ValueError:
+        return ()
+    if list(codes) == row.get("issns") and codes[0] != codes[1] and row.get("issn") in codes:
+        return codes
+    return ()
+
+
 def _record(r, doi, *, candidate=False, general=False, merged=False, citation_label=""):
     pages = _line(r.get("pages") or r.get("page"))
     number = _line(r.get("article_number"))
@@ -107,6 +122,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         note += " · 检索词 " + " | ".join(r["search_terms"])
         note += " · 检索时间 " + _line(r.get("searched_at"))
     authors = [_line(a) for a in r["authors"]]
+    serials = _wos_serials(r) or (r.get("issn"),)
     ris = [
         ("TY", ris_type),
         *(("AU", a) for a in authors),
@@ -120,7 +136,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         ("SP", pieces[0]),
         ("EP", pieces[1] if len(pieces) == 2 else ""),
         ("C7", number),
-        ("SN", r.get("issn")),
+        *(("SN", code) for code in serials),
         ("DO", doi),
         ("UR", url),
         ("KW", marker),
@@ -139,7 +155,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         ("N", r.get("issue")),
         ("P", pages),
         ("]", number),
-        ("@", r.get("issn")),
+        *(("@", code) for code in serials),
         ("R", doi),
         ("U", url),
         ("K", marker),

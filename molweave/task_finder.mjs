@@ -105,7 +105,7 @@ const catalog = [
   ['journal', books, '按刊名或 ISSN 查期刊', '已选方案和公开刊名或刊号', '查本机中文期刊目录，按需确认联网查刊',
     '中文期刊 国内期刊 英文期刊 中文文献 国内论文 中文论文 中文检索 国内 期刊 刊名 刊号 查刊 issn 常用期刊 单刊 物理学报 有机化学'],
   ['import', books, '导入已有题录', '本机题录文件或引用文本', '逐条核对、选择并导入普通书目',
-    '导入题录 导入文献 导入书目 导入参考文献 导入endnote ris enw noteexpress refworks bibtex bib csljson 国标 gb7714 gbt7714 期刊引用'],
+    '导入题录 导入文献 导入书目 导入参考文献 导入endnote ris enw noteexpress refworks bibtex bib csljson wos webofscience savedrecs savedrecstxt 科学引文索引 国标 gb7714 gbt7714 期刊引用'],
   ['doi', books, '按 DOI 补录', '明确的公开 DOI', '核对预览，单独授权查题录',
     'doi doi补录 补录 查doi 双源'],
   ['trace', books, '追溯参考文献', '一篇公开论文的 DOI', '经确认查这篇论文引用了谁',

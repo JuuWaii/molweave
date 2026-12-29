@@ -551,6 +551,7 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "molweave/literature/csl.py",
         "molweave/bibliography/_csl.py",
         "molweave/bibliography/_gb_journal.py",
+        "molweave/bibliography/_wos.py",
         "molweave/bibliography/_review.py",
         "molweave/ensemble/README.md",
         "molweave/rendering.py",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from hashlib import sha256
 
-from .export import _line, _published, _selection, _stored_provider
+from .export import _line, _published, _selection, _stored_provider, _wos_serials
 from .journal import journal_code
 from .records import LABELS, csl_names, ordinary_only, partial_date_note
 
@@ -83,6 +83,8 @@ def _item(row, key, doi, kind):
         except ValueError:
             continue
         break
+    if serials := _wos_serials(row):
+        item["ISSN"] = "; ".join(serials)
     sources = dict.fromkeys(
         _SOURCES[s] for s in row.get("sources", []) if isinstance(s, str) and s in _SOURCES
     )

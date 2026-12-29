@@ -308,7 +308,13 @@ def normalize(raw, kind, source, *, detailed=False):
         return None, "缺少题名、载体名、有效年份，或年份冲突"
     if len(set(fields.get("title", []))) > 1 or len(set(fields.get("journal", []))) > 1:
         return None, "同一条记录的题名或刊名冲突"
-    authors = _names(fields.get("author") or fields.get("alt_author", []))
+    byline = fields.get("author") or fields.get("alt_author", [])
+    # WoS is one author per line, including commas in East Asian names.
+    # Our ordinary libraries likewise write one intact name per AU / %A tag.
+    literal = kind == "wos" or (
+        kind in {"ris", "endnote"} and "MolWeave 普通书目" in fields.get("keyword", [])
+    )
+    authors = list(byline) if literal else _names(byline)
     truncated = bool(authors and _TRUNCATED.search(authors[-1]))
     if truncated:
         notices.add("作者列表疑似截断，待核对完整姓名")

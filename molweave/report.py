@@ -336,7 +336,11 @@ def _topic_result(provider):
 def history_item(hit):
     sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
     if hit.get("kind") == "import":
-        label = {"csl-json": "CSL-JSON", "gb-journal": "期刊引用文本（常见 GB/T 7714 写法）"}
+        label = {
+            "csl-json": "CSL-JSON",
+            "gb-journal": "期刊引用文本（常见 GB/T 7714 写法）",
+            "wos": "Web of Science（WoS 纯文本）",
+        }
         detail = "本地导入 · " + label.get(hit["format"], f"{sources} · {hit['format']}")
         dates = "按导入题录"
     elif hit.get("kind") == "doi":

@@ -451,3 +451,70 @@ def evidence_matrix(client, citations, journal, expired=None):
     for p in projects:
         assert client.request("/api/projects/" + p["id"]) == p
     return payload
+
+
+def wos_subset(client):
+    """Synthetic local text only. Exercise record IDs across a skipped book."""
+    request = client.request
+    demo = next(x for x in client.state["examples"] if x["name"] == "水二聚体")
+    payload = {k: demo[k] for k in ("name", "direction", "solvent", "systems")}
+    path = "/api/projects/" + request("/api/projects", payload)["id"]
+    plan = {"plan_id": "binding-wb97xd"}
+    before = request(path + "/select", plan)
+    url = path + "/literature/import"
+    text = (
+        "FN Clarivate Web of Science\nVR 1.0\n"
+        "PT J\nTI UNCHECKED-WOS\nAU Example, A\nSO Synthetic\nDT Review\nPY 1996\nER\n"
+        "PT B\nTI BOOK-WOS\nER\n"
+        "PT J\nAU 赵, 甲\n   Müller, A\nAF 赵, 甲\n   Müller, Anna\n"
+        "TI 虚构教学用\n   材料题录\nSO 虚构教学刊\nDT Article\nPY 1997\nLA Chinese\n"
+        "AR 010301\nSN 1234-5679\nEI 2049-3630\nCR OMIT-WOS, 1999\nEM OMIT-WOS\nER\nEF\n"
+    )
+    body = dict(plan, text=text, review_items=True)
+    request(url, dict(plan, text=text), expected=403)
+    full = request(url + "/preview", body)
+    assert full["selected_indices"] == [1, 3] and full["skipped"] == 1 and full["format"] == "wos"
+    subset = dict(body, format="wos", selected_indices=[3])
+    view = request(url + "/preview", subset)
+    assert view["added"] == view["accepted"] == 1 and view["source"] == "import"
+    assert request(path) == before
+    cmd = dict(subset, preview_id=view["preview_id"], consent=True)
+    project = request(url, cmd)
+    request(url, cmd, expected=409)
+    (ref,) = [r for r in project["literature"] if r.get("import_format") == "wos"]
+    assert not ref["verified"] and not ref["scie"] and not project["selected_bibliography_ids"]
+    assert ref["print_issn"] == "1234-5679" and ref["electronic_issn"] == "2049-3630"
+    project = request(path + "/bibliography", dict(plan, ids=[ref["id"]]))
+    pending = request(url + "/preview", subset)
+    assert pending["selected_indices"] == [3] and pending["merged"] == 1
+    return project, dict(subset, consent=True, preview_id=pending["preview_id"])
+
+
+def restored_wos(client, state, archive_for):
+    project, stale = state
+    path = "/api/projects/" + project["id"]
+    url = path + "/literature/import"
+    client.request(url, stale, expected=409)
+    assert client.request(path) == project
+    with archive_for(client, project) as archive:
+        (event,) = json.loads(archive.read("metadata/searches.json"))
+        assert event["format"] == "wos" and event["returned"] == event["added"] == 1
+        for name in archive.namelist():
+            data = archive.read(name)
+            assert all(mark not in data for mark in (b"OMIT-WOS", b"BOOK-WOS", b"UNCHECKED-WOS"))
+        for ext in ("ris", "enw", "csl.json"):
+            name = "bibliography." + ext
+            data = archive.read("bibliography/" + name)
+            assert data == client.request(path + "/" + name)
+            assert b"1234-5679" in data and b"2049-3630" in data
+            body = {
+                "plan_id": project["selected_plan_id"],
+                "review_items": True,
+                "text": data.decode("utf-8-sig"),
+            }
+            view = client.request(url + "/preview", body)
+            (row,) = view["items"]
+            assert row["title"] == "虚构教学用材料题录" and row["authors"] == ["赵, 甲", "Müller, Anna"]
+            assert row["date"] == "1997" and row["article_number"] == "010301"
+            assert view["added"] == 0 and view["merged"] == 1
+    print("Synthetic WoS selection, offline restart, privacy and three bibliography formats OK")

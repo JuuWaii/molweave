@@ -48,7 +48,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
     checklist:['分区核对','中科院分区核对'],method:['读方法段'],endnote:['EndNote','导出 ris'],
     word:['WORD','写方案','.docx'],ai:['aI','AI 解读'],history:['切换历史项目','换个项目'],examples:['CO₂','没装引擎'],
     frame:['SDF 原帧','xyz选帧'],frequency:['xTB 振动'],merge:['多组文献合并'],
-    import:['GB/T 7714','导入题录'],returns:['两次对照','检索历史']
+    import:['GB/T 7714','导入题录','Web of Science','wos','savedrecs.txt'],returns:['两次对照','检索历史']
   }
   for (const [id,terms] of Object.entries(cases))
     for (const query of terms) assert.equal(findTools(query)[0]?.id,id,query)

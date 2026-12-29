@@ -7,7 +7,7 @@ export const languages={zh:'中文',en:'英文',other:'其他语种',unknown:'�
 const domestic={true:'国内期刊',false:'其他地区',unknown:'归属未知'}
 export const types={'journal-article':'期刊论文',review:'综述',conference:'会议',thesis:'学位论文',book:'图书',other:'其他',unknown:'类型未知'}
 export const origins={auto:'自动识别',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
-export const formats={auto:'自动识别','gb-journal':'期刊引用文本（常见 GB/T 7714 写法）','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
+export const formats={auto:'自动识别',wos:'Web of Science（WoS 纯文本）','gb-journal':'期刊引用文本（常见 GB/T 7714 写法）','csl-json':'CSL-JSON（.json）',ris:'RIS',endnote:'EndNote（ENW）',noteexpress:'NoteExpress',refworks:'RefWorks',bibtex:'BibTeX'}
 const zones={jcr:['Q1','Q2','Q3','Q4','unknown'],cas:['1','2','3','4','unknown']}
 const schemes={jcr:'JCR JIF',cas:'中科院大类'}
 export const portals={cnki:'https://www.cnki.net/',wanfang:'https://www.wanfangdata.com.cn/',vip:'https://qikan.cqvip.com/',opaj:'https://opaj.napstic.cn/periodicals'}
@@ -138,18 +138,27 @@ export function libraryButton(kind,ext) {
   return btn(kind,name,'download','text',`data-ext="${ext}" aria-label="下载${collectionTitles[kind]} · ${name}"`)
 }
 
+export function wosSerials(row) {
+  return [row.print_issn&&'印刷 ISSN '+row.print_issn,row.electronic_issn&&'电子 ISSN '+row.electronic_issn].filter(Boolean)
+}
+
 export function importForm(example=false,journal=false) {
   return `<form class="stack" id="import-refs" autocomplete="off">
     <div class="line">${select('题录格式','format',formats,'auto',false)}${select('题录来源','source',origins,'auto',false)}</div>
     <label>选择题录文件<input type="file" id="ref-file" accept=".json,.ris,.enw,.txt,.bib,.net,.ref,.ciw,text/plain,application/json,application/vnd.citationstyles.csl+json"></label>
+    <div id="ref-replace" hidden>
+      <small role="status">文本框内已有题录。使用新文件将替换全部文本，需重新预览。</small>
+      <div class="row wrap">${btn('keepRefs','保留原文','','outline')}${btn('replaceRefs','使用新文件','','text')}</div>
+    </div>
     <div>
       <div class="row between wrap"><label for="ref-text">或粘贴、编辑题录文本</label>
         <div class="row wrap ref-examples">
           ${journal?btn('journalExample','期刊引用示例','book','text'):''}
+          ${btn('wosExample','WoS 示例','book','text')}
           ${example?btn('cslExample','CSL-JSON 示例','layers','text'):''}
         </div></div>
       <textarea id="ref-text" name="text" required maxlength="2000000" spellcheck="false" rows="6" aria-describedby="ref-file-note"
-        placeholder="可粘贴期刊引用文本、CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
+        placeholder="可粘贴期刊引用文本、WoS 纯文本、CSL-JSON 数组、RIS、EndNote（ENW）、NoteExpress、RefWorks 或 BibTeX"></textarea>
       <small id="ref-file-note">预览默认选中全部可导入项，可逐条调整。最多 500 条、200 万字符。CSL-JSON 用 UTF-8，旧格式也支持 GB18030 或带 BOM 的 UTF-16。</small>
       <small id="ref-decoded" role="status"></small>
     </div>
@@ -159,6 +168,10 @@ export function importForm(example=false,journal=false) {
         <small>[序号] 作者. 题名[J]. 刊名, 年, 卷(期): 页码. DOI</small>
         <small>也可用 [J/OL]。编号条目可换行，无编号时每条占一行。仅支持部分写法，合并前可逐条对照。</small>
       </div>
+      <details id="wos-guide"><summary>Web of Science · 怎样导出 savedrecs.txt</summary>
+        <p>在 Web of Science 核心合集中选中论文，点「导出」→ Plain Text（纯文本），内容选 Full Record（全记录）。选择文件或粘贴整份文本，保留换行和三空格续行。</p>
+        <p>核对开头 FN、VR 1.0，每条 PT 至 ER，末行 EF。仅支持期刊论文和综述，须有题名 TI、刊名 SO、类型 DT 和出版年 PY。制表符文件、检索式请改从核心合集导出。</p>
+      </details>
       <details id="csl-guide"><summary>CSL-JSON（.json）字段与限制</summary>
         <p>支持 Zotero 等工具导出的部分题录字段。普通 JSON、项目档案和单个对象无法直接导入。</p>
         <p>使用方括号包围 1–500 条记录。期刊论文使用 article-journal，提供 id、type、title、container-title、issued.date-parts。日期仅限单组年、年月或年月日。</p>

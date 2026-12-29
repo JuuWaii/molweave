@@ -694,6 +694,8 @@ def exercise(root, version, xtb_python):
             script = (root / "MolWeave" / "web" / "assets" / "import-review.js").read_bytes()
             assert script and second.request("/assets/import-review.js") == script
             selection = csl_libraries.import_subset(second)
+        if series >= (0, 69):
+            wos = csl_libraries.wos_subset(second)
         if series >= (0, 42):
             script = (root / "MolWeave" / "web" / "assets" / "journal-favorites.js").read_bytes()
             assert script and second.request("/assets/journal-favorites.js") == script
@@ -848,6 +850,8 @@ def exercise(root, version, xtb_python):
                 third.request("/api/periodic-rdf/download", detail_request, expected=409)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
+            if series >= (0, 69):
+                csl_libraries.restored_wos(third, wos, archive_for)
             if series >= (0, 18):
                 csl_libraries.checklist(third, citations, prior_checklist)
             if series >= (0, 28):

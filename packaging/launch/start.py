@@ -208,6 +208,20 @@ def check_csl():
         or journal["skipped"] != 1
     ):
         raise RuntimeError("期刊引用文本离线解析自检失败，请核对发行包。")
+    sample = bibliography.parse_items(
+        "FN Clarivate Web of Science\nVR 1.0\nPT B\nER\nPT J\nAU Demo, X\nAF Demo, Xiao\n"
+        "TI 虚构教学题录\nSO Fictional Journal\nDT Article\nPY 1997\nAR 010301\n"
+        "CR IGNORED-REF, 1999\nER\nEF\n"
+    )
+    if (
+        sample["format"] != "wos"
+        or sample["skipped"] != 1
+        or [r["index"] for r in sample["entries"] if r["accepted"]] != [2]
+        or sample["records"][0]["authors"] != ["Demo, Xiao"]
+        or sample["records"][0]["article_number"] != "010301"
+        or "IGNORED-REF" in str(sample)
+    ):
+        raise RuntimeError("WoS 纯文本离线解析自检失败，请核对发行包。")
     entries = bibliography.parse(CSL_EXAMPLE)["records"]
     data = literature.export_csl(entries, kind="bibliography")
     items = json.loads(data)

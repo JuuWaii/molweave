@@ -3,7 +3,7 @@ import { cslArchive } from './csl.js'
 import { citationEntry } from './citation.js'
 import { doajInfo } from './catalog.js'
 import { curatedCard, editable } from './curation.js'
-import { classifications, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, libraryButton, rankingRows } from './library.js'
+import { classifications, wosSerials, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, libraryButton, rankingRows } from './library.js'
 import { aiButton, historyPanel, sourceName } from './discovery.js'
 import { esc, icon, btn, warnings, option } from './ui.js'
 import { download, page, selected } from './pages.js'
@@ -146,6 +146,7 @@ function reference(ref,s,i,bookIndex,reader) {
       }).join(''):''}
       ${ref.import_format==='gb-journal'||ref.source_records?.some(x=>x.import_format==='gb-journal')?'<span class="badge neutral">期刊引用文本</span>':''}
       ${ref.import_format==='csl-json'||ref.source_records?.some(x=>x.import_format==='csl-json')?'<span class="badge neutral">CSL-JSON</span>':''}
+      ${ref.import_format==='wos'||ref.source_records?.some(x=>x.import_format==='wos')?'<span class="badge neutral">WoS 纯文本</span>':''}
       ${ref.in_window===false?'<span class="badge amber">未通过严格日期筛选</span>':''}
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
@@ -169,7 +170,7 @@ function reference(ref,s,i,bookIndex,reader) {
     <div><b>SCIE</b><div>${ref.scie===true?'已收录　':''}<span class="provenance">${scie}</span></div></div></div>
     <details class="sources"><summary>展开题录、方法与分区依据</summary>
       <p>${esc(ref.journal)} · ${esc(ref.date||ref.year)}　卷 ${esc(ref.volume||'待核')}　期 ${esc(ref.issue||'待核')}　页码 ${esc(ref.pages||'待核')}　文章号 ${esc(ref.article_number||'待核')}</p>
-      ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}${x.journal_issn?' · 限定 ISSN '+esc(x.journal_issn):''}${x.source==='openalex'&&(x.openalex_journals_only===true||x.journal_issn)?' · 主来源期刊论文或综述':''}${Number.isInteger(x.page)?
+      ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}${x.import_format==='wos'?' · '+esc(['WoS 纯文本',...wosSerials(x)].join(' · ')):''}${x.journal_issn?' · 限定 ISSN '+esc(x.journal_issn):''}${x.source==='openalex'&&(x.openalex_journals_only===true||x.journal_issn)?' · 主来源期刊论文或综述':''}${Number.isInteger(x.page)?
         ` · 检索第 ${x.page} 页${Number.isInteger(x.position)&&x.position>0?' · 第 '+x.position+' 条':''}${Number.isInteger(x.limit)?' · 每页上限 '+x.limit:''}`:''}　${esc(x.date)}　${esc(x.metadata_url)}</p>`).join('')}
       ${ref.search_terms?.length?`<p>检索词　${esc(ref.search_terms.join(' · '))}</p>`:''}
       <p>${esc(ref.article_evidence||ref.evidence||'尚缺完整证据。')}</p>
