@@ -359,3 +359,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - 在源码树执行 `MW_WEB_G09_COMBINED=1 node web/tests/workflows.cjs chromium webkit`。从“找工具”输入 `Opt Freq`，打开“读取 Gaussian 连算”。只用自造练习与测试文件核对末结构、三步三振型、冲突拒绝、原行号、模式切换、坐标授权、下载和失效。原四个 Gaussian 入口继续各自回归。
 - `native.py` 从 0.74 起追加检查静态文件、内置合成正反例、分享确认和 ZIP。实际程序日志不随包提供。本机格式交叉检查可按权限使用 [cclib-data 固定版的 G09 样本目录](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09)，不把原文、标题、坐标或派生图包带入测试、产品或发布材料。通过解析检查不表示实际运行过 Gaussian 或 VMD。
+
+## 0.75.0 读取 Gaussian 输入
+
+- 源码树中用 `MW_WEB_G09_INPUT=1 node web/tests/workflows.cjs chromium webkit`。从“体系与机理”或搜 `.gjf` 进入。验证手工结构、检查点反例、文字与二进制区分、原行号、源文件切换、坐标单独授权、追加和撤销、生成独立方案、新输入回读、重启失效。全部材料为合成教学输入，无需商业软件。
+- `start.py --check` 校验正反例。`native.py` 在 0.75 起核查可用资源、结构预览、两项独立确认、草稿内容、ZIP 内两份同帧 XYZ 的摘要和重启后的旧票据。保留旧 Gaussian 入口。Python 回归矩阵单项时限改为 100 分钟，未调整其他作业时限、触发条件、权限或测试范围。

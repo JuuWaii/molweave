@@ -666,6 +666,7 @@ def check_gaussian_exchange():
     from molweave import (
         compute,
         g09_combined,
+        g09_input,
         g09_optimization,
         g09_pair,
         g09_thermo,
@@ -713,6 +714,23 @@ def check_gaussian_exchange():
             raise RuntimeError("合成热化学冲突示例的诊断不符。") from None
     else:
         raise RuntimeError("未识别合成热化学示例中的重复零点能，请核对便携包。")
+
+    geometry = g09_input.parser.parse(g09_input._EXAMPLES["water"])
+    if (
+        not geometry["synthetic"]
+        or geometry["formula"] != "H2O"
+        or geometry["electrons"] != 10
+        or geometry["source_sha256"] not in geometry["xyz"]
+        or not geometry["xyz"].endswith("H -0.76 0 0.59\n")
+    ):
+        raise RuntimeError("Gaussian 输入示例的电子态、来源或结构核对失败，请核对便携包。")
+    try:
+        g09_input.parser.parse(g09_input._EXAMPLES["checkpoint"])
+    except ValueError as exc:
+        if "检查点" not in str(exc):
+            raise RuntimeError("Gaussian 输入检查点示例的诊断不符。") from None
+    else:
+        raise RuntimeError("未拒绝只读检查点的 Gaussian 输入，请核对便携包。")
 
     combined = g09_combined.parser.parse(g09_combined._EXAMPLES["matched"])
     if (

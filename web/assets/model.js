@@ -77,7 +77,7 @@ export function systemOverview(draft,active) {
       <small>${esc(roles[s.role])} · ${esc(formats[s.format])} · 总电荷 ${esc(signed(s.charge))} · 多重度 ${esc(s.multiplicity||'未知')}</small></div>
       <div class="row">${btn('duplicate','复制','','text',`data-i="${i}" ${full?'disabled':''}`)}${btn('editSystem','编辑','edit','outline',`data-i="${i}"`)}</div>
     </div>`).join('')}</div>
-    <small>已使用 ${systems.length} / 8 个位置。批量导入按文件新增体系，支持 XYZ、SMILES、PDB、CIF 和 POSCAR。MOL / SDF 请单独选一份文件。导入后逐项检查角色、电荷和自旋，未知可留空。</small>
+    <small>已使用 ${systems.length} / 8 个位置。批量导入按文件新增体系，支持 XYZ、SMILES、PDB、CIF 和 POSCAR。MOL / SDF 和 Gaussian 输入（.gjf / .com）请单独选一份文件。导入后逐项检查角色、电荷和自旋，未知可留空。</small>
     <div class="row end">${btn('add','添加空白体系','plus','outline',full?'disabled':'')}${btn('batch','批量导入','upload','primary',full?'disabled':'')}</div>
   </div>`
 }
@@ -114,6 +114,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
       <div class="row between wrap gm-entry"><h1 tabindex="-1">体系与机理</h1>
         ${btn('examples','示例库'+icon('down',14),'layers','text')}</div>
       <div class="row rdf-direct">
+        ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}
         ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
         ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
         ${btn('g09CombinedOpen','读取 Gaussian 连算','next','text','aria-haspopup="dialog" title="一份 Opt Freq 日志"')}

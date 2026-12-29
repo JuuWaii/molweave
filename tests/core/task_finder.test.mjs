@@ -37,6 +37,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'gaussian-input':['.gjf','.com','Gaussian 输入','高斯输入文件','笛卡尔坐标','G09 输入'],
     'gaussian-combined':['Opt Freq','Opt+Freq','Link1','连算','Gaussian 一个日志','高斯优化频率连算'],
     'gaussian-pair':['Gaussian 优化与频率','G09 Opt Freq','末步结构','核对优化与频率','频率输入'],
     'gaussian-thermo':['Gaussian 热化学','G09 频率热化学','ZPE','吉布斯自由能','Gibbs','热校正'],
@@ -66,6 +67,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
 test('one-file Opt Freq is accessible alongside the two-file review without a project',()=>{
   assert.ok(findTools('G09 Opt Freq').slice(0,2).some(t=>t.id==='gaussian-combined'))
   for(const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('gaussian-input',s),action('g09InputOpen'))
     assert.equal(selector('gaussian-combined',s),action('g09CombinedOpen'))
     assert.equal(selector('gaussian-pair',s),action('g09PairOpen'))
   }

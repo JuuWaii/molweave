@@ -1,4 +1,4 @@
-"""Bounded, in-memory review of one local Gaussian log or a named exercise."""
+"""Bounded, in-memory review of one local Gaussian file or a named exercise."""
 
 import base64
 import threading
@@ -30,7 +30,7 @@ def payload(body, extra, examples, invalid):
     raise ValueError(invalid)
 
 
-def register(app, previews, *, kind, actions, invalid, busy, handle):
+def register(app, previews, *, kind, actions, invalid, busy, handle, max_bytes=MAX_BYTES):
     slot = threading.BoundedSemaphore(1)
 
     async def respond(req: Request):
@@ -41,7 +41,7 @@ def register(app, previews, *, kind, actions, invalid, busy, handle):
                 previews.discard_scope((kind,))
             body = bytearray()
             async for block in req.stream():
-                if len(body) + len(block) > MAX_BYTES:
+                if len(body) + len(block) > max_bytes:
                     return JSONResponse({"error": invalid}, status_code=413)
                 body.extend(block)
             if len(body) != int(req.headers["content-length"]):

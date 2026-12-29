@@ -4,6 +4,7 @@ import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
+import { gaussianInput, gaussianInputKind } from './g09-input.js'
 import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
@@ -90,6 +91,7 @@ function openIndependent(p,source) {
   confirmAction(source+'已另存为独立项目',`<p>「${esc(p.name)}」可从历史项目打开。取消或关闭此窗会保留当前编辑。</p>`,
     '放弃修改并打开新项目',open,'放弃当前未保存的输入、检索词、书目草稿或选择，前往新项目。')
 }
+const g09InputUI=gaussianInput({state,api,dialog,downloadPath,editSystems})
 const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
@@ -233,7 +235,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -241,6 +243,7 @@ function closeModal() {
   periodicUI.destroy()
   energyUI.destroy()
   frameUI.destroy()
+  g09InputUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
   conformerUI.destroy()
@@ -534,6 +537,8 @@ function batchFiles() {
   const draft=state.draft
   pickFile('',files=>{
     if(draft!==state.draft||state.step!==0||!$('.system-list',modal)) return
+    if(files.length===1&&gaussianInputKind(files[0])) return g09InputUI.open($('[data-act=manage]'),files[0])
+    if(files.some(gaussianInputKind)) return toast('Gaussian 输入请单独打开一份文件，尚未导入其他体系。',true)
     if(files.length===1&&molfileKind(files[0])) return molfileUI.open($('[data-act=manage]'),files[0])
     if(files.some(molfileKind)) return toast('MOL / SDF 请单独打开一份文件，尚未导入其他体系。',true)
     return busy('正在读取本机结构文件…',async()=>{
@@ -555,6 +560,7 @@ function structureFile(trigger) {
   const current=()=>state.draft===draft&&state.active===active&&state.step===0&&trigger.isConnected&&!modal.open
   pickFile('',async file=>{
     if(!current()) return
+    if(gaussianInputKind(file)) return g09InputUI.open(trigger,file)
     if(molfileKind(file)) return molfileUI.open(trigger,file)
     const next=await readStructure(file,s.format)
     if(!current()) return
@@ -761,6 +767,7 @@ async function act(button) {
   if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
+  if(action==='g09InputOpen') return g09InputUI.open(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)

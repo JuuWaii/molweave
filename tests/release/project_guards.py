@@ -1230,3 +1230,44 @@ def check_g09_combined(client):
             checked.add(file)
         assert checked == set(z.namelist()) - {"SHA256SUMS"}
     return q
+
+
+def check_g09_input(client):
+    """No project and no Gaussian installation. Confirm draft and coordinates separately."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/gaussian/input/"
+    client.request(root + "view", {"example": "checkpoint"}, expected=422)
+    v = client.request(root + "view", {"example": "water"})
+    assert v["example"] and v["synthetic"] and v["formula"] == "H2O"
+    assert (v["charge"], v["multiplicity"], v["electrons"]) == (0, 1, 10)
+    assert v["first_atom_line"] == v["charge_line"] + 1 == v["atoms"][0]["line"]
+    assert [a["element"] for a in v["atoms"]] == ["O", "H", "H"]
+    q = {k: v[k] for k in ("preview_id", "source_sha256", "xyz_sha256")}
+    q["example"] = "water"
+    for action, consent in [("select", "confirm_state"), ("download", "confirm_coordinates")]:
+        client.request(root + action, q | {consent: False}, expected=422)
+    draft = client.request(root + "select", dict(q, confirm_state=True))
+    assert draft == {k: v[k] for k in ("source_sha256", "xyz_sha256", "xyz", "charge", "multiplicity")}
+    q["confirm_coordinates"] = True
+    payload = client.request(root + "download", q, filename="MolWeave-G09-input.zip")
+    with ZipFile(io.BytesIO(payload)) as z:
+        assert z.testzip() is None
+        receipt = json.loads(z.read("source.json"))
+        assert receipt["atoms"] == v["atoms"] and receipt["source_sha256"] == v["source_sha256"]
+        assert z.read("structure.xyz") == draft["xyz"].encode("ascii")
+        # The example uses only fixed decimals, so this second encoding must be identical.
+        assert z.read("decimal.xyz") == z.read("structure.xyz")
+        assert json.loads(z.read("manifest.json"))["decimal_xyz_sha256"] == v["xyz_sha256"]
+        assert hashlib.sha256(z.read("structure.xyz")).hexdigest() == v["xyz_sha256"]
+        checked = set()
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ")
+            data = z.read(name)
+            assert hashlib.sha256(data).hexdigest() == digest
+            assert v["preview_id"].encode() not in data and b"#P HF/STO-3G" not in data
+            checked.add(name)
+        assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q

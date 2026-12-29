@@ -34,6 +34,7 @@ from . import (
     frequencies,
     frontier,
     g09_combined,
+    g09_input,
     g09_optimization,
     g09_pair,
     g09_thermo,
@@ -297,6 +298,7 @@ def guard(req, token):
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
                 *g09_combined.ACTIONS,
+                *g09_input.ACTIONS,
                 *g09_optimization.ACTIONS,
                 *g09_pair.ACTIONS,
                 *g09_thermo.ACTIONS,
@@ -330,6 +332,7 @@ def guard(req, token):
                     research_doc,
                     torsion,
                     g09_combined,
+                    g09_input,
                     g09_optimization,
                     g09_pair,
                     g09_thermo,
@@ -564,6 +567,7 @@ def create_app(home=None):
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     g09_combined.register(app, previews)
+    g09_input.register(app, previews)
     g09_optimization.register(app, previews)
     g09_pair.register(app, previews)
     g09_thermo.register(app, previews)

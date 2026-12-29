@@ -123,6 +123,14 @@ def test_gaussian_thermo_check_rejects_missing_conflict(launcher, monkeypatch):
         launcher.check_gaussian_exchange()
 
 
+def test_gaussian_input_check_rejects_missing_checkpoint_guard(launcher, monkeypatch):
+    from molweave import g09_input
+
+    monkeypatch.setitem(g09_input._EXAMPLES, "checkpoint", g09_input._EXAMPLES["water"])
+    with pytest.raises(RuntimeError, match="未拒绝只读检查点"):
+        launcher.check_gaussian_exchange()
+
+
 def test_gaussian_combined_check_rejects_missing_conflict(launcher, monkeypatch):
     from molweave import g09_combined
 
