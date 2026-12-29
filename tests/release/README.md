@@ -369,3 +369,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - 源码树中用 `MW_WEB_STUDY_ROUTES=1 node web/tests/workflows.cjs chromium webkit`。脚本启动隔离的本机服务。验证无项目、有草稿和选方案后的定位、阅读标记及下载。实际运行内置 RDKit 并保存代表构象图，用合成题录核对保存和 RIS、ENW 下载。
 - `start.py --check` 核对随包路线版本与导出接口，`native.py` 在 0.76 起比对工作台路线模块及交互脚本与安装目录中的字节。Linux x64 的 Chrome 回归在原 72 项之后追加本场景。
+
+## 0.77.0 核对报告 ZIP
+
+- `MW_WEB_REPORT_CHECK=1 node web/tests/workflows.cjs chromium webkit` 用本机服务从仅规划和已选书目项目各导出一份报告，核对实际文件与回执，并覆盖另行提供摘要、清除重试、键盘、非空草稿、窄屏及迟到响应。剪贴板行为与网络异常另用替身。无需求解器。Linux x64 的 Chrome 独立场景在原 73 项后追加本项。
+- `start.py --check` 检查本机模块、入口与版本。`native.py` 从 0.77 起将实际导出的报告通过同一回环接口重新核对，比较整包 SHA、项目原状态、计划与计数。`tests/core/test_report_check.py` 覆盖本机只读、结构和账目冲突、损坏和资源边界。不要把私有报告或临时收件样例列为发行物。

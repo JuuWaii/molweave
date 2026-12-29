@@ -972,9 +972,18 @@ def check():
     check_frontier()
     check_esp()
     check_xrd()
+    from molweave import report_check
     from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
-    from molweave.server import STUDY_ROUTES, TASK_FINDER
+    from molweave.server import STUDY_ROUTES, TASK_FINDER, WEB
+
+    checker = (WEB / "assets" / "report-check.js").read_bytes()
+    if (
+        molweave.__version__ not in report_check.VERSIONS
+        or report_check.ROUTE.encode() not in checker
+        or b"export function reportChecker(" not in checker
+    ):
+        raise RuntimeError("核对报告 ZIP 模块缺失或版本不符。请核对完整安装包。")
 
     reader = MODULE.read_bytes()
     if not all(token in reader for token in (b"export function analyze(", b"export function note(")):

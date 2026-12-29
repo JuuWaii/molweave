@@ -243,6 +243,53 @@ def view(project, request):
     }
 
 
+def archive_header(i, hit):
+    """Public query and provider fields common to the writer and the read-only check."""
+    return {
+        "history_number": i + 1,
+        **{
+            k: hit[k]
+            for k in (
+                "return_id",
+                "time",
+                "sources",
+                "terms",
+                "date_from",
+                "date_to",
+                "limit",
+                "page",
+                "journal_issn",
+                "openalex_journals_only",
+                "include_partial_dates",
+                "wait_seconds",
+                "return_count",
+                "return_occurrences",
+                "added",
+                "returned",
+            )
+            if k in hit
+        },
+        "providers": [
+            {
+                k: p[k]
+                for k in (
+                    "source",
+                    "upstream",
+                    "count",
+                    "status",
+                    "date_stats",
+                    "imprecise_dates",
+                    "incomplete_records",
+                    "rejected_issn",
+                    "rejected_journal_type",
+                )
+                if k in p
+            }
+            for p in hit["providers"]
+        ],
+    }
+
+
 def archive(project):
     """A linear ledger of original occurrences. Never grow the ZIP quadratically with pairs."""
     index = _index(project)
@@ -253,47 +300,7 @@ def archive(project):
         hit, items = verified(project, i)
         pages.append(
             {
-                "history_number": i + 1,
-                **{
-                    k: hit[k]
-                    for k in (
-                        "return_id",
-                        "time",
-                        "sources",
-                        "terms",
-                        "date_from",
-                        "date_to",
-                        "limit",
-                        "page",
-                        "journal_issn",
-                        "openalex_journals_only",
-                        "include_partial_dates",
-                        "wait_seconds",
-                        "return_count",
-                        "return_occurrences",
-                        "added",
-                        "returned",
-                    )
-                    if k in hit
-                },
-                "providers": [
-                    {
-                        k: p[k]
-                        for k in (
-                            "source",
-                            "upstream",
-                            "count",
-                            "status",
-                            "date_stats",
-                            "imprecise_dates",
-                            "incomplete_records",
-                            "rejected_issn",
-                            "rejected_journal_type",
-                        )
-                        if k in p
-                    }
-                    for p in hit["providers"]
-                ],
+                **archive_header(i, hit),
                 "occurrences": [
                     {"doi": source["doi"], "identity": "doi" if source["doi"] else "uncertain", **row}
                     for source, row in zip(items, _matched(hit, items), strict=True)

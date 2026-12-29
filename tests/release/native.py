@@ -195,7 +195,18 @@ class Client:
                     "X-MolWeave-Token": self.state["token"],
                     "Origin": origin or self.origin,
                 }
-                http.request("POST", path, json.dumps(payload).encode(), headers)
+                if isinstance(payload, bytes):
+                    assert path == "/api/report/check"
+                    headers.update(
+                        {
+                            "Content-Type": "application/zip",
+                            "X-MolWeave-Check": "confirm",
+                            "X-MolWeave-SHA256": hashlib.sha256(payload).hexdigest(),
+                        }
+                    )
+                    http.request("POST", path, payload, headers)
+                else:
+                    http.request("POST", path, json.dumps(payload).encode(), headers)
             response = http.getresponse()
             body = response.read()
             if private:
@@ -332,15 +343,24 @@ def check_preview(client, path, plan):
 
 
 @contextmanager
-def archive_for(client, project):
+def archive_for(client, project, *, inspect_report=False):
     """Validate the inventory, independent reference selection and every ZIP checksum."""
     path = "/api/projects/" + project["id"]
     export = client.request(path + "/export", {})
     strict = project["selected_literature_ids"]
     expected = {"references.ris", "references.enw"} if strict else set()
     assert {f["path"] for f in export["files"]} == expected
-    with ZipFile(io.BytesIO(client.request(export["url"]))) as archive:
+    raw = client.request(export["url"])
+    with ZipFile(io.BytesIO(raw)) as archive:
         names = archive.namelist()
+        if inspect_report and release_series(client.state["version"]) >= (0, 77):
+            checked = client.request("/api/report/check", raw)
+            assert checked["compared"] and checked["sha256"] == hashlib.sha256(raw).hexdigest()
+            assert checked["file_count"] == len(names) == checked["checked_count"] + 1
+            assert checked["counts"]["results"] == len(project["results"])
+            assert checked["counts"]["references"] == len(strict)
+            assert checked["plan"]["id"] == project["selected_plan_id"]
+            assert client.request(path) == project
         assert len(names) == len(set(names))
         manifest = json.loads(archive.read("manifest.json"))
         assert sorted(manifest["files"]) == sorted(names)
@@ -370,7 +390,7 @@ def archive_for(client, project):
 
 def check_export(client, project, batch=None, relax=None):
     path = "/api/projects/" + project["id"]
-    with archive_for(client, project) as archive:
+    with archive_for(client, project, inspect_report=True) as archive:
         assert len(project["results"]) == (4 if relax else 2 if batch else 1)
         allowed = {"software/MolWeave.ris", "software/MolWeave.enw"} if client.credits else set()
         assert {n for n in archive.namelist() if n.endswith((".ris", ".enw"))} == allowed
@@ -831,6 +851,9 @@ def exercise(root, version, xtb_python):
             ):
                 script = (root / "MolWeave" / name).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 77):
+            checker = (root / "MolWeave/web/assets/report-check.js").read_bytes()
+            assert checker and second.request("/assets/report-check.js") == checker
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

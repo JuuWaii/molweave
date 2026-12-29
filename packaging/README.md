@@ -118,6 +118,7 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 
 ## 维护锁和发布边界
 
+- 从 0.77 起，完整报告收件工具随包附带 `molweave/report_check.py`、`molweave/_report_zip.py` 和 `web/assets/report-check.js`。安装自检核对入口及版本，原生验证复读当前服务生成的完整报告。无需额外依赖或求解器。
 - 从 0.76 起，应用和源码均含 `molweave/study_routes.mjs` 与 `web/assets/study-routes.js`。前者只含独立路线、练习编号和通用 Markdown 生成器。自检核对版本和导出，原生回归核查两份本机资源的字节。练习册独立提供，应用不捆绑或在线加载课件。
 
 - 版本取自 `molweave/__init__.py`。构建与核验均按仓库固定的 CFF 1.2.0 字段布局检查软件版本、作者、仓库地址和许可链接。更新版本时同步修改根 `CITATION.cff`，汇总与包内各保留同一提交的原件。应用源码 ZIP 另保留同一快照的测试、样例证据、打包工具和工作流。便携版不含开发测试树。前端随包分发 `web/index.html` 和 `web/assets/`。校验必需模块、说明、工作进程、离线题录证据及前端本地引用。新增文件类型或数据路径时同步审查 `bundle.py` 的 `selected`、`check_resources` 和 `REQUIRED`。文献方法和分区有效性由文献模块验证。

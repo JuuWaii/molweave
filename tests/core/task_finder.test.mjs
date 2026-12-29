@@ -39,6 +39,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'report-check':['核对报告 ZIP','报告核验','收到报告','SHA256SUMS','manifest','校验清单'],
     'gaussian-input':['.gjf','.com','Gaussian 输入','高斯输入文件','笛卡尔坐标','G09 输入'],
     'gaussian-combined':['Opt Freq','Opt+Freq','Link1','连算','Gaussian 一个日志','高斯优化频率连算'],
     'gaussian-pair':['Gaussian 优化与频率','G09 Opt Freq','末步结构','核对优化与频率','频率输入'],
@@ -64,6 +65,13 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
   assert.ok(findTools('CIF').some(t=>t.id==='structure'))
   assert.deepEqual(findTools(' \t ').map(t=>t.id),toolIds)
   for(const item of findTools('')) assert.equal(findTools(item.title)[0]?.id,item.id,item.title)
+})
+
+test('report inspection goes straight to the read-only tool even without a project',()=>{
+  for (const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('report-check',s),action('reportCheck'))
+    assert.equal(toolRoute('report-check',s).target.step,0)
+  }
 })
 
 test('one-file Opt Freq is accessible alongside the two-file review without a project',()=>{

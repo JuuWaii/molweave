@@ -431,6 +431,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_REPORT_CHECK==='1') {
+      await require('./report-check.cjs')({page,el,click,go,wait,shot,resize,post,writes,act,base,boot,type,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_STUDY_ROUTES==='1') {
       await require('./study-routes.cjs')({page,el,click,go,wait,shot,resize,post,job,
         writes,act,boot,type,work})

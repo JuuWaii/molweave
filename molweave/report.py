@@ -156,16 +156,16 @@ def display_value(value):
 class Document:
     """Write both human-readable formats from the same typed elements."""
 
-    def __init__(self, name):
+    def __init__(self, name, version=__version__):
         self.h = [
             '<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             '<meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off">',
             """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">""",
             f"<title>{html(name)} · 机理谱</title><style>{STYLE}</style><body><main>",
-            f"<header>机理谱 &nbsp; MOLWEAVE &nbsp; / &nbsp; {__version__}</header>",
+            f"<header>机理谱 &nbsp; MOLWEAVE &nbsp; / &nbsp; {version}</header>",
         ]
-        self.m = [f"机理谱 · MolWeave {__version__}"]
+        self.m = [f"机理谱 · MolWeave {version}"]
         self.line(name, "h1")
 
     def line(self, text, tag="p"):
@@ -1061,6 +1061,59 @@ def frequency_details(doc, result, files):
     doc.links([(prefix + path, label) for path, label in links.items() if prefix + path in paths])
 
 
+def system_table(doc, p):
+    doc.line("02　体系与起始结构", "h2")
+    structures = {s["id"]: s for s in p["structures"]}
+    doc.table(
+        ["体系", "角色", "格式", "电荷", "多重度", "原子数"],
+        [
+            [
+                s["name"],
+                s["role"],
+                s["format"],
+                s["charge"],
+                s["multiplicity"],
+                len(structures[s["id"]]["atoms"]) if s["id"] in structures else "无几何",
+            ]
+            for s in p["systems"]
+        ],
+    )
+
+
+def result_heading(doc, i, result):
+    origin = RUN_NAMES[result["source"]]
+    if result["source"] == "import":
+        origin += " · " + result["engine"]
+    status = COMPARISON if result.get("comparison") else STATUS[result["status"]]
+    doc.line(f"{i:02}　{origin} · {result['system_id']} · {status}", "h3")
+    doc.line(
+        f"{result.get('method') or '方法未识别'} / {result.get('basis') or '基组未识别'}"
+        f" · {result['recorded_at']} · {result['run_id']}",
+        "small",
+    )
+
+
+def introduction(p, plan, refs, time, version=__version__):
+    doc = Document(p["name"], version)
+    doc.line(p["direction"])
+    doc.line(f"导出于 {time} · 项目 {p['id']} · 溶剂 {p['solvent'] or '未指定'}", "small")
+    availability = "已具备方案输入条件" if plan["ready"] else "仅供规划，须补足条件"
+    trajectories = sum(r["source"] == "trajectory" for r in p["results"])
+    imports = sum(r["source"] == "import" for r in p["results"])
+    comparisons = sum(bool(r.get("comparison")) for r in p["results"])
+    doc.line(
+        f"{availability}。本机计算记录 {len(p['results']) - imports - trajectories} 条，"
+        f"关联日志 {imports - comparisons} 条，独立外部对照 {comparisons} 条，"
+        f"多帧统计 {trajectories} 条，已选择文献 {len(refs)} 篇。",
+        "aside",
+    )
+    doc.line("01　所选分析方案", "h2")
+    doc.line(plan["title"], "h3")
+    doc.line(plan["summary"])
+    doc.table(["方法", "基组或表示", "相对成本"], [[plan["method"], plan["basis"], plan["cost"]]])
+    return doc
+
+
 def documents(
     p,
     plan,
@@ -1085,23 +1138,7 @@ def documents(
         label = f"{records.CSL_LIBRARIES[kind]} · CSL-JSON（{csl_counts[kind]} 条）"
         return [(records.csl_path(kind), label)]
 
-    doc = Document(p["name"])
-    doc.line(p["direction"])
-    doc.line(f"导出于 {time} · 项目 {p['id']} · 溶剂 {p['solvent'] or '未指定'}", "small")
-    availability = "已具备方案输入条件" if plan["ready"] else "仅供规划，须补足条件"
-    trajectories = sum(r["source"] == "trajectory" for r in p["results"])
-    imports = sum(r["source"] == "import" for r in p["results"])
-    comparisons = sum(bool(r.get("comparison")) for r in p["results"])
-    doc.line(
-        f"{availability}。本机计算记录 {len(p['results']) - imports - trajectories} 条，"
-        f"关联日志 {imports - comparisons} 条，独立外部对照 {comparisons} 条，"
-        f"多帧统计 {trajectories} 条，已选择文献 {len(refs)} 篇。",
-        "aside",
-    )
-    doc.line("01　所选分析方案", "h2")
-    doc.line(plan["title"], "h3")
-    doc.line(plan["summary"])
-    doc.table(["方法", "基组或表示", "相对成本"], [[plan["method"], plan["basis"], plan["cost"]]])
+    doc = introduction(p, plan, refs, time)
     doc.line(plan["rationale"])
     doc.items(plan["tradeoffs"])
     if plan["id"] in lithium.PLANS:
@@ -1144,22 +1181,7 @@ def documents(
                 for q in others
             ],
         )
-    doc.line("02　体系与起始结构", "h2")
-    structures = {s["id"]: s for s in p["structures"]}
-    doc.table(
-        ["体系", "角色", "格式", "电荷", "多重度", "原子数"],
-        [
-            [
-                s["name"],
-                s["role"],
-                s["format"],
-                s["charge"],
-                s["multiplicity"],
-                len(structures[s["id"]]["atoms"]) if s["id"] in structures else "无几何",
-            ]
-            for s in p["systems"]
-        ],
-    )
+    system_table(doc, p)
     for s in p["systems"]:
         if s["format"] == "description":
             doc.line(s["text"])
@@ -1178,23 +1200,14 @@ def documents(
         doc.line(
             "尚无计算记录。结构图、距离和角度来自输入或生成的初猜，不能证明已收敛或能量稳定。", "aside"
         )
-    elif comparisons:
+    elif any(row.get("comparison") for row in p["results"]):
         doc.line(
             "标记为外部对照的图表按日志原方法与基组生成，不计作所选方案的结果。下方文献仅对应所选方案。",
             "aside",
         )
     measured_runs = set()
     for i, result in enumerate(p["results"], 1):
-        origin = RUN_NAMES[result["source"]]
-        if result["source"] == "import":
-            origin += " · " + result["engine"]
-        status = COMPARISON if result.get("comparison") else STATUS[result["status"]]
-        doc.line(f"{i:02}　{origin} · {result['system_id']} · {status}", "h3")
-        doc.line(
-            f"{result.get('method') or '方法未识别'} / {result.get('basis') or '基组未识别'}"
-            f" · {result['recorded_at']} · {result['run_id']}",
-            "small",
-        )
+        result_heading(doc, i, result)
         if result["source"] == solvation.ENGINE:
             solvation_details(doc, result, p["files"])
             doc.items([w for w in result["warnings"] if w != solvation.ORIENTATION])
@@ -1409,6 +1422,67 @@ def verified_records(store, p):
     return conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines
 
 
+def manifest(p, software, ordinary_count, csl_counts, line_count, paths):
+    """One definition of the complete report inventory, based on its public snapshot."""
+    return {
+        "software": "MolWeave",
+        "attribution": ATTRIBUTION,
+        "software_citation_files": sorted(software),
+        "version": p["exported_by_version"],
+        "created_at": p["exported_at"],
+        "project_id": p["id"],
+        "plan_id": p["selected_plan_id"],
+        "ranking_filter": p["reference_filter"],
+        "reference_count": len(p["literature"]),
+        "bibliography_count": ordinary_count,
+        "candidate_count": p["candidate_count"],
+        "csl_counts": csl_counts,
+        "search_count": len(p.get("search_history", [])),
+        "result_count": len(p["results"]),
+        "geometry_view_count": len(p.get("geometry_views", [])),
+        "conformer_batch_count": len(p.get("conformer_batches", [])),
+        "gaussian_batch_count": len(p.get("gaussian_batches", [])),
+        "torsion_batch_count": len(p.get("torsion_batches", [])),
+        "torsion_point_count": int("torsion_origin" in p),
+        "torsion_change_count": sum("torsion_change" in r for r in p["results"]),
+        "pyscf_line_count": line_count,
+        "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
+        "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
+        **({"frame_origin_sha256": p["frame_origin"]["origin_sha256"]} if "frame_origin" in p else {}),
+        **(
+            {
+                "sdf_frame_count": p["sdf_group"]["frame_count"],
+                "sdf_group_sha256": p["sdf_group"]["group_sha256"],
+            }
+            if "sdf_group" in p
+            else {}
+        ),
+        "trajectory_measurement_count": sum(len(r.get("measurements", [])) for r in p["results"]),
+        "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
+        "xtb_media_count": len(p.get("media_runs", [])),
+        **({"esp_count": len(p.get("esp_runs", []))} if p.get("esp_runs") else {}),
+        **({"frontier_count": len(p.get("frontier_runs", []))} if p.get("frontier_runs") else {}),
+        "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
+        "xtb_trajectory_batch_count": sum(
+            r["source"] == "xtb-batch" and r.get("batch_source") == "trajectory" for r in p["results"]
+        ),
+        "xtb_distance_count": sum(
+            r["source"] == "xtb-batch" and r.get("batch_source") == "distance" for r in p["results"]
+        ),
+        "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
+        "xtb_tight_count": sum(
+            r["source"] == "xtb-relax" and r.get("precision") == "tight" for r in p["results"]
+        ),
+        "xtb_refinement_count": sum(
+            r["source"] == "xtb-relax" and r.get("start_source") == "relaxed" for r in p["results"]
+        ),
+        "xtb_frequencies_count": sum(r["source"] == frequencies.ENGINE for r in p["results"]),
+        "xtb_frame_count": sum(r["frame_count"] for r in p["results"] if r["source"] == "xtb-batch"),
+        "comparison_count": sum(bool(r.get("comparison")) for r in p["results"]),
+        "files": sorted(paths),
+    }
+
+
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
@@ -1505,77 +1579,14 @@ def make_archive(store, p):
                 z.write(path, f["path"])
                 checks[f["path"]] = f["sha256"]
             files["manifest.json"] = encode(
-                {
-                    "software": "MolWeave",
-                    "attribution": ATTRIBUTION,
-                    "software_citation_files": sorted(software),
-                    "version": __version__,
-                    "created_at": time,
-                    "project_id": p["id"],
-                    "plan_id": plan["id"],
-                    "ranking_filter": p["reference_filter"],
-                    "reference_count": len(refs),
-                    "bibliography_count": len(reading),
-                    "candidate_count": data["candidate_count"],
-                    "csl_counts": csl_counts,
-                    "search_count": len(p.get("search_history", [])),
-                    "result_count": len(p["results"]),
-                    "geometry_view_count": len(p.get("geometry_views", [])),
-                    "conformer_batch_count": len(conformers),
-                    "gaussian_batch_count": len(gaussian_reviews),
-                    "torsion_batch_count": len(torsions),
-                    "torsion_point_count": int("torsion_origin" in p),
-                    "torsion_change_count": sum("torsion_change" in r for r in p["results"]),
-                    "pyscf_line_count": len(lines),
-                    "pyscf_difference_count": sum("density_difference" in r for r in p["results"]),
-                    "trajectory_count": sum(r["source"] == "trajectory" for r in p["results"]),
-                    **(
-                        {"frame_origin_sha256": p["frame_origin"]["origin_sha256"]}
-                        if "frame_origin" in p
-                        else {}
-                    ),
-                    **(
-                        {
-                            "sdf_frame_count": p["sdf_group"]["frame_count"],
-                            "sdf_group_sha256": p["sdf_group"]["group_sha256"],
-                        }
-                        if "sdf_group" in p
-                        else {}
-                    ),
-                    "trajectory_measurement_count": sum(
-                        len(r.get("measurements", [])) for r in p["results"]
-                    ),
-                    "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
-                    "xtb_media_count": len(media),
-                    **({"esp_count": len(surfaces)} if surfaces else {}),
-                    **({"frontier_count": len(frontiers)} if frontiers else {}),
-                    "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
-                    "xtb_trajectory_batch_count": sum(
-                        r["source"] == "xtb-batch" and r.get("batch_source") == "trajectory"
-                        for r in p["results"]
-                    ),
-                    "xtb_distance_count": sum(
-                        r["source"] == "xtb-batch" and r.get("batch_source") == "distance"
-                        for r in p["results"]
-                    ),
-                    "xtb_relax_count": sum(r["source"] == "xtb-relax" for r in p["results"]),
-                    "xtb_tight_count": sum(
-                        r["source"] == "xtb-relax" and r.get("precision") == "tight"
-                        for r in p["results"]
-                    ),
-                    "xtb_refinement_count": sum(
-                        r["source"] == "xtb-relax" and r.get("start_source") == "relaxed"
-                        for r in p["results"]
-                    ),
-                    "xtb_frequencies_count": sum(
-                        r["source"] == frequencies.ENGINE for r in p["results"]
-                    ),
-                    "xtb_frame_count": sum(
-                        r["frame_count"] for r in p["results"] if r["source"] == "xtb-batch"
-                    ),
-                    "comparison_count": sum(bool(r.get("comparison")) for r in p["results"]),
-                    "files": sorted([*checks, *files, "manifest.json", "SHA256SUMS"]),
-                }
+                manifest(
+                    data,
+                    software,
+                    len(reading),
+                    csl_counts,
+                    len(lines),
+                    [*checks, *files, "manifest.json", "SHA256SUMS"],
+                )
             )
             for name, content in files.items():
                 z.writestr(name, content)

@@ -309,7 +309,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <small>EndNote 可导入 RIS 或 ENW。Zotero 可导入 CSL-JSON，Pandoc 可用它作参考书目。请按文件名区分 references（严格）、bibliography（普通）与 candidates（待核实）。</small>
           <small>CSL-JSON 仅交换书目信息。普通书目与待核实候选不代表严格证据，候选建议另放临时库。</small>
         </details>
-        <h3>项目 ZIP</h3>
+        <div class="row between wrap report-tools"><h3>项目 ZIP</h3>${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="另选一份完整报告核对，不改变当前选择"')}</div>
         <p>报告、结构、方案、图片、可用输入及记录。${p.results.some(r=>r.comparison)?'外部对照单独列示，不计入所选方案。':p.results.length?'包含已有计算或导入结果。':'当前没有计算结果。'}${p.geometry_views?.length?` 另含 ${p.geometry_views.length} 次构型出图及其坐标、脚本和来源记录。`:''}</p>
         ${p.curated?.some(r=>s.library.ids.has(r.id)&&r.curation?.basis)?
           '<small>已选书目含人工记录。ZIP 与报告将保留核对依据和对照字段，请核查内容后再分享。</small>':''}

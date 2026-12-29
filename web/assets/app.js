@@ -1,3 +1,4 @@
+import { reportChecker } from './report-check.js'
 import { studyGuide } from './study-routes.js'
 import { finderButton, toolFinder } from './finder.js'
 import { forceController } from './force-view.js'
@@ -162,6 +163,7 @@ const finderUI=toolFinder({state,root,modal,steps,views,toast,
   isBusy:()=>Boolean(locked||state.job||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||
     gridUI.running||conformerUI.running||torsionUI.running),
   go:step=>{state.step=step;render()}})
+const reportCheckUI=reportChecker({state,dialog,downloadPath})
 const studyUI=studyGuide({state,root,modal,dialog,closeModal,steps,finder:finderUI,downloadPath})
 
 async function api(url,body,file=false,signal) {
@@ -237,7 +239,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||reportCheckUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -245,6 +247,7 @@ function closeModal() {
   periodicUI.destroy()
   energyUI.destroy()
   frameUI.destroy()
+  reportCheckUI.destroy()
   studyUI.destroy()
   g09InputUI.destroy()
   molfileUI.destroy()
@@ -813,6 +816,7 @@ async function act(button) {
   if(action==='sourceRestore') return discoveryUI.restoreOne(button)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
+    case 'reportCheck': return reportCheckUI.open(button)
     case 'studyRoutes':case 'studyGuide': return studyUI.open(button)
     case 'findTools': return finderUI.open(button)
     case 'retry': return init()

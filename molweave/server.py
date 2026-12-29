@@ -65,6 +65,7 @@ from . import (
     records,
     reference_trace,
     relaxation,
+    report_check,
     research_doc,
     sdf_origin,
     search_returns,
@@ -199,7 +200,10 @@ def guard(req, token):
         ):
             return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
-        if grid_upload:
+        if req.url.path == report_check.ROUTE:
+            if problem := report_check.headers(req, error):
+                return problem
+        elif grid_upload:
             if headers.getlist("content-type") != ["application/zip"]:
                 return error(415, "请选择 MolWeave 导出的原始 CP2K 实验结果 ZIP。")
         elif headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
@@ -209,6 +213,10 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
+        if req.url.path == report_check.ROUTE:
+            if int(length) > report_check.MAX_UPLOAD:
+                return error(413, "请选择不超过 256 MiB 的原始完整报告 ZIP。")
+            return None
         if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
                 req.scope["query_string"]
@@ -524,6 +532,7 @@ def create_app(home=None):
 
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
+    report_check.register(app, error)
     molfile_import.register(app, error, store)
 
     @app.get("/api/terms")
