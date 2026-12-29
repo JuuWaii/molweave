@@ -609,6 +609,24 @@ def check_xrd(client):
         assert len(z.read("reflections.csv").splitlines()) == 485
 
 
+def check_method_reader(client):
+    """This service never needs the excerpt, even for a citation-bound note."""
+    ex = next(e for e in client.state["examples"] if e["name"] == "水二聚体")
+    request = client.request
+    p = request("/api/projects", {k: v for k, v in ex.items() if k != "description"})
+    url = "/api/projects/" + p["id"]
+    selected = request(url + "/select", {"plan_id": "pbe0-svp"})
+    route = url + "/method-reader/context"
+    payload = {"plan_id": "pbe0-svp", "updated_at": selected["updated_at"], "reference_id": None}
+    view = request(route, payload)
+    assert view["method"] == "PBE0" and view["basis"] == "def2-SVP"
+    assert {"kind": "step", "label": "反平衡校正"} in view["targets"]
+    other = request(route, dict(payload, reference_id=selected["literature"][0]["id"]))
+    assert view["binding"] != other["binding"]
+    request(route, dict(payload, text="synthetic-canary"), expected=422)
+    assert request(url) == selected
+
+
 def check_esp(client):
     """No PySCF required on native runners. A preview is never an ESP result."""
     import io

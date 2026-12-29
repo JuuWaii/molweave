@@ -751,6 +751,14 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             project_guards.check_xrd(second)
+        if series >= (0, 60):
+            for asset, name in (
+                ("method-reader.js", "web/assets/method-reader.js"),
+                ("method-clues.mjs", "molweave/literature/method_clues.mjs"),
+            ):
+                script = (root / "MolWeave" / name).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            project_guards.check_method_reader(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

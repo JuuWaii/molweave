@@ -45,6 +45,7 @@ from . import (
     lithium,
     media,
     merged_library,
+    method_reader,
     molfile_import,
     neighbors,
     periodic_neighbors,
@@ -272,6 +273,7 @@ def guard(req, token):
                 *xrd.ACTIONS,
                 *forces.ACTIONS,
                 *reading.ACTIONS,
+                *method_reader.ACTIONS,
                 *conformer_pbe0.ACTIONS,
                 *isotopes.ACTIONS,
                 *media.ACTIONS,
@@ -295,6 +297,7 @@ def guard(req, token):
                     forces,
                     questions,
                     reading,
+                    method_reader,
                     conformer_pbe0,
                     isotopes,
                     media,
@@ -472,6 +475,8 @@ def create_app(home=None):
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
+    route = "/api/projects/{pid}"
+    method_reader.register(app, route, jobs)
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
     molfile_import.register(app, error, store)
@@ -509,7 +514,6 @@ def create_app(home=None):
     def create(request: NewProject):
         return public_project(workflow.create(store, request))
 
-    route = "/api/projects/{pid}"
     geometry.register(app, route, store, jobs, previews)
     frame_energies.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)

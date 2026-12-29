@@ -60,12 +60,13 @@ export function pmcURL(ref) {
      !/^PMC[1-9][0-9]{0,11}$/.test(ref.pmcid)) return ''
   return 'https://pmc.ncbi.nlm.nih.gov/articles/'+ref.pmcid+'/'
 }
-export function citationLinks(ref,trace=false) {
+export function citationLinks(ref,trace=false,bookIndex=-1) {
   const doi=doiURL(ref.doi),pmc=pmcURL(ref)
   const link=(url,title)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="在新标签页打开外部网站">${esc(title)}${icon('external',14)}</a>`
   return `<div class="citation-links">
     ${doi?link(doi,'DOI '+ref.doi):`<span>DOI　${esc(ref.doi||'待核查')}</span>`}
     ${pmc?link(pmc,'PMC 原文'):''}
+    ${Number.isInteger(bookIndex)&&bookIndex>=0?btn('methodReader','读方法段','book','text',`data-book-index="${bookIndex}" aria-haspopup="dialog"`):''}
     ${doi&&trace?btn('citingPaper','谁引用了它','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
     ${doi&&trace?btn('tracePaper','查它引用了谁','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
   </div>`
@@ -118,7 +119,9 @@ function reviewInfo(ref,i) {
   </details>`
 }
 const origin=ref=>ref.sources||[]
-function reference(ref,s,i,bookIndex) {
+export const readerAvailable=p=>Boolean(p?.selected_plan_id)&&!p.selected_plan_id.startsWith('macro-')&&
+  !p.systems?.some(system=>system.role==='macromolecule')
+function reference(ref,s,i,bookIndex,reader) {
   const general=s.view==='library'
   const recent=s.library.recent?.has(ref.id),hasNewSource=s.library.newSources?.has(ref.id)
   const hasStored=doiURL(ref.doi)&&ref.source_records?.length&&!ref.metadata_verified
@@ -149,7 +152,7 @@ function reference(ref,s,i,bookIndex) {
     ${general?`<small>${esc(classifications(ref))}${enabled||ref.metadata_incomplete?'':' · 缺少可导出信息'}</small>`:''}
     ${ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
     ${dateOverlap(ref,sourceName)}
-    ${citationLinks(ref,true)}
+    ${citationLinks(ref,true,reader&&ref.plan_id===s.planId?bookIndex:-1)}
     ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
     ${correct&&editable(ref)?btn('bookCorrect',editLabel,'edit','text correct-link',`data-i="${i}"`):''}
@@ -221,7 +224,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const good=p.literature.filter(r=>matches(r,s)),other=p.literature.filter(r=>!matches(r,s))
   const general=view==='library',tab=view==='verified'
   const {filter}=s.library
-  const books=ordinaryRecords(p)
+  const books=ordinaryRecords(p),reader=readerAvailable(p)
   const pool=referencePool(s,books,good,other)
   const sources=[...new Set(pool.flatMap(origin))]
   const items=s.source?pool.filter(r=>origin(r).includes(s.source)):pool
@@ -246,6 +249,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         </div>
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
           <div class="row wrap book-add">
+            ${reader?btn('methodReader','读方法段','book','outline','aria-haspopup="dialog"'):''}
             ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
             ${btn('mergeOpen','跨项目合并书目','layers','outline','aria-haspopup="dialog"')}
             ${btn('citingOpen','谁引用了它','search','text','aria-haspopup="dialog"')}
@@ -278,7 +282,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <option value="">全部来源</option>${sources.map(id=>option(id,sourceName(id),s.source)).join('')}</select></label>`:''}
         `}
         ${pageLinks}
-        ${slice.map(r=>reference(r,s,p.literature.indexOf(r),books.indexOf(r))).join('')||`<div class="no-results">${icon('book',36)}
+        ${slice.map(r=>reference(r,s,p.literature.indexOf(r),books.indexOf(r),reader)).join('')||`<div class="no-results">${icon('book',36)}
           <h3>${general?'暂无匹配书目':tab?'当前筛选下暂无已核实文献':'暂无其他候选题录'}</h3>
           <p>${general?'可调整筛选、导入题录或在线检索。':tab?'检查分区表、题录时间与收录证据，或查看待核查候选。':'可按需授权一次在线检索。'}</p>
           ${tab&&other.length?btn('pending','查看候选','eye','outline'):''}</div>`}

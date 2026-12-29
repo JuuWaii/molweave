@@ -243,9 +243,21 @@ def test_real_launchers():
 
 
 def test_current_frontend_is_local():
-    paths = [ROOT / "web/index.html", *(ROOT / "web/assets").rglob("*")]
+    paths = [ROOT / "web/index.html", ROOT / bundle.METHOD_READER, *(ROOT / "web/assets").rglob("*")]
     app = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths if p.is_file()}
     bundle.check_frontend(app)
+
+
+def test_method_reader_has_one_local_mount_and_no_module_dependencies():
+    assert bundle.selected(bundle.METHOD_READER)
+    assert not bundle.selected("molweave/literature/other.mjs")
+    assert bundle.developer_file("tests/literature/method_clues.test.mjs")
+    app = {"web/assets/method-reader.js": b"import('/assets/method-clues.mjs')"}
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+    app[bundle.METHOD_READER] = b"import('/assets/method-reader.js')"
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
 
 
 def test_reject_unexpected_files_even_with_matching_manifest(app, tmp_path):
@@ -362,6 +374,9 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/xrd.js",
         "web/assets/xrd-view.js",
         "web/assets/xrd-plot.js",
+        "molweave/method_reader.py",
+        "molweave/literature/method_clues.mjs",
+        "web/assets/method-reader.js",
         "molweave/frontier_export.py",
         "molweave/frontier_records.py",
         "web/assets/esp.js",

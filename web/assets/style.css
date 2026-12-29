@@ -3804,3 +3804,53 @@ dialog.xr-results {width:min(1050px,95vw)}
   #xr-list>.row .row {gap:1px}
   #xr-page {padding:0 7px}
 }
+
+/* Ephemeral methods reader. Positions and citations use plain text, never link markup. */
+dialog.method-modal {width:min(1020px,95vw)}
+.citation-links [data-act=methodReader] {min-height:28px}
+#method-reader {display:grid;grid-template-columns:minmax(300px,0.9fr) minmax(0,1.1fr);gap:24px;align-items:start}
+#method-reader [hidden],#method-reader :is(#mr-source,#mr-status):empty {display:none}
+#method-reader :is(small,p) {line-height:1.6}
+#method-reader :is(.text,.outline,.primary) {min-height:34px;max-width:100%;overflow-wrap:anywhere}
+#method-reader summary {font-size:13px;color:var(--active)}
+#method-reader details p {font-size:13px}
+.mr-input,#mr-tools {display:grid;gap:9px}
+.mr-input .row {gap:5px 12px}
+.mr-input .outline,.mr-input .primary {font-size:13px;padding:9px 13px}
+.mr-plan {background:var(--aqua);padding:10px 13px;border-radius:9px;color:var(--ink);line-height:1.65}
+.mr-plan b {font-size:13px;color:var(--active);margin-right:8px}
+#mr-ref {text-overflow:ellipsis;max-width:100%;overflow:hidden}
+#mr-text {font-size:15px;line-height:1.65;tab-size:4;overflow-wrap:anywhere;min-height:126px}
+#mr-text::selection {color:var(--paper);background:var(--active)}
+#mr-source {max-height:6.5em;overflow:auto;overflow-wrap:anywhere}
+#mr-tools {border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+#mr-status {font-size:13px;color:var(--active)}
+#mr-guide {padding:clamp(16px,3vw,32px);background:var(--bg);border-radius:12px;line-height:1.85;align-self:stretch}
+#mr-guide h3 {margin-bottom:9px}
+#mr-guide details,.mr-scope {border-top:1px solid var(--line);padding-top:12px;margin:14px 0}
+.mr-sample {margin:18px 0 10px;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:14px 16px;line-height:2;font-variant-numeric:tabular-nums}
+.mr-sample span {display:inline-block;min-width:3.5em;color:var(--active);font-weight:600}
+#mr-results h3 {width:fit-content;margin:3px 0 6px}
+#mr-results>.row {margin-top:10px}
+#mr-results .mr-clause {border-radius:10px;border:1px solid var(--line);padding:14px;margin-top:13px}
+#mr-results .mr-clause .row {gap:6px 10px}
+#mr-results .mr-reason,#mr-status.mr-reason,#mr-length.mr-reason {font-size:13px;color:var(--warning);font-weight:550}
+#mr-results .mr-quote {white-space:pre-wrap;tab-size:4;line-height:2.05;background:var(--bg);border-radius:8px;padding:10px 12px;margin:10px 0;unicode-bidi:plaintext}
+.mr-quote button {display:inline;white-space:pre-wrap;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;font-weight:600;color:var(--ink)}
+.mr-quote button[data-relation=same] {color:var(--active);background:var(--aqua)}
+.mr-quote button[data-relation=different] {color:var(--warning)}
+.mr-quote button:hover {text-decoration-style:solid}
+.mr-clause ul {list-style:none;margin:0;padding:0}
+.mr-clause li {display:flex;gap:8px;font-size:13px;line-height:1.6;margin-top:8px;align-items:baseline}
+.mr-clause li b {color:var(--ink);margin-right:8px}
+@media(min-width:851px) and (min-height:860px) {
+  .method-modal .mr-input {position:sticky;top:76px;max-height:calc(92dvh - 96px);overflow:auto;padding:3px}
+}
+@media(max-width:850px) {
+  #method-reader {grid-template-columns:minmax(0,1fr);gap:18px}
+  dialog.method-modal {width:min(630px,96vw)}
+  .method-modal .modal-body {padding:14px}
+  #mr-results .mr-clause {padding:11px}
+  #mr-results .mr-quote {padding:8px 9px}
+  #mr-text {font-size:16px;max-height:33dvh}
+}

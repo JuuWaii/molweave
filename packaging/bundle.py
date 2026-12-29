@@ -37,9 +37,13 @@ LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
 PUBLIC_FILES = ("LICENSE", "NOTICE", "CITATION.cff")
 ROOT_READMES = ("README.md", "README_AI.md")
 CATALOG = "molweave/literature/catalog.json"
+METHOD_READER = "molweave/literature/method_clues.mjs"
 REQUIRED = {
     *ROOT_READMES,
     *PUBLIC_FILES,
+    METHOD_READER,
+    "molweave/method_reader.py",
+    "web/assets/method-reader.js",
     "molweave/assistant/_protocol.py",
     "molweave/assistant/_results.py",
     "molweave/assistant/_transport.py",
@@ -382,7 +386,7 @@ def selected(name):
         return (
             p.suffix == ".py"
             or p.name in {"README.md", "requirements.txt", "requirements-xtb.txt"}
-            or name == CATALOG
+            or name in {CATALOG, METHOD_READER}
             or (name.startswith("molweave/visual/") and p.suffix in {".ttf", ".otf"})
         )
     if name.startswith("web/assets/"):
@@ -448,6 +452,7 @@ def git(*args):
 
 
 DEV_FILES = {
+    "tests/literature/method_clues.test.mjs",
     TORSION_FIXTURES + "butane.json",
     TORSION_FIXTURES + "branched.json",
     TORSION_FIXTURES + "heptane.json",
@@ -606,7 +611,7 @@ def check_frontend(app):
     for name, data in app.items():
         if name == "web/index.html":
             refs = re.findall(r"""(?:src|href)\s*=\s*["']([^"']+)""", data.decode(), re.IGNORECASE)
-        elif name.endswith(".js"):
+        elif name.endswith(".js") or name == METHOD_READER:
             refs = re.findall(
                 r"""(?:^\s*import\s+(?:[^;\n]+?\s+from\s+)?|\bimport\(\s*)["']([^"']+)""",
                 data.decode(),
@@ -620,6 +625,12 @@ def check_frontend(app):
             continue
         for ref in refs:
             if ref.startswith(("data:", "#")) and name.endswith(".css"):
+                continue
+            # Exact same-origin mount served by method_reader.register. The
+            # reader itself must remain self-contained, without any imports.
+            if name == METHOD_READER:
+                raise ValueError("方法段识别模块不得引用其他资源")
+            if ref == "/assets/method-clues.mjs" and METHOD_READER in app:
                 continue
             path = posixpath.normpath(posixpath.join(posixpath.dirname(name[3:]), ref))
             if not path.startswith("/assets/") or "web" + path not in app or ref.startswith("//"):

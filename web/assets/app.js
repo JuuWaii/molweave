@@ -12,6 +12,7 @@ import { researchDoc } from './research-doc.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
 import { readingController } from './reading.js'
+import { methodReader } from './method-reader.js'
 import { citingWorks } from './citing.js'
 import { referenceTrace } from './trace.js'
 import { differenceController, differenceNotice } from './difference.js'
@@ -117,6 +118,10 @@ const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,u
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
 const readingUI=readingController({state,api,endpoint,dialog})
+const methodUI=methodReader({state,api,endpoint,dialog,downloadPath,review:ref=>{
+  const p=state.project,index=p.literature.indexOf(ref)
+  if(index>=0&&!ref.curation&&canReview(ref)) dialog('用户核对原文',reviewForm(ref,selected(p),index))
+}})
 const citingUI=citingWorks({state,api,endpoint,dialog,downloadPath,openDoi:discoveryUI.openCitingDoi})
 const traceUI=referenceTrace({state,api,endpoint,busy,dialog,downloadPath,openDoi:discoveryUI.openTracedDoi})
 const differenceUI=differenceController({state,dialog,api,endpoint,download,downloadPath})
@@ -199,7 +204,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -219,6 +224,7 @@ function closeModal() {
   mergedUI.destroy()
   returnsUI.destroy()
   readingUI.destroy()
+  methodUI.destroy()
   citingUI.destroy()
   traceUI.destroy()
   differenceUI.destroy()
@@ -281,7 +287,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();mergedUI.destroy();returnsUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();mergedUI.destroy();returnsUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -722,6 +728,7 @@ async function act(button) {
   if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
+  if(action==='methodReader') return methodUI.open(button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)
   if(Object.hasOwn(citingUI.actions,action)) return citingUI.actions[action](button)
   if(Object.hasOwn(traceUI.actions,action)) return traceUI.actions[action](button)
@@ -805,6 +812,7 @@ async function act(button) {
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
       <p>文献页「一般文库 → 题名初筛」可在本机用中英文主题词查找题名。需要 AI 建议阅读顺序时，逐条选 2–6 篇未核的公开原题名，复核原文出处和完整发送内容后单独授权。关闭即清除，文库勾选不变。</p>
       <h3>证据与导出</h3>
+      <p>在「文献与导出」或题录旁打开「读方法段」，粘贴有权使用的简短方法段。点分句中的标记可定位原文，核实步骤后再手工填写核对记录。原文只在当前浏览器弹窗内使用。</p>
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>
       ${citationEntry(boot)}
       <p>从左上角机理谱标识打开「引用本软件」，可复制中英文署名并离线下载软件引用。软件引用与论文分开。</p>
