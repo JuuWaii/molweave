@@ -1,0 +1,235 @@
+// UI navigation only. These states exercise branching, never supply calculation results.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {findTools, toolIds, toolRoute} from '../../molweave/task_finder.mjs'
+import {gridEntry} from '../../web/assets/grid.js'
+import {trajectorySystems} from '../../web/assets/trajectory.js'
+import {canRun} from '../../web/assets/pages.js'
+import {stepAvailable} from '../../web/assets/finder.js'
+
+const gas='xtb-gfn2', hf='hf-sto3g', crystal='cp2k-pbe-d3', rd='rdkit-conformers', li='li-pbe0-svp'
+const available={available:true}
+const capabilities={xtb:available,pyscf:available,cp2k:available,rdkit:available,vmd:available}
+const boot={capabilities,assistant:available}
+const without={capabilities:{}}
+const selector=(id,state,options)=>toolRoute(id,state,options).target?.selector
+const action=key=>'[data-act="'+key+'"]'
+const at=(key,i)=>action(key)+'[data-i="'+i+'"]'
+const result=(plan_id,engine,fields={})=>({engine,source:engine,status:'success',plan_id,...fields})
+const freq=fields=>result(gas,'xtb-frequencies',{termination:'completed',electronic_converged:true,...fields})
+
+function state(id=gas,engine='xtb') {
+  const system={id:'s1',format:'xyz',role:'primary',charge:0,multiplicity:1,fragments:[]}
+  const structure={...system,atoms:['O','H','H'].map(element=>({element}))}
+  const project={
+    selected_plan_id:id, plans:[{id,ready:true,engines:[engine],system_ids:['s1']}],
+    systems:[system], structures:[structure], results:[], files:[{scope:'plan'}]
+  }
+  return {step:2,boot,project}
+}
+function bulk() {
+  const s=state(crystal,'cp2k'), p=s.project
+  Object.assign(p.systems[0],{role:'bulk',format:'cif'})
+  Object.assign(p.structures[0],p.systems[0],{atoms:[{element:'Si'}],periodic:true,
+    cell:[[5,0,0],[0,5,0],[0,0,5]],pbc:[true,true,true]})
+  return s
+}
+
+test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
+  const cases={
+    plan:['无结构先提方案','只有研究问题','没有结构文件'],gaussian:['G 09 .LOG','我有 Gaussian 的 log 想看振动','benZene_freq.OUT','高斯拉曼'],
+    'ir-compare':['把透过率对照红外','％Ｔ','吸光度.CSV','FT-IR','tSv'],xyz:['XYZ 多帧测量','多 帧 ＸＹＺ','二面角','RMSD'],
+    sdf:['.SDF 选构型','mol 选构象'],lithium:['锂离子配位','Li⁺配位'],frontier:['HOMO/LUMO',' ｈＯＭＯ　lumo '],
+    difference:['差分密度','电子密度差'],esp:['分子表面静电势','ESP'],isotope:['同位素','氘代'],
+    xrd:['CIF 粉末衍射','XRD','pXrD','2θ'],cp2k:['CP2K 晶格'],kpoints:['cp2k k 点采样'],volume:['体积扫描'],
+    energy:['换单位','比较计算结果','kJ / mol'],search:['文献检索','搜论文'],journal:['中文期刊','按刊名找 ISSN'],
+    checklist:['分区核对','中科院分区核对'],method:['读方法段'],endnote:['EndNote','导出 ris'],
+    word:['WORD','写方案','.docx'],ai:['aI','AI 解读'],history:['切换历史项目','换个项目'],examples:['CO₂','没装引擎'],
+    frame:['SDF 原帧','xyz选帧'],frequency:['xTB 振动'],merge:['多组文献合并'],
+    import:['GB/T 7714','导入题录'],returns:['两次对照','检索历史']
+  }
+  for (const [id,terms] of Object.entries(cases))
+    for (const query of terms) assert.equal(findTools(query)[0]?.id,id,query)
+  assert.deepEqual(findTools('红外').map(t=>t.id),['gaussian','ir-compare','infrared'])
+  assert.ok(findTools('CIF').some(t=>t.id==='structure'))
+  assert.deepEqual(findTools(' \t ').map(t=>t.id),toolIds)
+  for(const item of findTools('')) assert.equal(findTools(item.title)[0]?.id,item.id,item.title)
+})
+
+test('no raw query, private fields, injected attributes or short-token substrings',()=>{
+  for(const q of [null,34,{},'. /+','AI'.repeat(61),'catalog','mail','first','XRDxx','wording','nanotxt42'])
+    assert.deepEqual(findTools(q),[],String(q))
+  const s=state(), canary='PrivateOnly39642'
+  Object.assign(s.project,{name:canary,direction:canary,results:[result(gas,canary)]})
+  s.project.structures[0].name=canary
+  s.project.systems[0].text=canary
+  s.boot={...boot,token:canary}
+  const before=structuredClone(s)
+  const list=findTools('Gaussian .log <img src="'+canary+'">',s)
+  assert.ok(list.length)
+  assert.ok(!JSON.stringify([...list,...findTools('',s)]).includes(canary))
+  assert.deepEqual(findTools(canary,s),[])
+  assert.deepEqual(s,before)
+  assert.equal(toolRoute(canary,s),null)
+})
+
+test('no project, dirty draft, unselected plan, inactive plan and changed controls narrow the same route',()=>{
+  const s=state(hf,'pyscf')
+  assert.equal(selector('frontier',s),action('frontierOpen'))
+  assert.equal(selector('frontier',{...s,dirty:true}),'#generate')
+  assert.equal(selector('frontier',s,{available:step=>step<2}),action('compare'))
+  assert.equal(selector('frontier',s,{available:()=>false}),undefined)
+  s.project.selected_plan_id=null
+  assert.equal(selector('frontier',s),at('focus',0))
+  assert.equal(selector('journal',s),action('selectPlan'))
+  s.project.plans[0].ready=false
+  assert.equal(selector('frontier',s),'#direction')
+  s.project.selected_plan_id=hf
+  assert.equal(selector('journal',s),action('lookup'))
+  assert.equal(selector('word',s),action('researchOpen'))
+  assert.equal(toolRoute('ai',{...s,boot:without}).status,'prepare')
+  for(const job of ['queued','running']) assert.ok(findTools('',{...s,job:{status:job}}).every(x=>!x.target))
+})
+
+test('direct engine controls follow the workbench; missing engines preserve previews and saved fields',()=>{
+  for(const [id,engine,key] of [[gas,'xtb','xtb'],[hf,'pyscf','quantum'],[rd,'rdkit','conformers'],[crystal,'cp2k','cp2k']]) {
+    const s=id===crystal?bulk():state(id,engine)
+    for(const b of [boot,without]) {
+      const {status,target}=toolRoute(key,{...s,boot:b})
+      assert.equal(status==='ready',canRun(s.project,b.capabilities,engine))
+      assert.equal(target.selector,b===boot?action('run')+'[data-engine="'+engine+'"]':action('files'))
+    }
+  }
+  const s=state(hf,'pyscf')
+  s.boot=without
+  for(const key of ['esp','frontier']) {
+    assert.match(toolRoute(key,s).hint,/未配置/)
+    assert.equal(selector(key,s),action(key+'Open'))
+    s.project[key+'_runs']=[result(li,'pyscf'),result(hf,'pyscf'),result(hf,'pyscf',{status:'failed'})]
+    assert.equal(selector(key,s),at(key+'View',1))
+    delete s.project[key+'_runs']
+  }
+  s.project.systems[0].multiplicity=3
+  assert.equal(toolRoute('esp',s).status,'prepare')
+  s.project.systems[0].multiplicity=1
+  s.project.structures[0].atoms[0].element='Fe'
+  assert.equal(toolRoute('frontier',s).status,'prepare')
+})
+
+test('project alternatives precede lithium forks, dedicated inputs and engines stay separate',()=>{
+  const s=state(),p=s.project,opts={available:()=>true}
+  p.plans.push({id:li,ready:true,engines:['pyscf']})
+  assert.equal(selector('lithium',s,opts),at('focus',1))
+  p.selected_plan_id=li
+  assert.equal(selector('quantum',s,opts),action('liPreview'))
+  p.plans.pop()
+  p.selected_plan_id=gas
+  assert.equal(selector('lithium',s,opts),action('liFork'))
+  assert.equal(selector('li-cp',s,opts),action('liCpFork'))
+  const pair=state('xtb-alpb','xtb-alpb')
+  assert.equal(selector('inputs',pair),action('pairPreview'))
+  assert.match(toolRoute('solvent',pair).hint,/未配置/)
+  pair.boot={capabilities:{'xtb-alpb':available}}
+  assert.match(toolRoute('solvent',pair).hint,/气相只算一次/)
+  assert.notEqual(toolRoute('xyz',pair).status,'ready')
+})
+
+test('same-run IR, modes and isotope selection, older frequencies, gas restrictions and late result rejection',()=>{
+  const s=state()
+  const r=result(gas,'xtb-relax',{atom_count:3,geometry_converged:true,electronic_converged:true,termination:'converged'})
+  s.project.results=[r,freq({infrared:true}),freq({}),freq({plan_id:rd,infrared:true}),
+    freq({comparison:true,infrared:true}),freq({status:'failed',infrared:true}),freq({source:'import',infrared:true})]
+  assert.equal(selector('infrared',s),at('infraredOpen',1))
+  assert.equal(selector('ir-compare',{...s,boot:without}),at('infraredOpen',1))
+  assert.equal(selector('frequency',s),'select[data-mode-list="2"]')
+  assert.equal(selector('isotope',s),at('isotopeOpen',2))
+  assert.equal(selector('isotope',s,{available:(_,sel)=>!sel.includes('data-i="2"')}),at('isotopeOpen',1))
+  assert.equal(selector('geometry',s),at('geometryOpen',0))
+  s.project.results[1].infrared=false
+  assert.equal(selector('ir-compare',s),action('g09ModesOpen'))
+  assert.equal(selector('infrared',s),at('frequencyPreview',0))
+  assert.equal(toolRoute('infrared',s).status,'prepare')
+  s.project.results=[r]
+  assert.equal(selector('frequency',s),at('frequencyPreview',0))
+  r.geometry_converged=false
+  assert.equal(selector('frequency',s),action('relaxOpen'))
+  assert.equal(toolRoute('geometry',s).status,'prepare')
+  s.project.structures[0].atoms=Array(33).fill({element:'C'})
+  assert.equal(selector('frequency',s),'#direction')
+})
+
+test('original trajectory and SDF group, no conversion service and no borrowed result',()=>{
+  const s=state(), p=s.project
+  assert.equal(trajectorySystems(p).length,1)
+  assert.equal(selector('xyz',s),at('fileTab',2))
+  assert.match(toolRoute('energy',s).hint,/同源原帧/)
+  p.results=[result(gas,'trajectory'),result(gas,'trajectory',{association:true})]
+  for(const [key,name] of Object.entries({batch:'trajectoryBatch',energy:'energyOpen',frame:'frameOpen',neighbors:'neighborOpen'}))
+    assert.equal(selector(key,s),at(name,0))
+  p.results=[]
+  p.sdf_group={}
+  assert.equal(selector('energy',s),action('energyOpen')+'[data-source="sdf"]')
+  assert.equal(selector('xyz',s),action('sdfTrajectory'))
+  p.selected_plan_id=null
+  assert.equal(selector('frame',s),action('frameOpen')+'[data-source="sdf"]')
+  assert.equal(toolRoute('xyz',s).status,'prepare')
+  const c=bulk()
+  assert.equal(trajectorySystems(c.project).length,0)
+  assert.equal(selector('xyz',c),action('structureFile'))
+})
+
+test('bulk and vacuum-layer cases differ; grid selectors match actual CP2K buttons',()=>{
+  const s=bulk(),p=s.project
+  assert.equal(selector('periodic',s),action('periodicOpen'))
+  assert.equal(selector('xrd',s),action('xrdOpen'))
+  for(const [key,mode] of [['grid',false],['volume','volume'],['kpoints',true]]) {
+    const t=toolRoute(key,{...s,boot:without})
+    assert.match(t.hint,/未配置 CP2K/)
+    assert.ok(gridEntry(p,mode).includes(t.target.selector.slice(1,-1)))
+  }
+  p.systems[0].role=p.structures[0].role='surface'
+  assert.equal(toolRoute('xrd',s).status,'prepare')
+  assert.equal(toolRoute('periodic',s).status,'ready')
+  p.structures[0].pbc[2]=false
+  assert.equal(toolRoute('periodic',s).status,'prepare')
+})
+
+test('reading, evidence, unsaved export, ordinary selections and returns have separate requirements',()=>{
+  const s=state(),p=s.project
+  assert.equal(selector('reading',s),action('importRefs'))
+  assert.equal(selector('endnote',s),action('importRefs'))
+  assert.equal(selector('returns',s),action('lookup'))
+  p.literature=[{}]
+  p.search_history=[{kind:'online',plan_id:rd,return_id:'a'.repeat(32)}]
+  assert.equal(selector('returns',s),action('lookup'))
+  p.search_history[0].plan_id=gas
+  assert.equal(selector('returns',s),action('returnsOpen'))
+  assert.equal(selector('reading',s),action('library'))
+  s.search={view:'library'}
+  assert.equal(selector('reading',s),action('readingOpen'))
+  assert.equal(selector('endnote',s),action('library'))
+  p.selected_bibliography_ids=['one']
+  assert.equal(selector('endnote',s),'.writing-guide summary')
+  const blocked=toolRoute('report',s,{available:(_,sel)=>sel!==action('export')})
+  assert.equal(blocked.status,'prepare')
+  assert.equal(blocked.target.selector,'.package h2')
+})
+
+test('every task has a reachable direct destination, and never jumps beyond the available steps',()=>{
+  const water=state(hf,'pyscf'),r=state(rd,'rdkit'),s=state(),lib=state(),seen=new Set()
+  water.project.systems[0].fragments=[[1,2,3],[4,5,6]]
+  water.project.structures[0].atoms.push(...water.project.structures[0].atoms)
+  water.project.results=[result(hf,'pyscf',{density_difference:true})]
+  r.project.results=[result(rd,'rdkit')]
+  s.project.results=[result(gas,'trajectory'),freq({infrared:true}),result(gas,'xtb',{medium:'gas',converged:true})]
+  lib.search={view:'library'}
+  Object.assign(lib.project,{literature:[{}],selected_bibliography_ids:['x'],
+    search_history:[{kind:'online',plan_id:gas,return_id:'b'.repeat(32)}]})
+  for (const scene of [{step:0},state(),bulk(),water,lib,r,s,state('xtb-alpb'),state(li,'pyscf'),state('li-cp-pbe0-svp','pyscf')]) {
+    for (const t of findTools('',scene)) {
+      assert.ok(stepAvailable(scene,t.target.step),t.id)
+      if(t.status==='ready') seen.add(t.id)
+    }
+  }
+  assert.deepEqual(toolIds.filter(k=>!seen.has(k)),[])
+})

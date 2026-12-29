@@ -1,3 +1,4 @@
+import { finderButton, toolFinder } from './finder.js'
 import { forceController } from './force-view.js'
 import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
@@ -138,6 +139,11 @@ const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downlo
   hasChanges:()=>hasChanges(true),openSearch:discoveryUI.openSearch})
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
+const finderUI=toolFinder({state,root,modal,steps,views,toast,
+  isBusy:()=>Boolean(locked||state.job||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||
+    gridUI.running||conformerUI.running||torsionUI.running),
+  go:step=>{state.step=step;render()}})
+
 async function api(url,body,file=false,signal) {
   let response
   try {
@@ -185,6 +191,7 @@ function toast(message,error=false,persist=false) {
 function report(e) { toast(e.message||'本次操作未完成。',true) }
 async function busy(message,fn) {
   if(locked) return
+  finderUI.reset()
   locked=true
   root.inert=true
   root.setAttribute('aria-busy','true')
@@ -208,6 +215,7 @@ async function busy(message,fn) {
   }
 }
 function closeModal() {
+  finderUI.reset()
   const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
@@ -303,7 +311,7 @@ function header() {
       <img src="/assets/mark.svg" width="38" height="38" alt=""><b>机理谱</b><span>MolWeave</span></button>
     <nav aria-label="工作流程">${steps.map((name,i)=>`<button type="button" data-act="go" data-i="${i}" class="step ${step===i?'current':i<step?'past':''}" ${i>max?'disabled':''} ${step===i?'aria-current="step"':''} aria-label="第 ${i+1} 步 ${name}">
       <i>${i+1}</i><span>${name}</span></button>`).join('')}</nav>
-    <div class="mast-actions row">${btn('new','新建','plus','outline')}${tool('history','历史项目','history')}${tool('help','使用说明','help')}</div>
+    <div class="mast-actions row">${finderButton()}${btn('new','新建','plus','outline','aria-label="新建"')}${tool('history','历史项目','history')}${tool('help','使用说明','help')}</div>
   </header>`
 }
 function render(keep=false) {
@@ -764,6 +772,7 @@ async function act(button) {
   if(action==='sourceRestore') return discoveryUI.restoreOne(button)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
+    case 'findTools': return finderUI.open(button)
     case 'retry': return init()
     case 'go': state.step=index;render();return
     case 'pairEdit':
@@ -800,6 +809,7 @@ async function act(button) {
     case 'help': dialog('使用说明与授权',`<div class="stack help">
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
       <h3>从结构或文字开始</h3>
+      <p>点顶栏「找工具」，或在编辑框外按 Ctrl / ⌘ K。用文件后缀、方法名或研究问题查找，按 ↑ ↓ 选择、回车定位、Esc 退出。查找不执行操作。</p>
       <p>用示例库快速体验，或新建空白项目。从管理体系批量导入，按体系选择格式、角色、电荷和自旋。未知项可留空。大分子仅限常规非操作性物化分析。</p>
       <p>三维 MOL 或多记录 SDF 可用「MOL / SDF」在本机逐条查看。选一条下载原序 XYZ 和来源 JSON，或加入独立的 XYZ 草稿后手动核对电荷与自旋。同一体系的 SDF 可按选取顺序核对构型组，用首帧另建项目，选定方案后再用整组测量。</p>
       <p>XYZ 预览按距离示意连线，水二聚体虚线标注输入坐标的原子间距。其他格式将在生成方案时解析。初猜构型和测距不能证明结合或稳定性。</p>

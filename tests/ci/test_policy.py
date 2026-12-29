@@ -22,7 +22,7 @@ def test_python_suite_budget_only():
     assert re.findall(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW) == ["60", "20", "40", "15"]
     assert "run: python -B -m pytest -q\n" in WORKFLOW
     assert (
-        "node --test web/tests/*.test.mjs tests/literature/method_clues.test.mjs tests/compute/ir_compare.test.mjs\n"
+        "node --test web/tests/*.test.mjs tests/literature/method_clues.test.mjs tests/compute/ir_compare.test.mjs tests/core/task_finder.test.mjs\n"
         in WORKFLOW
     )
 

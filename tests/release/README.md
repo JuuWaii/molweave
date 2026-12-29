@@ -103,6 +103,11 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.64.0 的任务导航
+
+- `node --test tests/core/task_finder.test.mjs web/tests/finder.test.mjs` 检查中英文匹配、状态分流、目标控件、组合输入保护及无副作用约束。`tests/core/test_task_finder.py` 核对同源模块和隐私边界。
+- `MW_WEB_TOOL_FINDER=1 node web/tests/workflows.cjs chromium` 使用临时项目，核对桌面与窄屏、键盘、草稿保留、文件、题录、晶胞与模块失效恢复。无 xTB 也能走通。若设置 `MW_WEB_XTB_PYTHON` 为受信的 tblite 0.8.0 环境解释器，以二氧化碳实算验证松弛、频率、同位素与红外入口。CI 在已有安装测试里运行该场景，并检查原生包返回的两个导航模块与包中原件逐字节一致。
+
 ## 0.63.0 的红外曲线对照
 
 - `node --test tests/compute/ir_compare.test.mjs` 检查独立数值模块、两种来源的手选边界、5 万行及 ZIP 文件。`tests/core/test_infrared.py` 和 `tests/core/test_g09_vibrations.py` 覆盖计算原件的再次核对和失败路径。

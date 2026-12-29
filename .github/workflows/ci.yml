@@ -70,7 +70,7 @@ jobs:
           package-manager-cache: false
       - name: Web components
         if: matrix.python == '3.11'
-        run: node --test web/tests/*.test.mjs tests/literature/method_clues.test.mjs tests/compute/ir_compare.test.mjs
+        run: node --test web/tests/*.test.mjs tests/literature/method_clues.test.mjs tests/compute/ir_compare.test.mjs tests/core/task_finder.test.mjs
 
   native:
     needs: test

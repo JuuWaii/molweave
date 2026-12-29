@@ -39,11 +39,19 @@ ROOT_READMES = ("README.md", "README_AI.md")
 CATALOG = "molweave/literature/catalog.json"
 METHOD_READER = "molweave/literature/method_clues.mjs"
 IR_COMPARE = "molweave/compute/ir_compare.mjs"
-LOCAL_MODULES = {"/assets/method-clues.mjs": METHOD_READER, "/assets/ir-compare.mjs": IR_COMPARE}
+TASK_FINDER = "molweave/task_finder.mjs"
+FINDER_IMAGE = "docs/finder.png"
+LOCAL_MODULES = {
+    "/assets/method-clues.mjs": METHOD_READER,
+    "/assets/ir-compare.mjs": IR_COMPARE,
+    "/assets/task-finder.mjs": TASK_FINDER,
+}
 REQUIRED = {
     *ROOT_READMES,
     *PUBLIC_FILES,
     *LOCAL_MODULES.values(),
+    FINDER_IMAGE,
+    "web/assets/finder.js",
     "molweave/method_reader.py",
     "web/assets/method-reader.js",
     "molweave/assistant/_protocol.py",
@@ -409,6 +417,7 @@ def selected(name):
         return p.suffix in {".js", ".css", ".png", ".svg", ".webp", ".woff2", ".txt", ".md"}
     return name in {
         *ROOT_READMES,
+        FINDER_IMAGE,
         *PUBLIC_FILES,
         "LICENSE.md",
         "LICENSE.txt",
@@ -468,6 +477,7 @@ def git(*args):
 
 
 DEV_FILES = {
+    "tests/core/task_finder.test.mjs",
     "tests/literature/method_clues.test.mjs",
     "tests/compute/ir_compare.test.mjs",
     TORSION_FIXTURES + "butane.json",
@@ -557,6 +567,7 @@ def snapshot(preview=False, *, development=None):
                 "--",
                 "molweave",
                 "web",
+                FINDER_IMAGE,
                 *(["packaging", "tests", *sorted(DEV_FILES)] if development is not None else []),
                 "requirements.txt",
                 *PUBLIC_FILES,

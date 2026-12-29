@@ -247,6 +247,7 @@ def test_current_frontend_is_local():
         ROOT / "web/index.html",
         ROOT / bundle.METHOD_READER,
         ROOT / bundle.IR_COMPARE,
+        ROOT / bundle.TASK_FINDER,
         *(ROOT / "web/assets").rglob("*"),
     ]
     app = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths if p.is_file()}
@@ -261,6 +262,22 @@ def test_method_reader_has_one_local_mount_and_no_module_dependencies():
     with pytest.raises(ValueError):
         bundle.check_frontend(app)
     app[bundle.METHOD_READER] = b"import('/assets/method-reader.js')"
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+
+
+def test_task_finder_uses_a_local_only_module_and_scoped_guide_asset():
+    assert bundle.selected(bundle.TASK_FINDER)
+    assert not bundle.selected("molweave/other.mjs")
+    assert bundle.selected(bundle.FINDER_IMAGE)
+    assert not bundle.selected("docs/private.png")
+    assert bundle.developer_file("tests/core/task_finder.test.mjs")
+    app = {"web/assets/finder.js": b"import('/assets/task-finder.mjs')"}
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+    app[bundle.TASK_FINDER] = (ROOT / bundle.TASK_FINDER).read_bytes()
+    bundle.check_frontend(app)
+    app[bundle.TASK_FINDER] += b"\nimport('/assets/finder.js')"
     with pytest.raises(ValueError):
         bundle.check_frontend(app)
 
@@ -837,6 +854,8 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/infrared_export.py",
         "molweave/compute/_infrared.py",
         "molweave/compute/ir_compare.mjs",
+        "molweave/task_finder.mjs",
+        "docs/finder.png",
         "molweave/g09_vibrations.py",
         "molweave/g09_vibration_export.py",
         "molweave/compute/_g09_vibrations.py",
@@ -888,6 +907,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/infrared-view.js",
         "web/assets/ir-compare.js",
         "web/assets/ir-compare-view.js",
+        "web/assets/finder.js",
         "web/assets/g09-vibrations.js",
         "web/assets/g09-modes-view.js",
         "web/assets/isotope-view.js",

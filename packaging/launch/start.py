@@ -794,6 +794,7 @@ def check():
     check_xrd()
     from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
+    from molweave.server import TASK_FINDER
 
     reader = MODULE.read_bytes()
     if not all(token in reader for token in (b"export function analyze(", b"export function note(")):
@@ -804,6 +805,11 @@ def check():
         for token in (b"export async function parseCurve(", b"export async function report(")
     ):
         raise RuntimeError("缺少红外曲线对照模块。请核对完整安装包。")
+    finder = TASK_FINDER.read_bytes()
+    if not all(
+        token in finder for token in (b"export function findTools(", b"export function toolRoute(")
+    ):
+        raise RuntimeError("缺少本机工具导航模块。请核对完整安装包。")
     check_research_doc()
     check_ranking_impact()
     check_grid()

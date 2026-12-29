@@ -4151,3 +4151,102 @@ dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll
   #ic-panel .outline,#ic-panel .primary {padding-inline:9px}
   #ic-try {margin-left:auto}
 }
+
+/* Local task finder. Its grid does not displace the five workflow steps. */
+.tf-entry {font-weight:600;color:var(--active);border-radius:8px;white-space:nowrap;min-height:34px;padding:6px 10px;font-size:13px;gap:6px;background:var(--aqua)}
+.tf-entry:hover {box-shadow:inset 0 0 0 1px var(--teal)}
+@media (min-width:901px) {
+  .mast {grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
+}
+@media (max-width:1030px) {
+  .tf-entry {padding-inline:7px}
+}
+@media (max-width:480px) {
+  .brand span {display:none}
+  .mast-actions .outline {font-size:0;gap:0;min-width:34px}
+}
+@media (max-width:340px) {
+  .mast {padding-inline:9px}
+  .mast .brand b {font-size:16px}
+  .tf-entry {gap:4px;padding-inline:6px}
+}
+dialog.tf-modal[open] {width:min(800px,94vw);margin:clamp(4dvh,calc((100dvh - 740px)/2),14dvh) auto auto;display:flex;flex-direction:column;overflow:hidden}
+.tf-modal header {flex:none;justify-content:initial;gap:14px;padding-block:12px 9px;border:0}
+.tf-modal header small,.tf-foot {display:flex;align-items:center;gap:5px;font-size:12px}
+.tf-modal header .square {margin-left:auto}
+.tf-modal .modal-body {min-height:0;display:flex;flex-direction:column;padding:0 24px 14px;gap:11px}
+.tf-search {position:relative}
+.tf-search .icon {position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--teal);pointer-events:none}
+#finder-search {height:48px;padding-inline:46px 60px;font-size:16px}
+#finder-clear {position:absolute;right:8px;top:5px;min-height:38px;min-width:42px}
+#finder-groups:not([hidden]) {display:flex;gap:4px;flex-wrap:wrap}
+#finder-category {display:none}
+#finder-groups button {font-size:13px;padding:5px 11px;border-radius:7px;color:var(--body)}
+#finder-groups button[aria-pressed=true] {background:var(--aqua);color:var(--active);font-weight:600}
+.tf-count {gap:6px;padding:0 2px}
+.tf-count small {font-size:12px}
+#finder-keys kbd {display:inline-block;min-width:20px;font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 4px;text-align:center;margin-left:3px}
+#finder-results {min-height:0;max-height:min(49dvh,464px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-block:5px}
+#finder-results:focus-visible {border-radius:8px}
+#finder-results [role=option] {cursor:pointer;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 162px;grid-template-rows:auto auto auto;column-gap:24px;row-gap:3px;padding:14px 17px;border-radius:10px;border:1px solid transparent}
+#finder-results [role=option]:not(:first-child):before {content:'';position:absolute;top:-1px;left:14px;right:14px;border-top:1px solid var(--line)}
+#finder-results [role=option][aria-selected=true] {background:color-mix(in srgb,var(--aqua) 68%,var(--paper));border-color:color-mix(in srgb,var(--teal) 38%,var(--paper))}
+#finder-results [role=option][aria-selected=true]:before,#finder-results [aria-selected=true]+[role=option]:before {display:none}
+#finder-results [role=option][aria-disabled=true] {cursor:default}
+#finder-results [aria-disabled=false]:hover {border-color:var(--teal)}
+.tf-title {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 9px}
+.tf-title strong {font-size:16px}
+.tf-title small,.tf-state {font-size:12px}
+.tf-state {color:var(--active);font-weight:600}
+[data-status=prepare] .tf-state {color:var(--warning)}
+[data-status=busy] .tf-state {color:var(--dim)}
+.tf-description {display:flex;gap:2px 14px;flex-wrap:wrap;font-size:13px;color:var(--body)}
+.tf-description span span {margin-right:5px;color:var(--dim)}
+#finder-results p {line-height:1.55;font-size:13px}
+.tf-destination {grid-area:1/2/4/3;align-self:center;text-align:right}
+.tf-destination small {font-size:12px}
+.tf-destination b {display:flex;align-items:center;gap:4px;color:var(--active);justify-content:flex-end;font-weight:600;margin-top:3px}
+.tf-foot {border-top:1px solid var(--line);padding-top:11px}
+#finder-error:empty {display:none}
+#finder-error {font-size:13px;color:var(--warning)}
+#finder-empty {text-align:center;padding:34px 4px;overflow:auto}
+#finder-empty p {margin:5px 0 12px;font-size:13px}
+#finder-empty .row {justify-content:center}
+#finder-empty button {padding:4px 10px;min-height:34px;font-size:13px}
+#app [data-tool-focus] {outline:3px solid var(--teal);outline-offset:2px;box-shadow:0 0 0 5px var(--aqua);scroll-margin-block:12px}
+#finder-tip {position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:min(570px,94vw);display:flex;align-items:start;gap:10px;justify-content:space-between;color:var(--ink);background:var(--paper);border:1px solid var(--edge);border-left:4px solid var(--teal);border-radius:10px;box-shadow:0 8px 28px #10293c32;z-index:12;padding:11px 11px 11px 15px}
+#finder-tip.tf-top {top:12px;bottom:auto}
+#finder-next span {display:block;font-size:13px;color:var(--body);margin-top:3px}
+@media (max-width:640px) {
+  .tf-modal header {padding:9px 10px 7px 14px}
+  .tf-modal .modal-body {padding:0 12px 12px;gap:9px}
+  #finder-search {padding-inline:34px 47px;height:44px}
+  .tf-search .icon {left:8px;width:18px}
+  #finder-clear {right:2px;top:3px}
+  #finder-results [role=option] {display:block;padding:12px}
+  #finder-results {max-height:min(55dvh,530px)}
+  .tf-description {margin-block:5px}
+  .tf-destination {display:flex;align-items:baseline;justify-content:space-between;text-align:left;gap:10px;margin-top:7px}
+  .tf-destination small {flex-shrink:0}
+  .tf-destination b {font-size:13px}
+  #finder-groups:not([hidden]) {display:none}
+  #finder-category:not([hidden]) {display:block;width:auto;max-width:62%;margin:0;font-size:14px;height:36px;padding-block:2px}
+  #finder-category:not([hidden])~#finder-keys {display:none}
+  .tf-title strong {font-size:15px}
+  .tf-foot {padding-top:8px}
+  #finder-tip {bottom:9px}
+}
+@media (max-width:410px) {
+  #finder-keys,.tf-title small {display:none}
+  .tf-destination {gap:4px;flex-wrap:wrap}
+  .tf-destination b {margin:0 0 0 auto;font-size:12px}
+}
+@media (max-height:510px) {
+  .tf-modal .modal-body {gap:5px;padding-bottom:8px}
+  .tf-modal header {padding-block:4px}
+  #finder-search {height:38px}
+  #finder-clear {top:0}
+  .tf-foot,.tf-count {display:none}
+  #finder-groups:not([hidden]) {display:flex;flex-wrap:nowrap;overflow:auto;max-height:32px}
+  #finder-groups button {flex:none}
+}

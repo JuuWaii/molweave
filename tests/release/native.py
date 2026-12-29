@@ -767,6 +767,13 @@ def exercise(root, version, xtb_python):
             ):
                 script = (root / "MolWeave" / name).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
+        if series >= (0, 64):
+            for asset, name in (
+                ("finder.js", "web/assets/finder.js"),
+                ("task-finder.mjs", "molweave/task_finder.mjs"),
+            ):
+                script = (root / "MolWeave" / name).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:

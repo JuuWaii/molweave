@@ -157,6 +157,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_INFRARED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_G09_MODES": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_IR_COMPARE": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_TOOL_FINDER": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_REFINEMENT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_ALPB": "1"}),
