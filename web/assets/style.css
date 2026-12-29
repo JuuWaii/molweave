@@ -4370,8 +4370,8 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
 }
 
 /* Standalone constant-box radial distribution. */
-.fields>.rdf-direct {container-type:inline-size;margin:0;flex-wrap:wrap;gap:5px 12px}
-.rdf-direct .text {min-height:28px}
+.fields>.rdf-direct {container-type:inline-size;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px}
+.rdf-direct .text {min-height:28px;justify-content:flex-start;font-size:13px;padding-inline:0}
 .rdf-modal {width:min(660px,96vw);font-variant-numeric:tabular-nums;--rdf-blue:#475db6}
 .rdf-modal.rdf-wide {width:min(1000px,96vw)}
 #rdf-root {overflow-wrap:anywhere}
@@ -4548,7 +4548,7 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
 }
 
 /* G09 Opt: energy points and printed flags share step centres. */
-@container (min-width:310px) and (max-width:423px) {
+@container (max-width:327px) {
   .rdf-direct .text .icon {display:none}
 }
 .gopt-modal[open] {display:flex;flex-direction:column;overflow:hidden}
@@ -4622,4 +4622,66 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
   .gopt-criteria section {font-size:13px;padding:7px}
   #gopt-structure .scene:not(.expanded) .scene-tools {bottom:9px}
   #gopt-structure .scene:not(.expanded) .scene-help {display:none}
+}
+
+/* Independent Opt and Freq readers share no confirmation with this comparison. */
+.ic-on [data-act=g09ModesPair],#gp-root [hidden] {display:none}
+.gp-modal {width:min(600px,95vw)}
+.gp-modal.gm-wide {width:min(960px,96vw)}
+#gp-root .stack {gap:12px}
+#gp-root summary {color:var(--active);font-weight:600;padding-block:5px}
+#gp-root details p {margin-block:6px}
+#gp-root h3 {font-size:16px}
+#gp-root p,#gp-root small {color:var(--body)}
+#gp-root .ir-risk {color:var(--warning)}
+#gp-root .outline {font-size:13px;padding:7px 10px}
+#gp-root :is(input,select) {width:auto}
+#gp-root select {max-width:100%}
+#gp-root pre {margin:0;max-height:155px;font-size:13px;line-height:1.6;overflow:auto;padding:8px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px}
+#gp-status:not(:empty) {padding:12px;background:var(--bg);border-radius:8px;margin-bottom:10px}
+#gp-status:focus,#gp-title:focus {outline-offset:3px}
+.gp-panel,.gp-info,.gp-checks>div {border-radius:10px;background:var(--bg);padding:12px}
+.gp-panel,.gp-info,.gp-checks,#gp-exercises {display:grid;gap:8px;align-content:start}
+.gp-panel {padding:16px;gap:12px}
+.gp-file {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-block:9px 0;border-top:1px solid var(--edge)}
+.gp-file>div:first-of-type {flex:1 1 160px}
+.gp-file small {unicode-bidi:isolate;overflow-wrap:anywhere}
+.gp-file>.row {gap:8px}
+#gp-result .warning {margin:0}
+.gp-grid,.gp-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.gp-info {border:1px solid var(--line);background:var(--paper);gap:5px}
+.gp-info:only-child {grid-column:1/-1}
+.gp-stats {grid-template-columns:repeat(4,minmax(0,1fr));border-radius:9px;background:var(--aqua);padding:12px}
+.gp-stats strong {font-size:16px;color:var(--active)}
+.gp-stats.gp-mismatch {background:var(--bg)}
+.gp-mismatch strong {color:var(--ink)}
+.gp-checks {margin-top:5px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+#gp-plot svg {display:block;width:100%;height:180px;background:var(--bg);border-radius:6px}
+#gp-overlay label {flex:1 1 78px}
+#gp-overlay label:first-child {flex-basis:92px}
+#gp-overlay select {width:100%;padding-inline:6px}
+.gp-key span {color:var(--active);font-weight:650;font-size:13px}
+.gp-key span+span {color:var(--ir-peak)}
+#gp-vector {font-size:13px;white-space:pre-wrap}
+#gp-reading {padding:7px 0}
+#gp-modes .outline {justify-self:start}
+#gp-modes label {display:grid;gap:5px}
+#gp-root .gp-name {font-weight:650}
+#gp-root .gm-table :is(th,td) {font-size:12px}
+#gp-root .gm-table td {white-space:normal}
+.gp-switch {gap:8px}
+#gp-save {font-size:13px}
+@media(max-width:760px) {
+  .gp-grid {grid-template-columns:minmax(0,1fr)}
+  .gp-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gp-panel,.gp-info {padding:10px}
+  #gp-root .row {gap:6px}
+  #gp-plot svg {height:auto;max-height:180px}
+}
+@media(max-width:400px) {
+  .gp-modal>header {padding:10px 12px}
+  .gp-modal>header h2 {font-size:16px}
+  .gp-file>div:first-of-type {flex-basis:100%}
+  #gp-root .text,#gp-root .outline {padding-inline:5px;font-size:13px}
+  .gp-stats strong {font-size:14px}
 }

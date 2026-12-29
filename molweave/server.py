@@ -34,6 +34,7 @@ from . import (
     frequencies,
     frontier,
     g09_optimization,
+    g09_pair,
     g09_vibrations,
     gaussian_exchange,
     gaussian_records,
@@ -292,6 +293,7 @@ def guard(req, token):
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
                 *g09_optimization.ACTIONS,
+                *g09_pair.ACTIONS,
                 *g09_vibrations.ACTIONS,
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
@@ -321,6 +323,7 @@ def guard(req, token):
                     research_doc,
                     torsion,
                     g09_optimization,
+                    g09_pair,
                     g09_vibrations,
                     gaussian_exchange,
                     journal_lookup,
@@ -552,6 +555,7 @@ def create_app(home=None):
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     g09_optimization.register(app, previews)
+    g09_pair.register(app, previews)
     g09_vibrations.register(app, previews)
     periodic_rdf.register(app, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)

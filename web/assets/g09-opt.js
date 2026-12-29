@@ -77,7 +77,7 @@ export function validateOpt(v,parsed,version) {
   return {center,frameBounds}
 }
 
-export function gaussianOptimization({state,api,dialog,downloadPath}) {
+export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
   let active
   const live=c=>c&&active===c&&c.root.isConnected&&state.step===c.step&&state.project===c.project&&
     c.plan===state.project?.selected_plan_id&&c.updated===state.project?.updated_at
@@ -136,7 +136,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath}) {
   function request(source,current) {
     return typeof source==='string'?{query:{example:source}}:fileRequest(source,current)
   }
-  async function load(c,source) {
+  async function load(c,source,expected) {
     if(!live(c)||c.op||c.view) return
     const op=c.op=new AbortController()
     const current=()=>live(c)&&c.op===op
@@ -149,6 +149,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath}) {
       try {parsed=await request(source,current)}
       catch(e) {if(current()) clear(c,e.message);return}
       if(!current()) return
+      if(expected&&parsed.hash!==expected) return clear(c,'日志与核对时的内容不同，请重新选择文件。')
       const start=Date.now()
       const v=await api(rootPath+'view',parsed.query,false,op.signal)
       if(!current()) return
@@ -306,6 +307,11 @@ export function gaussianOptimization({state,api,dialog,downloadPath}) {
   }
   const actions={
     g09OptOpen:open,
+    g09OptPair:b=>{
+      const c=active
+      if(!live(c)||c.op||!c.root.contains(b)||c.view&&!fresh(c)) return
+      openPair(c.trigger,c.view&&!c.view.example?{kind:'opt',file:c.source,hash:c.view.source_sha256}:null)
+    },
     g09OptChoose:()=>{if(live(active)&&!active.op&&!active.view) active.file.click()},
     g09OptConverged:()=>load(active,'converged'),
     g09OptExhausted:()=>load(active,'exhausted'),
@@ -323,5 +329,10 @@ export function gaussianOptimization({state,api,dialog,downloadPath}) {
     g09OptDownload:()=>download(active),
     g09OptCancel:()=>{if(fresh(active)) {revoke(active,'已取消，请重新确认后再下载。');active.confirm.focus()}}
   }
-  return {actions,destroy,get trigger(){return active?.trigger}}
+  function openFile(trigger,file,hash) {
+    if(active||!trigger.isConnected) return
+    open(trigger)
+    return load(active,file,hash)
+  }
+  return {actions,destroy,openFile,get trigger(){return active?.trigger}}
 }

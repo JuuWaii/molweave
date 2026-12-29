@@ -19,7 +19,8 @@ export function optStart() {
         ${icon('layers',28)}
         <h3>能量在降，几何收敛了吗？</h3>
         <p>选择 Gaussian 09 单独 Opt 的 .log 或 .out 文件（最多 4 MiB），逐步核对能量、四项判据和结构。</p>
-        <div class="row wrap">${action('Choose','选择日志','upload','primary')}</div>
+        <div class="row wrap">${action('Choose','选择日志','upload','primary')}
+          ${action('Pair','核对优化与频率','swap','text')}</div>
       </div>
       <div class="gopt-lessons"><strong>先用合成水分子示例练习</strong>
         <small>两份示例均为虚构数据，仅用于熟悉读图。</small>
@@ -128,6 +129,7 @@ export function optViewer(v,axis) {
       ${ok?'优化完成 · 正常结束':'步数耗尽 · 未收敛（错误结束）'}</h3>
       <span class="badge ${v.synthetic?'amber':'neutral'}">${v.synthetic?'合成示例 · 数据虚构':'外部输出 · 只读'}</span></div>
       <small>${esc(v.revision)} · ${esc(v.method)} / ${esc(v.basis)} · ${v.atom_count} 原子 · 电荷 ${v.charge} · 多重度 ${v.multiplicity} · 共 ${v.step_count} 步（上限 ${v.max_steps}）</small></div>
+    ${action('Pair',v.example?'核对优化与频率':v.status==='converged'?'用末步准备或核对频率':'核对优化与频率','swap','text')}
     ${action('Clear','换一份日志','folder')}
   </div>
   <div class="gopt-layout">

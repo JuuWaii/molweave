@@ -1053,3 +1053,45 @@ def check_g09_opt(client):
                 checked.add(file)
             assert checked == set(z.namelist()) - {"SHA256SUMS"}
     return q
+
+
+def check_g09_pair(client):
+    """Only the built-in, invented example pair. Exercise the portable server."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/gaussian/pair/"
+    for name in ("different", "rotated"):
+        v = client.request(root + "view", {"example": name})
+        assert v["synthetic"] and v["example"] == name and not v["can_prepare"]
+        q = {
+            "example": name,
+            "preview_id": v["preview_id"],
+            "opt_sha256": v["opt"]["source_sha256"],
+            "freq_sha256": v["freq"]["source_sha256"],
+            "confirm_coordinates": True,
+        }
+        if name == "different":
+            assert v["status"] == "mismatch" and not v["can_download"] and v["vibrations"] is None
+            client.request(root + "download", q, expected=422)
+            continue
+        assert v["status"] == "matched" and v["can_download"]
+        assert v["geometry"]["raw_rmsd_a"] > 0.5 and v["geometry"]["rmsd_a"] < 1e-10
+        assert v["vibrations"]["negative_count"] == v["vibrations"]["low_count"] == 1
+        client.request(root + "download", dict(q, confirm_coordinates=False), expected=422)
+        raw = client.request(root + "download", q, filename="MolWeave-G09-pair.zip")
+        with ZipFile(io.BytesIO(raw)) as z:
+            assert z.testzip() is None
+            doc = json.loads(z.read("pair.json"))
+            assert doc["vibrations"] == v["vibrations"] and "preview_id" not in doc
+            assert {"atoms.csv", "modes.csv", "original.xyz", "aligned.xyz", "pair.svg"} <= set(
+                z.namelist()
+            )
+            checked = set()
+            for line in z.read("SHA256SUMS").decode().splitlines():
+                digest, file = line.split("  ")
+                assert digest == hashlib.sha256(z.read(file)).hexdigest()
+                checked.add(file)
+            assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q

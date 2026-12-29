@@ -12,6 +12,8 @@ const catalog = [
     'gaussian gaussian09 高斯 g09 freq frequencies log out 日志 振动 振型 频率 虚频 拉曼 raman 红外 高斯振动 振动动画'],
   ['gaussian-opt', files, '读取 Gaussian 优化', '单个 G09 常规 Opt 的 log / out，或合成示例', '逐步查能量、四项判据与几何，导出 VMD 多帧 XYZ',
     'gaussian gaussian09 高斯 g09 opt gopt optimization 优化 结构优化 几何优化 优化诊断 优化过程 优化收敛 不收敛 未收敛 步数耗尽 步数超限 最大力 最大位移 收敛判据 高斯优化 log out 日志'],
+  ['gaussian-pair', files, '核对 Gaussian 优化与频率', '一份已完成的 G09 Opt，或 Opt 与独立 Freq 两份输出', '准备频率输入，或核对末步结构、计算层级和虚频',
+    'gaussian gaussian09 高斯 g09 opt freq 优化 频率 配对 核对优化与频率 优化与频率 振动 结构一致 末步结构 叠合 频率输入 生成频率输入 频率作业 频率gjf g09rmsd optfreq'],
   ['ir-compare', files, '对照红外曲线', '两列 CSV / TSV 和一份计算棒谱，或合成示例', '手选原采样点与振型，核对波数差',
     '红外曲线 红外 红外对照 红外对比 透射比 透射率 透过率 百分透射 吸光度 吸收光谱 仪器 实测谱 csv tsv txt ftir ir 对峰 指认峰 读峰 波数 峰位 叠图 absorbance transmittance %t'],
   ['sdf', start, '从 MOL / SDF 选构型', '有三维坐标的本地结构文件', '逐条预览或选同拓扑构型组，转 XYZ',
@@ -443,6 +445,7 @@ function navigator(s, options) {
       case 'plan': return direct(direction,'选「文字描述」，填体系名称和研究方向，再生成方案。无需先安装引擎。')
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
       case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')
+      case 'gaussian-pair': return direct(button(0,'g09PairOpen','核对优化与频率'),'用一份 Opt 准备独立 Freq 输入，或用两份输出核对末步。无需项目或引擎。')
       case 'gaussian-opt': return direct(button(0,'g09OptOpen','读取 Gaussian 优化'),'选完整的常规 Opt 日志或合成示例，查看完成状态和逐步结构。无需项目或 Gaussian。')
       case 'gaussian': return direct(gaussian,'选独立的标准精度 Freq 文件，或打开合成示例。无需安装 Gaussian。')
       case 'ir-compare': return ir('在红外棒谱内选步长，再点「对照红外曲线」。换步长前请导出标记。') ||

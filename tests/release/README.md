@@ -339,3 +339,8 @@ python -I -B tests/release/native.py dist/bundles
 - 先跑 `tests/compute/test_g09_optimization.py` 和 `tests/core/test_g09_optimization.py`。两份内置教学结构和其余格式片段均用自造数值。安装自检只读合成文本。原生验收还要比对两份静态资源、两种结局、坐标确认、下载校验和重启失效。
 - `MW_WEB_G09_OPT=1 node web/tests/workflows.cjs chromium webkit`。从空工作台打开“读取 Gaussian 优化”，对照完成和耗尽、按键切步、窄屏、归档读回、文件切换和原项目保护。无需商业程序或外部服务。
 - 若另有合法的 [cclib-data 固定提交中的 G09 测试输出](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09)，可只读核对 `dvb_gopt_revA.02.out` 和 `dvb_gopt_unconverged.log`，分别应为完成与步数耗尽，各 5 步。不要把输出、截屏或衍生包带入仓库或发行物。读取测试不能替代 Gaussian 与 VMD 原厂软件联调。
+
+## 0.71.0 优化末步与独立频率
+
+- `MW_WEB_G09_PAIR=1 node web/tests/workflows.cjs chromium webkit`。核对虚构示例、文件带入、换文件失效、单份 Opt 输入与双文件 ZIP 的单独确认、键盘和窄屏。`native.py` 在 0.71 起检验新资源、两个示例、下载、散列和重启后旧票据失效。无需商业软件或网络。
+- 数值测试用自造标准精度文本和非对称四点结构，覆盖正旋转、平移、镜像、换序、近共线、阈值、未完成和明示设置差异。可另按许可在本机以 [cclib-data 固定版的 Gaussian09](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09) 的 `dvb_gopt_revA.02.out`、`dvb_ir_revA.02.out` 交叉阅读，并用 `dvb_gopt_unconverged.log` 复查不可交付路径。仓库和便携包不附第三方日志或其衍生文件。解析测试不代表运行过 Gaussian 或 VMD。

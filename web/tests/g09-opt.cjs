@@ -394,3 +394,5 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   console.log('PASS independent results shortcut and original Gaussian log import unchanged')
   return replay
 }
+
+module.exports.fixture=fixture

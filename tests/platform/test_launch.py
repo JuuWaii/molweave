@@ -115,6 +115,14 @@ def test_check_gaussian_exchange_rejects_drift(launcher, monkeypatch):
         launcher.check_gaussian_exchange()
 
 
+def test_gaussian_pair_check_rejects_swapped_other_structure(launcher, monkeypatch):
+    from molweave import g09_pair
+
+    monkeypatch.setitem(g09_pair._EXAMPLES, "different", g09_pair._EXAMPLES["rotated"])
+    with pytest.raises(RuntimeError, match="优化末步与独立频率"):
+        launcher.check_gaussian_exchange()
+
+
 def test_conformer_check_rejects_method_drift(launcher, monkeypatch):
     from molweave.compute import _conformer_worker
 

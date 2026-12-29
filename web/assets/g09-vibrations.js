@@ -65,7 +65,7 @@ export function validateModes(v,parsed,version) {
   return geometry
 }
 
-export function gaussianVibrations({state,api,dialog,downloadPath}) {
+export function gaussianVibrations({state,api,dialog,downloadPath,openPair}) {
   let active
   const live=c=>c&&active===c&&c.root.isConnected&&c.step===state.step&&c.project===state.project&&
     c.updated===state.project?.updated_at&&c.plan===state.project?.selected_plan_id
@@ -91,7 +91,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     clearTimeout(c.timer)
     stop(c)
     c.scene?.destroy()
-    c.scene=c.geometry=c.mode=c.view=c.query=c.ordered=c.frames=c.pinned=null
+    c.scene=c.geometry=c.mode=c.view=c.source=c.query=c.ordered=c.frames=c.pinned=null
     c.file.value=''
     c.content.onkeydown=null
     c.content.replaceChildren()
@@ -118,7 +118,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     if(e.httpStatus===422||e.httpStatus===413||e.message===invalid) return clear(c,e.message)
     clear(c,'本机读取或复核失败。请确认服务可用后重新选择日志。')
   }
-  async function load(c,file) {
+  async function load(c,file,expected,mode) {
     if(!live(c)||c.op||c.view) return
     const op=c.op=new AbortController()
     const current=()=>live(c)&&c.op===op
@@ -131,18 +131,20 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
       try {parsed=file?await fileRequest(file,current):{query:{example:true}}}
       catch(e) {if(current()) clear(c,e.message);return}
       if(!current()) return
+      if(expected&&parsed.hash!==expected) return clear(c,'日志与核对时的内容不同，请重新选择文件。')
       const start=Date.now()
       const v=await api(rootPath+'view',parsed.query,false,op.signal)
       if(!current()) return
       c.geometry=validateModes(v,parsed,state.boot.version)
       c.view=v
+      c.source=file
       c.query=parsed.query
       c.op=null
       c.expires=start+v.expires_in*1000
       if(!fresh(c)) return
       c.timer=setTimeout(()=>{if(live(c)&&c.view===v) clear(c,expired)},c.expires-Date.now())
       status(c)
-      present(c)
+      present(c,mode)
     } catch(e) {if(live(c)&&!op.signal.aborted) failure(c,e)}
   }
   function open(trigger) {
@@ -279,7 +281,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     draw(c)
     c.comparison?.sync()
   }
-  function present(c) {
+  function present(c,mode) {
     c.root.closest('dialog').classList.add('gm-wide')
     c.content.innerHTML=viewer(c.view)
     c.scene=new Scene($('.scene',c.root),n=>{if(fresh(c)) atom(c,n)})
@@ -325,7 +327,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     $('#gm-mode',c.root).onchange=e=>{if(fresh(c)) choose(c,c.view.modes[Number(e.target.value)-1])}
     $('#gm-atom',c.root).onchange=e=>{if(fresh(c)) atom(c,Number(e.target.value))}
     $('#gm-frame',c.root).oninput=e=>{if(fresh(c)){stop(c);frame(c,e.target.valueAsNumber)}}
-    choose(c,initialMode(c.view))
+    choose(c,c.view.modes[mode-1]||initialMode(c.view))
     metric(c,ir)
     c.comparison=attachComparison({
       root:c.content,kind:'g09',view:c.view,getSide:()=>null,getMode:()=>c.mode,
@@ -342,6 +344,11 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
   const zoom=factor=>run(c=>{c.zoom=Math.max(1,Math.min(128,c.zoom*factor));draw(c)})
   const actions={
     g09ModesOpen:open,
+    g09ModesPair:b=>{
+      const c=active
+      if(!live(c)||c.op||!c.root.contains(b)||c.view&&!fresh(c)||c.content.classList.contains('ic-on')) return
+      openPair(c.trigger,c.view&&!c.view.example?{kind:'freq',file:c.source,hash:c.view.source_sha256}:null)
+    },
     g09ModesChoose:start(c=>c.file.click()),
     g09ModesExample:start(c=>load(c)),
     g09ModesClear:start(c=>clear(c)),
@@ -373,5 +380,10 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     }),
     g09ModesDownload:run(download)
   }
-  return {actions,destroy,get trigger(){return active?.trigger}}
+  function openFile(trigger,file,hash,mode) {
+    if(active||!trigger.isConnected) return
+    open(trigger)
+    return load(active,file,hash,mode)
+  }
+  return {actions,destroy,openFile,get trigger(){return active?.trigger}}
 }
