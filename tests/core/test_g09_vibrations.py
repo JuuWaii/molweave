@@ -20,7 +20,7 @@ from molweave.consent import Previews
 from molweave.server import create_app
 from tests.compute.test_g09_vibrations import linear
 
-VIEW, DOWNLOAD = g09.ACTIONS
+VIEW, DOWNLOAD, VERIFY = g09.ACTIONS
 
 
 def _file(data):
@@ -223,6 +223,48 @@ def test_no_requests_with_extra_context_or_unauthorized_fields(service):
         ).status_code
         == 413
     )
+
+
+def test_ir_verify_no_curve_no_download(service, tmp_path, monkeypatch):
+    c, _ = service
+    before = _stamps(tmp_path)
+    monkeypatch.setattr(g09, "download", lambda *_: pytest.fail("created ZIP"))
+    raw = linear()
+    v, q = _open(c, _file(raw))
+    example, demo = _open(c, {"example": True})
+    for payload in (q, demo):
+        assert c.post(VERIFY, json=payload).status_code == 422
+        del payload["mode_index"]
+        for _ in range(2):
+            r = c.post(VERIFY, json=payload)
+            assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+            assert r.json() == {
+                "ok": True,
+                "source_sha256": payload["source_sha256"],
+                "preview_id": payload["preview_id"],
+            }
+        for field in ("curve", "marks", "filename", "y_unit", "project_id"):
+            bad = c.post(VERIFY, json=dict(payload, **{field: "PRIVATE"}))
+            assert bad.status_code == 422 and b"PRIVATE" not in bad.content
+    for bad in (
+        dict(q, preview_id=example["preview_id"]),
+        dict(demo, source_sha256=v["source_sha256"]),
+        dict(q, **_file(raw.replace(b"\n", b"\r\n"))),
+    ):
+        assert c.post(VERIFY, json=bad).status_code == 409
+    assert c.post(VERIFY, json=q, headers={"authorization": "unsupported"}).status_code == 422
+    assert c.post(VERIFY, json=q, headers={"X-MolWeave-Token": "bad"}).status_code == 403
+    assert c.post(VERIFY + "?extra=1", json=q).status_code == 422
+    assert c.post(VERIFY, json={"content_base64": "x" * (g09.MAX_BYTES + 1)}).status_code == 413
+    monkeypatch.setattr(Previews, "TTL", -1)
+    _, expired = _open(c, _file(raw))
+    del expired["mode_index"]
+    assert c.post(VERIFY, json=expired).status_code == 409
+    monkeypatch.setattr(
+        g09.parser, "parse", lambda _data: (_ for _ in ()).throw(ValueError("incomplete"))
+    )
+    assert c.post(VERIFY, json=q).status_code == 422
+    assert _stamps(tmp_path) == before
 
 
 def test_source_and_mode_expiry_cannot_swap(service, monkeypatch):

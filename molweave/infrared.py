@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from fastapi import Request
 from pydantic import Field
@@ -16,9 +18,10 @@ from .models import RelaxStructure
 from .storage import Conflict, Missing
 
 KIND = "xtb-infrared"
+CURVE_MODULE = Path(__file__).resolve().parent / "compute" / "ir_compare.mjs"
 INVALID = "请从当前项目选择一份已完成的双步长频率记录，不接收坐标、偶极或文件。"
 MAX_BYTES = 1024
-ACTIONS = ("/xtb/infrared/view", "/xtb/infrared/download")
+ACTIONS = ("/xtb/infrared/view", "/xtb/infrared/download", "/xtb/infrared/verify")
 
 
 class Source(RelaxStructure):
@@ -119,7 +122,7 @@ def _view(store, p, q):
 
 
 def register(app, route, store, jobs, previews):
-    def handle(pid, query):
+    def handle(pid, query, verify_only):
         with jobs.writing(pid) as p:
             view, record = _view(store, p, query)
             proof = {"sha256": geometry_source.fingerprint(view)}
@@ -127,21 +130,27 @@ def register(app, route, store, jobs, previews):
                 if query.source_sha256 != view["source_sha256"]:
                     raise Conflict("红外来源已变化，请重开核对。")
                 previews.verify(KIND, p, proof, query.preview_id)
+                if verify_only:
+                    return {
+                        "ok": True,
+                        "source_sha256": view["source_sha256"],
+                        "preview_id": query.preview_id,
+                    }
                 return infrared_export.download(view, record)
             scope = (KIND, pid, query.run_id)
             previews.discard_scope(scope)
             ticket = previews.issue(KIND, p, proof, scope=scope)
             return dict(view, preview_id=ticket["preview_id"], expires_in=previews.TTL)
 
-    def endpoint(model):
+    def endpoint(model, verify_only):
         async def respond(pid: str, request: Request):
             try:
                 query = model.model_validate(decode((await request.body()).decode()))
             except (ValueError, TypeError, RecursionError, OverflowError):
                 raise ValueError(INVALID) from None
-            return await run_in_threadpool(handle, pid, query)
+            return await run_in_threadpool(handle, pid, query, verify_only)
 
         return respond
 
-    for path, model in zip(ACTIONS, (Source, Download), strict=True):
-        app.post(route + path)(endpoint(model))
+    for path, model in zip(ACTIONS, (Source, Download, Download), strict=True):
+        app.post(route + path)(endpoint(model, path.endswith("/verify")))

@@ -3,6 +3,7 @@
 import { $, $$, icon } from './ui.js'
 import { draftXYZ, Scene } from './scene.js'
 import { sha } from './precision.js'
+import { attachComparison } from './ir-compare.js'
 import { ir, raman, extent, leader, motion, initialMode, rangeOf, orderOf, pickedMode, plot,
   upload, viewer, selected, atomTable } from './g09-modes-view.js'
 
@@ -83,6 +84,8 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     if(play) {play.innerHTML=icon('play')+'播放';play.setAttribute('aria-pressed','false')}
   }
   function reset(c) {
+    c.comparison?.close()
+    c.comparison=null
     c.op?.abort()
     c.op=null
     clearTimeout(c.timer)
@@ -274,6 +277,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     frame(c,0)
     atom(c,c.pinned||leader(m),!!c.pinned)
     draw(c)
+    c.comparison?.sync()
   }
   function present(c) {
     c.root.closest('dialog').classList.add('gm-wide')
@@ -323,6 +327,13 @@ export function gaussianVibrations({state,api,dialog,downloadPath}) {
     $('#gm-frame',c.root).oninput=e=>{if(fresh(c)){stop(c);frame(c,e.target.valueAsNumber)}}
     choose(c,initialMode(c.view))
     metric(c,ir)
+    c.comparison=attachComparison({
+      root:c.content,kind:'g09',view:c.view,getSide:()=>null,getMode:()=>c.mode,
+      select:i=>choose(c,c.view.modes[i-1]),fresh:()=>fresh(c),downloadPath,
+      prepare:()=>{if(c.op) return false;stop(c);metric(c,ir);status(c);return true},
+      invalidate:reason=>clear(c,reason),
+      verify:signal=>api(rootPath+'verify',{...c.query,preview_id:c.view.preview_id,source_sha256:c.view.source_sha256},false,signal)
+    })
     act(c,'Metric').focus({preventScroll:true})
   }
   document.addEventListener('visibilitychange',()=>{if(active&&document.hidden) stop(active)})

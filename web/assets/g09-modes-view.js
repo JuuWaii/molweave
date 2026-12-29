@@ -80,7 +80,7 @@ export function upload() {
       <div class="gm-welcome">
         ${icon('profile',30)}
         <h3>用已有的频率输出看振型</h3>
-        <p>选择一份 Gaussian 09 独立 Freq 的 .log 或 .out 文件（最多 4 MiB）。也可以先用合成水分子试读。</p>
+        <p>选择一份 Gaussian 09 独立 Freq 的 .log 或 .out 文件（最多 4 MiB）。也可用合成水分子试读，并在「对照红外曲线」中练习标记。</p>
         <div class="row wrap">${entry('Choose','选择日志','upload','primary')}${entry('Example','合成示例','molecule','outline')}</div>
       </div>
       <small>选择后仅在本机服务内存中核对。日志可能含路径和姓名，请确认有权读取。不会写入项目、联网、运行计算或发给 AI。</small>

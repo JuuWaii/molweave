@@ -1,6 +1,7 @@
 import { $, $$, btn, esc, icon } from './ui.js'
 import { Scene, draftXYZ } from './scene.js'
 import { supportedFrom } from './releases.js'
+import { attachComparison } from './ir-compare.js'
 import { digest, sha } from './precision.js'
 import { completeFrequencies, waveNumber } from './vibrations.js'
 import { motion, largest } from './isotope-view.js'
@@ -100,6 +101,8 @@ export function infrared({state,api,endpoint,dialog,downloadPath}) {
     if(b) {b.innerHTML=icon('play')+'播放';b.setAttribute('aria-pressed','false')}
   }
   function reset(c) {
+    c.comparison?.close()
+    c.comparison=null
     c.op?.abort()
     c.op=null
     stop(c)
@@ -243,10 +246,12 @@ export function infrared({state,api,endpoint,dialog,downloadPath}) {
     c.scene.highlight(largest(m))
     $('.scene-title',c.root).innerHTML=`<h2>振型 ${index}</h2>`
     frame(c,10)
+    c.comparison?.sync()
   }
   function step(c,side) {
     const s=c.view.stencils[side]
     if(!s||c.side===side) return
+    c.comparison?.close()
     c.side=side
     c.stencil=s
     c.zoom=1
@@ -287,6 +292,13 @@ export function infrared({state,api,endpoint,dialog,downloadPath}) {
       }
     }
     step(c,0)
+    c.comparison=attachComparison({
+      root:c.root,kind:'xtb',view:c.view,getSide:()=>c.side,getMode:()=>c.mode,
+      select:i=>choose(c,i),fresh:()=>fresh(c),downloadPath,
+      prepare:()=>{if(c.op) return false;stop(c);status(c,'');return true},
+      invalidate:reason=>failure(c,reason),
+      verify:signal=>api(endpoint(route+'verify'),{...c.q,preview_id:c.view.preview_id,source_sha256:c.view.source_sha256},false,signal)
+    })
     action(c,'Step').focus({preventScroll:true})
   }
   const withView=fn=>button=>{if(fresh(active)&&active.root.contains(button)) return fn(active,button)}

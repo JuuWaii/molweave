@@ -38,10 +38,12 @@ PUBLIC_FILES = ("LICENSE", "NOTICE", "CITATION.cff")
 ROOT_READMES = ("README.md", "README_AI.md")
 CATALOG = "molweave/literature/catalog.json"
 METHOD_READER = "molweave/literature/method_clues.mjs"
+IR_COMPARE = "molweave/compute/ir_compare.mjs"
+LOCAL_MODULES = {"/assets/method-clues.mjs": METHOD_READER, "/assets/ir-compare.mjs": IR_COMPARE}
 REQUIRED = {
     *ROOT_READMES,
     *PUBLIC_FILES,
-    METHOD_READER,
+    *LOCAL_MODULES.values(),
     "molweave/method_reader.py",
     "web/assets/method-reader.js",
     "molweave/assistant/_protocol.py",
@@ -163,6 +165,8 @@ REQUIRED = {
     "web/assets/isotopes.js",
     "web/assets/infrared.js",
     "web/assets/infrared-view.js",
+    "web/assets/ir-compare.js",
+    "web/assets/ir-compare-view.js",
     "web/assets/g09-vibrations.js",
     "web/assets/g09-modes-view.js",
     "web/assets/isotope-view.js",
@@ -397,7 +401,8 @@ def selected(name):
         return (
             p.suffix == ".py"
             or p.name in {"README.md", "requirements.txt", "requirements-xtb.txt"}
-            or name in {CATALOG, METHOD_READER}
+            or name == CATALOG
+            or name in LOCAL_MODULES.values()
             or (name.startswith("molweave/visual/") and p.suffix in {".ttf", ".otf"})
         )
     if name.startswith("web/assets/"):
@@ -464,6 +469,7 @@ def git(*args):
 
 DEV_FILES = {
     "tests/literature/method_clues.test.mjs",
+    "tests/compute/ir_compare.test.mjs",
     TORSION_FIXTURES + "butane.json",
     TORSION_FIXTURES + "branched.json",
     TORSION_FIXTURES + "heptane.json",
@@ -623,7 +629,7 @@ def check_frontend(app):
     for name, data in app.items():
         if name == "web/index.html":
             refs = re.findall(r"""(?:src|href)\s*=\s*["']([^"']+)""", data.decode(), re.IGNORECASE)
-        elif name.endswith(".js") or name == METHOD_READER:
+        elif name.endswith(".js") or name in LOCAL_MODULES.values():
             refs = re.findall(
                 r"""(?:^\s*import\s+(?:[^;\n]+?\s+from\s+)?|\bimport\(\s*)["']([^"']+)""",
                 data.decode(),
@@ -638,11 +644,10 @@ def check_frontend(app):
         for ref in refs:
             if ref.startswith(("data:", "#")) and name.endswith(".css"):
                 continue
-            # Exact same-origin mount served by method_reader.register. The
-            # reader itself must remain self-contained, without any imports.
-            if name == METHOD_READER:
-                raise ValueError("方法段识别模块不得引用其他资源")
-            if ref == "/assets/method-clues.mjs" and METHOD_READER in app:
+            # Exact loopback mounts. Each numerical/text module is self-contained.
+            if name in LOCAL_MODULES.values():
+                raise ValueError("独立浏览器模块不得引用其他资源")
+            if ref in LOCAL_MODULES and LOCAL_MODULES[ref] in app:
                 continue
             path = posixpath.normpath(posixpath.join(posixpath.dirname(name[3:]), ref))
             if not path.startswith("/assets/") or "web" + path not in app or ref.startswith("//"):

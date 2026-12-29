@@ -17,13 +17,15 @@ from .g09_vibration_export import download
 from .storage import Conflict
 
 KIND = "gaussian09-vibrations"
-ACTIONS = ("/api/gaussian/vibrations/view", "/api/gaussian/vibrations/download")
+ACTIONS = tuple("/api/gaussian/vibrations/" + op for op in ("view", "download", "verify"))
+VIEW, DOWNLOAD, VERIFY = ACTIONS
 MAX_BYTES = 5_600_000
 INVALID = "请只选择一份完整的 .log 或 .out（≤ 4 MiB），或打开合成示例。无需文件名、路径或密钥。"
 STALE = "文件或预览已变化，请重新选择日志并核对振型。"
 # Use the existing short-lived in-memory verifier without linking to any project.
 _STANDALONE = {"id": KIND, "selected_plan_id": None, "updated_at": __version__}
-_DOWNLOAD = {"source_sha256", "preview_id", "mode_index"}
+_PROOF = {"source_sha256", "preview_id"}
+_EXTRA = {VIEW: set(), DOWNLOAD: _PROOF | {"mode_index"}, VERIFY: _PROOF}
 
 # Self-authored water-like geometry, illustrative numbers and rounded displacements.
 # No literature or third-party output. The marker is intentionally retained on export.
@@ -72,12 +74,11 @@ _EXAMPLE = (
 )
 
 
-def _payload(body, export):
+def _payload(body, extra):
     try:
         q = decode(body.decode("utf-8"))
         if type(q) is not dict:
             raise ValueError
-        extra = _DOWNLOAD if export else set()
         if q.keys() == extra | {"example"} and q["example"] is True:
             return q, _EXAMPLE, True
         if q.keys() != extra | {"content_base64"} or type(q["content_base64"]) is not str:
@@ -91,13 +92,14 @@ def _payload(body, export):
         raise ValueError(INVALID) from None
 
 
-def _handle(previews, body, export):
-    q, data, example = _payload(body, export)
+def _handle(previews, body, path):
+    extra = _EXTRA[path]
+    q, data, example = _payload(body, extra)
     if len(data) > parser.MAX_FILE:
         return JSONResponse({"error": INVALID}, status_code=413)
     digest = hashlib.sha256(data).hexdigest()
     proof = {"hash": digest, "example": example}
-    if export:
+    if extra:
         key = q["preview_id"]
         if (
             not isinstance(key, str)
@@ -107,10 +109,12 @@ def _handle(previews, body, export):
             raise Conflict(STALE)
         previews.verify(KIND, _STANDALONE, proof, key)
     view = parser.parse(data)
+    if path == VERIFY:
+        return {"ok": True, "source_sha256": digest, "preview_id": q["preview_id"]}
     view.update(version=__version__, example=example)
     if example:
         view["warnings"].insert(0, "水分子合成格式示例，仅用于练习，全部数值均为自造。")
-    if export:
+    if path == DOWNLOAD:
         index = q["mode_index"]
         if type(index) is not int or not 1 <= index <= view["mode_count"]:
             raise ValueError("请选择这份日志中存在的整数振型编号。")
@@ -134,7 +138,7 @@ def register(app, previews):
                 body.extend(chunk)
             if len(body) != int(req.headers["content-length"]):
                 raise ValueError(INVALID)
-            return await run_in_threadpool(_handle, previews, body, req.url.path == ACTIONS[1])
+            return await run_in_threadpool(_handle, previews, body, req.url.path)
         finally:
             slots.release()
 

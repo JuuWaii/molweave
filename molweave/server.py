@@ -483,6 +483,11 @@ def create_app(home=None):
 
     route = "/api/projects/{pid}"
     method_reader.register(app, route, jobs)
+
+    @app.get("/assets/ir-compare.mjs")
+    def infrared_module():
+        return FileResponse(infrared.CURVE_MODULE, media_type="text/javascript")
+
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
     molfile_import.register(app, error, store)

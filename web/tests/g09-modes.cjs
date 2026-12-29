@@ -325,3 +325,5 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   assert.deepEqual(await saved(),original)
   console.log('PASS existing calculation/import page, stale ticket refusal and recovery, no project changes or external jobs')
 }
+// The IR comparison regression also verifies local-file binding with this fixture.
+module.exports.fixture=fixture

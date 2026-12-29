@@ -4050,3 +4050,104 @@ dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll
   .gm-entry>div {gap:8px}
   .gm-entry>div button {min-height:34px}
 }
+
+/* The sample trace and calculated sticks share their horizontal bounds only. */
+#ic-open {gap:5px;min-height:34px;padding:7px 11px;font-size:13px;color:var(--active);background:var(--aqua);border-color:transparent}
+#ic-open:hover {border-color:var(--teal)}
+.ic-on .ir-chart,.ic-on .ir-delivery,.ic-on [hidden] {display:none}
+#ic-panel,#ic-content {display:grid;align-content:start;min-width:0}
+#ic-panel {gap:3px}
+#ic-panel input,#ic-panel select {min-width:0}
+#ic-panel input[type=checkbox] {width:16px}
+#ic-panel [role=slider]:focus-visible {outline:2px solid var(--teal)}
+#ic-panel[hidden] {display:none}
+#ic-content {gap:10px}
+#ic-panel,#ic-extra {font-size:14px;line-height:1.5;overflow-wrap:anywhere;--ic-line:#08766e}
+#ic-panel :is(button,label),#ic-extra button {font-size:13px}
+#ic-panel .outline,#ic-panel .primary,#ic-extra .primary {min-height:35px;padding:7px 12px}
+#ic-panel .square {width:33px;height:33px}
+#ic-panel .text,#ic-extra .text {min-height:32px}
+#ic-note:not(:empty),#ic-report-status:not(:empty),#ic-check:not(:empty) {padding:9px 12px;background:var(--bg);font-size:13px;border-radius:8px}
+#ic-note:not(:empty) {margin-top:6px}
+#ic-check:not(:empty) {background:var(--aqua)}
+.ic-welcome {background:var(--bg);border-radius:12px;padding:18px}
+.ic-welcome h3 {margin-bottom:6px}
+.ic-welcome p,#ic-content details p,#ic-extra details p {font-size:14px}
+.ic-welcome .row {gap:8px}
+.ic-example {margin-top:15px;border-top:1px solid var(--edge);padding-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:5px}
+.ic-preview {table-layout:fixed;font-variant-numeric:tabular-nums;font-size:13px}
+.ic-preview th:first-child {width:62px}
+.ic-preview :is(th,td) {text-align:left;white-space:pre-wrap;padding:5px 9px;overflow-wrap:anywhere}
+.ic-preview thead {background:var(--bg)}
+.ic-fields {display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+.ic-fields select {width:100%;min-width:0}
+.ic-fields select,.ic-jump select,.ic-jump input {font-size:14px;height:36px;padding:0 9px}
+.ic-jump {flex-wrap:wrap;gap:7px}
+.ic-jump input,.ic-jump select {margin:0;width:auto}
+.ic-jump input {flex:1 1 73px;min-width:60px}
+.ic-tools {gap:2px 9px}
+.ic-tools .ir-zoom {margin-left:auto;gap:4px}
+#ic-zoom {font-size:12px;min-width:34px;text-align:center}
+#ic-change {margin-left:8px}
+#ic-graph {border-radius:11px;padding:9px 32px 6px 59px;background:var(--bg);user-select:none}
+.ic-axis {margin:0 -21px 6px -47px;display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:2px 7px;font-size:12px;color:var(--ic-line)}
+#ic-line+.ic-axis {margin-top:14px;color:var(--ir-peak)}
+.ic-axis-area {position:relative;height:clamp(90px,12dvh,133px);cursor:crosshair;touch-action:pan-y;isolation:isolate}
+.ic-axis-area:focus-visible {outline-offset:3px}
+#ic-bars {height:clamp(69px,8.5dvh,96px);border-bottom:1px solid var(--dim)}
+#ic-curve svg {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;color:var(--ic-line)}
+.ic-rule {position:absolute;inset-inline:0;border-top:1px dashed var(--edge)}
+.ic-rule span {position:absolute;right:calc(100% + 6px);transform:translateY(-50%);font-size:11px;color:var(--body);white-space:nowrap}
+#ic-sticks :is(.ir-stick,.ir-muted) {color:var(--ir-peak)}
+#ic-sticks .ic-out {color:var(--dim);opacity:.68}
+#ic-sticks .ir-none {font-size:12px}
+.ic-x {position:relative;min-height:22px}
+.ic-x span {position:absolute;top:4px;transform:translateX(-50%);font-size:11px;color:var(--body);white-space:nowrap}
+.ic-xname {font-size:12px;text-align:center;color:var(--body)}
+#ic-cursor,#ic-current,.ic-pin {position:absolute;transform:translateX(-50%);pointer-events:none}
+#ic-cursor {border-radius:50%;background:var(--ic-line);border:2px solid var(--paper);box-shadow:0 0 0 1.5px var(--ic-line);width:11px;height:11px;transform:translate(-50%,-50%)}
+#ic-current {top:0;bottom:0;width:9px;border:1px solid var(--ir-peak);border-radius:3px;background:color-mix(in srgb,var(--ir-peak) 14%,transparent)}
+#ic-current:before {content:"";position:absolute;top:-3px;left:0;width:7px;height:7px;transform:rotate(45deg);background:var(--ir-peak)}
+.ic-pin {top:0;bottom:0;border-left:1px dashed var(--warning)}
+.ic-pin:before {content:"";position:absolute;width:6px;height:6px;top:0;left:-3.5px;background:var(--paper);border:1px solid var(--warning);border-radius:50%}
+.ic-pin.ic-paired:before {background:var(--warning);border-radius:0}
+#ic-detail {padding:11px 13px;background:var(--bg);border-radius:10px;font-size:13px}
+.ic-both {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:5px 13px}
+.ic-both b {color:var(--ic-line);font-size:14px}
+.ic-both>div+div b {color:var(--ir-peak)}
+#ic-match {margin:6px 0;color:var(--body)}
+.ic-actions {gap:6px 10px}
+.ic-report {background:var(--aqua);padding:12px 15px;border-radius:11px}
+.ic-report>div:first-child {flex:1 1 380px}
+.ic-report small {margin-top:4px}
+#ic-marks {max-height:280px;overflow:auto}
+.ic-mark {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,.72fr) auto;gap:5px 14px;align-items:center;border-bottom:1px solid var(--line);padding:6px 9px;font-size:13px}
+.ic-selected {background:var(--bg)}
+.ic-mark .text {justify-content:start;text-align:left;white-space:normal}
+.ic-mark b {min-width:23px;text-align:center;padding:2px;background:var(--aqua);border-radius:5px}
+.ic-notes {margin-top:12px}
+.ic-notes small {overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark) {
+  #ic-panel,#ic-extra {--ic-line:#6cdcd1}
+}
+@media(max-width:860px) {
+  #ir-body.ic-on {grid-template-columns:minmax(0,1fr)}
+  .ic-mark {grid-template-columns:1fr auto;gap:2px 10px}
+  .ic-mark .text:first-child,.ic-mark>span {grid-column:1/-1}
+  .ic-mark .square {width:31px;height:31px}
+}
+@media(max-width:540px) {
+  #ic-content {gap:8px}
+  .ic-welcome,#ic-detail {padding:11px}
+  .ic-fields {grid-template-columns:1fr;gap:7px}
+  #ic-graph {padding-inline:51px 24px}
+  .ic-axis {margin-right:-15px;margin-left:-41px}
+  .ic-axis-area {height:95px}
+  .ic-x span:nth-child(even) {display:none}
+  .ic-jump {gap:5px}
+  .ic-actions {gap:4px 6px}
+  .ic-mark {grid-template-columns:1fr;gap:2px}
+  .ic-report {padding:10px}
+  #ic-panel .outline,#ic-panel .primary {padding-inline:9px}
+  #ic-try {margin-left:auto}
+}

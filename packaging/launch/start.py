@@ -792,11 +792,18 @@ def check():
     check_frontier()
     check_esp()
     check_xrd()
+    from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
 
     reader = MODULE.read_bytes()
     if not all(token in reader for token in (b"export function analyze(", b"export function note(")):
         raise RuntimeError("缺少本机方法段识别模块。请核对完整安装包。")
+    spectrum = CURVE_MODULE.read_bytes()
+    if not all(
+        token in spectrum
+        for token in (b"export async function parseCurve(", b"export async function report(")
+    ):
+        raise RuntimeError("缺少红外曲线对照模块。请核对完整安装包。")
     check_research_doc()
     check_ranking_impact()
     check_grid()

@@ -103,6 +103,11 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.63.0 的红外曲线对照
+
+- `node --test tests/compute/ir_compare.test.mjs` 检查独立数值模块、两种来源的手选边界、5 万行及 ZIP 文件。`tests/core/test_infrared.py` 和 `tests/core/test_g09_vibrations.py` 覆盖计算原件的再次核对和失败路径。
+- `MW_WEB_IR_COMPARE=1 node web/tests/workflows.cjs chromium` 使用自造曲线和合成 G09 振型。设置 `MW_WEB_XTB_PYTHON` 为受信的 tblite 0.8.0 环境解释器后，再用线性 CO₂ 做气相松弛、双步长谐振并切组。两侧均检查导出时未发送曲线。CI 在原受控 xTB 环境单列该场景，原生包检查两个界面模块与独立数值模块逐字节一致。合成曲线不能用作仪器测量。
+
 ## 0.62.0 的独立 Gaussian 振型
 
 离线执行 `MW_WEB_G09_MODES=1 node web/tests/workflows.cjs chromium`。从空工作台打开“读取 Gaussian 振动”，用自造格式示例练习选峰、读逐原子位移、下载及错误恢复。安装自检也只用合成数值。服务与数值回归见 `tests/core/test_g09_vibrations.py` 和 `tests/compute/test_g09_vibrations.py`。

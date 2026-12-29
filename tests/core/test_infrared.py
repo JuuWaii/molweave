@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from molweave import __version__, geometry_source
+from molweave import __version__, geometry_source, infrared
 from molweave.compute import _frequencies, _optimize
 from molweave.consent import Previews
 from tests.compute.test_frequencies import recorded
@@ -21,6 +21,7 @@ from tests.core.test_relaxation import Desk
 API = "/xtb/infrared/"
 VIEW = API + "view"
 DOWNLOAD = API + "download"
+VERIFY = API + "verify"
 
 
 @pytest.fixture
@@ -50,6 +51,59 @@ def saved(service, monkeypatch):
 def _open(d, q):
     v = d.post(VIEW, q)
     return v, dict(q, source_sha256=v["source_sha256"], preview_id=v["preview_id"])
+
+
+def test_curve_module_local_only(service, tmp_path):
+    c, _ = service
+    before = _project_files(tmp_path)
+    result = c.get("/assets/ir-compare.mjs")
+    assert result.status_code == 200 and result.content == infrared.CURVE_MODULE.read_bytes()
+    assert result.headers["content-type"].startswith("text/javascript")
+    assert "no-store" in result.headers["cache-control"]
+    for forbidden in (
+        "fetch(",
+        "XMLHttpRequest",
+        "sessionStorage",
+        "localStorage",
+        "indexedDB",
+        "document.",
+        "navigator.",
+        "console.",
+        "eval(",
+        "import(",
+        "WebSocket",
+        "sendBeacon",
+        "postMessage",
+    ):
+        assert forbidden not in result.text
+    assert _project_files(tmp_path) == before
+
+
+def test_ir_only_source_receipt(saved, tmp_path, monkeypatch):
+    d, p, q = saved
+    root = tmp_path / p["id"]
+    before = _project_files(root)
+    v, ticket = _open(d, q)
+    monkeypatch.setattr(infrared.infrared_export, "download", lambda *_: pytest.fail("created ZIP"))
+    expected = {"ok": True, "source_sha256": v["source_sha256"], "preview_id": v["preview_id"]}
+    for _ in range(2):
+        assert d.post(VERIFY, ticket) == expected
+    for key in ("curve", "file", "marks", "side", "y_unit", "content_base64"):
+        assert "PRIVATE" not in str(d.post(VERIFY, dict(ticket, **{key: "PRIVATE"}), 422))
+    assert d.c.post(d.url + VERIFY + "?private", json=ticket).status_code == 422
+    assert d.c.post(d.url + VERIFY, json={"file": "x" * 1050}).status_code == 413
+    assert d.c.post(d.url + VERIFY, json=ticket, headers={"X-MolWeave-Token": "bad"}).status_code == 403
+    d.post(VERIFY, q, 422)
+    d.post(VERIFY, dict(ticket, updated_at="stale"), 409)
+    d.post(VERIFY, dict(ticket, source_sha256="0" * 64), 409)
+    other = Desk((d.c, d.boot), "线性二氧化碳")
+    other.post(VERIFY, dict(ticket, updated_at=other.original["updated_at"]), 409)
+    _open(d, q)
+    d.post(VERIFY, ticket, 409)
+    monkeypatch.setattr(Previews, "TTL", -1)
+    _, expired = _open(d, q)
+    d.post(VERIFY, expired, 409)
+    assert d.read() == p and _project_files(root) == before
 
 
 def test_ir_export_and_reproduction_without_engine(saved, tmp_path):
@@ -180,8 +234,10 @@ def test_each_link_is_required_again_at_download(saved, tmp_path):
         original = path.read_bytes()
         path.write_bytes(original[:-1] + b"!")
         d.post(VIEW, q, 409)
+        d.post(VERIFY, ticket, 409)
         d.post(DOWNLOAD, ticket, 409)
         path.unlink()
+        d.post(VERIFY, ticket, 409)
         d.post(DOWNLOAD, ticket, 409)
         path.write_bytes(original)
     project = tmp_path / p["id"] / "project.json"
@@ -191,6 +247,7 @@ def test_each_link_is_required_again_at_download(saved, tmp_path):
         del corrupt["results"][-1][field]
         project.write_text(json.dumps(corrupt), "utf-8")
         d.post(DOWNLOAD, ticket, 409)
+        d.post(VERIFY, ticket, 409)
     project.write_bytes(old)
     assert d.c.post(d.url + DOWNLOAD, json=ticket).status_code == 200
 

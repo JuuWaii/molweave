@@ -31,7 +31,10 @@ const act=name=>`[data-act="${name}"]`
 
 async function check(type,base,boot,reopen) {
   const browser=await playwright[type].launch({env,...(type==='chromium'&&!env.MW_CHROMIUM_BUNDLED?{channel:'chrome'}:{})})
-  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1380,height:930}})
+  const pageOptions={locale:'zh-CN',viewport:{width:1380,height:930}}
+  // This case opens two tabs on the same service and storage partition.
+  const context=env.MW_WEB_IR_COMPARE==='1'?await browser.newContext(pageOptions):null
+  const page=context?await context.newPage():await browser.newPage(pageOptions)
   page.setDefaultTimeout(12000)
   const failures=[],writes=[]
   page.on('pageerror',e=>failures.push(e.message))
@@ -385,6 +388,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       assert.deepEqual(failures,[])
       console.log('PASS',type,'no external browser requests or page errors')
       return result
+    }
+    if(env.MW_WEB_IR_COMPARE==='1') {
+      await require('./ir-compare.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,
+        writes,act,base,boot,type,python,env,work,calculate})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
     }
     if(env.MW_WEB_G09_MODES==='1'||env.MW_WEB_G09_VIBRATIONS==='1') {
       await require('./g09-modes.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,

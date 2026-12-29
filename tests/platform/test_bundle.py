@@ -243,7 +243,12 @@ def test_real_launchers():
 
 
 def test_current_frontend_is_local():
-    paths = [ROOT / "web/index.html", ROOT / bundle.METHOD_READER, *(ROOT / "web/assets").rglob("*")]
+    paths = [
+        ROOT / "web/index.html",
+        ROOT / bundle.METHOD_READER,
+        ROOT / bundle.IR_COMPARE,
+        *(ROOT / "web/assets").rglob("*"),
+    ]
     app = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths if p.is_file()}
     bundle.check_frontend(app)
 
@@ -256,6 +261,20 @@ def test_method_reader_has_one_local_mount_and_no_module_dependencies():
     with pytest.raises(ValueError):
         bundle.check_frontend(app)
     app[bundle.METHOD_READER] = b"import('/assets/method-reader.js')"
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+
+
+def test_ir_curve_is_a_literal_local_module_with_no_dependencies():
+    assert bundle.selected(bundle.IR_COMPARE)
+    assert not bundle.selected("molweave/compute/private.mjs")
+    assert bundle.developer_file("tests/compute/ir_compare.test.mjs")
+    app = {"web/assets/ir-compare.js": b"import('/assets/ir-compare.mjs')"}
+    with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+    app[bundle.IR_COMPARE] = (ROOT / bundle.IR_COMPARE).read_bytes()
+    bundle.check_frontend(app)
+    app[bundle.IR_COMPARE] += b"\nimport('/assets/ir-compare.js')"
     with pytest.raises(ValueError):
         bundle.check_frontend(app)
 
@@ -817,6 +836,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/infrared.py",
         "molweave/infrared_export.py",
         "molweave/compute/_infrared.py",
+        "molweave/compute/ir_compare.mjs",
         "molweave/g09_vibrations.py",
         "molweave/g09_vibration_export.py",
         "molweave/compute/_g09_vibrations.py",
@@ -866,6 +886,8 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/isotopes.js",
         "web/assets/infrared.js",
         "web/assets/infrared-view.js",
+        "web/assets/ir-compare.js",
+        "web/assets/ir-compare-view.js",
         "web/assets/g09-vibrations.js",
         "web/assets/g09-modes-view.js",
         "web/assets/isotope-view.js",
