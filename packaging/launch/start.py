@@ -198,6 +198,7 @@ def check_csl():
 
     from molweave import bibliography, checklist, literature
     from molweave.examples import CSL_EXAMPLE, JOURNAL_EXAMPLE
+    from molweave.literature import comparison
 
     journal = bibliography.parse(JOURNAL_EXAMPLE)
     if (
@@ -250,6 +251,9 @@ def check_csl():
         or not literature.export_checklist(view, format="csv").startswith(b"\xef\xbb\xbf")
     ):
         raise RuntimeError("文献核对清单未正确隔离普通示例，请核对发行包。")
+    matrix = comparison.matrix([comparison.column(i, plan, view) for i in (1, 2)])
+    if matrix["counts"]["no_doi"] != 2 * len(entries) or matrix["counts"]["shared"]:
+        raise RuntimeError("跨项目证据对照未按原位置分列无 DOI 题录，请核对发行包。")
 
 
 def check_domestic_dates():

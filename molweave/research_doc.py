@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from . import (
     __version__,
     attribution,
-    merged_library,
+    project_indexes,
     research_runs,
     research_sources,
     storage,
@@ -246,7 +246,7 @@ def _package(store, p, plan, q, day):
 
 
 def _read(store, pid):
-    return merged_library._manifest(store, pid, merged_library.MAX_PROJECT)
+    return project_indexes.read_index(store, pid, project_indexes.MAX_PROJECT)
 
 
 def _respond(store, previews, pid, q):
@@ -256,7 +256,7 @@ def _respond(store, previews, pid, q):
         p["id"] != pid
         or type(p["schema_version"]) is not int
         or p["schema_version"] != 1
-        or p["version"] not in merged_library.VERSIONS
+        or p["version"] not in project_indexes.VERSIONS
         or sum(plan["id"] == q.plan_id for plan in p["plans"]) != 1
     ):
         raise Conflict(_STALE)

@@ -470,6 +470,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return result
     }
+    if(env.MW_WEB_EVIDENCE_MATRIX==='1') {
+      await require('./evidence-matrix.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,env,python,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_MERGED_LIBRARY==='1') {
       const result=await require('./merged-library.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,env,python,work,reopen})
       assert.deepEqual(failures,[])

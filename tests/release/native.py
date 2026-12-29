@@ -728,6 +728,11 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             merged = csl_libraries.merged_library(second, citations, journal)
+        if series >= (0, 65):
+            for asset in ("evidence-matrix.js", "matrix-view.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            matrix = csl_libraries.evidence_matrix(second, citations, journal)
         if series >= (0, 55):
             for asset in ("frontier.js", "frontier-view.js", "frontier-plot.js"):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
@@ -820,6 +825,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.restored(third, journal, archive_for)
             if series >= (0, 54):
                 csl_libraries.merged_library(third, citations, journal, merged)
+            if series >= (0, 65):
+                csl_libraries.evidence_matrix(third, citations, journal, matrix)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 18):

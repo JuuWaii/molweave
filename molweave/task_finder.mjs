@@ -120,6 +120,8 @@ const catalog = [
     '分区表 导入分区 替换分区 期刊表 jcr jif 中科院 影响因子'],
   ['checklist', books, '文献核对清单', '当前方案的题录，可先看缺项', '分别核对方法、时间、SCIE 和两套分区',
     '分区核对 核对分区 分区 几区 严格文献 证据清单 scie sci 一二区 一区 二区 q1 q2 近两年 审核'],
+  ['evidence-compare', books, '跨项目证据对照', '2–6 个本机项目，各自已选方案', '按同一 DOI 核对各方案的原文步骤、资格与缺项',
+    '跨项目文献证据对照 证据对照 跨项目对照 证据矩阵 跨方案文献 同篇文章 同一篇论文 同篇论文 跨项目文献 证据缺口 论文支持 同一doi 对比文献 比较证据 证据比较 evidence-matrix'],
   ['ai', books, 'AI 解读方案与证据', '已选方案，发送另需可用接口和授权', '先看支持范围和拟发送内容',
     'ai 人工智能 解读 智能助手 deepseek 模型配置 大模型 api'],
   ['endnote', write, '导出 EndNote 书目', '已选并保存的题录', '区分普通与严格文库，核对 RIS 和 ENW 选项',
@@ -407,6 +409,8 @@ function navigator(s, options) {
       case 'rankings': return direct(button(4,'rankings','本地分区表'),'核对年份、名次与选择变化。JCR JIF 和中科院大类独立处理。')
       case 'checklist': return direct(button(4,'checklistOpen','文献核对清单'),
         records?'先看缺项，再回原文核对。普通书目不能代替严格证据。':'暂无题录。可看空清单，再从本页检索或导入。')
+      case 'evidence-compare': return direct(button(4,'evidenceCompareOpen','跨项目证据对照'),
+        '另选 1–5 个已有方案的项目，只读核对同篇文献在各方案下的证据。')
       case 'word': return direct(button(4,'researchOpen','中文研究方案 · Word'),
         (saved?'请复核所选题录。':'未保存文献选择也可只写方案。')+'预览后再决定是否下载。')
       case 'endnote': {

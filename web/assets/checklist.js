@@ -21,6 +21,9 @@ const selection=r=>r.selected?r.eligible.saved?'已勾选':'已选失效':r.elig
 const text=(...parts)=>parts.filter(Boolean).map(esc).join(' · ')
 const pair=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value||'待核')}</dd></div>`
 
+// The cross-project view uses the same read-only row labels and provenance.
+export { detail as checklistDetail, filterName, coverage }
+
 export function checklistMatch(r,{metric='total',issue='',kind='',query=''}={}) {
   const e=r.eligible
   const include={total:true,jcr:e.jcr,cas:e.cas,both:e.jcr&&e.cas,saved:e.saved,

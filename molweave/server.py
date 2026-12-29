@@ -27,6 +27,7 @@ from . import (
     conformer_pbe0,
     conformer_records,
     difference,
+    evidence_compare,
     forces,
     frame_energies,
     frame_project,
@@ -283,6 +284,7 @@ def guard(req, token):
                 *media.ACTIONS,
                 *frontier.ACTIONS,
                 *merged_library.ACTIONS,
+                *evidence_compare.ACTIONS,
                 *ranking_impact.ACTIONS,
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
@@ -309,6 +311,7 @@ def guard(req, token):
                     media,
                     frontier,
                     merged_library,
+                    evidence_compare,
                     ranking_impact,
                     research_doc,
                     torsion,
@@ -547,6 +550,7 @@ def create_app(home=None):
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     merged_library.register(app, route, store, jobs, previews)
+    evidence_compare.register(app, route, store, jobs, previews)
     ranking_impact.register(app, route, store, jobs, previews)
     research_doc.register(app, route, store, jobs, previews)
     reading.register(app, route, store, jobs, previews)

@@ -251,6 +251,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           <div class="row wrap book-add">
             ${reader?btn('methodReader','读方法段','book','outline','aria-haspopup="dialog"'):''}
             ${btn('checklistOpen','文献核对清单','book','outline','aria-haspopup="dialog"')}
+            ${btn('evidenceCompareOpen','跨项目证据对照','layers','outline','aria-haspopup="dialog"')}
             ${btn('mergeOpen','跨项目合并书目','layers','outline','aria-haspopup="dialog"')}
             ${btn('citingOpen','谁引用了它','search','text','aria-haspopup="dialog"')}
             ${btn('traceOpen','追溯参考文献','book','text','aria-haspopup="dialog"')}

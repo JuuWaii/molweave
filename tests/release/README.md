@@ -103,6 +103,12 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.65.0 的跨项目证据对照
+
+- `MW_WEB_EVIDENCE_MATRIX=1 node web/tests/workflows.cjs chromium` 用本机项目检查入口、选项、分列阅读与整包导出。与普通书目合并场景分开，不需要联网或引擎。
+- 原生门禁核对两份界面模块与包内原件，使用先前通过 CSL-JSON 和期刊文本导入的两个项目，检查无 DOI 独列、清单和核查包一一对应、项目未改、重启后旧预览失效及重新下载。没有新增发布权限。
+- 数值与身份边界用 `python -m pytest tests/core/test_evidence_compare.py` 单独验证，含真实内置题录、合成特殊条目、旧记录、来源变动、并发、跨日和规模限制。
+
 ## 0.64.0 的任务导航
 
 - `node --test tests/core/task_finder.test.mjs web/tests/finder.test.mjs` 检查中英文匹配、状态分流、目标控件、组合输入保护及无副作用约束。`tests/core/test_task_finder.py` 核对同源模块和隐私边界。

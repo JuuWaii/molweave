@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import checklist, lithium, merged_library, storage, workflow
+from . import checklist, lithium, project_indexes, storage, workflow
 from .assistant._protocol import decode
 from .literature import rank_changes
 from .models import PlanChoice, Scheme
@@ -82,7 +82,7 @@ def _respond(store, previews, p, q):
     if (
         type(p["schema_version"]) is not int
         or p["schema_version"] != 1
-        or p["version"] not in merged_library.VERSIONS
+        or p["version"] not in project_indexes.VERSIONS
         or sum(plan["id"] == q.plan_id for plan in p["plans"]) != 1
     ):
         raise Conflict(_DAMAGED)

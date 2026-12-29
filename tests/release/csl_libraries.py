@@ -412,3 +412,42 @@ def merged_library(client, citations, journal, expired=None):
         else "Merged library ZIP verified, two ordinary selections unchanged"
     )
     return payload
+
+
+def evidence_matrix(client, citations, journal, expired=None):
+    """Use the installed reader with both test libraries, including after restart."""
+    import hashlib
+    import io
+    import zipfile
+
+    projects = [citations[0], journal[0]]
+    route = "/api/projects/" + projects[0]["id"] + "/references/compare"
+    q = {
+        "projects": [
+            {"id": p["id"], "plan_id": p["selected_plan_id"], "updated_at": p["updated_at"]}
+            for p in projects
+        ]
+    }
+    if expired:
+        client.request(route + "/download", expired, expected=409)
+    view = client.request(route, q)
+    counts = view["counts"]
+    assert counts["records"] == sum(len(p["literature"]) for p in projects)
+    assert counts["no_doi"] >= 5 and all(len(g["records"]) == 1 for g in view["groups"] if not g["doi"])
+    payload = dict(q, preview_id=view["preview_id"], confirmed=True)
+    data = client.request(route + "/download", payload, filename="MolWeave-evidence-compare.zip")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.testzip() is None
+        files = {name: z.read(name) for name in z.namelist()}
+        checks = files.pop("SHA256SUMS").decode().splitlines()
+        assert checks == [f"{hashlib.sha256(files[k]).hexdigest()}  {k}" for k in sorted(files)]
+        report = json.loads(files["evidence.json"])
+        assert report["groups"] == view["groups"] and report["counts"] == counts
+        assert files["evidence.csv"].startswith(b"\xef\xbb\xbf") and files["index.html"]
+        assert json.loads(files["manifest.json"])["kind"] == "evidence-compare"
+        contents = b"".join(files.values())
+        assert not any(p["id"].encode() in contents for p in projects)
+        assert payload["preview_id"].encode() not in contents
+    for p in projects:
+        assert client.request("/api/projects/" + p["id"]) == p
+    return payload

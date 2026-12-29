@@ -10,6 +10,7 @@ import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
 import { rankPreview } from './rank-preview.js'
 import { researchDoc } from './research-doc.js'
+import { evidenceMatrix } from './evidence-matrix.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
 import { readingController } from './reading.js'
@@ -121,6 +122,7 @@ const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.r
   }})
 const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,updated:rankingUpdated})
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
+const matrixUI=evidenceMatrix({state,api,endpoint,dialog,downloadPath,unsaved:()=>hasChanges(true)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
 const readingUI=readingController({state,api,endpoint,dialog})
 const methodUI=methodReader({state,api,endpoint,dialog,downloadPath,review:ref=>{
@@ -216,7 +218,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -233,6 +235,7 @@ function closeModal() {
   gridUI.destroy()
   rankUI.destroy()
   researchUI.destroy()
+  matrixUI.destroy()
   mergedUI.destroy()
   returnsUI.destroy()
   readingUI.destroy()
@@ -301,7 +304,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();mergedUI.destroy();returnsUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -740,6 +743,7 @@ async function act(button) {
   if(Object.hasOwn(differenceUI.actions,action)) return differenceUI.actions[action](button)
   if(Object.hasOwn(rankUI.actions,action)) return rankUI.actions[action](button)
   if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
+  if(action==='evidenceCompareOpen') return matrixUI.open(button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
   if(action==='methodReader') return methodUI.open(button)

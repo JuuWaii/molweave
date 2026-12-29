@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 from hashlib import sha256
 from typing import Annotated
 
@@ -10,11 +9,12 @@ from fastapi import Request, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import records, schema_versions
+from . import project_indexes, records
 from .assistant._protocol import decode
 from .literature.merged import Library
 from .models import Payload
-from .storage import Conflict, Missing, safe_path
+from .project_indexes import MAX_PROJECT, MAX_TOTAL, VERSIONS, Project
+from .storage import Conflict
 
 KIND = "merged-library"
 ACTIONS = ("/merged-library/preview", "/merged-library/download")
@@ -22,16 +22,7 @@ INVALID = "请从当前项目开始选择 2–8 个不同项目。下载时只�
 MAX_BYTES = 32 * 1024
 MAX_ROWS = 2000
 MAX_LIBRARY = 5 * 1024**2
-MAX_PROJECT = 32 * 1024**2
-MAX_TOTAL = 96 * 1024**2
-VERSIONS = {*schema_versions(1), "0.8.1"}
 _STALE = "项目、方案或已保存的书目已变化，请刷新项目列表，重新预览并核对。"
-
-
-class Project(Payload):
-    id: str = Field(pattern="^[0-9a-f]{32}$")
-    plan_id: str | None = Field(min_length=1, max_length=128)
-    updated_at: str = Field(min_length=1, max_length=64)
 
 
 class Preview(Payload):
@@ -43,22 +34,6 @@ class Download(Preview):
     variant_ids: list[Annotated[int, Field(ge=1, le=MAX_ROWS)]] = Field(
         min_length=1, max_length=MAX_ROWS
     )
-
-
-def _manifest(store, pid, remaining):
-    # Only the manifest is needed. Do not open a project's molecular structures or
-    # logs, or follow its parent/copy provenance to projects outside the selection.
-    try:
-        path = safe_path(store.project_dir(pid), "project.json")
-        limit = min(MAX_PROJECT, remaining)
-        if path.stat().st_size <= limit:
-            with path.open("rb") as stream:
-                raw = stream.read(limit + 1)
-            if len(raw) <= limit:
-                return raw
-    except (Missing, ValueError, OSError) as exc:
-        raise Conflict("项目已移除或无法安全读取，请刷新项目列表并重新选择。") from exc
-    raise Conflict("项目索引超过限制（每项 32 MiB、合计 96 MiB），请减少项目或分开导出。")
 
 
 def _read(raw, key, index, library):
@@ -132,19 +107,11 @@ def _snapshot(store, request):
     library, projects, hashes = Library(), [], []
     remaining = MAX_TOTAL
     for index, key in enumerate(request.projects, 1):
-        raw = _manifest(store, key.id, remaining)
+        raw = project_indexes.read_index(store, key.id, remaining, max_project=MAX_PROJECT)
         remaining -= len(raw)
         projects.append(_read(raw, key, index, library))
         hashes.append(sha256(raw).digest())
     return library, projects, hashes
-
-
-def _recheck(store, projects, hashes):
-    # Detect even an out-of-band atomic replacement during processing. These
-    # digests bind the ticket only and are never included in the shared archive.
-    for key, expected in zip(projects, hashes, strict=True):
-        if sha256(_manifest(store, key.id, MAX_PROJECT)).digest() != expected:
-            raise Conflict(_STALE)
 
 
 def register(app, route, store, jobs, previews):
@@ -152,18 +119,14 @@ def register(app, route, store, jobs, previews):
         ids = [key.id for key in query.projects]
         if pid != ids[0] or len(set(ids)) != len(ids) or not query.projects[0].plan_id:
             raise ValueError(INVALID)
-        with ExitStack() as locks:
-            # Claim all participating projects or fail without waiting. No global lock over IO.
-            for project_id in sorted(ids):
-                jobs.claim(project_id)
-                locks.callback(jobs.release, project_id)
+        with project_indexes.claim(jobs, ids):
             library, projects, hashes = _snapshot(store, query)
             current = {**projects[0], "selected_plan_id": projects[0]["plan_id"]}
             binding = {"snapshots": [value.hex() for value in hashes]}
             if isinstance(query, Download):
                 previews.verify(KIND, current, binding, query.preview_id)
                 data = library.download(query.variant_ids)
-                _recheck(store, query.projects, hashes)
+                project_indexes.recheck(store, query.projects, hashes)
                 previews.verify(KIND, current, binding, query.preview_id)
                 return Response(
                     data,
@@ -173,7 +136,7 @@ def register(app, route, store, jobs, previews):
                     },
                 )
             data = library.preview()
-            _recheck(store, query.projects, hashes)
+            project_indexes.recheck(store, query.projects, hashes)
             scope = (KIND, pid)
             previews.discard_scope(scope)
             receipt = previews.issue(KIND, current, binding, scope=scope)
