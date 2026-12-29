@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -174,6 +175,23 @@ def test_ai_guide_in_preview_and_manual(monkeypatch):
     _, app = bundle.snapshot(preview=True)
     assert b"](README_AI.md)" in app["README.md"]
     assert app["README_AI.md"] == (ROOT / "README_AI.md").read_bytes()
+
+
+def test_current_guides_resolve_with_only_portable_files():
+    # Source archives also contain developer docs. Do not rely on them from
+    # either user guide (including the guides in included subdirectories).
+    required = set(bundle.REQUIRED)
+    assert "contract.md" not in required
+    data = io.BytesIO()
+    with ZipFile(data, "w") as archive:
+        for name in required:
+            if Path(name).name in bundle.ROOT_READMES:
+                assert bundle.selected(name)
+                archive.writestr("MolWeave/" + name, (ROOT / name).read_bytes())
+    with ZipFile(data) as archive:
+        for target in bundle.inputs.TARGETS:
+            files = required | {n for n, _, _ in bundle.launchers(target)}
+            bundle.check_readme_links(archive, files)
 
 
 def test_readme_links_use_this_zip_only(app, tmp_path):
@@ -875,6 +893,9 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/g09_opt_export.py",
         "molweave/compute/_g09_optimization.py",
         "molweave/periodic_rdf.py",
+        "molweave/lammps_msd.py",
+        "molweave/msd_export.py",
+        "molweave/ensemble/msd.py",
         "molweave/ensemble/lammps_dump.py",
         "molweave/ensemble/rdf_neighbors.py",
         "molweave/rdf_neighbor_export.py",
@@ -924,6 +945,8 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/batch.js",
         "web/assets/alpb.js",
         "web/assets/evidence-matrix.js",
+        "web/assets/lammps-msd.js",
+        "web/assets/lammps-msd-view.js",
         "web/assets/periodic-rdf.js",
         "web/assets/lammps-dump.js",
         "web/assets/rdf-neighbors.js",

@@ -305,3 +305,16 @@ def test_bound_address_is_browser_target(launcher, monkeypatch, capsys, tmp_path
     assert opened == [f"http://{host}:{port}/"]
     output = capsys.readouterr().out
     assert opened[0] in output and "Ctrl+C" in output
+
+
+def test_msd_self_check_catches_numerical_drift_and_lost_image_guard(launcher, monkeypatch):
+    from molweave.ensemble import msd
+
+    launcher.check_lammps_msd()
+    with monkeypatch.context() as m:
+        m.setitem(msd.EXAMPLES, "walk", msd.EXAMPLES["walk"].replace("11 1 1.5", "11 0 1.5"))
+        with pytest.raises(RuntimeError, match="时间原点"):
+            launcher.check_lammps_msd()
+    monkeypatch.setitem(msd.EXAMPLES, "wrapped", msd.EXAMPLES["walk"])
+    with pytest.raises(RuntimeError, match="镜像"):
+        launcher.check_lammps_msd()

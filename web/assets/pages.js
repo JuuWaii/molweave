@@ -59,7 +59,7 @@ export function page(p,title,action,content) {
   </main>`
 }
 
-const liquidPlan=plan=>['md-liquid','aimd-liquid'].includes(plan.id)
+const transportPlan=plan=>['md-liquid','aimd-liquid','md-ion','aimd-ion'].includes(plan.id)
 export function plansView({project:p,focus,boot}) {
   const plans=p.plans,plan=plans[focus]
   const structures = btn('questionsOpen','多问题规划','layers','outline','aria-haspopup="dialog"')+
@@ -91,7 +91,7 @@ export function plansView({project:p,focus,boot}) {
       <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
       <p>${esc(plan.summary)}</p>
       ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>选定后可在「计算与导入」另行预览分子表面静电势或前线轨道对照，需核对闭壳层与规模。</small>':''}
-      ${liquidPlan(plan)?rdfEntry():''}
+      ${transportPlan(plan)?rdfEntry():''}
       ${plan.id===pairEngine?pairPlan(p,plan):''}
       <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
       ${warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
@@ -164,7 +164,7 @@ export function runView({project:p,boot,job,advice}) {
     </div>
     <div class="stack" data-import hidden>
       ${trajectoryEntry(p,boot)}
-      ${liquidPlan(plan)?'':rdfEntry()}
+      ${transportPlan(plan)?'':rdfEntry()}
     </div>
   </section>`
   return page(p,'计算与导入',xrdEntry(p)+periodicEntry(p)+aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
@@ -178,7 +178,7 @@ export function runView({project:p,boot,job,advice}) {
       ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p)+lithiumNext(p):''}
       ${liCpNext(p)}
       ${pair?pairPlan(p,plan):''}
-      ${liquidPlan(plan)?rdfEntry():''}
+      ${transportPlan(plan)?rdfEntry():''}
       ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}

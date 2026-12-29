@@ -45,6 +45,7 @@ from . import (
     infrared,
     isotopes,
     journal_lookup,
+    lammps_msd,
     li_comparison,
     library,
     literature,
@@ -278,6 +279,7 @@ def guard(req, token):
                 *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
                 *periodic_neighbors.ACTIONS,
+                *lammps_msd.ACTIONS,
                 *periodic_rdf.ACTIONS,
                 *xrd.ACTIONS,
                 *forces.ACTIONS,
@@ -308,6 +310,7 @@ def guard(req, token):
                     frame_energies,
                     frame_project,
                     periodic_neighbors,
+                    lammps_msd,
                     periodic_rdf,
                     xrd,
                     forces,
@@ -561,6 +564,7 @@ def create_app(home=None):
     g09_pair.register(app, previews)
     g09_thermo.register(app, previews)
     g09_vibrations.register(app, previews)
+    lammps_msd.register(app, previews)
     periodic_rdf.register(app, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)

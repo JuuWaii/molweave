@@ -10,6 +10,7 @@ import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
 import { rankPreview } from './rank-preview.js'
 import { researchDoc } from './research-doc.js'
+import { lammpsMsd } from './lammps-msd.js'
 import { periodicRdf } from './periodic-rdf.js'
 import { evidenceMatrix } from './evidence-matrix.js'
 import { mergedLibrary } from './merged-library.js'
@@ -98,6 +99,7 @@ const periodicUI=periodicController({state,api,endpoint,dialog,downloadPath})
 const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:frameUI.actions.frameOpen,downloadPath})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const msdUI=lammpsMsd({state,api,dialog,downloadPath})
 const rdfUI=periodicRdf({state,api,dialog,downloadPath})
 const g09ThermoUI=gaussianThermo({state,api,dialog,downloadPath,
   openModes:(...args)=>g09ModesUI.openFile(...args)})
@@ -229,7 +231,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||rdfUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -264,6 +266,7 @@ function closeModal() {
   batchUI.destroy()
   liUI.destroy()
   relaxUI.destroy()
+  msdUI.destroy()
   rdfUI.destroy()
   g09ThermoUI.destroy()
   g09PairUI.destroy()
@@ -751,6 +754,7 @@ async function act(button) {
   const sys=draft?.systems[active]
   if(action.startsWith('force')) return forceUI.act(button)
   if(action.startsWith('xrd')) return xrdUI.act(button)
+  if(action==='lammpsMsdOpen') return msdUI.open(button)
   if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
@@ -841,6 +845,7 @@ async function act(button) {
       <p>可在历史项目中重新打开，查阅结果或下载输入。导入的日志原文将纳入 ZIP，须自行核对来源与匹配性。</p>
       <p>选「晶体硅」生成方案，点「粉末衍射」预览几何峰位。查 111 与 200 比对相消，核对后可另行授权 Gemmi 计算结构因子。无需 CP2K。</p>
       <p>用「晶体硅」选择 CP2K 周期方案，在计算页点「预览四点」。可直接下载网格实验输入，或配置本机引擎后单独授权。请在原计算页复核本批结果。</p>
+      <p>点「LAMMPS 均方位移」，用跨盒示例练习或选取带展开坐标或完整镜像标记的轨迹。先核对积分步长与帧间隔，再比较窗口平均与首帧起算的位移平方。保留整体漂移，不拟合扩散系数。</p>
       <p>点「核对 Gaussian 热化学」，选独立 Freq 日志，对照零点能、热能、焓和吉布斯自由能的校正及打印总量。先用虚构示例练习读数，看看重复加零点能会出现什么问题。</p>
       <p>点「核对优化与频率」，选一份完成优化的 Gaussian 09 日志准备独立 Freq 输入，或再选一份频率日志，检查结构是否对应优化末步。可用两组合成示例练习。</p>
       <p>点「读取 Gaussian 优化」，选常规 G09 Opt 日志，或用「步数耗尽」合成示例看能量为何下降但仍未收敛。点曲线逐步查判据和结构，确认坐标后可下载供 VMD 查看。</p>

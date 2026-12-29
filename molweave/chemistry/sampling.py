@@ -98,6 +98,9 @@ def dynamics(c, kind):
         notes.append(
             "已有恒定正交盒的等权普通 XYZ，可独立打开“周期径向分布”。本机不代跑 MD 或判定平衡。"
         )
+    msd = "有恒定正交盒和展开坐标或完整镜像的 dump，可用“LAMMPS 均方位移”比较窗口平均和首帧起算。保留整体漂移，不自动拟合扩散系数。"
+    if kind in ("liquid", "ion"):
+        notes.append(msd)
     base = c.plan(
         "md-" + kind,
         "经典系综 · " + target,
@@ -145,7 +148,7 @@ def dynamics(c, kind):
                 "以局域配位分布、取向及相互作用与大体系结果交叉检查。",
             ],
             ["ab initio molecular dynamics", "molecular dynamics", *words],
-            notes=notes if kind == "liquid" else [],
+            notes=notes if kind == "liquid" else [msd] if kind == "ion" else [],
             blocks=["需明确周期盒、离子组成、轨迹系综、采样长度和电子态，当前仅给研究设计。"],
         )
     return [base, alt]

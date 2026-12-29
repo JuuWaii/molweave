@@ -1133,3 +1133,52 @@ def check_g09_thermo(client):
             checked.add(file)
         assert checked == set(z.namelist()) - {"SHA256SUMS"}
     return q
+
+
+def check_lammps_msd(client):
+    """Verify two time-origin definitions without LAMMPS or a project."""
+    import csv
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/lammps-msd/"
+    source = {"editor": "73" * 16, "example": "walk"}
+    client.request(root + "inspect", dict(source, example="wrapped"), expected=422)
+    info = client.request(root + "inspect", source)
+    assert info["steps"] == [100, 110, 120, 130] and info["coordinates"] == "x+image"
+    q = dict(
+        source,
+        inspect_id=info["inspect_id"],
+        source_sha256=info["source_sha256"],
+        first=1,
+        last=4,
+        atom_type=4,
+        units="metal",
+        timestep="0.002",
+        confirmed=True,
+    )
+    client.request(root + "view", dict(q, confirmed=False), expected=422)
+    v = client.request(root + "view", q)
+    assert v["example"] and v["frame_ps"] == 0.02 and v["selected_atoms"] == 1
+    row = v["rows"][1]
+    assert row["origins"] == 3 and row["single"]["total"] == 1
+    assert abs(row["window"]["x"] - 14 / 3) < 1e-12 and v["rows"][-1]["window"]["total"] == 36
+    q.update(preview_id=v["preview_id"], confirm_export=True)
+    client.request(root + "download", dict(q, confirm_export=False), expected=422)
+    client.request(root + "download", dict(q, atom_type=None), expected=409)
+    raw = client.request(root + "download", q, filename="MolWeave-LAMMPS-MSD.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert z.testzip() is None and {"msd.svg", "msd.csv", "README.txt"} <= set(z.namelist())
+        doc = json.loads(z.read("msd.json"))
+        assert {"preview_id", "editor", "inspect_id", "text", "origin"}.isdisjoint(doc)
+        assert doc["source_sha256"] == q["source_sha256"] and doc["rows"] == v["rows"]
+        last = list(csv.DictReader(z.read("msd.csv").decode("utf-8-sig").splitlines()))[-1]
+        assert float(last["single_total_a2"]) == 36 and int(last["step"]) == 130
+        checked = set()
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, file = line.split("  ")
+            assert digest == hashlib.sha256(z.read(file)).hexdigest()
+            checked.add(file)
+        assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q

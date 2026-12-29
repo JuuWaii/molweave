@@ -308,6 +308,27 @@ def check_terms():
         raise RuntimeError("中英词表未保留期刊或歧义缩写，请核对发行包。")
 
 
+def check_lammps_msd():
+    from molweave.ensemble import msd
+
+    sample = msd.parse(msd.EXAMPLES["walk"])
+    v = msd.analyze(sample, units="metal", first=1, last=4, timestep="0.002", atom_type=4)
+    row = v["rows"][1]
+    if (
+        row["time_ps"] != 0.02
+        or row["single"]["total"] != 1
+        or abs(row["window"]["x"] - 14 / 3) > 1e-12
+        or v["rows"][-1]["single"]["total"] != 36
+    ):
+        raise RuntimeError("LAMMPS 均方位移的镜像、单位或时间原点不符，请核对程序包。")
+    try:
+        msd.parse(msd.EXAMPLES["wrapped"])
+    except ValueError as exc:
+        if "ix iy iz" in str(exc):
+            return
+    raise RuntimeError("均方位移未拦截缺少镜像的文件，请核对程序包。")
+
+
 def check_periodic_rdf():
     from molweave.ensemble import lammps_dump, rdf, rdf_neighbors
 
@@ -909,6 +930,7 @@ def check():
     check_terms()
     check_neighbors()
     check_periodic_rdf()
+    check_lammps_msd()
     check_lithium()
     check_frontier()
     check_esp()

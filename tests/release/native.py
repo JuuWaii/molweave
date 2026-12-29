@@ -809,6 +809,11 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave/web/assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             thermo_request = project_guards.check_g09_thermo(second)
+        if series >= (0, 73):
+            for asset in ("lammps-msd.js", "lammps-msd-view.js"):
+                script = (root / "MolWeave/web/assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            msd_request = project_guards.check_lammps_msd(second)
     if privacy:
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
@@ -869,6 +874,8 @@ def exercise(root, version, xtb_python):
                 third.request("/api/gaussian/pair/download", pair_request, expected=409)
             if series >= (0, 72):
                 third.request("/api/gaussian/thermo/download", thermo_request, expected=409)
+            if series >= (0, 73):
+                third.request("/api/lammps-msd/download", msd_request, expected=409)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 69):

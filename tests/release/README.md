@@ -349,3 +349,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - 无需项目或商业程序。`MW_WEB_G09_THERMO=1 node web/tests/workflows.cjs chromium webkit`。经“找工具”进入“核对 Gaussian 热化学”，验证 G 校正与总量、低频、误加 ZPE 拒绝、本人选件、带编号双向重读、换件、窄屏、确认下载与重启。`native.py` 对 0.72 起的应用检查静态文件、虚构示例、错误路径、独立导出及失效。
 - `tests/compute/test_g09_thermo.py` 和 `tests/core/test_g09_thermo.py` 仅用自造打印数据，包括不同温压的线性及非线性分子。处理有权在本机验读的独立输出时，可按原件逐行复查校正、总量、热量表和打印精度。仓库不收录第三方日志、截图或其导出文件，解析验收不代表运行过 Gaussian。
+
+## 0.73.0 LAMMPS 均方位移
+
+- `MW_WEB_LAMMPS_MSD=1 node web/tests/workflows.cjs chromium webkit`，通过找工具或“体系与机理”进入“LAMMPS 均方位移”。确认未填写积分步时长前不能计算。手工跨盒示例取 `metal`、每步 `0.002` ps、原帧 1–4、type 4。滞后 1 帧对应 0.02 ps，窗口平均 14/3 Å²，首帧起算 1 Å²，滞后 3 帧两者均为 36 Å²。只有折回坐标的反例必须提示缺镜像。
+- `native.py` 从 0.73 检查安装后两份前端资源、显式确认、本机结果包和重启后拒绝旧预览。`tests/ensemble/test_msd.py` 用自造轨迹独立逐对求和，`tests/core/test_lammps_msd.py` 覆盖原件/参数重核、权限、脱机 CSV/JSON/SVG 与隐私。这些检查不执行 LAMMPS 或测定扩散。

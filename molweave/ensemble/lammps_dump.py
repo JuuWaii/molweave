@@ -1,4 +1,4 @@
-"""Strict LAMMPS custom text -> ID-ordered Cartesian snapshots for the RDF tool.
+"""Strict LAMMPS custom text framing, ID alignment and RDF-specific conversion.
 
 The source is never executed or inferred from a filename. Validate every frame
 before applying the user's contiguous selection, including any excluded step 0.
@@ -64,12 +64,12 @@ def _integer(token, label, maximum, low=1):
     raise ValueError(f"{label}须为 {low}–{maximum} 的整数。")
 
 
-def _decimal(token):
+def _decimal(token, maximum=100_000):
     if len(token) <= 48 and _FLOAT.fullmatch(token):
         n = Decimal(token)
-        if abs(n.as_tuple().exponent) <= 100 and abs(n) <= 100_000:
+        if abs(n.as_tuple().exponent) <= 100 and abs(n) <= maximum:
             return n
-    raise ValueError("须为有限十进制数（含 e/E 科学记数法），绝对值 ≤100000。")
+    raise ValueError(f"须为有限十进制数（含 e/E 科学记数法），绝对值 ≤{maximum}。")
 
 
 def _line(stream):
@@ -110,6 +110,14 @@ class _Cell:
         return cls(bounds, lengths, sides, printed)
 
 
+def _identity(tag, kind, row, records):
+    atom_id = _integer(tag, f"原子行 {row} 的 id", _MAX_INT)
+    if atom_id in records:
+        raise ValueError(f"原子行 {row} 的 id 重复。")
+    atom_type = _integer(kind, f"原子行 {row} 的 type", _MAX_TYPE)
+    return atom_id, atom_type
+
+
 def _positions(stream, n, cell, columns):
     """Convert using printed bounds before rounding. Check both lattices."""
     scaled = "xs" in columns
@@ -122,10 +130,7 @@ def _positions(stream, n, cell, columns):
         if len(fields) != 5:
             raise ValueError(f"原子行 {row} 必须恰有 5 列。请检查截断、附加列或多余记录。")
         tag, kind, *xyz = (fields[j] for j in indexes)
-        atom_id = _integer(tag, f"原子行 {row} 的 id", _MAX_INT)
-        if atom_id in records:
-            raise ValueError(f"原子行 {row} 的 id 重复。")
-        atom_type = _integer(kind, f"原子行 {row} 的 type", _MAX_TYPE)
+        atom_id, atom_type = _identity(tag, kind, row, records)
         ticks, wrapped = [], []
         out = False
         for token, (lo, hi), length in zip(xyz, cell.bounds, cell.lengths, strict=True):
@@ -181,7 +186,7 @@ def _snapshot(symbols, frames):
 
 
 @dataclass(frozen=True)
-class Dump:
+class _Frames:
     source_sha256: str
     steps: tuple
     units: str | None
@@ -192,6 +197,15 @@ class Dump:
     frames: tuple  # matching order, integer 10^-12 Å
     rounded: int
     outside: int
+
+
+class Dump(_Frames):
+    """RDF positions. Minimum image is applied only in the radial analysis."""
+
+    min_atoms = 2
+    check_budget = staticmethod(rdf.check_budget)
+    read_columns = staticmethod(_columns)
+    read_positions = staticmethod(_positions)
 
     @property
     def example(self):
@@ -332,7 +346,9 @@ class Dump:
         }
 
 
-def _read(stream, digest):
+def _read(stream, digest, reader):
+    # Share whole-file validation, but never feed a wrapped RDF position
+    # into a displacement analysis or impose an RDF pair budget on it.
     steps, frames, headers = [], [], []
     units = cell = atoms = columns = None
     rounded = outside = 0
@@ -359,19 +375,19 @@ def _read(stream, digest):
                 raise ValueError("步号须严格递增且间隔相等。")
             if _line(stream) != ["ITEM:", "NUMBER", "OF", "ATOMS"]:
                 raise ValueError("缺少原子数标题 ITEM: NUMBER OF ATOMS。")
-            n = _integer(_single(stream), "原子数", rdf.MAX_ATOMS, 2)
+            n = _integer(_single(stream), "原子数", rdf.MAX_ATOMS, reader.min_atoms)
             if f > 1 and n != len(atoms):
                 raise ValueError("原子数与首帧不一致。")
-            rdf.check_budget(f, n)
+            reader.check_budget(f, n)
             current = _Cell.read(stream)
             if f > 1 and current.bounds != cell.bounds:
                 raise ValueError("原盒边界与首帧不一致，拒绝变盒或原点变化，不能先舍入掩盖变化。")
-            order = _columns(stream)
+            order = reader.read_columns(stream)
             if f > 1 and order != columns:
                 raise ValueError("ATOMS 的坐标表示与列序须在全文件一致。")
             if f == 1:
                 cell, columns = current, order
-            data, changes, out = _positions(stream, n, cell, order)
+            data, changes, out = reader.read_positions(stream, n, cell, order)
             if f == 1:
                 atoms = tuple(sorted((tag, row[0]) for tag, row in data.items()))
                 if len({kind for _, kind in atoms}) > _MAX_TYPES:
@@ -382,11 +398,13 @@ def _read(stream, digest):
             rounded += changes
             outside += out
             steps.append(step)
+        except rdf.SizeLimit:
+            raise
         except ValueError as exc:
             raise ValueError(f"第 {f} 帧（dump）{exc}") from None
     if len(steps) < 2:
         raise ValueError("dump 至少需要两个完整帧。")
-    return Dump(
+    return reader(
         digest,
         tuple(steps),
         units,
@@ -400,7 +418,7 @@ def _read(stream, digest):
     )
 
 
-def parse(text):
+def _parse(text, reader):
     if not isinstance(text, str) or not text:
         raise ValueError("请提供 UTF-8 的 LAMMPS dump custom 文本。")
     if len(text) > rdf.MAX_BYTES:
@@ -417,4 +435,8 @@ def parse(text):
     # At most 100 decimal places per operand; 256 significant digits keep
     # lo + scaled * (hi - lo) exact before the specified round-to-even step.
     with localcontext(Context(prec=256, rounding=ROUND_HALF_EVEN)):
-        return _read(io.StringIO(text, newline=None), hashlib.sha256(raw).hexdigest())
+        return _read(io.StringIO(text, newline=None), hashlib.sha256(raw).hexdigest(), reader)
+
+
+def parse(text):
+    return _parse(text, Dump)

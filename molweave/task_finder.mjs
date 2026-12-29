@@ -24,6 +24,8 @@ const catalog = [
     'xyz 多帧 轨迹 测量 帧间距 键长 测距 夹角 距离 键角 二面角 扭转角 rmsd rmsf 构型变化 trajectory multiframe'],
   ['periodic-rdf', series, '周期轨迹径向分布', '固定正交盒的多帧 XYZ、LAMMPS dump 或手工示例', '看 g、累计数和逐帧近邻明细，导出最近镜像',
     'lammps dump custom lammpstrj lammps轨迹 周期盒 类型映射 rdf 径向分布 径向分布函数 周期轨迹 周期xyz 近邻明细 周期近邻明细 局部快照 最近镜像 跨盒 液相 体相 液体 最小镜像 近邻数 累计近邻数 配位壳 g(r) gab(r) radial distribution function'],
+  ['lammps-msd', series, 'LAMMPS 均方位移', '含展开坐标或完整镜像的固定正交盒 dump，或手工示例', '比较窗口平均与首帧起算的三轴和总均方位移',
+    'msd 均方位移 平均平方位移 lammps均方位移 均方位移曲线 扩散 迁移 多时间原点 跨界 展开坐标 镜像计数 xu xsu image flags lammpstrj dump mean squared square displacement meansquareddisplacement'],
   ['xrd', solid, '晶体粉末衍射', '完整三维晶胞，显式原子', '离线看几何峰位与相消，可另算结构因子',
     'cif poscar xrd pxrd 粉末衍射 粉末 x射线 x光衍射 衍射峰 晶面 hkl 结构因子 2theta 2θ 布拉格 it92 gemmi'],
   ['search', books, '检索中外文献', '已选方案，可仅规划', '编辑公开检索词，逐次预览并确认来源',
@@ -446,6 +448,7 @@ function navigator(s, options) {
       case 'credit': return direct(button(step,'about','机理谱 · 关于'),'从软件标识查看来源与授权，论文引用另行核对。')
       case 'plan': return direct(direction,'选「文字描述」，填体系名称和研究方向，再生成方案。无需先安装引擎。')
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
+      case 'lammps-msd': return direct(button(0,'lammpsMsdOpen','LAMMPS 均方位移'),'选 dump 或跨盒示例，核对原子类型、单位和每步时长。比较两种起算方式，不自动拟合扩散系数。')
       case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')
       case 'gaussian-pair': return direct(button(0,'g09PairOpen','核对优化与频率'),'用一份 Opt 准备独立 Freq 输入，或用两份输出核对末步。无需项目或引擎。')
       case 'gaussian-thermo': return direct(button(0,'g09ThermoOpen','核对 Gaussian 热化学'),'选一份 Freq 输出对账，或试虚构示例。无需项目或引擎。')

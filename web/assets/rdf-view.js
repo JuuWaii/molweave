@@ -7,8 +7,11 @@ const action=(id,label,style='text',more='')=>`<button type="button" class="${st
 const number=(id,title,example,mode='decimal')=>`<label>${title}
   <input id="rdf-${id}" type="text" inputmode="${mode}" autocomplete="off" spellcheck="false" placeholder="${example}" aria-describedby="rdf-hint"></label>`
 export const rdfEntry=()=>`<div class="gm-shortcut">
-  <small>已有 LAMMPS dump 或普通 XYZ？使用恒定正交盒，独立统计 g(r) 和累计近邻数，不写入项目。</small>
-  ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}</div>`
+  <small>已有恒定正交盒轨迹？用普通 XYZ 或 LAMMPS dump 看近邻分布。带展开坐标或镜像标记的 dump 还可看位移，保留整体漂移。均不写入项目。</small>
+  <div class="row wrap">
+    ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
+    ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
+  </div></div>`
 
 export function start() {
   return `<div id="rdf-root">

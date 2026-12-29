@@ -17,6 +17,14 @@
 
 `rdf_neighbors.resolve` 仅用于已复验的原图和源选段。复用 `rdf.selection` 与 `rdf.squared_edges`，按单个 A 统计选段内各帧，另对指定原帧列出每个 B 的带符号最小镜像、整盒平移和边界标记。同元素只排除自身。原子位置以 10⁻¹² Å 整数计算，半盒平局保留原差符号。单帧局部快照、全体目标的相对位置以及 VMD 查看说明见[从壳层回到原子](../../README.md#从壳层回到原子)。
 
+### LAMMPS 均方位移
+
+`msd.parse(text)` 与 RDF 共用 `lammps_dump` 的全帧边界、单位、等距步号、ID 与类型核验。两者采用独立的列定义和工作预算。MSD 要求 `id type` 之外恰有一组 [dump custom](https://docs.lammps.org/dump.html) 列。已展开的 `xu` 直接用，`xsu` 用 `xlo + Lx × xsu`，否则用 `x + Lx × ix` 或 `xlo + Lx × (xs + ix)`。Y、Z 做相同处理。镜像是带符号的整盒偏移。允许折回坐标越界不超过该轴边长的 1/4，不再折回。盒边界逐帧按原十进制数精确比较，非零原点不变。按位置求差时不用最小镜像，也不将 ID 映成元素。
+
+边界绝对值 ≤100000 Å，盒长 1–1000 Å。坐标数值与展开位置绝对值均 ≤4000000（分数坐标无量纲，展开后用 Å），镜像整数绝对值 ≤1000000。每行最多 256 字符，数值最多 48 字符，允许科学记数。按打印十进制先展开，再以 10⁻¹² Å 取最近整数（中点取偶），报告发生舍入的分量数。两位置相差不超过 8×10¹⁸ 个整数单位，在有符号 64 位范围内。先求整数差再转浮点 Å，减少大偏移量的消减误差，随后双精度平方与平均。无法恢复输出时已损失的有效位。
+
+`msd.analyze(source, units=..., timestep=..., first=..., last=..., atom_type=...)` 接收明确的 [real 或 metal](https://docs.lammps.org/units.html)，每积分步时长为 1e−9 至 1e6 fs 或 ps 的十进制字符串。按 1 起原帧号取连续闭区间，`atom_type=None` 表示全部。等权、保留平移。窗口算法逐滞后 k 对全部有效起点取同一 ID 在各轴的位置差，逐分量求平方均值，再将三轴相加。首帧对照用相同的差值数组只取第一个起点。工作量 O(MF²)，临时数组 O(MF)，完整输入最多 20 万个位置，选段最多 2,000 万个非零滞后样本对。窗口定义参照 [MDAnalysis](https://docs.mdanalysis.org/stable/documentation_pages/analysis/msd.html)，首帧参照 [LAMMPS compute msd](https://docs.lammps.org/compute_msd.html) 的 `com no average no`。使用和复查步骤见[跨盒示例](../../README.md#lammps-均方位移)。
+
 ## 筛查口径
 
 限 512 字符、单一连通有机 SMILES，电荷 0、多重度 1，不含带形式电荷的原子、自由基、同位素、原子映射或片段分组。支持含 C 的 H/C/N/O/F/P/S/Cl/Br/I 组合，须有 MMFF94s 参数。上限 40 个重原子、加氢后 96 原子、10 个 RDKit 可旋转键。检查 [RDKit 可识别的四面体和双键立体化学](https://www.rdkit.org/docs/RDKit_Book.html#stereochemistry)，排除碳累积双键。轴手性等其他类型不能保证被识别。
