@@ -55,6 +55,7 @@ test('Finder: startup file and draft routes require no execution and all tasks b
   for(const [q,id,selector] of [
     ['无结构先提方案','plan','#direction'],['我有 Gaussian 的 log 想看振动','gaussian','g09ModesOpen'],
     ['LAMMPS 均方位移','lammps-msd','lammpsMsdOpen'],
+    ['研究路线','study-routes','studyRoutes'],
     ['读取 Gaussian 输入','gaussian-input','g09InputOpen'],
     ['读取 Gaussian 连算','gaussian-combined','g09CombinedOpen'],
     ['核对 Gaussian 热化学','gaussian-thermo','g09ThermoOpen'],

@@ -1,3 +1,4 @@
+import { studyGuide } from './study-routes.js'
 import { finderButton, toolFinder } from './finder.js'
 import { forceController } from './force-view.js'
 import { xrdController } from './xrd.js'
@@ -161,6 +162,7 @@ const finderUI=toolFinder({state,root,modal,steps,views,toast,
   isBusy:()=>Boolean(locked||state.job||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||
     gridUI.running||conformerUI.running||torsionUI.running),
   go:step=>{state.step=step;render()}})
+const studyUI=studyGuide({state,root,modal,dialog,closeModal,steps,finder:finderUI,downloadPath})
 
 async function api(url,body,file=false,signal) {
   let response
@@ -235,7 +237,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -243,6 +245,7 @@ function closeModal() {
   periodicUI.destroy()
   energyUI.destroy()
   frameUI.destroy()
+  studyUI.destroy()
   g09InputUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
@@ -338,7 +341,7 @@ function header() {
       <img src="/assets/mark.svg" width="38" height="38" alt=""><b>机理谱</b><span>MolWeave</span></button>
     <nav aria-label="工作流程">${steps.map((name,i)=>`<button type="button" data-act="go" data-i="${i}" class="step ${step===i?'current':i<step?'past':''}" ${i>max?'disabled':''} ${step===i?'aria-current="step"':''} aria-label="第 ${i+1} 步 ${name}">
       <i>${i+1}</i><span>${name}</span></button>`).join('')}</nav>
-    <div class="mast-actions row">${finderButton()}${btn('new','新建','plus','outline','aria-label="新建"')}${tool('history','历史项目','history')}${tool('help','使用说明','help')}</div>
+    <div class="mast-actions row">${studyUI.entry()}${finderButton()}${btn('new','新建','plus','outline','aria-label="新建"')}${tool('history','历史项目','history')}${tool('help','使用说明','help')}</div>
   </header>`
 }
 function render(keep=false) {
@@ -810,6 +813,7 @@ async function act(button) {
   if(action==='sourceRestore') return discoveryUI.restoreOne(button)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
+    case 'studyRoutes':case 'studyGuide': return studyUI.open(button)
     case 'findTools': return finderUI.open(button)
     case 'retry': return init()
     case 'go': state.step=index;render();return
@@ -846,6 +850,7 @@ async function act(button) {
     }))
     case 'help': dialog('使用说明与授权',`<div class="stack help">
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
+      <div class="row wrap">${btn('studyGuide','研究路线','book','outline','aria-haspopup="dialog"')}<span>从手头材料出发，逐步定位到操作、读数与限制。</span></div>
       <h3>从结构或文字开始</h3>
       <p>点顶栏「找工具」，或在编辑框外按 Ctrl / ⌘ K。用文件后缀、方法名或研究问题查找，按 ↑ ↓ 选择、回车定位、Esc 退出。查找不执行操作。</p>
       <p>用示例库快速体验，或新建空白项目。从管理体系批量导入，按体系选择格式、角色、电荷和自旋。未知项可留空。大分子仅限常规非操作性物化分析。</p>

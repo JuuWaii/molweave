@@ -364,3 +364,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - 源码树中用 `MW_WEB_G09_INPUT=1 node web/tests/workflows.cjs chromium webkit`。从“体系与机理”或搜 `.gjf` 进入。验证手工结构、检查点反例、文字与二进制区分、原行号、源文件切换、坐标单独授权、追加和撤销、生成独立方案、新输入回读、重启失效。全部材料为合成教学输入，无需商业软件。
 - `start.py --check` 校验正反例。`native.py` 在 0.75 起核查可用资源、结构预览、两项独立确认、草稿内容、ZIP 内两份同帧 XYZ 的摘要和重启后的旧票据。保留旧 Gaussian 入口。Python 回归矩阵单项时限改为 100 分钟，未调整其他作业时限、触发条件、权限或测试范围。
+
+## 0.76.0 研究路线
+
+- 源码树中用 `MW_WEB_STUDY_ROUTES=1 node web/tests/workflows.cjs chromium webkit`。脚本启动隔离的本机服务。验证无项目、有草稿和选方案后的定位、阅读标记及下载。实际运行内置 RDKit 并保存代表构象图，用合成题录核对保存和 RIS、ENW 下载。
+- `start.py --check` 核对随包路线版本与导出接口，`native.py` 在 0.76 起比对工作台路线模块及交互脚本与安装目录中的字节。Linux x64 的 Chrome 回归在原 72 项之后追加本场景。

@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {findTools, toolIds, toolRoute} from '../../molweave/task_finder.mjs'
+import {studyRoutes, exercises, exerciseLabel, routeMarkdown, version} from '../../molweave/study_routes.mjs'
+import {currentRelease} from '../../web/assets/releases.js'
 import {gridEntry} from '../../web/assets/grid.js'
 import {trajectorySystems} from '../../web/assets/trajectory.js'
 import {canRun} from '../../web/assets/pages.js'
@@ -256,4 +258,141 @@ test('every task has a reachable direct destination, and never jumps beyond the 
     }
   }
   assert.deepEqual(toolIds.filter(k=>!seen.has(k)),[])
+})
+
+test('study routes are ordered, bounded, immutable instructions using only registered targets',()=>{
+  const ids=studyRoutes.map(r=>r.id)
+  assert.equal(version,currentRelease)
+  assert.equal(new Set(ids).size,ids.length)
+  for(const key of ['start','input','butane','gaussian','frames','interaction','solvent','fields',
+    'vibrations','trajectory','crystal','papers','delivery']) assert.ok(ids.includes(key))
+  const text=value=>{
+    assert.equal(typeof value,'string')
+    assert.ok(value.trim().length>0)
+    assert.doesNotMatch(value,/[<>\u0000-\u001f]|https?:|\]\(/)
+  }
+  assert.ok(Object.isFrozen(studyRoutes))
+  for(const r of studyRoutes) {
+    assert.match(r.id,/^[a-z-]+$/)
+    assert.ok(Object.isFrozen(r)&&Object.isFrozen(r.steps))
+    for(const key of ['title','brief','group','materials']) text(r[key])
+    assert.ok(r.steps.length>=3&&r.steps.length<=6)
+    for(const s of r.steps) {
+      for(const key of ['title','action','read','limit']) text(s[key])
+      assert.ok(Object.isFrozen(s)&&Object.isFrozen(s.targets))
+      assert.ok(s.targets.length>=1&&s.targets.length<=3)
+      for(const t of s.targets) {
+        assert.ok(Object.isFrozen(t))
+        text(t.label)
+        assert.ok(toolIds.includes(t.id)&&t.id!=='study-routes',t.id)
+      }
+    }
+  }
+})
+
+test('only matching tools mention an original exercise number; the 0.42 collection adds none',()=>{
+  const numbers=Array.from({length:41},(_,n)=>35+n).filter(n=>n!==42)
+  assert.deepEqual(Object.keys(exercises).map(Number),numbers)
+  assert.ok(Object.isFrozen(exercises))
+  for(const bad of [null,undefined,42,0,76,'75',35.1,{},true]) assert.equal(exerciseLabel(bad),'')
+  assert.equal(exerciseLabel(75),'配套练习 75 · 读取输入')
+  const byExercise={
+    35:['library'],36:['volume'],37:['reading'],38:['torsion'],39:['relax','frequency'],
+    40:['journal'],41:['sdf'],43:['sdf'],44:['frame'],45:['energy'],46:['search'],
+    47:['energy'],48:['periodic'],49:['forces'],50:['search'],51:['returns'],52:['solvent'],
+    53:['isotope'],54:['merge'],55:['frontier'],56:['word'],57:['rankings'],58:['esp'],
+    59:['xrd'],60:['method'],61:['infrared'],62:['gaussian'],63:['ir-compare'],64:[],
+    65:['evidence-compare'],66:['periodic-rdf'],67:['periodic-rdf'],68:['periodic-rdf'],
+    69:['import'],70:['gaussian-opt'],71:['gaussian-pair'],72:['gaussian-thermo'],
+    73:['lammps-msd'],74:['gaussian-combined'],75:['gaussian-input']
+  }
+  for(const r of studyRoutes) {
+    const markdown=routeMarkdown(r.id)
+    const references=r.steps.flatMap(s=>s.targets).filter(t=>t.exercise!==null)
+    for(const {exercise,id} of references) {
+      assert.ok(Number.isInteger(exercise))
+      assert.ok(byExercise[exercise]?.includes(id),r.id+' / '+id+' / '+exercise)
+      assert.ok(markdown.includes(exerciseLabel(exercise)))
+    }
+    assert.deepEqual([...markdown.matchAll(/配套练习 (\d+) ·/g)].map(m=>Number(m[1])),references.map(t=>t.exercise))
+  }
+})
+
+test('route availability follows the active page, actual controls, project and work in progress',()=>{
+  for(const q of ['研究路线','继续路线','换路线','路线清单','研究路线图','如何开始','先做什么','工作流程','配套练习','Study Lab'])
+    assert.equal(findTools(q)[0].id,'study-routes',q)
+  const scene=state()
+  scene.project.name='PRIVATE-LAB'
+  scene.project.direction='PRIVATE-DIRECTION'
+  scene.draft={name:'PRIVATE-DRAFT',systems:[{text:'PRIVATE-INPUT'}]}
+  scene.boot={...boot,token:'PRIVATE-KEY'}
+  for(let step=0;step<=4;step++) {
+    const t=toolRoute('study-routes',{...scene,step})
+    assert.equal(t.target.step,step)
+    assert.equal(t.target.selector,action('studyRoutes'))
+  }
+  const saved=structuredClone(scene)
+  const all=new Set(studyRoutes.flatMap(r=>r.steps.flatMap(s=>s.targets.map(t=>t.id))))
+  for(const id of all) {
+    for(const s of [{step:0},{...scene,dirty:true},scene,bulk(),state('xtb-alpb','xtb-alpb')]) {
+      const item=toolRoute(id,s,{available:step=>stepAvailable(s,step)})
+      assert.ok(item.hint&&item.target?.label,id)
+      assert.ok(stepAvailable(s,item.target.step))
+      assert.doesNotMatch(JSON.stringify(item),/PRIVATE-/)
+      assert.equal(toolRoute(id,s,{available:()=>false}).target,null)
+      assert.equal(toolRoute(id,s,{busy:true}).target,null)
+    }
+  }
+  assert.deepEqual(scene,saved)
+  assert.equal(selector('library',scene),action('library'))
+  assert.equal(selector('library',{...scene,dirty:true}),'#generate')
+  assert.match(toolRoute('library',scene).hint,/暂无/)
+  scene.project.literature=[{}]
+  assert.match(toolRoute('library',scene).hint,/校补/)
+  assert.equal(toolRoute('library',{...scene,project:null}).status,'prepare')
+})
+
+test('a water project can move from an engine prerequisite to a result and evidence without treating a draft as a run',()=>{
+  const r=studyRoutes.find(x=>x.id==='interaction')
+  const routeTargets=r.steps.map(s=>s.targets.map(t=>t.id))
+  assert.deepEqual(routeTargets,[['state','examples'],['plans'],['water-cp','li-cp'],
+    ['difference'],['search','method'],['checklist','endnote','report']])
+  const s=state('pbe0-svp','pyscf'),p=s.project
+  p.systems[0].fragments=[[1,2,3],[4,5,6]]
+  p.structures[0].atoms.push(...p.structures[0].atoms)
+  s.boot=without
+  assert.equal(selector('water-cp',s),action('files'))
+  assert.equal(toolRoute('difference',s).status,'prepare')
+  assert.equal(toolRoute('search',s).status,'ready')
+  s.boot=boot
+  assert.equal(selector('water-cp',s),action('run')+'[data-engine="pyscf"]')
+  assert.equal(toolRoute('difference',s).status,'prepare')
+  p.results=[result('pbe0-svp','pyscf',{density_difference:true})]
+  assert.equal(selector('difference',s),at('differenceOpen',0))
+  assert.equal(toolRoute('difference',{...s,dirty:true}).status,'prepare')
+  p.results[0].plan_id=li
+  assert.equal(toolRoute('difference',s).status,'prepare')
+})
+
+test('portable Markdown is a static whitelist plus explicit one-based reading marks only',()=>{
+  for(const r of studyRoutes) {
+    const n=r.steps.length, plain=routeMarkdown(r.id)
+    assert.ok(plain.includes(version)&&plain.includes('MolWeave contributors')&&plain.includes('保留来源'))
+    assert.ok(plain.includes(r.materials)&&plain.includes(r.brief))
+    assert.equal((plain.match(/〔未标记〕/g)||[]).length,n)
+    assert.equal(plain.match(/^## /gm).length,n)
+    const marked=routeMarkdown(r.id,[n,1])
+    assert.equal(marked,routeMarkdown(r.id,[1,n]))
+    assert.equal(marked.replaceAll('〔已读〕','〔未标记〕'),plain)
+    assert.equal((marked.match(/〔已读〕/g)||[]).length,2)
+    for(const [i,s] of r.steps.entries()) {
+      assert.ok(marked.includes('## '+(i+1)+'. '+s.title+'　'+(i===0||i===n-1?'〔已读〕':'〔未标记〕')))
+      for(const v of [s.action,s.read,s.limit,...s.targets.map(t=>t.label)]) assert.ok(plain.includes(v))
+    }
+    for(const bad of [null,'1',[1,1],[0],[n+1],[NaN],[-1],[true],['1'],new Array(1),[{}],{progress:[1]},[1.5]])
+      assert.throws(()=>routeMarkdown(r.id,bad),/已读/)
+    assert.equal(routeMarkdown(r.id),plain)
+  }
+  for(const unknown of ['../start','__proto__','toString',null,{id:'start'},['start'],'START','',1])
+    assert.throws(()=>routeMarkdown(unknown),/研究路线/)
 })

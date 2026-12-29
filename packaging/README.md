@@ -118,6 +118,8 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 
 ## 维护锁和发布边界
 
+- 从 0.76 起，应用和源码均含 `molweave/study_routes.mjs` 与 `web/assets/study-routes.js`。前者只含独立路线、练习编号和通用 Markdown 生成器。自检核对版本和导出，原生回归核查两份本机资源的字节。练习册独立提供，应用不捆绑或在线加载课件。
+
 - 版本取自 `molweave/__init__.py`。构建与核验均按仓库固定的 CFF 1.2.0 字段布局检查软件版本、作者、仓库地址和许可链接。更新版本时同步修改根 `CITATION.cff`，汇总与包内各保留同一提交的原件。应用源码 ZIP 另保留同一快照的测试、样例证据、打包工具和工作流。便携版不含开发测试树。前端随包分发 `web/index.html` 和 `web/assets/`。校验必需模块、说明、工作进程、离线题录证据及前端本地引用。新增文件类型或数据路径时同步审查 `bundle.py` 的 `selected`、`check_resources` 和 `REQUIRED`。文献方法和分区有效性由文献模块验证。
 - 应用依赖变化时用 uv 和公网执行 `python -IB packaging/lock.py`，检查 `lock.json` 中每个平台的 PyPI 文件、哈希与 Python 发行清单。运行时和同标签源归档的固定来源见 [第三方说明](THIRD_PARTY.md)。更新轮子时重新审查授权、原生依赖及 `wheels.py` 的组件范围。特别检查 PE 依赖名、ELF 的 DT_NEEDED 和 Mach-O 动态库。未经复核不要替换 Windows 别名或更改签名二进制。
 - `tests/ci/test-*.txt` 针对 Ubuntu x64，用 uv 从 `requirements-dev.txt` 解析对应 Python 版本的 wheel 后，仅保留平台匹配的 PyPI SHA-256。测试检查锁与应用一致。Linux x64 和 macOS 15+ ARM64 从 `tests/ci/xtb-*.txt` 读取原始 PyPI wheel 地址和哈希。Windows x64 和 Linux ARM64 使用 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 2.10.0-1 的固定哈希及 conda-forge 显式清单，Python 3.11、tblite-python 0.8.0 和 OpenBLAS，未使用默认频道。更新时为两个平台各自重新解析并复核每个包的 SHA-256。测试环境用后清除。

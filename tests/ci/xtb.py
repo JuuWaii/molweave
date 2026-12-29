@@ -220,6 +220,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_LAMMPS_MSD": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_G09_COMBINED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_G09_INPUT": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_STUDY_ROUTES": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

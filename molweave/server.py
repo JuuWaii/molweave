@@ -118,6 +118,7 @@ from .storage import Conflict, Forbidden, Missing, Store, check_id, public_proje
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TASK_FINDER = Path(__file__).resolve().parent / "task_finder.mjs"
+STUDY_ROUTES = Path(__file__).resolve().parent / "study_routes.mjs"
 HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
 MAX_REQUEST = 24 * 1024**2
 IMPORT_ROUTES = ("/literature/import", "/literature/import/preview")
@@ -516,6 +517,10 @@ def create_app(home=None):
     @app.get("/assets/task-finder.mjs")
     def task_finder():
         return FileResponse(TASK_FINDER, media_type="text/javascript")
+
+    @app.get("/assets/study-routes.mjs")
+    def study_routes():
+        return FileResponse(STUDY_ROUTES, media_type="text/javascript")
 
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 

@@ -38,6 +38,8 @@ const catalog = [
     'word docx wps 研究方案 开题 交课题组 中文报告 可编辑 交导师 文档 研究计划 写方案'],
   ['history', start, '切换历史项目', '本机项目列表', '按名称、方法或短号查找并自行打开',
     '历史 旧项目 历史项目 以前的项目 找项目 找回项目 找回之前 打开项目 切换项目 换项目 换个项目 载入项目 重新打开 最近项目 之前的项目 回到项目 项目列表 history'],
+  ['study-routes', start, '研究路线', '只需明确手头材料和想回答的问题', '按顺序核对步骤、读数和限制，另存已读清单',
+    '研究路线 继续路线 换路线 研究路线图 研究流程 操作路线 工作流程 研究指引 分步指引 路线地图 研究步骤 从哪里开始 如何开始 先做什么 接下来做什么 下一步 路线清单 操作清单 配套练习 studylab workflow'],
   ['examples', start, '浏览示例库', '无需自备文件', '找水二聚体、丁烷、聚醚锂或晶体硅等示例',
     '示例 例子 案例 入门 试用 教学 演示 样例 新手 无引擎 没有引擎 没装引擎 没安装引擎 免安装 不用安装 不装引擎 离线体验 水分子 例题 水二聚体 二氧化碳 四水合锂 h2o co2 example demo'],
   ['structure', start, '输入分子或晶胞', '结构文本或单个文件', '核对格式、几何与电子态',
@@ -116,6 +118,8 @@ const catalog = [
     '体积 体积模量 压缩 拉伸 晶格常数 状态方程 eos birchmurnaghan'],
   ['journal', books, '按刊名或 ISSN 查期刊', '已选方案和公开刊名或刊号', '查本机中文期刊目录，按需确认联网查刊',
     '中文期刊 国内期刊 英文期刊 中文文献 国内论文 中文论文 中文检索 国内 期刊 刊名 刊号 查刊 issn 常用期刊 单刊 物理学报 有机化学'],
+  ['library', books, '核对一般文库', '已选方案，可用本机题录', '检查缺项、校补普通副本或保存书目选择',
+    '一般文库 书目校补 校补题录 题录核对 普通书目 手工录入 复用书目 检查题录 缺少署名 缺少作者'],
   ['import', books, '导入已有题录', '本机题录文件或引用文本', '逐条核对、选择并导入普通书目',
     '导入题录 导入文献 导入书目 导入参考文献 导入endnote ris enw noteexpress refworks bibtex bib csljson wos webofscience savedrecs savedrecstxt 科学引文索引 国标 gb7714 gbt7714 期刊引用'],
   ['doi', books, '按 DOI 补录', '明确的公开 DOI', '核对预览，单独授权查题录',
@@ -406,6 +410,8 @@ function navigator(s, options) {
     switch(key) {
       case 'search': return direct(lookup,'核对公开词、时间与来源。预览不联网，确认后才检索。')
       case 'journal': return direct(lookup,'进「检索文献」选「按刊名找 ISSN」，或用国内期刊渠道。查刊与查文分开。')
+      case 'library': return direct(library,records?'按题名或 DOI 筛选，核对原记录与校补副本，勾选后单独保存。':
+        '暂无普通题录。可先导入、手工录入或检索，再逐条勾选。')
       case 'import': return direct(button(4,'importRefs','导入题录'),'核对文件或粘贴内容，勾选所需条目，确认后才入库。')
       case 'doi': return direct(button(4,'doiOpen','按 DOI 补录'),'每批最多 8 个。先选来源，预览后再确认。')
       case 'trace': return direct(button(4,'traceOpen','追溯参考文献'),'只查它引用了谁。已有追溯清单也可在同页离线比对。')
@@ -448,6 +454,7 @@ function navigator(s, options) {
   function route({id:key,group}) {
     // No project state is required for the independent file reader or input editor.
     switch (key) {
+      case 'study-routes': return direct(button(step,'studyRoutes','研究路线'),'打开后按手头材料挑选步骤。定位不会执行操作，读过的步骤可自行标记。')
       case 'history': return direct(button(step,'history','历史项目'),'可按方法、名称或短号查找。手动打开前请处理未保存修改。')
       case 'credit': return direct(button(step,'about','机理谱 · 关于'),'从软件标识查看来源与授权，论文引用另行核对。')
       case 'plan': return direct(direction,'选「文字描述」，填体系名称和研究方向，再生成方案。无需先安装引擎。')

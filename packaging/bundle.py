@@ -40,11 +40,13 @@ CATALOG = "molweave/literature/catalog.json"
 METHOD_READER = "molweave/literature/method_clues.mjs"
 IR_COMPARE = "molweave/compute/ir_compare.mjs"
 TASK_FINDER = "molweave/task_finder.mjs"
+STUDY_ROUTES = "molweave/study_routes.mjs"
 FINDER_IMAGE = "docs/finder.png"
 LOCAL_MODULES = {
     "/assets/method-clues.mjs": METHOD_READER,
     "/assets/ir-compare.mjs": IR_COMPARE,
     "/assets/task-finder.mjs": TASK_FINDER,
+    "/assets/study-routes.mjs": STUDY_ROUTES,
 }
 REQUIRED = {
     *ROOT_READMES,
@@ -52,6 +54,7 @@ REQUIRED = {
     *LOCAL_MODULES.values(),
     FINDER_IMAGE,
     "web/assets/finder.js",
+    "web/assets/study-routes.js",
     "molweave/method_reader.py",
     "web/assets/method-reader.js",
     "molweave/assistant/_protocol.py",

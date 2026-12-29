@@ -266,6 +266,7 @@ def test_current_frontend_is_local():
         ROOT / bundle.METHOD_READER,
         ROOT / bundle.IR_COMPARE,
         ROOT / bundle.TASK_FINDER,
+        ROOT / bundle.STUDY_ROUTES,
         *(ROOT / "web/assets").rglob("*"),
     ]
     app = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths if p.is_file()}
@@ -297,6 +298,19 @@ def test_task_finder_uses_a_local_only_module_and_scoped_guide_asset():
     bundle.check_frontend(app)
     app[bundle.TASK_FINDER] += b"\nimport('/assets/finder.js')"
     with pytest.raises(ValueError):
+        bundle.check_frontend(app)
+
+
+def test_study_routes_require_both_local_assets():
+    assert bundle.selected(bundle.STUDY_ROUTES)
+    assert bundle.selected("web/assets/study-routes.js")
+    app = {"web/assets/study-routes.js": b"import('/assets/study-routes.mjs')"}
+    with pytest.raises(ValueError, match="study-routes"):
+        bundle.check_frontend(app)
+    app[bundle.STUDY_ROUTES] = (ROOT / bundle.STUDY_ROUTES).read_bytes()
+    bundle.check_frontend(app)
+    app[bundle.STUDY_ROUTES] += b"\nimport('/assets/task-finder.mjs')"
+    with pytest.raises(ValueError, match="独立浏览器模块"):
         bundle.check_frontend(app)
 
 
@@ -877,6 +891,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "molweave/compute/_infrared.py",
         "molweave/compute/ir_compare.mjs",
         "molweave/task_finder.mjs",
+        "molweave/study_routes.mjs",
         "docs/finder.png",
         "molweave/g09_vibrations.py",
         "molweave/g09_optimization.py",
@@ -966,6 +981,7 @@ def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app
         "web/assets/ir-compare.js",
         "web/assets/ir-compare-view.js",
         "web/assets/finder.js",
+        "web/assets/study-routes.js",
         "web/assets/g09-vibrations.js",
         "web/assets/g09-opt.js",
         "web/assets/g09-pair.js",

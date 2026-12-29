@@ -974,7 +974,7 @@ def check():
     check_xrd()
     from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
-    from molweave.server import TASK_FINDER
+    from molweave.server import STUDY_ROUTES, TASK_FINDER
 
     reader = MODULE.read_bytes()
     if not all(token in reader for token in (b"export function analyze(", b"export function note(")):
@@ -990,6 +990,16 @@ def check():
         token in finder for token in (b"export function findTools(", b"export function toolRoute(")
     ):
         raise RuntimeError("缺少本机工具导航模块。请核对完整安装包。")
+    routes = STUDY_ROUTES.read_text(encoding="utf-8")
+    if not all(
+        token in routes
+        for token in (
+            f"export const version = '{molweave.__version__}'",
+            "export const studyRoutes",
+            "export function routeMarkdown(",
+        )
+    ):
+        raise RuntimeError("研究路线缺失或版本不符。请核对完整安装包。")
     check_research_doc()
     check_ranking_impact()
     check_grid()

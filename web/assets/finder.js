@@ -26,6 +26,7 @@ function markup() {
   return `<header class="row between">
       <h2 id="modal-title">找工具</h2>
       <small>${icon('lock',14)}仅在本页查找</small>
+      <button type="button" class="text" data-act="studyGuide" aria-haspopup="dialog">${icon('book')}研究路线</button>
       <button type="button" id="finder-close" class="square" aria-label="关闭找工具">${icon('close')}</button>
     </header>
     <div class="modal-body">
@@ -169,32 +170,39 @@ export function toolFinder({state,root,modal,steps,views,isBusy,go,toast}) {
     dismissHint()
     close(false)
   }
+  // The finder and the study guide share the same last-moment availability
+  // check. Only the selected control receives focus. Never activate it.
+  const context=()=>({stamp:snapshot(state),available:destinations(state,root,views),pending:pendingForm(root)})
+  function resolve(module,item) {
+    const available=destinations(state,root,views)
+    const route=module.toolRoute(item.id,state,{busy:isBusy(),available})
+    if(!same(route,item)||!route?.target||!available(route.target.step,route.target.selector))
+      return {available,error:'当前可用入口已变化，请核对后重新选择。'}
+    if(route.target.step!==state.step&&pendingForm(root))
+      return {error:'当前页有尚未处理的文件或导入设置。请先返回处理，或恢复原值后再跨步骤定位。'}
+    return {route}
+  }
+  function locate(route) {
+    if(route.target.step!==state.step) go(route.target.step)
+    const target=reveal(root,route.target)
+    if(target) guide(target,route)
+    else toast('此入口当前不可用，请重新查找。',true)
+  }
   function choose(c,i) {
     if(c!==active||c.composing||!c.module) return
     const item=c.matches[i]
     if(!item?.target) return
     if(isBusy()||!unchanged(c)) {close(true);toast(invalid,true);return}
-    const available=destinations(state,root,views)
-    let route
-    try {
-      route=c.module.toolRoute(item.id,state,{busy:false,available})
-      if(!same(route,item)||!available(route.target.step,route.target.selector)) {
-        c.available=available
-        search(c)
-        c.error.textContent='当前可用入口已变化，请核对后重新选择。'
-        return
-      }
-    } catch {return failed(c)}
-    const {step}=route.target
-    if(step!==state.step&&pendingForm(root)) {
-      c.error.textContent='当前页有尚未处理的文件或导入设置。请先返回处理，或恢复原值后再跨步骤定位。'
+    let result
+    try {result=resolve(c.module,item)}
+    catch {return failed(c)}
+    if(result.error) {
+      if(result.available) {c.available=result.available;search(c)}
+      c.error.textContent=result.error
       return
     }
     close(false)
-    if(step!==state.step) go(step)
-    const target=reveal(root,route.target)
-    if(target) guide(target,route)
-    else toast('此入口当前不可用，请重新查找。',true)
+    locate(result.route)
   }
   const unchanged=c=>snapshot(state).every((v,i)=>v===c.stamp[i])
   function highlight(c,i,scroll=true) {
@@ -297,7 +305,7 @@ export function toolFinder({state,root,modal,steps,views,isBusy,go,toast}) {
     dismissHint()
     modal.className='tf-modal'
     modal.innerHTML=markup()
-    const c=active={origin,stamp:snapshot(state),available:destinations(state,root,views),selected:-1,
+    const c=active={origin,...context(),selected:-1,
       composing:false,group:0,matches:[]}
     for(const id of ['search','results','count','clear','groups','category','empty','error'])
       c[id==='search'?'input':id==='results'?'list':id]=$('#finder-'+id,modal)
@@ -333,5 +341,5 @@ export function toolFinder({state,root,modal,steps,views,isBusy,go,toast}) {
     if(!active.composing) close(true)
   },true)
   window.addEventListener('pagehide',reset)
-  return {open,reset}
+  return {open,reset,context,resolve,locate,unchanged,isBusy}
 }
