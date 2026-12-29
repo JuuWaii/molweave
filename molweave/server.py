@@ -56,6 +56,7 @@ from . import (
     merged_library,
     method_reader,
     molfile_import,
+    mrc_handoff,
     neighbors,
     periodic_neighbors,
     periodic_rdf,
@@ -308,6 +309,7 @@ def guard(req, token):
                 *torsion.ACTIONS,
                 *g09_combined.ACTIONS,
                 *g09_input.ACTIONS,
+                *mrc_handoff.ACTIONS,
                 *g09_optimization.ACTIONS,
                 *g09_pair.ACTIONS,
                 *g09_thermo.ACTIONS,
@@ -342,6 +344,7 @@ def guard(req, token):
                     torsion,
                     g09_combined,
                     g09_input,
+                    mrc_handoff,
                     g09_optimization,
                     g09_pair,
                     g09_thermo,
@@ -582,6 +585,7 @@ def create_app(home=None):
     torsion.register(app, route, store, jobs, previews)
     g09_combined.register(app, previews)
     g09_input.register(app, previews)
+    mrc_handoff.register(app, store, jobs, previews)
     g09_optimization.register(app, previews)
     g09_pair.register(app, previews)
     g09_thermo.register(app, previews)

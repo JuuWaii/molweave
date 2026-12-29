@@ -24,6 +24,12 @@ Python 3.11/3.12。使用项目环境，或在项目根目录运行 `python -m p
 
 `python -m pytest tests/visual/test_selected.py` 用丁烷实算核对代表构象与二面角，并回放标准和精细 xTB 归档。仅在明确设置 `MOLWEAVE_TEST_PYMOL=1` 并配置本机 PyMOL 解释器时执行外部光线追踪测试。VMD 使用 Tcl 解释器和替代命令测试配套检查，渲染测试用模拟进程，未实测 VMD 引擎。
 
+## CUBE 转 MRC
+
+`molweave.visual.mrc.convert(data, quantity)` 只在内存中把一个正计数、正向轴对齐的单场 CUBE 转为小端 MRC2014，输出含数值原样的去注释 CUBE、同坐标系 XYZ 及读数。`quantity` 限 `density`、`orbital`、`difference`。单元长度按 N 个步长写入，样点从 ORIGIN 开始，按 X 最快排列。超过单轴位置误差上限、转 float32 后上溢、下溢或整场的数值变化丢失时拒绝。MRC 统计值按写入的数据计算。
+
+`molweave.mrc_handoff` 负责项目证据、重新预览、单次下载和固定文本命令。首行 `set normalize_ccp4_maps, 0` 应先于 `load field.mrc, mw_map`。这里统一用橙正、蓝负，和下方原有渲染器的轨道配色有别。以数值符号为准。手工导入的场只交付文件，应用不将其交给外部进程。使用 `python -m pytest tests/visual/test_mrc.py tests/core/test_mrc_handoff.py` 可离线检查，无需安装 PyMOL。
+
 ## 选配 PyMOL
 
 管理员可将 `MOLWEAVE_PYMOL_PYTHON` 指向装有开源 PyMOL 和 NumPy 的本地 Python 绝对路径。应用不安装、不自动试跑。Lead 在每次授权后校验当前项目、方案、最近成功的同体系 PySCF 记录及文件哈希，调用 `run_pymol(structure, out_dir, *, executable, timeout=120, fields=None)`。fields 可含 density、orbital 对应的 Path，来源限同一轮的 `s1-pyscf-density.cube` 和 `s1-pyscf-homo.cube` 等。手工导入的场不可转交外部渲染。

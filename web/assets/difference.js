@@ -1,5 +1,6 @@
 // One read-only viewer, one authenticated loopback request per plane. This
 // controller never submits a calculation or puts slice data into the project.
+import { mrcFileButton } from './mrc-handoff.js'
 import { liCpId, liCpGroups, liCpFormula, liCpCaution, validLiCp } from './li-cp.js'
 import { lineController, lineControls } from './difference-line.js'
 import { $, $$, btn, esc, icon, tool, warnings } from './ui.js'
@@ -60,6 +61,8 @@ export function differenceEntry(p,r,i) {
     <div class="row wrap">
       ${btn('differenceOpen','查看差分电子密度','layers','outline',`data-i="${i}" aria-haspopup="dialog"`)}
       ${btn('differenceLineOpen','原子间曲线','profile','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+      ${mrcFileButton(p.files?.find(f=>f.quantity==='difference'&&f.run_id===r.run_id&&
+        f.system_id===r.system_id&&f.sha256===r.density_difference.cube_sha256),'差分场转 MRC')}
     </div>
     <small>固定几何 · 65³ 截面与两原子间 201 点直接求值 · 只读原件，无需重算</small>
   </div>`

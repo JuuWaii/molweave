@@ -972,10 +972,23 @@ def check():
     check_frontier()
     check_esp()
     check_xrd()
-    from molweave import report_check
+    from molweave import mrc_handoff, report_check
     from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
     from molweave.server import STUDY_ROUTES, TASK_FINDER, WEB
+
+    handoff = (WEB / "assets" / "mrc-handoff.js").read_bytes()
+    field = mrc_handoff.mrc.convert(mrc_handoff.example(), "difference")
+    if (
+        b"/api/mrc/" not in handoff
+        or b"export function mrcHandoff(" not in handoff
+        or len(field.data) != 1024 + 9 * 7 * 5 * 4
+        or field.data[208:216] != b"MAP DD\x00\x00"
+        or field.view["shape"] != [9, 7, 5]
+        or field.view["levels"] != [0.001, -0.001]
+        or not field.view["commands"].startswith("set normalize_ccp4_maps, 0\nload field.mrc,")
+    ):
+        raise RuntimeError("PyMOL 体数据交接模块或 MRC 网格检查失败。请核对完整安装包。")
 
     checker = (WEB / "assets" / "report-check.js").read_bytes()
     if (

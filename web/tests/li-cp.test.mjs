@@ -69,6 +69,19 @@ test('Only the new Li CP route accepts a confirmed partition with lithium in the
   }
 })
 
+test('Li CP shortcut opens the registered difference CUBE only for its own run, system and digest',()=>{
+  const {p,r,d}=model()
+  const f=p.files.find(f=>f.sha256===d.cube_sha256)
+  Object.assign(f,{kind:'cube',id:'a'.repeat(32)})
+  const render=record=>differenceEntry({...p,files:p.files.map(x=>x===f?record:x)},r,0)
+  assert.match(render(f),/data-mrc-file="a{32}"/)
+  for(const patch of [{scope:'plan'},{kind:'json'},{run_id:'previous'},{system_id:'s2'},
+    {quantity:'density'},{sha256:'0'.repeat(64)}]) {
+    assert.doesNotMatch(render({...f,...patch}),/data-mrc-file/)
+    assert.match(render({...f,...patch}),/differenceOpen/)
+  }
+})
+
 test('Two independent unchecked confirmations and matching plan coordinates are required',()=>{
   const {p,v}=model(),body=liCpPreview(p,v)
   assert.match(body,/Li2/)

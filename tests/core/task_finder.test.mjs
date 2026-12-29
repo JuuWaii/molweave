@@ -39,6 +39,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'mrc-handoff':['MRC','mrc2014','CUBE 转 MRC','CCP4','等值面偏移','PyMOL 体数据交接'],
     'report-check':['核对报告 ZIP','报告核验','收到报告','SHA256SUMS','manifest','校验清单'],
     'gaussian-input':['.gjf','.com','Gaussian 输入','高斯输入文件','笛卡尔坐标','G09 输入'],
     'gaussian-combined':['Opt Freq','Opt+Freq','Link1','连算','Gaussian 一个日志','高斯优化频率连算'],
@@ -65,6 +66,14 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
   assert.ok(findTools('CIF').some(t=>t.id==='structure'))
   assert.deepEqual(findTools(' \t ').map(t=>t.id),toolIds)
   for(const item of findTools('')) assert.equal(findTools(item.title)[0]?.id,item.id,item.title)
+})
+
+test('MRC handoff is independent of the old Cube slice and all rendering engines',()=>{
+  assert.equal(findTools('读 Cube 截面')[0].id,'cube')
+  for(const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('mrc-handoff',s),action('mrcOpen'))
+    assert.equal(toolRoute('mrc-handoff',s).target.step,0)
+  }
 })
 
 test('report inspection goes straight to the read-only tool even without a project',()=>{

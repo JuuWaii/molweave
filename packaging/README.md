@@ -118,6 +118,7 @@ python -IB tests/release/native.py dist/bundles --commit "$(git rev-parse HEAD)"
 
 ## 维护锁和发布边界
 
+- 从 0.78 起，PyMOL 体数据交接随包附带 `molweave/mrc_handoff.py`、`molweave/visual/mrc.py` 和 `web/assets/mrc-handoff.js`。`start.py --check` 以 9 × 7 × 5 教学样点检查格式、阈值与先关闭归一化的命令顺序，不启动 PyMOL。
 - 从 0.77 起，完整报告收件工具随包附带 `molweave/report_check.py`、`molweave/_report_zip.py` 和 `web/assets/report-check.js`。安装自检核对入口及版本，原生验证复读当前服务生成的完整报告。无需额外依赖或求解器。
 - 从 0.76 起，应用和源码均含 `molweave/study_routes.mjs` 与 `web/assets/study-routes.js`。前者只含独立路线、练习编号和通用 Markdown 生成器。自检核对版本和导出，原生回归核查两份本机资源的字节。练习册独立提供，应用不捆绑或在线加载课件。
 

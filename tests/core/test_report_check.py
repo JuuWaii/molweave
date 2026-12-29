@@ -140,6 +140,10 @@ def test_planning_and_prior_export_version(report):
     }
     assert inspect(c, pack(files))["report_version"] == prior
     m = json.loads(files[MANIFEST])
+    middle = {
+        k: data.replace(b"0.76.0", b"0.77.0").replace(b"0_76_0", b"0_77_0") for k, data in files.items()
+    }
+    assert inspect(c, pack(middle))["report_version"] == "0.77.0"
     m["version"] = "0.75.0"
     assert "0.76.0" in inspect(c, pack({**files, MANIFEST: encode(m)}), 422)["error"]
 

@@ -1,3 +1,4 @@
+import { mrcFileButton } from './mrc-handoff.js'
 import { rdfEntry } from './rdf-view.js'
 import { forceEntry } from './force-view.js'
 import { xrdEntry } from './xrd.js'
@@ -43,7 +44,7 @@ export const download=(file,title='',css='file-link')=>{
   return `<a class="${css}" href="${esc(url)}" download="${esc((file.filename||file.path||'').split('/').pop())}">${icon('download',16)}${esc(title||file.label||file.path)}</a>`
 }
 export function filesList(files) {
-  return `<div class="file-list">${files.map(f=>`<div>${download(f)} ${f.comparison?chip('外部对照','amber'):''}<small>${esc(f.path)}</small></div>`).join('')||'<p class="dim">尚无可下载文件</p>'}</div>`
+  return `<div class="file-list">${files.map(f=>`<div>${download(f)} ${mrcFileButton(f)}${f.comparison?chip('外部对照','amber'):''}<small>${esc(f.path)}</small></div>`).join('')||'<p class="dim">尚无可下载文件</p>'}</div>`
 }
 export function page(p,title,action,content) {
   return `<main class="page">
@@ -161,7 +162,7 @@ export function runView({project:p,boot,job,advice}) {
         <label>切片序号<input id="slice" type="number" min="1" max="2000000" placeholder="自动选择"></label>
       </div>
       <small>从第 1 层起算。请确认坐标以 bohr 表示。此入口不接受差分场。</small>
-      <div class="row end">${btn('importCube','选择 Cube 文件','upload','outline')}</div>
+      <div class="row between wrap">${btn('mrcOpen','仅转 PyMOL MRC','layers','text','aria-haspopup="dialog"')}${btn('importCube','选择 Cube 文件','upload','outline')}</div>
     </div>
     <div class="stack" data-import hidden>
       ${trajectoryEntry(p,boot)}

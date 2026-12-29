@@ -54,6 +54,8 @@ const catalog = [
     '对比方案 方案对比 对比路线 比较路线 更换方案 换方案 方案比较 方法 基组 理由 cost'],
   ['logs', files, '导入计算日志', '选定适用方案和对应体系', '核对 Gaussian 或 CP2K 日志，可按条件作外部对照',
     '导入日志 log out 高斯日志 gaussian cp2k 计算结果 输出文件 外部对照 导入结果 对照图'],
+  ['mrc-handoff', files, 'PyMOL 体数据交接', '已有 CUBE 网格、项目结果或教学示例', '核对采样坐标，取 MRC、XYZ 与 PyMOL 命令',
+    'mrc mrc2014 ccp4 pymol体数据 pymol交接 cube转mrc 等值面偏移 采样原点 体数据交接 差分密度转mrc 轨道转mrc 密度图偏移'],
   ['cube', files, '读 Cube 截面', '选定适用方案与格点文件', '按方向查看已有体数据的截面',
     'cube cub 格点文件 截面 等值面 电子密度文件 体数据'],
   ['inputs', runs, '查看计算输入文件', '已准备好输入的方案', '核对可用的结构、参数和输入文件',
@@ -456,6 +458,7 @@ function navigator(s, options) {
   function route({id:key,group}) {
     // No project state is required for the independent file reader or input editor.
     switch (key) {
+      case 'mrc-handoff': return direct(button(0,'mrcOpen','PyMOL 体数据交接'),'选择单场 CUBE 或虚构示例，核对原点与步长。无需项目或 PyMOL。')
       case 'report-check': return direct(button(0,'reportCheck','核对报告 ZIP'),'选择完整报告包，另行确认后只在本机核对。不导入项目，不运行包内文件。')
       case 'study-routes': return direct(button(step,'studyRoutes','研究路线'),'打开后按手头材料挑选步骤。定位不会执行操作，读过的步骤可自行标记。')
       case 'history': return direct(button(step,'history','历史项目'),'可按方法、名称或短号查找。手动打开前请处理未保存修改。')

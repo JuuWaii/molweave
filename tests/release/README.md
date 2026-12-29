@@ -374,3 +374,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_REPORT_CHECK=1 node web/tests/workflows.cjs chromium webkit` 用本机服务从仅规划和已选书目项目各导出一份报告，核对实际文件与回执，并覆盖另行提供摘要、清除重试、键盘、非空草稿、窄屏及迟到响应。剪贴板行为与网络异常另用替身。无需求解器。Linux x64 的 Chrome 独立场景在原 73 项后追加本项。
 - `start.py --check` 检查本机模块、入口与版本。`native.py` 从 0.77 起将实际导出的报告通过同一回环接口重新核对，比较整包 SHA、项目原状态、计划与计数。`tests/core/test_report_check.py` 覆盖本机只读、结构和账目冲突、损坏和资源边界。不要把私有报告或临时收件样例列为发行物。
+
+## 0.78.0 CUBE 与 PyMOL 交接
+
+- `MW_WEB_MRC_HANDOFF=1` 单独驱动工作台，保留前 74 个场景。核对首屏教学、外部文件和项目来源、下载及过期。服务测试见 `tests/core/test_mrc_handoff.py`，包括已存单锂反平衡矩阵重建和合成 49³ 辅助场。`tests/visual/test_mrc.py` 独立拆头、核对三轴数据顺序、统计与已知平面交点。
+- 不将输入 CUBE、用户路径或测试参考程序放进发布物。安装自检和浏览器演练均不启动 PyMOL。实际查看器验收应另记版本、加载顺序、位置误差与数值差异。

@@ -20,7 +20,9 @@ def _integer(s):
     return int(s)
 
 
-def _read(text):
+def read_grid(text, *, volume=False):
+    """Parse once in CUBE loop order. The 3-D handoff has stricter axis and sign rules."""
+
     if not isinstance(text, str) or not 0 < len(text) <= 32_000_000 or text.count("\n") > 600000:
         raise ValueError("CUBE 需要单个标量场，最多 3200 万字符及 60 万行。")
     lines = iter(text.splitlines())
@@ -34,6 +36,8 @@ def _read(text):
     if len(header) not in {4, 5} or (len(header) == 5 and _integer(header[4]) != 1):
         raise ValueError("CUBE 原点行无效或不是单标量场。")
     count = _integer(header[0])
+    if volume and count < 0:
+        raise ValueError("负原子数含轨道编号段。请先取得正原子数、无编号段的单场 CUBE。")
     if not 1 <= abs(count) <= 20000:
         raise ValueError("CUBE 原子数需在 1 到 20000 之间。")
     origin = [number(t) for t in header[1:4]]
@@ -54,14 +58,17 @@ def _read(text):
         shape.append(n)
         step.append(delta[axis])
     size = math.prod(shape)
-    if size > 2_000_000 or max(shape[:2]) > 240:
+    if volume:
+        if min(shape) < 2 or max(shape) > 512 or size > 2_000_000:
+            raise ValueError("三维交接每轴须为 2–512 个样点，总计最多 200 万点。")
+    elif size > 2_000_000 or max(shape[:2]) > 240:
         raise ValueError("CUBE 限 200 万个体素，横截面每轴不超过 240 点。")
+    atoms = []
     for _ in range(abs(count)):
         entry = row()
         if len(entry) != 5 or not 1 <= _integer(entry[0]) <= 118:
             raise ValueError("CUBE 原子行不完整或含未知中心。")
-        for token in entry[1:]:
-            number(token)
+        atoms.append((_integer(entry[0]), *(number(token) for token in entry[1:])))
 
     def tokens():
         for line in lines:
@@ -77,7 +84,12 @@ def _read(text):
     values = np.fromiter((number(t) for t in itertools.islice(stream, size + 1)), dtype=float)
     if values.size != size:
         raise ValueError("CUBE 体素数与头部声明不符。")
-    return origin, step, values.reshape(shape)
+    return origin, step, values.reshape(shape), atoms
+
+
+def _read(text):
+    # The original 2-D reader also accepts single layers and an explicit orbital ID.
+    return read_grid(text)[:3]
 
 
 def render_cube(text, out_dir, *, system_id="s1", quantity, slice_index=None):
