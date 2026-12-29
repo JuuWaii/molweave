@@ -103,6 +103,11 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.68.0 的周期轨迹近邻
+
+- `MW_WEB_RDF_NEIGHBORS=1 node web/tests/workflows.cjs chromium webkit`。与原 `MW_WEB_PERIODIC_RDF`、`MW_WEB_LAMMPS_DUMP` 分别执行。Linux x64 实包 Chrome 新增一项，检查原帧、稳定行和 ID、选壳与键盘、明细确认、整段包独立性、错误和恢复。
+- 原生包核对 `rdf-neighbors.js` 和两个来源的 `trajectory.rdf_neighbors`。用第 2 帧第 3 壳检查 −2 Å 位移、半盒排除、实际附件与校验，拒绝错误选择，重启后拒绝旧票据。启动器 `--check` 复算 dump 的平移、元素身份和边界。VMD 文件仅交接，不自动打开。
+
 ## 0.67.0 的 LAMMPS dump 离线读取
 
 - `MW_WEB_LAMMPS_DUMP=1 node web/tests/workflows.cjs chromium`，配合已有 `MW_WEB_PERIODIC_RDF` 分别运行。检查文件读取、分数与笛卡尔坐标、映射、排除第 0 步、过期、恢复及下载后普通 XYZ 回读。测试输入均为构造数据。

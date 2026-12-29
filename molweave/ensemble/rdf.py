@@ -49,6 +49,14 @@ def _ticks(number, places, low, high):
     return ticks * 10 ** (12 - places)
 
 
+def tick_text(tick):
+    if not tick:
+        return "0"
+    sign = "-" if tick < 0 else ""
+    whole, frac = divmod(abs(tick), SCALE)
+    return f"{sign}{whole}.{frac:012d}".rstrip("0").rstrip(".")
+
+
 def _coordinate(token):
     if len(token) > 48 or not _NUMBER.fullmatch(token):
         raise ValueError
@@ -181,7 +189,7 @@ def parse(text, *, keep_snapshot=False):
     )
 
 
-def _parameters(box, radius, bins):
+def parameters(box, radius, bins):
     if not isinstance(box, list) or len(box) != 3:
         raise ValueError("请按 x、y、z 填写三个固定盒边长。")
     try:
@@ -243,21 +251,38 @@ def _rows(counts, frames, na, effective, volume, radius, bins):
     return rows
 
 
-def analyze(series, *, box, radius, bins, center, neighbor, source_type):
-    sides, limit = _parameters(box, radius, bins)
+def selection(series, *, box, radius, bins, center, neighbor, source_type):
+    sides, limit = parameters(box, radius, bins)
     if source_type not in ("md", "test", "example") or series.example != (source_type == "example"):
         raise ValueError("请核对采样来源。内置手工示例须明确标为示例，不能用作 MD 轨迹。")
     if not all(isinstance(e, str) and e in series.symbols for e in (center, neighbor)):
         raise ValueError("中心和近邻请各选本轨迹实际存在的一种元素。")
     a = [i for i, s in enumerate(series.symbols) if s == center]
     b = a if center == neighbor else [i for i, s in enumerate(series.symbols) if s == neighbor]
-    na, nb = len(a), len(b)
-    effective = nb - int(center == neighbor)
-    if not effective:
+    if center == neighbor and len(b) < 2:
         raise ValueError("同元素统计需要至少两个该元素原子，自身不计入。")
+    return sides, limit, a, b
+
+
+def squared_edges(limit, bins):
     # For integer D², D² < q iff D² < ceil(q). Keep non-terminating
     # rational bin edges exact without computing either sqrt(D²) or an epsilon.
-    edges = [((limit * k) ** 2 + bins**2 - 1) // bins**2 for k in range(1, bins + 1)]
+    return [((limit * k) ** 2 + bins**2 - 1) // bins**2 for k in range(1, bins + 1)]
+
+
+def analyze(series, *, box, radius, bins, center, neighbor, source_type):
+    sides, limit, a, b = selection(
+        series,
+        box=box,
+        radius=radius,
+        bins=bins,
+        center=center,
+        neighbor=neighbor,
+        source_type=source_type,
+    )
+    na, nb = len(a), len(b)
+    effective = nb - int(center == neighbor)
+    edges = squared_edges(limit, bins)
     f = len(series.frames)
     volume = math.prod(sides) / SCALE**3
     combined, blocks = [0] * bins, []

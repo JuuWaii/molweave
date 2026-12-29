@@ -621,3 +621,50 @@ def lammps_dump(client):
         )
         assert replay["rows"] == view["rows"] and replay["blocks"] == view["blocks"]
     return request
+
+
+def rdf_neighbors(client, rdf_request, dump_request):
+    """Independent editor scopes, a translated image and a half-box tie."""
+    from zipfile import ZipFile
+
+    prefix = "/api/periodic-rdf/"
+    for original in (rdf_request, dump_request):
+        body = {k: v for k, v in original.items() if k != "include_coordinates"}
+        body["detail"] = {"frame": 2, "shell": 3}
+        v = client.request(prefix + "view", body)
+        dump = "format" in body
+        assert v["step"] == (100 if dump else None)
+        assert v["center_row"] == 1 and v["center_id"] == (11 if dump else None)
+        assert v["count"] == v["cumulative"] == 1
+        assert v["mean"] == (5 / 3 if dump else 1.5)
+        near, far = v["members"]
+        assert near["shift"] == [-1, 0, 0] and near["delta"] == [-2, 0, 0]
+        assert far["distance"] == 4 and far["half"][0] and far["local_row"] is None
+        request = dict(
+            body,
+            include_coordinates=True,
+            detail_id=v["detail_id"],
+            detail=dict(body["detail"], center_row=1),
+        )
+        client.request(prefix + "download", dict(request, include_coordinates=False), expected=422)
+        client.request(
+            prefix + "download", dict(request, detail=dict(request["detail"], shell=4)), expected=409
+        )
+        data = client.request(prefix + "download", request, filename="MolWeave-rdf-neighbors.zip")
+        with ZipFile(io.BytesIO(data)) as z:
+            assert "trajectory.xyz" not in z.namelist()
+            snapshot = z.read("neighbors.xyz")
+            result = json.loads(z.read("neighbors.json"))
+            assert snapshot.splitlines()[2:] == [b"Ar 0 0 0", b"Ne -2 0 0"]
+            assert snapshot.hex().encode() in z.read("view.tcl")
+            assert sha256(snapshot).hexdigest() == result["snapshot_sha256"]
+            assert (
+                result["members"] == v["members"]
+                and result["source_sha256"] == original["source_sha256"]
+            )
+            if dump:
+                assert json.loads(z.read("dump.json"))["selected_steps"] == [100, 200, 300]
+            for line in z.read("SHA256SUMS").decode().splitlines():
+                digest, name = line.split("  ")
+                assert digest == sha256(z.read(name)).hexdigest()
+    return request

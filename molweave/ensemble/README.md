@@ -15,6 +15,8 @@
 
 `molweave.ensemble.lammps_dump.parse(text)` 先对单文件全帧核对 ID、步号、类型、盒与坐标，`summary()` 不回传原子位置。`Dump.analyze` 接受本人确认的单位、类型映射、连续原帧首末和普通 RDF 参数，构建按数值 ID 排列的选段，与普通 XYZ 共用 `rdf.analyze`。仅用户单独确认导出时交付含完整坐标的 ZIP 和映射回执。见[转换与精度](../../README.md#从-lammps-轨迹开始)。不调用 LAMMPS，不据此判断平衡或化学配位。
 
+`rdf_neighbors.resolve` 仅用于已复验的原图和源选段。复用 `rdf.selection` 与 `rdf.squared_edges`，按单个 A 统计选段内各帧，另对指定原帧列出每个 B 的带符号最小镜像、整盒平移和边界标记。同元素只排除自身。原子位置以 10⁻¹² Å 整数计算，半盒平局保留原差符号。单帧局部快照、全体目标的相对位置以及 VMD 查看说明见[从壳层回到原子](../../README.md#从壳层回到原子)。
+
 ## 筛查口径
 
 限 512 字符、单一连通有机 SMILES，电荷 0、多重度 1，不含带形式电荷的原子、自由基、同位素、原子映射或片段分组。支持含 C 的 H/C/N/O/F/P/S/Cl/Br/I 组合，须有 MMFF94s 参数。上限 40 个重原子、加氢后 96 原子、10 个 RDKit 可旋转键。检查 [RDKit 可识别的四面体和双键立体化学](https://www.rdkit.org/docs/RDKit_Book.html#stereochemistry)，排除碳累积双键。轴手性等其他类型不能保证被识别。

@@ -43,7 +43,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
     difference:['差分密度','电子密度差'],esp:['分子表面静电势','ESP'],isotope:['同位素','氘代'],
     xrd:['CIF 粉末衍射','XRD','pXrD','2θ'],cp2k:['CP2K 晶格'],kpoints:['cp2k k 点采样'],volume:['体积扫描'],
     energy:['换单位','比较计算结果','kJ / mol'],search:['文献检索','搜论文'],journal:['中文期刊','按刊名找 ISSN'],
-    'periodic-rdf':['RDF','LAMMPS','dump custom','.lammpstrj','LAMMPS轨迹','径向分布函数','液相周期轨迹','g_AB(r)','radial distribution function'],
+    'periodic-rdf':['RDF','近邻明细','RDF 近邻明细','最近镜像','周期近邻明细','LAMMPS','dump custom','.lammpstrj','LAMMPS轨迹','径向分布函数','液相周期轨迹','g_AB(r)','radial distribution function'],
     'evidence-compare':['跨项目文献证据对照','同一篇论文','证据矩阵','跨方案文献'],
     checklist:['分区核对','中科院分区核对'],method:['读方法段'],endnote:['EndNote','导出 ris'],
     word:['WORD','写方案','.docx'],ai:['aI','AI 解读'],history:['切换历史项目','换个项目'],examples:['CO₂','没装引擎'],

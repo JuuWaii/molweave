@@ -1,6 +1,7 @@
 // Independent periodic XYZ and LAMMPS dump analysis. No project identity, trajectory file
 // names, original project systems or saved execution grants cross this API.
 import { $ } from './ui.js'
+import { mountNeighbors } from './rdf-neighbors.js'
 import {verifyDump, verifyDumpView, dumpFields, dumpSelection, dumpHint, updateElements} from './lammps-dump.js'
 import { start, inputForm, setup, results, shellInfo, shellTable, precision, pageSize, chartLayout, chart, marker, nearestBin, fmt } from './rdf-view.js'
 
@@ -113,6 +114,7 @@ function initPlot(c) {
     get('precision').innerHTML=precision(v,i)
     page=Math.floor(i/pageSize)
     table()
+    c.neighbors?.setShell(i+1)
     if(fromTable) slider.focus()
   }
   function resize() {
@@ -141,6 +143,7 @@ function initPlot(c) {
   c.resize.observe(host)
   resize()
   select(0)
+  c.selectShell=k=>select(k-1)
   c.control=(id,node)=>{
     if(id==='left'||id==='right') {
       select(i+(id==='right'?1:-1))
@@ -168,6 +171,8 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
   function resetResult(c) {
     clearTimeout(c.timer)
     c.resize?.disconnect()
+    c.neighbors?.destroy()
+    c.neighbors=c.selectShell=null
     c.q=c.v=c.control=c.resize=null
     c.get('results').replaceChildren()
   }
@@ -367,10 +372,21 @@ export function periodicRdf({state,api,dialog,downloadPath}) {
       c.get('results').innerHTML=results(v)
       show(c,'results')
       initPlot(c)
+      c.neighbors=mountNeighbors({
+        root:c.get('neighbors'),v,q,api,downloadPath,selectShell:c.selectShell,
+        currentShell:()=>c.get('shell').valueAsNumber,
+        valid:()=>{
+          if(!current(c)||c.v!==v||invalidate(c)||c.op) return false
+          try {verifySelection(c,q)} catch(e) {edit(c,e.message);return false}
+          return true
+        },
+        back:msg=>edit(c,msg)
+      })
     })
   }
   function download(c) {
     if(!c.get('share').checked||!c.v||!c.q) return
+    if(c.neighbors?.busy()) return message(c,'正在读取近邻明细。请等待读取完成或取消后再下载整段。',true)
     if(!sameInput(c)) return source(c)
     c.get('share').checked=false
     command(c,'download').disabled=true

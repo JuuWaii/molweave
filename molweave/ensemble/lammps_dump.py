@@ -170,18 +170,11 @@ def _columns(stream):
 
 
 def _snapshot(symbols, frames):
-    def number(tick):
-        if not tick:
-            return "0"
-        sign = "-" if tick < 0 else ""
-        whole, frac = divmod(abs(tick), rdf.SCALE)
-        return f"{sign}{whole}.{frac:012d}".rstrip("0").rstrip(".")
-
     out = io.BytesIO()
     for frame in frames:
         out.write(f"{len(symbols)}\n\n".encode())
         for element, xyz in zip(symbols, frame, strict=True):
-            out.write((" ".join([element, *map(number, xyz)]) + "\n").encode("ascii"))
+            out.write((" ".join([element, *map(rdf.tick_text, xyz)]) + "\n").encode("ascii"))
         if out.tell() > rdf.MAX_BYTES:
             raise rdf.SizeLimit("转换后的普通 XYZ 超过 8 MiB，请缩小所选帧范围。")
     return out.getvalue()
@@ -283,7 +276,7 @@ class Dump:
             raise ValueError("手工示例的映射为 4 → Ar、9 → Ne。")
         return tuple(by_type[k] for _, k in self.atoms)
 
-    def analyze(self, *, units, mapping, first, last, box, **options):
+    def select(self, *, units, mapping, first, last, box, keep_snapshot=False):
         if (
             units not in _UNITS
             or self.units not in (None, units)
@@ -303,8 +296,14 @@ class Dump:
             raise ValueError("盒长与 dump 不一致，请重新读取。")
         symbols = self._symbols(mapping)
         frames = self.frames[first - 1 : last]
-        xyz = _snapshot(symbols, frames)
-        series = rdf.Series(symbols, frames, self.source_sha256, xyz, teaching=self.example)
+        xyz = _snapshot(symbols, frames) if keep_snapshot else None
+        return rdf.Series(symbols, frames, self.source_sha256, xyz, teaching=self.example)
+
+    def analyze(self, *, units, mapping, first, last, box, **options):
+        series = self.select(
+            units=units, mapping=mapping, first=first, last=last, box=box, keep_snapshot=True
+        )
+        xyz = series.snapshot
         view = rdf.analyze(series, box=box, **options)
         view.update(
             format="lammps",

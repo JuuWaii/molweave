@@ -42,7 +42,7 @@ export function inputForm(dump) {
     <div>
       <textarea id="rdf-text" dir="ltr" rows="6" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
         aria-describedby="rdf-format" placeholder="${dump?'粘贴单个 dump 文本，或选择本机文件。至少两帧，包含 ITEM: TIMESTEP。':'粘贴至少两帧。每帧依次写原子数、注释行、元素及 x y z。'}"></textarea>
-      <small id="rdf-format">${dump?'仅限 BOX BOUNDS pp pp pp。原子列只含 id type 和 x y z 或 xs ys zs，顺序可调。按 ID 对齐，单位制须为 real 或 metal。':'坐标单位 Å。所有帧须等权、同编号、同元素顺序。'}</small>
+      <small id="rdf-format">较长轨迹建议直接选文件。${dump?'仅限 BOX BOUNDS pp pp pp。原子列只含 id type 和 x y z 或 xs ys zs，顺序可调。按 ID 对齐，单位制须为 real 或 metal。':'坐标单位 Å。所有帧须等权、同编号、同元素顺序。'}</small>
     </div>
     <div id="rdf-replace" hidden>
       <p id="rdf-prompt"></p>
@@ -168,9 +168,13 @@ export function results(v) {
       <aside class="rdf-side"><div id="rdf-detail"></div>
         <details><summary>核对未缩写数值</summary><div id="rdf-precision"></div></details></aside>
     </div>
+    <details id="rdf-neighbors">
+      <summary>近邻明细 · <span id="rn-shell-name">第 1 壳</span>　<small>逐帧看原子与最近镜像 · VMD</small></summary>
+      <div id="rn-panel"></div>
+    </details>
     <div class="rdf-delivery">
       <label class="check"><input type="checkbox" autocomplete="off" id="rdf-share">
-        <span>${v.dump?'确认附上选用帧的全部换算坐标、原子 ID、类型映射、原文件摘要和全部步号。':'确认附上全部帧坐标、元素顺序与 XYZ 摘要。'}分享前请核对。
+        <span><strong>整段 RDF</strong>　${v.dump?'确认附上选用帧的全部换算坐标、原子 ID、类型映射、原文件摘要和全部步号。':'确认附上全部帧坐标、元素顺序与 XYZ 摘要。'}分享前请核对。
           <small>ZIP 含参数、CSV、JSON、SVG、说明和校验，${v.dump?'不含原 dump 文本。':'移除原注释。'}</small></span></label>
       ${action('download',icon('download')+'下载复核 ZIP','primary','disabled')}
     </div>

@@ -16,8 +16,8 @@ const catalog = [
     'sdf mol mdl sdfile v2000 v3000 构型组 转xyz 选构型 选构象 结构转换'],
   ['xyz', series, '多帧 XYZ 测量', '已选方案、同序非周期结构与多帧 XYZ', '逐帧查距离、键角、二面角和波动',
     'xyz 多帧 轨迹 测量 帧间距 键长 测距 夹角 距离 键角 二面角 扭转角 rmsd rmsf 构型变化 trajectory multiframe'],
-  ['periodic-rdf', series, '周期轨迹径向分布', '固定正交盒的多帧 XYZ、LAMMPS dump 或手工示例', '看每壳计数、g 和累计近邻数，比较前后两段',
-    'lammps dump custom lammpstrj lammps轨迹 周期盒 类型映射 rdf 径向分布 径向分布函数 周期轨迹 周期xyz 液相 体相 液体 最小镜像 近邻数 累计近邻数 配位壳 g(r) gab(r) radial distribution function'],
+  ['periodic-rdf', series, '周期轨迹径向分布', '固定正交盒的多帧 XYZ、LAMMPS dump 或手工示例', '看 g、累计数和逐帧近邻明细，导出最近镜像',
+    'lammps dump custom lammpstrj lammps轨迹 周期盒 类型映射 rdf 径向分布 径向分布函数 周期轨迹 周期xyz 近邻明细 周期近邻明细 局部快照 最近镜像 跨盒 液相 体相 液体 最小镜像 近邻数 累计近邻数 配位壳 g(r) gab(r) radial distribution function'],
   ['xrd', solid, '晶体粉末衍射', '完整三维晶胞，显式原子', '离线看几何峰位与相消，可另算结构因子',
     'cif poscar xrd pxrd 粉末衍射 粉末 x射线 x光衍射 衍射峰 晶面 hkl 结构因子 2theta 2θ 布拉格 it92 gemmi'],
   ['search', books, '检索中外文献', '已选方案，可仅规划', '编辑公开检索词，逐次预览并确认来源',
@@ -440,7 +440,7 @@ function navigator(s, options) {
       case 'credit': return direct(button(step,'about','机理谱 · 关于'),'从软件标识查看来源与授权，论文引用另行核对。')
       case 'plan': return direct(direction,'选「文字描述」，填体系名称和研究方向，再生成方案。无需先安装引擎。')
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
-      case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。可先用 Ar–Ne 手工示例，无需项目或引擎。')
+      case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')
       case 'gaussian': return direct(gaussian,'选独立的标准精度 Freq 文件，或打开合成示例。无需安装 Gaussian。')
       case 'ir-compare': return ir('在红外棒谱内选步长，再点「对照红外曲线」。换步长前请导出标记。') ||
         direct(gaussian,offlineIR)

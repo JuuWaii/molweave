@@ -550,10 +550,7 @@ def return_articles(params):
         incomplete["author"].append({"name": "Omitted organization"})
         return [shared, entry("first", "BSSE of a water cluster"), shared, incomplete]
     if primary == "counterpoise correction":
-        later = [
-            entry("later-" + str(n), f"Counterpoise correction example {n}")
-            for n in range(1, 9)
-        ]
+        later = [entry("later-" + str(n), f"Counterpoise correction example {n}") for n in range(1, 9)]
         return [
             dict(shared, DOI=shared["DOI"].upper()),
             entry("unrelated", "Electrical grounding systems"),

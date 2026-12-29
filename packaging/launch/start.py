@@ -295,7 +295,7 @@ def check_terms():
 
 
 def check_periodic_rdf():
-    from molweave.ensemble import lammps_dump, rdf
+    from molweave.ensemble import lammps_dump, rdf, rdf_neighbors
 
     source = rdf.parse(rdf.EXAMPLE)
     view = rdf.analyze(
@@ -321,6 +321,32 @@ def check_periodic_rdf():
         snapshot.decode()
     ).frames != dump.frames[1:]:
         raise RuntimeError("LAMMPS dump 的 ID、坐标或步号核对失败，请检查程序包。")
+
+    series = dump.select(
+        units="metal", mapping=converted["dump"]["mapping"], first=2, last=4, box=[8] * 3
+    )
+    selected = rdf.selection(
+        series, box=[8] * 3, center="Ar", neighbor="Ne", radius=4, bins=4, source_type="example"
+    )
+    detail = rdf_neighbors.resolve(
+        series,
+        selected,
+        [r["cumulative"] for r in converted["rows"]],
+        first=2,
+        dump=dump,
+        frame=2,
+        shell=3,
+    )
+    near, far = detail["members"]
+    if (near["id"], near["shift"], near["delta"], near["region"], far["region"], far["half"][0]) != (
+        23,
+        [-1, 0, 0],
+        [-2, 0, 0],
+        "shell",
+        "outside",
+        True,
+    ):
+        raise RuntimeError("周期轨迹近邻的原编号、方向或边界无法复核。")
 
 
 def check_neighbors():
