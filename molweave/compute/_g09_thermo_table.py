@@ -264,6 +264,11 @@ def _modes(lines, original):
 def read(raw):
     # Full independent Freq validator, including archive and SCF checks.
     source, orig = pair._read(pair._freq, raw, "Freq")
+    return read_rows(vibrations._input(raw), source, orig)
+
+
+def read_rows(raw_lines, source, orig):
+    """Audit only the frequency section of an already verified job."""
     require(
         source["method"] in vibrations._METHODS
         and source["scf_method"] == "R" + source["method"]
@@ -274,7 +279,6 @@ def read(raw):
         len(source["energy_printed"].partition(".")[2]) >= 6,
         "SCF Done 需至少六位小数，无法按当前精度核对。",
     )
-    raw_lines = vibrations._input(raw)
     modes = _modes(raw_lines, orig)
     lines = [" ".join(line.split()) for line in raw_lines]
     index = _index(lines)

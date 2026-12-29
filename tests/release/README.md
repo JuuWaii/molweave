@@ -354,3 +354,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_LAMMPS_MSD=1 node web/tests/workflows.cjs chromium webkit`，通过找工具或“体系与机理”进入“LAMMPS 均方位移”。确认未填写积分步时长前不能计算。手工跨盒示例取 `metal`、每步 `0.002` ps、原帧 1–4、type 4。滞后 1 帧对应 0.02 ps，窗口平均 14/3 Å²，首帧起算 1 Å²，滞后 3 帧两者均为 36 Å²。只有折回坐标的反例必须提示缺镜像。
 - `native.py` 从 0.73 检查安装后两份前端资源、显式确认、本机结果包和重启后拒绝旧预览。`tests/ensemble/test_msd.py` 用自造轨迹独立逐对求和，`tests/core/test_lammps_msd.py` 覆盖原件/参数重核、权限、脱机 CSV/JSON/SVG 与隐私。这些检查不执行 LAMMPS 或测定扩散。
+
+## 0.74.0 Gaussian 09 自动连算
+
+- 在源码树执行 `MW_WEB_G09_COMBINED=1 node web/tests/workflows.cjs chromium webkit`。从“找工具”输入 `Opt Freq`，打开“读取 Gaussian 连算”。只用自造练习与测试文件核对末结构、三步三振型、冲突拒绝、原行号、模式切换、坐标授权、下载和失效。原四个 Gaussian 入口继续各自回归。
+- `native.py` 从 0.74 起追加检查静态文件、内置合成正反例、分享确认和 ZIP。实际程序日志不随包提供。本机格式交叉检查可按权限使用 [cclib-data 固定版的 G09 样本目录](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09)，不把原文、标题、坐标或派生图包带入测试、产品或发布材料。通过解析检查不表示实际运行过 Gaussian 或 VMD。

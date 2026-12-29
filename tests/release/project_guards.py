@@ -1182,3 +1182,51 @@ def check_lammps_msd(client):
             checked.add(file)
         assert checked == set(z.namelist()) - {"SHA256SUMS"}
     return q
+
+
+def check_g09_combined(client):
+    """Check the one-log bridge and coordinate consent without a Gaussian installation."""
+    import io
+    import json
+    from zipfile import ZipFile
+
+    root = "/api/gaussian/combined/"
+    client.request(root + "view", {"example": "conflict"}, expected=422)
+    v = client.request(root + "view", {"example": "matched"})
+    o, f = v["opt"], v["freq"]
+    assert v["synthetic"] and o["step_count"] == 3 and f["mode_count"] == 3
+    assert o["end_line"] < v["link_line"] < f["frequency_line"] < f["stationary_check"]["step_line"]
+    assert o["source_sha256"] == f["source_sha256"] == v["source_sha256"]
+    assert v["checks"]["energy_delta_eh"] == 0 and v["thermo"]["gibbs_eh"] == -74.005137
+    q = {
+        "example": "matched",
+        "preview_id": v["preview_id"],
+        "source_sha256": v["source_sha256"],
+        "mode_index": 2,
+        "confirm_coordinates": True,
+    }
+    client.request(root + "download", dict(q, confirm_coordinates=False), expected=422)
+    raw = client.request(root + "download", q, filename="MolWeave-G09-combined.zip")
+    with ZipFile(io.BytesIO(raw)) as z:
+        assert z.testzip() is None
+        doc = json.loads(z.read("combined.json"))
+        assert doc["mode_index"] == 2 and doc["freq"]["modes"] == f["modes"]
+        assert doc["opt"]["steps"] == o["steps"] and doc["source_sha256"] == v["source_sha256"]
+        assert z.read("optimization.xyz").decode() == "".join(s["xyz"] for s in o["steps"])
+        assert len(z.read("mode.xyz").splitlines()) == 24 * 5
+        assert {
+            "steps.csv",
+            "modes.csv",
+            "displacements.csv",
+            "optimization.svg",
+            "spectrum.svg",
+        } <= set(z.namelist())
+        checked = set()
+        for line in z.read("SHA256SUMS").decode().splitlines():
+            digest, file = line.split("  ")
+            data = z.read(file)
+            assert digest == hashlib.sha256(data).hexdigest()
+            assert v["preview_id"].encode() not in data and b"Entering Gaussian System" not in data
+            checked.add(file)
+        assert checked == set(z.namelist()) - {"SHA256SUMS"}
+    return q

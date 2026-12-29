@@ -4793,3 +4793,28 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
   .msd-lessons>.row {gap:4px}
   .msd-modal>header h2 {font-size:16px}
 }
+
+/* A single source and one mounted Opt or Freq reader at a time. */
+#gc-root [hidden] {display:none}
+#gc-root {overflow-wrap:anywhere}
+#gc-status:not(:empty) {border-radius:8px;padding:10px 12px;margin:9px 0;background:var(--bg)}
+#gc-start summary,#gc-proof summary {font-weight:600;color:var(--active);padding:6px 0}
+#gc-start p,#gc-proof p {margin:5px 0}
+#gc-report:not(:empty) {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.gc-steps,.gc-evidence {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gc-steps button {min-width:0;flex-wrap:wrap;gap:1px 14px;border:1px solid var(--edge);padding:7px;background:var(--paper)}
+.gc-steps button[aria-pressed=true] {border-color:var(--active);background:var(--aqua);color:var(--active);box-shadow:inset 0 -2px var(--active)}
+.gc-steps button small {color:var(--body);font-weight:400}
+.gc-read {gap:4px}
+#gc-proof[open] {width:100%}
+.gc-evidence>div,#gc-export {background:var(--bg);padding:12px;border-radius:9px}
+#gc-export {display:grid;gap:8px}
+#gc-feedback:empty {display:none}
+#gc-pane {padding-top:5px}
+@media(max-width:680px) {
+  .gc-modal>.modal-body {padding-top:11px}
+  #gc-report .gm-source {gap:6px}
+  .gc-evidence {grid-template-columns:minmax(0,1fr)}
+  .gc-steps button {font-size:14px;flex-direction:column;padding:6px 3px}
+  .gc-steps button small {font-size:12px}
+}

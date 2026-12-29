@@ -88,21 +88,21 @@ export function upload() {
       <small>选择后仅在本机服务内存中核对。日志可能含路径和姓名，请确认有权读取。不会写入项目、联网、运行计算或发给 AI。</small>
       <details><summary>支持哪些输出？</summary>
         <p>单次正常结束，2–100 个原子，常规 HF、部分 DFT 和半经验方法。需要单一 Standard orientation、完整标准精度位移、IR 强度、约化质量、力常数和热化学质量表。可含 Raman 活性。</p>
-        <p>单点、Opt Freq、多步、HPModes、同位素替换等特殊处理或表格残缺时请改选支持的独立频率输出。原有项目日志导入仍在「计算与导入」。</p>
+        <p>单份 Opt Freq 请用「读取 Gaussian 连算」。单点、多步、HPModes、同位素替换等特殊处理或表格残缺时请改选支持的独立频率输出。原有项目日志导入仍在「计算与导入」。</p>
       </details>
     </div>
     <div id="gm-status" role="status" aria-live="polite"></div>
     <div id="gm-content"></div>`
 }
-export function viewer(v) {
-  return `<div class="row between wrap gm-source">
+export function viewer(v,combined=false) {
+  return `${combined?'':`<div class="row between wrap gm-source">
       <div><div class="row wrap"><span class="badge ${v.example?'amber':'neutral'}">${v.example?'合成示例 · 非实算':'外部文件 · 只读'}</span>
         <strong>${esc(v.method)} / ${esc(v.basis)}</strong></div>
         <small>${esc(v.revision)} · ${esc(v.scf_method)} · ${v.linear?'线性':'非线性'} · ${v.atom_count} 个原子 · ${v.mode_count} 个振型 · 虚频 ${v.negative_count} · 低频 ${v.low_count}</small></div>
       ${entry('Pair',v.example?'核对优化与频率':'用此文件核对优化末步','swap','text')}
       ${entry('Thermo',v.example?'核对热化学':'用此文件核对热化学','ruler','text')}
       ${entry('Clear','换文件','file','outline')}
-    </div>
+    </div>`}
     ${v.negative_count?'<p class="ir-alert">有虚频，请核对结构与计算条件。非正波数只标位置，不作为正常吸收峰。</p>':''}
     <div class="ir-layout">
       <section class="ir-chart">
@@ -141,10 +141,10 @@ export function viewer(v) {
         <small><span id="gm-follow" aria-live="polite"></span>点模型可换原子。原表分量保留两位小数。动画最大偏移 0.35 Å，整体正负号可反转，速度与振幅仅供示意。</small>
       </section>
     </div>
-    <div class="ir-delivery">
+    ${combined?'':`<div class="ir-delivery">
       <div><strong id="gm-pack"></strong><small>含结构坐标、24 帧 XYZ、全部模式数表、谱图与校验。请先核对可分享范围，不含原日志。</small></div>
       ${entry('Download','下载核对 ZIP','download','primary')}
-    </div>
+    </div>`}
     <details class="gm-table"><summary>全部振型与原文行号</summary>
       <small>IR 强度 km/mol，Raman 活性 Å⁴/u，约化质量 u，力常数 mDyne/Å。选择编号查看。横线表示未提供。</small>
       ${modeTable(v)}
@@ -153,7 +153,7 @@ export function viewer(v) {
       <small id="gm-atoms-title"></small><div id="gm-rows"></div>
     </details>
     <details class="gm-proof"><summary>来源、精度与读图限制</summary>
-      <p>${v.example?'教学数值为人工构造，没有运行 Gaussian。':'仅展示外部日志中的打印值。'}取 Standard orientation（第 ${v.orientation_line} 行），电荷 ${v.charge} e，多重度 ${v.multiplicity}。谐振表第 ${v.frequency_line} 行，正常结束标记第 ${v.termination_line} 行。行号从 1 开始。</p>
+      <p>${v.example||combined&&v.synthetic?'教学数值为人工构造，没有运行 Gaussian。':'仅展示外部日志中的打印值。'}取 Standard orientation（第 ${v.orientation_line} 行），电荷 ${v.charge} e，多重度 ${v.multiplicity}。谐振表第 ${v.frequency_line} 行，正常结束标记第 ${v.termination_line} 行。行号从 1 开始。</p>
       <p>${v.linear?'线性体系按 3N − 5':'非线性体系按 3N − 6'} 核对振型总数，N 为原子数。仅对正波数绘制棒高，按原表读数，邻峰不合并。不能凭邻近波数确认实验峰。</p>
       <p>位移为沿标准取向坐标轴的打印向量，旋转视角不改变 X、Y、Z。动画与导出按同一正弦相位缩放，首帧为中心几何。示意连线按中心间距推测，不表示键级或真实运动。XYZ 可在 VMD 中手动打开。</p>
       <small>来源 SHA-256　${v.source_sha256}</small>

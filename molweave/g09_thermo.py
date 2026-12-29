@@ -1,16 +1,11 @@
 """Standalone Gaussian 09 thermochemistry. In-memory, no path/project/engine arguments."""
 
-import base64
 import re
-import threading
 from hashlib import sha256
 
-from fastapi import Request
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
 
-from . import __version__, g09_vibrations
-from .assistant._protocol import decode
+from . import __version__, g09_review, g09_vibrations
 from .compute import _g09_thermo as parser
 from .compute._g09_vibrations import MAX_FILE
 from .g09_thermo_export import download
@@ -19,7 +14,7 @@ from .storage import Conflict, encode
 KIND = "gaussian09-thermochemistry"
 ACTIONS = tuple("/api/gaussian/thermo/" + op for op in ("view", "download"))
 VIEW, DOWNLOAD = ACTIONS
-MAX_BYTES = 5_600_000
+MAX_BYTES = g09_review.MAX_BYTES
 INVALID = "请选择一份原始 Gaussian 09 频率日志（≤4 MiB）或教学示例，无需文件名、路径或密钥。"
 STALE = "热化学预览已失效或原件已变，请重新读取该文件并确认。"
 _STANDALONE = {"id": KIND, "selected_plan_id": None, "updated_at": __version__}
@@ -74,26 +69,8 @@ _EXAMPLES = {
 }
 
 
-def _payload(body, path):
-    extra = _PROOF if path == DOWNLOAD else set()
-    try:
-        q = decode(body.decode("utf-8"))
-        if type(q) is not dict:
-            raise ValueError
-        if q.keys() == extra | {"example"}:
-            return q, _EXAMPLES[q["example"]]
-        if q.keys() == extra | {"content_base64"} and type(q["content_base64"]) is str:
-            encoded = q.pop("content_base64")
-            data = base64.b64decode(encoded, validate=True)
-            if data and base64.b64encode(data).decode("ascii") == encoded:
-                return q, data
-    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
-        pass
-    raise ValueError(INVALID)
-
-
 def _handle(previews, body, path):
-    q, data = _payload(body, path)
+    q, data = g09_review.payload(body, _PROOF if path == DOWNLOAD else set(), _EXAMPLES, INVALID)
     if len(data) > MAX_FILE:
         return JSONResponse({"error": INVALID}, status_code=413)
     digest = sha256(data).hexdigest()
@@ -124,24 +101,12 @@ def _handle(previews, body, path):
 
 
 def register(app, previews):
-    slot = threading.BoundedSemaphore(1)
-
-    async def respond(req: Request):
-        if not slot.acquire(blocking=False):
-            raise Conflict("本机正在读取热化学结果，请稍后再试。")
-        try:
-            if req.url.path == VIEW:
-                previews.discard_scope((KIND,))
-            body = bytearray()
-            async for block in req.stream():
-                if len(body) + len(block) > MAX_BYTES:
-                    return JSONResponse({"error": INVALID}, status_code=413)
-                body.extend(block)
-            if len(body) != int(req.headers["content-length"]):
-                raise ValueError(INVALID)
-            return await run_in_threadpool(_handle, previews, body, req.url.path)
-        finally:
-            slot.release()
-
-    for path in ACTIONS:
-        app.post(path)(respond)
+    g09_review.register(
+        app,
+        previews,
+        kind=KIND,
+        actions=ACTIONS,
+        invalid=INVALID,
+        busy="本机正在读取热化学结果，请稍后再试。",
+        handle=_handle,
+    )

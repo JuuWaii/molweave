@@ -12,8 +12,10 @@ const catalog = [
     'gaussian gaussian09 高斯 g09 freq frequencies log out 日志 振动 振型 频率 虚频 拉曼 raman 红外 高斯振动 振动动画'],
   ['gaussian-opt', files, '读取 Gaussian 优化', '单个 G09 常规 Opt 的 log / out，或合成示例', '逐步查能量、四项判据与几何，导出 VMD 多帧 XYZ',
     'gaussian gaussian09 高斯 g09 opt gopt optimization 优化 结构优化 几何优化 优化诊断 优化过程 优化收敛 不收敛 未收敛 步数耗尽 步数超限 最大力 最大位移 收敛判据 高斯优化 log out 日志'],
+  ['gaussian-combined', files, '读取 Gaussian 连算', '一份 G09 Opt Freq 自动连算的 log / out，或教学示例', '从优化末步追到同一结构的频率、位移与原始行',
+    'gaussian gaussian09 高斯 g09 optfreq gaussianoptfreq link1 连算 高斯连算 优化频率连算 优化与频率连算 一个日志 一份日志 单份日志 单文件 连续作业 同一日志 自动续算'],
   ['gaussian-pair', files, '核对 Gaussian 优化与频率', '一份已完成的 G09 Opt，或 Opt 与独立 Freq 两份输出', '准备频率输入，或核对末步结构、计算层级和虚频',
-    'gaussian gaussian09 高斯 g09 opt freq 优化 频率 配对 核对优化与频率 优化与频率 振动 结构一致 末步结构 叠合 频率输入 生成频率输入 频率作业 频率gjf g09rmsd optfreq'],
+    'gaussian gaussian09 高斯 g09 opt freq 优化 频率 配对 核对优化与频率 优化与频率 振动 结构一致 末步结构 叠合 频率输入 生成频率输入 频率作业 频率gjf g09rmsd optfreq g09optfreq'],
   ['gaussian-thermo', files, '核对 Gaussian 热化学', '一份完整的 Gaussian 09 气相 Freq 输出', '分清校正与总量，核对吉布斯自由能、熵和零点能',
     'gaussian g09 gaussian09 高斯 热化学 热化学核对 核对热化学 核对gaussian热化学 频率热化学 热校正 零点能 零点校正 自由能 吉布斯自由能 吉布斯 吉布斯能 熵 焓 热容 gibbs entropy enthalpy thermochemistry zpe rrho'],
   ['ir-compare', files, '对照红外曲线', '两列 CSV / TSV 和一份计算棒谱，或合成示例', '手选原采样点与振型，核对波数差',
@@ -450,6 +452,7 @@ function navigator(s, options) {
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
       case 'lammps-msd': return direct(button(0,'lammpsMsdOpen','LAMMPS 均方位移'),'选 dump 或跨盒示例，核对原子类型、单位和每步时长。比较两种起算方式，不自动拟合扩散系数。')
       case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')
+      case 'gaussian-combined': return direct(button(0,'g09CombinedOpen','读取 Gaussian 连算'),'选择一个 Opt Freq 自动连算日志，或试虚构对照。无需项目或安装 Gaussian。')
       case 'gaussian-pair': return direct(button(0,'g09PairOpen','核对优化与频率'),'用一份 Opt 准备独立 Freq 输入，或用两份输出核对末步。无需项目或引擎。')
       case 'gaussian-thermo': return direct(button(0,'g09ThermoOpen','核对 Gaussian 热化学'),'选一份 Freq 输出对账，或试虚构示例。无需项目或引擎。')
       case 'gaussian-opt': return direct(button(0,'g09OptOpen','读取 Gaussian 优化'),'选完整的常规 Opt 日志或合成示例，查看完成状态和逐步结构。无需项目或 Gaussian。')

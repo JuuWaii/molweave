@@ -116,6 +116,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
       <div class="row rdf-direct">
         ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
         ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
+        ${btn('g09CombinedOpen','读取 Gaussian 连算','next','text','aria-haspopup="dialog" title="一份 Opt Freq 日志"')}
         ${btn('g09PairOpen','核对优化与频率','swap','text','aria-haspopup="dialog"')}
         ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}
         ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}

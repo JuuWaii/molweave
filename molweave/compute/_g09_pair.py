@@ -66,21 +66,25 @@ class InvalidPair(ValueError):
 def _settings(lines, index):
     # Both parsers have already checked their own route and its position.
     # Export only recognized, canonical tokens. Never copy a route or Link0.
-    fields = []
+    tokens = []
     for line in lines[index : index + 17]:
-        if re.fullmatch("-{3,}", line):
+        if re.fullmatch(r"-{3,}", line):
             break
-        for token in line.upper().split():
-            if token in vibrations._EXTRAS and token not in _ANGULAR:
-                fields.append(token.replace("INTEGRAL=", "INT=").replace("SCF=(TIGHT)", "SCF=TIGHT"))
-            elif optimization._OPT.fullmatch(token):
-                # An optimization tolerance is useful context for a low mode,
-                # never part of the new single Freq route.
-                fields.extend(
-                    "OPT=" + t
-                    for t in re.split(r"[=(,)]", token)
-                    if t in {"LOOSE", "TIGHT", "VERYTIGHT"}
-                )
+        tokens.extend(line.upper().split())
+    return _route_settings(tokens)
+
+
+def _route_settings(tokens):
+    fields = []
+    for token in tokens:
+        if token in vibrations._EXTRAS and token not in _ANGULAR:
+            fields.append(token.replace("INTEGRAL=", "INT=").replace("SCF=(TIGHT)", "SCF=TIGHT"))
+        elif optimization._OPT.fullmatch(token):
+            # An optimization tolerance is useful context for a low mode,
+            # never part of the new single Freq route.
+            fields.extend(
+                "OPT=" + t for t in re.split(r"[=(,)]", token) if t in {"LOOSE", "TIGHT", "VERYTIGHT"}
+            )
     if any(sum(t.startswith(k) for t in fields) > 1 for k in (*_NUMERICAL, "GEOM=")):
         raise InvalidPair("存在重复或互相冲突的 SCF、积分网格或几何读取设置。")
     return sorted(fields)

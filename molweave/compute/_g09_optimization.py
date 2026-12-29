@@ -82,7 +82,7 @@ def _require(ok, reason):
         raise InvalidOptimization(reason)
 
 
-def _inspect(lines):
+def _markers(lines):
     marks = defaultdict(list)
     for i, line in enumerate(lines):
         match = _MARKS.match(line)
@@ -90,8 +90,20 @@ def _inspect(lines):
             marks[match.lastgroup].append(i)
         elif g09._is_route(line):
             marks["route"].append(i)
-    _require(len(marks["start"]) == len(marks["header"]) == 1 and len(marks["link"]) <= 1, _HEADER)
-    first, header = marks["start"][0], marks["header"][0]
+    return marks
+
+
+def _inspect(lines, *, allow_link_start=False):
+    marks = _markers(lines)
+    # Some verbose G09 runs open on the Link 1 executable record. Only
+    # the combined reader verifies this alternative outer envelope.
+    bare = allow_link_start and not marks["start"] and len(marks["link"]) == 1
+    _require(
+        (bare or len(marks["start"]) == 1) and len(marks["header"]) == 1 and len(marks["link"]) <= 1,
+        _HEADER,
+    )
+    first = marks["link"][0] if bare else marks["start"][0]
+    header = marks["header"][0]
     revision = re.fullmatch(
         rf"Gaussian 09:\s+(?:[A-Za-z0-9_-]+-)?(G09Rev{REVISION})(?:\s+[0-9]{{1,2}}-[A-Za-z]{{3}}-[0-9]{{4}})?",
         lines[header],
@@ -100,8 +112,13 @@ def _inspect(lines):
         revision
         and first < header
         and not any(lines[:first])
-        and re.fullmatch(r"Entering Gaussian System(?:,\s+Link 0=.+)?", lines[first])
-        and all(first < link < header for link in marks["link"]),
+        and (
+            bare
+            or (
+                re.fullmatch(r"Entering Gaussian System(?:,\s+Link 0=.+)?", lines[first])
+                and all(first < link < header for link in marks["link"])
+            )
+        ),
         _HEADER,
     )
     text = "\n".join(lines).lower()
@@ -141,6 +158,10 @@ def _route(lines, view):
     )
     _require(stop and stop > start and sum(map(len, lines[start:stop])) <= 2048, _ROUTE)
     tokens = re.sub(r"^#[PNT]?\s+", "", " ".join(lines[start:stop]).upper()).split()
+    return _options(tokens, view)
+
+
+def _options(tokens, view):
     opts = [word for word in tokens if _OPT.fullmatch(word)]
     levels = [word for word in tokens if word not in opts and word not in _EXTRAS]
     _require(len(opts) == 1 and len(levels) == 1 and len(tokens) == len(set(tokens)), _ROUTE)
@@ -361,7 +382,11 @@ def _read(data):
     )
     lines = standard._input(data)
     marks, view = _inspect(lines)
-    route, basis, requested = _route(lines, view)
+    return _steps(data, lines, marks, view, *_route(lines, view))
+
+
+def _steps(data, lines, marks, view, route, basis, requested):
+    """Read the indexed Opt section, binding it to the original file bytes."""
     count = len(marks["number"])
     _require(count <= MAX_STEPS, _LIMIT)
     _require(

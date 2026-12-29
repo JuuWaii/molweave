@@ -92,7 +92,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
     stop(c)
     c.scene?.destroy()
     c.scene=c.geometry=c.mode=c.view=c.source=c.query=c.ordered=c.frames=c.pinned=null
-    c.file.value=''
+    if(c.file) c.file.value=''
     c.content.onkeydown=null
     c.content.replaceChildren()
   }
@@ -109,6 +109,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
   }
   function fresh(c) {
     if(!live(c)||!c.view) return false
+    if(c.embedded) return c.embedded.fresh()
     if(Date.now()<c.expires) return true
     clear(c,expired)
     return false
@@ -230,6 +231,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
     const d=c.mode.displacements[n-1]
     if(!d) return
     c.pinned=pin?n:null
+    if(c.embedded) c.embedded.pin(c.pinned)
     $('#gm-atom',c.root).value=n
     act(c,'Leader').setAttribute('aria-pressed',String(!pin))
     $('#gm-follow',c.root).textContent=pin?'切换振型时保留此原子。':'跟随每个振型中位移最长的原子。'
@@ -261,7 +263,8 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
   }
   function choose(c,m) {
     if(!m) return
-    if(c.op) abortDownload(c)
+    if(c.embedded) c.embedded.selected(m.index)
+    else if(c.op) abortDownload(c)
     else status(c)
     stop(c)
     c.mode=m
@@ -270,7 +273,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
     act(c,'Next').disabled=m.index===c.view.mode_count
     mark(c,'mode',m.index)
     $('#gm-reading',c.root).innerHTML=selected(c.view,m)
-    $('#gm-pack',c.root).textContent=`${c.view.example?'合成示例':'本机核对'} · 振型 ${m.index} · ${m.frequency_cm1.toFixed(4)} cm⁻¹`
+    if(!c.embedded) $('#gm-pack',c.root).textContent=`${c.view.example?'合成示例':'本机核对'} · 振型 ${m.index} · ${m.frequency_cm1.toFixed(4)} cm⁻¹`
     $('#gm-atoms-title',c.root).textContent=`振型 ${m.index} · 中心坐标为 Å，位移为未作动画缩放的原表分量。点编号在图中圈选。`
     $('#gm-rows',c.root).innerHTML=atomTable(c.geometry,c.view,m)
     c.frames=Array.from({length:24},(_,k)=>motion(c.geometry,m,k))
@@ -283,7 +286,8 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
   }
   function present(c,mode) {
     c.root.closest('dialog').classList.add('gm-wide')
-    c.content.innerHTML=viewer(c.view)
+    c.content.innerHTML=viewer(c.view,!!c.embedded)
+    if(c.embedded) $('[data-act=saveImage]',c.content).remove()
     c.scene=new Scene($('.scene',c.root),n=>{if(fresh(c)) atom(c,n)})
     c.scene.set({...c.geometry},'','','')
     const scene=$('.scene',c.root)
@@ -329,7 +333,7 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
     $('#gm-frame',c.root).oninput=e=>{if(fresh(c)){stop(c);frame(c,e.target.valueAsNumber)}}
     choose(c,c.view.modes[mode-1]||initialMode(c.view))
     metric(c,ir)
-    c.comparison=attachComparison({
+    if(!c.embedded) c.comparison=attachComparison({
       root:c.content,kind:'g09',view:c.view,getSide:()=>null,getMode:()=>c.mode,
       select:i=>choose(c,c.view.modes[i-1]),fresh:()=>fresh(c),downloadPath,
       prepare:()=>{if(c.op) return false;stop(c);metric(c,ir);status(c);return true},
@@ -386,5 +390,12 @@ export function gaussianVibrations({state,api,dialog,downloadPath,openPair,openT
     open(trigger)
     return load(active,file,hash,mode)
   }
-  return {actions,destroy,openFile,get trigger(){return active?.trigger}}
+  // The combined reader owns the source, ticket, clock and export.
+  function mount(root,view,geometry,embedded,mode) {
+    if(active) throw Error(invalid)
+    active={root,view,geometry,embedded,pinned:embedded.pinned,content:$('#gm-content',root),step:state.step,project:state.project,
+      plan:state.project?.selected_plan_id,updated:state.project?.updated_at}
+    present(active,mode)
+  }
+  return {actions,destroy,openFile,mount,get trigger(){return active?.trigger}}
 }

@@ -665,6 +665,7 @@ def check_gaussian_exchange():
     """Only inspect local code. Never probe a Gaussian binary, VMD or user files."""
     from molweave import (
         compute,
+        g09_combined,
         g09_optimization,
         g09_pair,
         g09_thermo,
@@ -712,6 +713,24 @@ def check_gaussian_exchange():
             raise RuntimeError("合成热化学冲突示例的诊断不符。") from None
     else:
         raise RuntimeError("未识别合成热化学示例中的重复零点能，请核对便携包。")
+
+    combined = g09_combined.parser.parse(g09_combined._EXAMPLES["matched"])
+    if (
+        not combined["synthetic"]
+        or combined["opt"]["step_count"] != 3
+        or combined["freq"]["mode_count"] != 3
+        or combined["checks"]["energy_delta_eh"] != 0
+        or not combined["opt"]["end_line"] < combined["link_line"] < combined["freq"]["scf_line"]
+        or not combined["thermo"]
+    ):
+        raise RuntimeError("连算示例的优化、频率或热化学核对失败，请核对便携包。")
+    try:
+        g09_combined.parser.parse(g09_combined._EXAMPLES["conflict"])
+    except g09_combined.parser.InvalidCombined as exc:
+        if "结构与优化末步不一致" not in str(exc):
+            raise RuntimeError("连算构型冲突诊断不符。") from None
+    else:
+        raise RuntimeError("未识别连算示例中的构型冲突，请核对便携包。")
 
     sample = _g09_vibrations.parse(g09_vibrations._EXAMPLE)
     if (

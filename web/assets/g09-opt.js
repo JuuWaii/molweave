@@ -92,7 +92,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     clearTimeout(c.timer)
     c.scene?.destroy()
     c.bounds=c.hint=c.op=c.scene=c.view=c.source=c.axis=c.selected=c.confirm=null
-    c.file.value=''
+    if(c.file) c.file.value=''
     c.content.onkeydown=null
     c.content.replaceChildren()
   }
@@ -110,6 +110,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
   }
   function fresh(c) {
     if(!live(c)||!c.view) return false
+    if(c.embedded) return c.embedded.fresh()
     if(Date.now()<c.expires) return true
     clear(c,expired)
     return false
@@ -204,9 +205,10 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     } catch(e) {if(current()) failure(c,e)}
   }
 
-  function atom(c,n) {
+  function atom(c,n,pin=true) {
     const a=c.scene.data.atoms[n-1]
     if(!a) return
+    if(pin&&c.embedded) c.embedded.pin(n)
     c.scene.highlight([n-1])
     $('#gopt-atom',c.root).value=n
     const xyz=[a.x,a.y,a.z].map(x=>x.toFixed(6)).join('  ')
@@ -226,7 +228,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
       scene.zoom=.93
     }
     c.hint()
-    atom(c,Number($('#gopt-atom',c.root).value))
+    atom(c,Number($('#gopt-atom',c.root).value),false)
   }
   function markRow(c) {
     const table=$('#gopt-all',c.root)
@@ -241,7 +243,7 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     if(!fresh(c)||!positive(n)||n>c.view.step_count) return
     const s=c.view.steps[n-1]
     if(c.selected===s) return
-    revoke(c,c.op?'已取消上一优化步的下载。':'')
+    if(!c.embedded) revoke(c,c.op?'已取消上一优化步的下载。':'')
     c.selected=s
     const {root,view:v}=c
     const focused=document.activeElement
@@ -256,7 +258,10 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     track.setAttribute('aria-valuetext',`第 ${n} 步，较首步 ${delta(s.delta_first_kj_mol)} kJ/mol，${s.criteria.filter(k=>k.flag==='NO').length} 项 NO`)
     $('#gopt-reading',root).innerHTML=optReading(s)
     $('#gopt-lines',root).textContent=`原日志行号 · 标准取向 ${s.orientation_line}（坐标 ${s.first_atom_line}–${s.last_atom_line}） · 基组 ${s.basis_line} · SCF Done（${v.scf_method}）能量 ${s.scf_line} · 步号 ${s.step_line} · 判据表 ${s.table_line}`
-    $('#gopt-selection',root).textContent=`第 ${n} 步 → 全程 XYZ 的 VMD 第 ${n-1} 帧${v.status==='exhausted'?' · 本次未收敛':n<v.step_count?' · 中间结构':''}${v.synthetic?' · 合成示例':''}`
+    const selection=$('#gopt-selection',root)
+    if(c.embedded) selection.textContent=n===v.step_count?'优化末步 · Freq 从这一步继续。':
+      '当前为中间结构。Freq 只对应末步（第 '+v.step_count+' 步）。'
+    else selection.textContent=`第 ${n} 步 → 全程 XYZ 的 VMD 第 ${n-1} 帧${v.status==='exhausted'?' · 本次未收敛':n<v.step_count?' · 中间结构':''}${v.synthetic?' · 合成示例':''}`
     structure(c,s)
     markRow(c)
   }
@@ -264,10 +269,13 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     const {root,view:v}=c
     root.closest('dialog').classList.add('gm-wide')
     c.axis=optAxis(v.steps)
-    c.content.innerHTML=optViewer(v,c.axis)
-    c.confirm=$('#gopt-confirm',root)
-    c.confirm.onchange=()=>{if(fresh(c)) act(c,'Download').disabled=!!c.op||!c.confirm.checked}
+    c.content.innerHTML=optViewer(v,c.axis,!!c.embedded)
+    if(!c.embedded) {
+      c.confirm=$('#gopt-confirm',root)
+      c.confirm.onchange=()=>{if(fresh(c)) act(c,'Download').disabled=!!c.op||!c.confirm.checked}
+    }
     $('#gopt-step',root).onchange=e=>select(c,Number(e.target.value))
+    if(c.embedded?.pinned) $('#gopt-atom',root).value=c.embedded.pinned
     $('#gopt-atom',root).onchange=e=>{if(fresh(c)) atom(c,Number(e.target.value))}
     const scene=$('#gopt-structure .scene',root)
     $('[data-act=saveImage]',scene).remove()
@@ -334,5 +342,12 @@ export function gaussianOptimization({state,api,dialog,downloadPath,openPair}) {
     open(trigger)
     return load(active,file,hash)
   }
-  return {actions,destroy,openFile,get trigger(){return active?.trigger}}
+  // The combined reader owns the source, ticket, clock and export.
+  function mount(root,view,bounds,embedded) {
+    if(active) throw Error(invalid)
+    active={root,view,bounds,embedded,content:$('#gopt-content',root),step:state.step,project:state.project,
+      plan:state.project?.selected_plan_id,updated:state.project?.updated_at}
+    present(active)
+  }
+  return {actions,destroy,openFile,mount,get trigger(){return active?.trigger}}
 }

@@ -37,6 +37,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'gaussian-combined':['Opt Freq','Opt+Freq','Link1','连算','Gaussian 一个日志','高斯优化频率连算'],
     'gaussian-pair':['Gaussian 优化与频率','G09 Opt Freq','末步结构','核对优化与频率','频率输入'],
     'gaussian-thermo':['Gaussian 热化学','G09 频率热化学','ZPE','吉布斯自由能','Gibbs','热校正'],
     'gaussian-opt':['Gaussian 09 Opt','高斯优化','dvb_gopt.log','G09 优化诊断','步数耗尽'],
@@ -60,6 +61,14 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
   assert.ok(findTools('CIF').some(t=>t.id==='structure'))
   assert.deepEqual(findTools(' \t ').map(t=>t.id),toolIds)
   for(const item of findTools('')) assert.equal(findTools(item.title)[0]?.id,item.id,item.title)
+})
+
+test('one-file Opt Freq is accessible alongside the two-file review without a project',()=>{
+  assert.ok(findTools('G09 Opt Freq').slice(0,2).some(t=>t.id==='gaussian-combined'))
+  for(const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('gaussian-combined',s),action('g09CombinedOpen'))
+    assert.equal(selector('gaussian-pair',s),action('g09PairOpen'))
+  }
 })
 
 test('RDF and MSD are independent of projects and nonperiodic trajectory results',()=>{

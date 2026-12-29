@@ -33,7 +33,7 @@ export function pairStart() {
       </div>
       <details><summary>哪些文件可以一起核对？</summary>
         <p>常规气相、基态、闭壳层单重态的独立单作业，使用支持的 HF 或 DFT 方法和标准基组。需要相同原子顺序、标准取向和可核对的 SCF 记录。Freq 需有完整标准精度振动表，限 2–100 个原子。</p>
-        <p>不能拆分 Opt Freq 组合任务。扫描、过渡态搜索、溶剂、激发态或截断的日志不适用。优化未完成时只能查原因。</p>
+        <p>单份 Opt Freq 请用「读取 Gaussian 连算」，不能拆成两份日志。扫描、过渡态搜索、溶剂、激发态或截断的日志不适用。优化未完成时只能查原因。</p>
       </details>
     </div>
     <div id="gp-busy" hidden>${action('Stop','取消读取')}</div>

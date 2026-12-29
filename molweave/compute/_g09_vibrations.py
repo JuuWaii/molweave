@@ -140,10 +140,14 @@ def _theory(lines, header, charge, orientation, table):
     else:
         raise InvalidVibration(_ROUTE_ERROR)
     fields = " ".join([re.sub(r"^#[PNT]?\s+", "", lines[pos].upper()), *route]).upper().split()
+    return _level(lines, orientation, table, fields, _EXTRAS)
+
+
+def _level(lines, orientation, table, fields, allowed):
     options = [word for word in fields if _FREQ.fullmatch(word)]
     if len(options) != 1 or len(set(fields)) != len(fields):
         raise InvalidVibration(_ROUTE_ERROR)
-    levels = [word for word in fields if word not in options and word not in _EXTRAS]
+    levels = [word for word in fields if word not in options and word not in allowed]
     if len(levels) != 1:
         raise InvalidVibration(_ROUTE_ERROR)
     label, _, basis = levels[0].partition("/")
@@ -316,7 +320,11 @@ def _archive(lines, thermo, route, view):
 
 def _read(data):
     lines = _input(data)
-    header, rev, end = _envelope(lines)
+    return _frequency(data, lines, *_envelope(lines))
+
+
+def _frequency(data, lines, header, rev, end, *, inherited=None):
+    """Read the actual Freq lines under a previously checked job envelope."""
     # An electrostatic moment summary may also print "Charge = ... electrons".
     declarations = [
         i for i, line in enumerate(lines) if re.match(r"(?i)charge[ \t]*=.*multiplicity", line)
@@ -341,7 +349,12 @@ def _read(data):
     if any(t.lower().startswith("optimization completed") for t in lines[:table]):
         raise InvalidVibration(_ROUTE_ERROR)
     charge, multiplicity = map(int, state.groups())
-    method, basis, scf, need_raman, no_raman, route = _theory(lines, header, charge_line, std, table)
+    level = (
+        _theory(lines, header, charge_line, std, table)
+        if inherited is None
+        else _level(lines, std, table, *inherited)
+    )
+    method, basis, scf, need_raman, no_raman, route = level
     numbers, xyz, count = _geometry(lines, charge_line, std)
     electrons = sum(numbers) - charge
     if (

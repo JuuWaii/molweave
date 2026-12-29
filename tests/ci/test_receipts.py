@@ -162,6 +162,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_G09",
             "MW_WEB_DIFFERENCE",
             "MW_WEB_LAMMPS_MSD",
+            "MW_WEB_G09_COMBINED",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -189,6 +190,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "periodic-rdf.cjs",
         "lammps-dump.cjs",
         "lammps-msd.cjs",
+        "g09-combined.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -273,6 +275,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_G09": "1"}),
         ("workflows.cjs", {"MW_WEB_DIFFERENCE": "1"}),
         ("workflows.cjs", {"MW_WEB_LAMMPS_MSD": "1"}),
+        ("workflows.cjs", {"MW_WEB_G09_COMBINED": "1"}),
     ]
 
 

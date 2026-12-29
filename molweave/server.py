@@ -33,6 +33,7 @@ from . import (
     frame_project,
     frequencies,
     frontier,
+    g09_combined,
     g09_optimization,
     g09_pair,
     g09_thermo,
@@ -295,6 +296,7 @@ def guard(req, token):
                 *ranking_impact.ACTIONS,
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
+                *g09_combined.ACTIONS,
                 *g09_optimization.ACTIONS,
                 *g09_pair.ACTIONS,
                 *g09_thermo.ACTIONS,
@@ -327,6 +329,7 @@ def guard(req, token):
                     ranking_impact,
                     research_doc,
                     torsion,
+                    g09_combined,
                     g09_optimization,
                     g09_pair,
                     g09_thermo,
@@ -560,6 +563,7 @@ def create_app(home=None):
     media.register(app, route, store, jobs, previews)
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
+    g09_combined.register(app, previews)
     g09_optimization.register(app, previews)
     g09_pair.register(app, previews)
     g09_thermo.register(app, previews)

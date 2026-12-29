@@ -123,6 +123,14 @@ def test_gaussian_thermo_check_rejects_missing_conflict(launcher, monkeypatch):
         launcher.check_gaussian_exchange()
 
 
+def test_gaussian_combined_check_rejects_missing_conflict(launcher, monkeypatch):
+    from molweave import g09_combined
+
+    monkeypatch.setitem(g09_combined._EXAMPLES, "conflict", g09_combined._EXAMPLES["matched"])
+    with pytest.raises(RuntimeError, match="构型冲突"):
+        launcher.check_gaussian_exchange()
+
+
 def test_gaussian_pair_check_rejects_swapped_other_structure(launcher, monkeypatch):
     from molweave import g09_pair
 
