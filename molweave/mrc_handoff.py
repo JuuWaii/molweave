@@ -8,6 +8,7 @@ from contextlib import nullcontext
 from functools import partial
 from hashlib import sha256
 
+from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from . import __version__, difference, g09_review, lithium
@@ -18,14 +19,20 @@ from .visual import mrc
 from .visual.pymol_render import _get_grid
 
 KIND = "pymol-mrc"
-PREVIEW, DOWNLOAD = ACTIONS = ("/api/mrc/preview", "/api/mrc/download")
+PREVIEW, DOWNLOAD, VIEW, REVOKE = ACTIONS = (
+    "/api/mrc/preview",
+    "/api/mrc/download",
+    "/api/mrc/view",
+    "/api/mrc/revoke",
+)
 MAX_BYTES = 4 * ((mrc.MAX_FILE + 2) // 3) + 4096
 INVALID = "请选择一个 CUBE 来源并确认仅在本机处理。外部文件须为 bohr 单场，明确物理量，不传路径或命令。"
 STALE = "预览、文件或当前方案已变化。请重新选择来源并预览。"
 DAMAGED = "无法核对项目内 CUBE、所属记录或原始文件，请重开原项目并检查计算或导入记录。"
 _BUSY = "本机正在核对另一个 CUBE，请稍后重新预览。"
 _LOCAL = {"id": KIND, "selected_plan_id": None, "updated_at": __version__}
-_PROOF = {"preview_id", "source_sha256", "confirm_coordinates"}
+_TICKET = re.compile("[A-Za-z0-9_-]{32}")
+_CONSENT = {DOWNLOAD: "confirm_coordinates", VIEW: "confirm_view"}
 _PROJECT = {"project_id", "plan_id", "updated_at", "file_id", "file_sha256"}
 _FILES = ["field.mrc", "structure.xyz", "field.cube", "grid.json", "README.txt", "pymol.txt"]
 _SHA = re.compile("[0-9a-f]{64}")
@@ -168,21 +175,29 @@ def _stored(store, p, q):
         raise Conflict(DAMAGED) from None
 
 
-def _request(body, download):
+def _read_query(body):
     try:
         # Requests are flat and standard base64 cannot contain JSON delimiters.
         if body.count(b"{") != 1 or b"[" in body or body.count(b",") > 12:
             raise ValueError
         q = decode(body.decode("utf-8"))
-        if type(q) is not dict or q.pop("confirm_local") is not True:
+        if type(q) is dict:
+            return q
+    except (ValueError, OverflowError, RecursionError):
+        pass
+    raise ValueError(INVALID)
+
+
+def _request(q, path):
+    try:
+        if q.pop("confirm_local") is not True:
             raise ValueError
-        proof = {k: q.pop(k) for k in _PROOF} if download else {}
-        if download:
-            if proof["confirm_coordinates"] is not True:
+        proof = {}
+        if path in _CONSENT:
+            if q.pop(_CONSENT[path]) is not True:
                 raise ValueError
-            if not re.fullmatch("[A-Za-z0-9_-]{32}", proof["preview_id"]) or not _SHA.fullmatch(
-                proof["source_sha256"]
-            ):
+            proof = {k: q.pop(k) for k in ("preview_id", "source_sha256")}
+            if not _TICKET.fullmatch(proof["preview_id"]) or not _SHA.fullmatch(proof["source_sha256"]):
                 raise Conflict(STALE)
         if q == {"example": "signed"}:
             return q, proof, ("example", example(), "difference")
@@ -224,7 +239,8 @@ def _origin(source, quantity, project):
     return "本机 PySCF 的整体系" + (" HOMO 轨道振幅。" if quantity == "orbital" else "总电子密度。")
 
 
-def _handoff(field, view):
+def _grid(field, view):
+    """The view and ZIP use the same bytes, metadata and fixed numerical digests."""
     files = {
         "field.mrc": field.data,
         "structure.xyz": field.xyz,
@@ -252,6 +268,25 @@ def _handoff(field, view):
         "position_limit_angstrom": mrc.POSITION_LIMIT,
         "step_fraction_limit": mrc.STEP_FRACTION,
     }
+    _require(info["numeric_sha256"]["field.mrc"] == view["mrc_sha256"])
+    return files, info
+
+
+def _show(field, view, ticket):
+    _, grid = _grid(field, view)
+    return JSONResponse(
+        {
+            "preview_id": ticket,
+            "source_sha256": view["source_sha256"],
+            "grid": grid,
+            "mrc_base64": base64.b64encode(field.data).decode("ascii"),
+            "xyz": field.xyz.decode("ascii"),
+        }
+    )
+
+
+def _handoff(field, view):
+    files, info = _grid(field, view)
     files["grid.json"] = encode(info)
     notes = "\n".join(view["notes"])
     commands = view["commands"]
@@ -295,9 +330,11 @@ MRC2014 为单体小端 MODE 2，列/行/层对应 X/Y/Z，X 最快。CUBE 的 Z
 
 
 def _handle(store, jobs, previews, body, path):
-    q, proof, local = _request(body, path == DOWNLOAD)
-    ticket = proof.get("preview_id")
+    query = _read_query(body)
+    key = query.get("preview_id")
+    ticket = key if path in _CONSENT and isinstance(key, str) and _TICKET.fullmatch(key) else None
     try:
+        q, proof, local = _request(query, path)
         with nullcontext(_LOCAL) if local else jobs.writing(q["project_id"]) as p:
             source, data, quantity = local or _stored(store, p, q)
             if len(data) > mrc.MAX_FILE:
@@ -315,19 +352,29 @@ def _handle(store, jobs, previews, body, path):
                 version=__version__,
             )
             v["notes"].insert(0, _origin(source, quantity, p))
-            binding = {"report": _digest(encode(v)), "file_id": q.get("file_id")}
+            binding = {
+                "report": _digest(encode(v)),
+                "file_id": q.get("file_id"),
+                "xyz": _digest(field.xyz),
+            }
             if not local:
                 binding["snapshot"] = _digest(encode(p))
             if not proof:
                 key = previews.issue(KIND, p, binding, scope=(KIND,))["preview_id"]
-                return dict(v, preview_id=key, expires_in=previews.TTL)
+                return dict(v, preview_id=key, expires_in=previews.TTL, xyz_sha256=binding["xyz"])
             previews.verify(KIND, p, binding, ticket)
+            if path == VIEW:
+                response = _show(field, v, ticket)
+                # Check again after serializing, including any concurrent cancellation.
+                previews.use_view(KIND, p, binding, ticket)
+                ticket = None
+                return response
             response = _handoff(field, v)
             previews.consume(KIND, p, binding, ticket)
             return response
     finally:
         if ticket:
-            previews.discard(ticket)
+            previews.discard(ticket, scope=(KIND,))
 
 
 def register(app, store, jobs, previews):
@@ -335,9 +382,34 @@ def register(app, store, jobs, previews):
         app,
         previews,
         kind=KIND,
-        actions=ACTIONS,
+        actions=(PREVIEW, DOWNLOAD, VIEW),
         invalid=INVALID,
         busy=_BUSY,
         handle=partial(_handle, store, jobs),
         max_bytes=MAX_BYTES,
     )
+
+    # Independent of the conversion slot: a user may cancel an in-flight response.
+    @app.post(REVOKE)
+    async def revoke(req: Request):
+        length = int(req.headers["content-length"])
+        if length > 128:
+            return JSONResponse({"error": INVALID}, status_code=413)
+        body = bytearray()
+        async for block in req.stream():
+            if len(body) + len(block) > length:
+                raise ValueError(INVALID)
+            body.extend(block)
+        try:
+            q = decode(body.decode("utf-8"))
+            if (
+                len(body) != length
+                or type(q) is not dict
+                or q.keys() != {"preview_id"}
+                or not _TICKET.fullmatch(q["preview_id"])
+            ):
+                raise ValueError
+        except (ValueError, TypeError):
+            raise ValueError(INVALID) from None
+        previews.revoke(q["preview_id"], scope=(KIND,))
+        return {"revoked": True}

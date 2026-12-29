@@ -95,6 +95,12 @@
 
 使用完全相同的提交在 Apple 芯片 Mac 上单独构建 `macos-arm64`，按下节在本机对这份 ZIP 运行 `tests/ci/check_portable.py`、`tests/release/native.py` 和 `tests/ci/xtb.py … --receipt`。最后在本机用 `packaging/release.py --commit <SHA> --collect <包目录> --tested <记录目录>` 复核五份 ZIP、各自摘要和四份真实的测试回执。缺少任一项时不可作为完整的实测交付。请标明各平台的实际构建与测试来源。
 
+### Python 回归的并行核对
+
+Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.79.0 共 3,782 项。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
+
+逐个核实收集、分配、执行和回执。缺失、重复、回读跳过或子进程异常都会让任务失败。最后一行列出实际通过与正常跳过数，耗时包含收集和并行等待。常规本机命令 `python -B -m pytest -q` 不受影响。用 `python -B -m pytest -q tests/ci/test_regression.py` 可单独核对调度和失败路径。
+
 ## 本地构建和复核
 
 在仓库根目录使用 Python 3.11。示例采用 POSIX shell。打包本身仅用标准库和只读 Git 命令，测试依赖见根目录 `requirements-dev.txt`。

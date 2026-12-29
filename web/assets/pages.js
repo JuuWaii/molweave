@@ -162,7 +162,7 @@ export function runView({project:p,boot,job,advice}) {
         <label>切片序号<input id="slice" type="number" min="1" max="2000000" placeholder="自动选择"></label>
       </div>
       <small>从第 1 层起算。请确认坐标以 bohr 表示。此入口不接受差分场。</small>
-      <div class="row between wrap">${btn('mrcOpen','仅转 PyMOL MRC','layers','text','aria-haspopup="dialog"')}${btn('importCube','选择 Cube 文件','upload','outline')}</div>
+      <div class="row between wrap">${btn('mrcOpen','三维读图 / PyMOL MRC','layers','text','aria-haspopup="dialog"')}${btn('importCube','选择 Cube 文件','upload','outline')}</div>
     </div>
     <div class="stack" data-import hidden>
       ${trajectoryEntry(p,boot)}

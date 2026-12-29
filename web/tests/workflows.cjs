@@ -431,6 +431,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_MRC_VIEW==='1') {
+      await require('./mrc-view.cjs')({page,el,click,go,wait,shot,resize,post,plan,writes,act,base,boot,type,python,env,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_MRC_HANDOFF==='1') {
       await require('./mrc-handoff.cjs')({page,el,click,go,wait,shot,resize,post,plan,writes,act,base,boot,type,python,env,work})
       assert.deepEqual(failures,[])

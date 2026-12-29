@@ -236,6 +236,11 @@ def convert(data: bytes, quantity: str) -> Map:
     geometry = _geometry(origin, step, grid.shape)
     stored, error = _values(grid)
     binary = _volume(stored, geometry, descriptor)
+    # Read back in section/row/column order as a viewer would. Check against
+    # the CUBE values before handing the binary map to either consumer.
+    values = np.frombuffer(binary, dtype="<f4", offset=1024).reshape(grid.shape[::-1])
+    if not np.array_equal(values.transpose(2, 1, 0), stored):
+        raise ValueError("无法核对 MRC 样点顺序与原始网格。请保留原件并重新预览。")
     xyz = _xyz(atoms)
     cube = (f"MolWeave | {descriptor}\nX outer, Z inner; bohr\n" + body).encode("ascii")
     lo, hi = float(stored.min()), float(stored.max())

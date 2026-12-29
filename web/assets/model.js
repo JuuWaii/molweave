@@ -123,7 +123,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
         ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}
         ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
         ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
-        ${btn('mrcOpen','CUBE 转 MRC · 供 PyMOL 读取','layers','text mrc-direct','aria-haspopup="dialog"')}
+        ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}
       </div>
       ${draftOrigin?`<small class="shared-source">${esc(draftOrigin.label)} · 原项目保留，尚未新建</small>`:''}
       ${multi||draftOrigin||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}

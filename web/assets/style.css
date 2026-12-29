@@ -5105,3 +5105,82 @@ dialog.mrc-modal.mrc-wide {width:min(860px,95vw)}
   .mrc-panels td span {display:block}
   #mrc-normal {font-size:13px}
 }
+
+/* MRC: the same dialog alternates between the handoff summary and the plot. */
+.mrc-view-nav {gap:6px 15px;margin-block:12px}
+.mrc-view-nav:has(button[hidden]) {display:none}
+.mrc-view-nav .outline {color:var(--active);background:var(--aqua);border-color:transparent}
+dialog.mrc-modal.mv-open {width:min(1080px,96vw);--mv-plus:#98400d;--mv-minus:#1754a4}
+.mv-open .mrc-view-nav {margin-block:8px}
+#mrc-viewer {font-size:13px}
+.mv-pair {display:grid;grid-template-columns:1.12fr 1fr;gap:12px}
+.mv-pair>section {padding:0 12px 10px;border:1px solid var(--line);border-radius:10px}
+.mv-pair>section>.row:first-child {min-height:44px}
+.mv-pair canvas {display:block;width:100%;height:clamp(210px,30vh,336px);border-radius:6px;background:#f0f5f5}
+.mv-pair canvas:focus-visible {outline-offset:-3px}
+.mv-scene {position:relative}
+#mv-volume {cursor:grab;touch-action:none}
+#mv-volume:active {cursor:grabbing}
+#mv-slice {cursor:crosshair}
+#mv-pending {position:absolute;top:6px;left:6px;pointer-events:none;background:var(--paper);color:var(--active);border-radius:6px;padding:5px 10px}
+#mv-axis {margin:0;height:32px;font-weight:500;width:auto;padding-inline:6px}
+.mv-layers,.mv-colors {gap:6px 14px;min-height:38px}
+#mrc-viewer .check {display:inline-flex;align-items:center;white-space:nowrap;gap:5px}
+.mv-plus {color:var(--mv-plus)}
+.mv-minus {color:var(--mv-minus)}
+.mv-colors span {height:10px;flex:1;border:1px solid var(--line);border-radius:5px;background:linear-gradient(to right,#2360ce,#f5f7f9,#ed8522)}
+.mv-positive .mv-colors span {background:linear-gradient(to right,#f5f7f9,#ed8522)}
+.mv-zero .mv-colors span {background:#f5f7f9}
+.mv-colors small:first-child {color:var(--mv-minus)}
+.mv-positive .mv-colors small:first-child {color:var(--body)}
+.mv-colors small:nth-child(3) {color:var(--mv-plus)}
+.mv-level,.mv-range,.mv-indices {display:grid;align-items:center;gap:8px}
+.mv-level,.mv-range {grid-template-columns:auto 1fr auto}
+#mrc-viewer input:not([type=checkbox]) {height:34px;margin:0;padding:4px 8px;font-size:14px;font-variant-numeric:tabular-nums}
+#mrc-viewer input[type=range] {padding:0;cursor:pointer;accent-color:var(--teal);border:0;outline-offset:1px}
+#mrc-viewer input[type=range]:focus-visible {outline:2px solid var(--active)}
+.mv-indices {grid-template-columns:repeat(3,1fr)}
+.mv-indices label,.mv-site label {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px}
+.mv-range span {text-align:right;min-width:52px}
+.mv-pair small:not(:empty),#mv-site-info:not(:empty) {margin-top:4px}
+#mv-warning,#mv-level-problem,#mv-grid-problem {color:var(--warning)}
+.mv-readout,.mv-footer {display:grid;align-items:center;gap:8px 18px;margin-top:12px}
+.mv-readout {grid-template-columns:1fr auto;background:var(--bg);padding:10px 15px;border-radius:10px}
+.mv-readout>div:last-child>.row {gap:6px 16px;justify-content:flex-end}
+#mv-value {color:var(--active);font-size:19px}
+#mv-point {margin-block:4px}
+.mv-site input {max-width:90px}
+.mv-site .outline {min-height:33px;padding:5px 9px}
+.mv-footer {grid-template-columns:1fr auto auto}
+#mv-feedback {color:var(--active);text-align:right}
+#mv-help {margin-top:6px}
+#mv-help p {margin:6px 0}
+@media(min-width:811px) {
+  .mv-open #mrc-result {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px}
+  .mv-open .mrc-view-nav {grid-area:1/2;margin:0}
+  .mv-open .mrc-teaching {grid-column:1/-1;padding:0;background:none;margin:0;font-size:13px}
+  .mv-open #mrc-viewer {grid-column:1/-1}
+}
+@media(prefers-color-scheme:dark) {
+  dialog.mrc-modal.mv-open {--mv-plus:#ffb979;--mv-minus:#91c7ff}
+  .mv-pair canvas {background:#21363f}
+}
+@media(max-width:810px) {
+  .mv-pair,.mv-readout {grid-template-columns:minmax(0,1fr)}
+  .mv-readout>div:last-child>.row {justify-content:flex-start}
+  .mv-footer {grid-template-columns:1fr 1fr;gap:8px}
+  .mv-footer>div {grid-column:1/-1}
+  .mv-pair canvas {height:clamp(188px,65vw,330px)}
+  #mrc-viewer :is(input:not([type=checkbox]),select) {font-size:16px}
+  .mv-site {flex-wrap:wrap}
+}
+@media(max-width:465px) {
+  .mv-readout,.mv-pair>section {padding-inline:8px}
+  .mv-readout>div:last-child>.row,.mv-layers,.mv-colors {gap:4px 9px;flex-wrap:wrap}
+  .mv-indices {gap:5px}
+  .mv-colors span {min-width:60px}
+  #mrc-viewer .check {font-size:12px}
+  #mrc-viewer input[type=number] {padding-inline:4px}
+  #mv-value {font-size:16px}
+  .mv-indices label {gap:3px}
+}

@@ -9,7 +9,7 @@ const hash='a1'.repeat(32)
 const selection={source:'file',quantity:'difference',hash,size:1234}
 const example=()=>({
   version:currentRelease,preview_id:'1'.repeat(32),expires_in:600,source:'file',
-  source_sha256:hash,source_bytes:1234,quantity:'difference',unit:'e/bohr³',label:'差分电子密度',
+  source_sha256:hash,xyz_sha256:'c1'.repeat(32),source_bytes:1234,quantity:'difference',unit:'e/bohr³',label:'差分电子密度',
   atom_count:3,has_lithium:true,shape:[5,4,3],points:60,origin_angstrom:[-1,-2,-3],
   step_angstrom:[.1,.2,.3],last_angstrom:[-.6,-1.4,-2.4],cell_angstrom:[.5,.8,.9],
   max_position_error_angstrom:1e-7,max_value_error:1e-9,
@@ -66,7 +66,7 @@ test('non-cubic first/last points are distinct from the MRC cell lengths and exa
 test('inconsistent source, quantity, shape, shifted sample, extrema, threshold or file list blocks delivery',()=>{
   for(const mutate of [
     v=>v.version='0.1.0',v=>v.preview_id='',v=>v.expires_in=0,v=>v.source='imported',
-    v=>v.unit='e',v=>v.label='轨道振幅',v=>v.source_sha256='0'.repeat(64),v=>v.source_bytes++,v=>v.quantity='orbital',v=>v.has_lithium=1,
+    v=>v.xyz_sha256=null,v=>v.xyz_sha256='1234',v=>v.unit='e',v=>v.label='轨道振幅',v=>v.source_sha256='0'.repeat(64),v=>v.source_bytes++,v=>v.quantity='orbital',v=>v.has_lithium=1,
     v=>v.atom_count=0,v=>v.points++,v=>v.shape[1]=1,v=>v.step_angstrom[1]=-1,
     v=>v.last_angstrom[0]+=.05,v=>v.cell_angstrom[1]=.6,v=>v.origin_angstrom[2]=Infinity,
     v=>v.minimum.position_angstrom[0]+=.05,v=>v.minimum.index[1]=0,v=>v.maximum.index[0]=3,

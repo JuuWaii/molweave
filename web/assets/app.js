@@ -302,7 +302,7 @@ function closeModal() {
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
-window.addEventListener('pagehide',()=>{if($('#openalex-key')||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
+window.addEventListener('pagehide',()=>{if($('#openalex-key')||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()

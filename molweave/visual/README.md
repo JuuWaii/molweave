@@ -30,6 +30,10 @@ Python 3.11/3.12。使用项目环境，或在项目根目录运行 `python -m p
 
 `molweave.mrc_handoff` 负责项目证据、重新预览、单次下载和固定文本命令。首行 `set normalize_ccp4_maps, 0` 应先于 `load field.mrc, mw_map`。这里统一用橙正、蓝负，和下方原有渲染器的轨道配色有别。以数值符号为准。手工导入的场只交付文件，应用不将其交给外部进程。使用 `python -m pytest tests/visual/test_mrc.py tests/core/test_mrc_handoff.py` 可离线检查，无需安装 PyMOL。
 
+### 工作台直接读图
+
+`/api/mrc/view` 和 `/api/mrc/download` 从同一份经核对的源网格重建同一小端场及 XYZ。两端顺序用 `tests/core/test_mrc_view.py` 的非立方手算场交叉验证。MRC 从字节 1024 开始，零基索引为 `x + nx × (y + ny × z)`。格点位置取实际写入的首点加该轴索引乘 `CELLA / M`，不加半格。选层 CSV 使用原样点的单精度读数。三维图按每格六个四面体线性求交，正负分别绘制，面的位置受网格和阈值限制。表面与原子球的投影不证明成键。保存本层或双图不调用外部查看器。完整交接包仍需独立确认。
+
 ## 选配 PyMOL
 
 管理员可将 `MOLWEAVE_PYMOL_PYTHON` 指向装有开源 PyMOL 和 NumPy 的本地 Python 绝对路径。应用不安装、不自动试跑。Lead 在每次授权后校验当前项目、方案、最近成功的同体系 PySCF 记录及文件哈希，调用 `run_pymol(structure, out_dir, *, executable, timeout=120, fields=None)`。fields 可含 density、orbital 对应的 Path，来源限同一轮的 `s1-pyscf-density.cube` 和 `s1-pyscf-homo.cube` 等。手工导入的场不可转交外部渲染。

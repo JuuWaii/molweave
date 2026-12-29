@@ -292,7 +292,17 @@ def test_lithium_cp_same_run_all_three_fields_and_damaged_evidence(service, monk
         v = submit(c, PREVIEW, **q)
         assert (v["source"], v["quantity"], v["has_lithium"]) == ("pyscf", quantity, True)
         assert v["source_sha256"] == f["sha256"]
+        shown = submit(
+            c,
+            mrc_handoff.VIEW,
+            **q,
+            preview_id=v["preview_id"],
+            source_sha256=v["source_sha256"],
+            confirm_view=True,
+        )
         out = download(c, q, v)
+        assert shown["grid"] == json.loads(out["grid.json"])
+        assert base64.b64decode(shown["mrc_base64"]) == out["field.mrc"]
         if quantity == "difference":
             assert "Li⁺" in v["notes"][0]
             assert out["field.cube"].splitlines()[2:] == files[CUBE].splitlines()[2:]

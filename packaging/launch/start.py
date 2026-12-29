@@ -972,17 +972,32 @@ def check():
     check_frontier()
     check_esp()
     check_xrd()
+    from struct import unpack_from
+
     from molweave import mrc_handoff, report_check
     from molweave.infrared import CURVE_MODULE
     from molweave.method_reader import MODULE
     from molweave.server import STUDY_ROUTES, TASK_FINDER, WEB
 
     handoff = (WEB / "assets" / "mrc-handoff.js").read_bytes()
+    viewer = {
+        "view": b"export function mountView(",
+        "field": b"export const offset=",
+        "mesh": b"export function surface(",
+        "plots": b"export const units=",
+        "worker": b"self.onmessage",
+    }
     field = mrc_handoff.mrc.convert(mrc_handoff.example(), "difference")
     if (
         b"/api/mrc/" not in handoff
         or b"export function mrcHandoff(" not in handoff
+        or any(
+            marker not in (WEB / "assets" / f"mrc-{module}.js").read_bytes()
+            for module, marker in viewer.items()
+        )
         or len(field.data) != 1024 + 9 * 7 * 5 * 4
+        or unpack_from("<f", field.data, 1024 + 4 * (4 + 9 * (3 + 7 * 2)))[0] != 0.0
+        or unpack_from("<f", field.data, 1024 + 4 * (5 + 9 * (3 + 7 * 2)))[0] != np.float32(0.001)
         or field.data[208:216] != b"MAP DD\x00\x00"
         or field.view["shape"] != [9, 7, 5]
         or field.view["levels"] != [0.001, -0.001]

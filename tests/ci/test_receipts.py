@@ -167,6 +167,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_STUDY_ROUTES",
             "MW_WEB_REPORT_CHECK",
             "MW_WEB_MRC_HANDOFF",
+            "MW_WEB_MRC_VIEW",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -199,6 +200,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "study-routes.cjs",
         "report-check.cjs",
         "mrc-handoff.cjs",
+        "mrc-view.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -288,6 +290,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_STUDY_ROUTES": "1"}),
         ("workflows.cjs", {"MW_WEB_REPORT_CHECK": "1"}),
         ("workflows.cjs", {"MW_WEB_MRC_HANDOFF": "1"}),
+        ("workflows.cjs", {"MW_WEB_MRC_VIEW": "1"}),
     ]
 
 

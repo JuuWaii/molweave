@@ -379,3 +379,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_MRC_HANDOFF=1` 单独驱动工作台，保留前 74 个场景。核对首屏教学、外部文件和项目来源、下载及过期。服务测试见 `tests/core/test_mrc_handoff.py`，包括已存单锂反平衡矩阵重建和合成 49³ 辅助场。`tests/visual/test_mrc.py` 独立拆头、核对三轴数据顺序、统计与已知平面交点。
 - 不将输入 CUBE、用户路径或测试参考程序放进发布物。安装自检和浏览器演练均不启动 PyMOL。实际查看器验收应另记版本、加载顺序、位置误差与数值差异。
+
+## 0.79.0 本机三维读图
+
+- `MW_WEB_MRC_VIEW=1` 单独运行第 76 项，保留前 75 项及 `MW_WEB_MRC_HANDOFF=1`。从教学示例、单场文件或项目来源核对三维显示、截面位置、下载和失效。优先检查轴向不同的格距、非零原点、负值、零场及复杂度边界。
+- `tests/core/test_mrc_view.py` 独立按 MRC 字节偏移核对样点，验证查看和单次下载同源、旧请求撤销与损坏原件。浏览器和文件核对均不代表 PyMOL 已运行。示例是手工场。

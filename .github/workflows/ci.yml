@@ -59,7 +59,7 @@ jobs:
           python -Im pip --isolated install --disable-pip-version-check --require-hashes --only-binary=:all: -r "tests/ci/${{ matrix.lock }}.txt"
           python -Im pip check
       - name: Python regression
-        run: python -B -m pytest -q
+        run: python -B tests/ci/regression.py
       - name: Static analysis
         if: matrix.python == '3.11'
         run: python -Im ruff check .

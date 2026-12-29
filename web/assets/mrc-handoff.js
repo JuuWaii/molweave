@@ -2,6 +2,8 @@
 // digest, never a path. Uploaded text is opaque; no comments enter the UI.
 import { $, btn, esc, icon } from './ui.js'
 import { sha } from './precision.js'
+import { readField,invalidField } from './mrc-field.js'
+import { mountView } from './mrc-view.js'
 
 const prefix='/api/mrc/',archive='MolWeave-PyMOL-MRC.zip'
 const limit=16*1024**2
@@ -27,7 +29,7 @@ const number=x=>String(+x.toPrecision(7))
 const signed=x=>(x>0?'+':'')+number(x)
 const bytes=n=>n.toLocaleString('zh-CN')+' 字节'
 
-export function mrcFileButton(f,label='转 PyMOL MRC') {
+export function mrcFileButton(f,label='读图 / PyMOL MRC') {
   if(!cube(f)) return ''
   return btn('mrcOpen',label,'layers','text mrc-link',`data-mrc-file="${f.id}" aria-haspopup="dialog"`)
 }
@@ -77,7 +79,7 @@ export function validateMrc(v,source,version) {
     v.quantity===source.quantity&&known(v.quantity)&&v.label===quantities[v.quantity][0]&&
     v.unit===(v.quantity==='orbital'?'bohr^(-3/2)':'e/bohr³')&&
     typeof v.preview_id==='string'&&/^[a-z0-9_-]{32}$/i.test(v.preview_id)&&whole(v.expires_in,3600)&&
-    sha(v.source_sha256)&&sha(v.mrc_sha256)&&(!source.hash||source.hash===v.source_sha256)&&
+    sha(v.source_sha256)&&sha(v.mrc_sha256)&&sha(v.xyz_sha256)&&(!source.hash||source.hash===v.source_sha256)&&
     whole(v.source_bytes,limit)&&(!source.size||source.size===v.source_bytes)&&
     whole(v.atom_count,20000)&&typeof v.has_lithium==='boolean')
   check(triple(v.shape,n=>whole(n,512,2))&&whole(v.points,2000000)&&
@@ -102,7 +104,7 @@ export function validateMrc(v,source,version) {
 function picker(sources) {
   return `<div id="mrc-root">
     <div id="mrc-form" class="stack">
-      <div><p>让 PyMOL 按原采样点的位置和间距显示等值面。只转换文件，无需安装或启动 PyMOL。</p>
+      <div><p>直接在本机旋转等值面、切层读数，也可转成 MRC 交给 PyMOL。无需安装查看器。</p>
         <small>单个 .cube / .cub · UTF-8 或 ASCII · ≤ 16 MiB</small></div>
       <div class="row wrap mrc-actions">
         <input type="file" id="mrc-file" accept=".cube,.cub" autocomplete="off" hidden>
@@ -155,7 +157,7 @@ function interval(v) {
 }
 
 export function mrcSummary(v,selection) {
-  const unit=esc(v.unit),source=esc(selection.label||labels[v.source])
+  const unit=v.quantity==='orbital'?'bohr⁻³ᐟ²':esc(v.unit),source=esc(selection.label||labels[v.source])
   const levels=v.levels.map(n=>(n>0?'+':'')+n).join(' / ')
   const range=interval(v)
   const palette=v.levels.length===2&&v.notes.find(n=>n.includes('蓝')&&n.includes('橙'))?.split('。')[0]
@@ -166,6 +168,12 @@ export function mrcSummary(v,selection) {
       <button id="mrc-back" class="text" type="button">${icon('reset',15)}重新选择</button>
     </div>
     ${v.source==='example'?'<p class="mrc-teaching">手工构造的虚构教学样例，仅演示坐标和正负号。</p>':''}
+    <div class="row wrap mrc-view-nav">
+      <button type="button" id="mrc-view" class="outline" aria-expanded="false" aria-controls="mrc-viewer">查看三维与截面</button>
+      <small id="mrc-view-info">仅本机临时显示坐标和场值，可保存 PNG 或 CSV。无需 PyMOL。</small>
+    </div>
+    <div id="mrc-viewer" hidden></div>
+    <div id="mrc-overview">
     <div class="mrc-panels">
       <section>
         <strong>采样范围 · Å</strong>
@@ -212,7 +220,7 @@ export function mrcSummary(v,selection) {
       <label class="check"><input type="checkbox" id="mrc-confirm" autocomplete="off">
         我确认下载包含原子坐标、完整标量场和来源摘要的 ZIP，分享前会核对范围。</label>
       <button type="button" class="primary" id="mrc-save" disabled>${icon('download')}下载 PyMOL 交接 ZIP</button>
-    </div>`
+    </div></div>`
 }
 
 export function mrcHandoff({state,api,dialog,downloadPath}) {
@@ -222,7 +230,15 @@ export function mrcHandoff({state,api,dialog,downloadPath}) {
     state.step===c.step&&state.project===c.p&&state.project?.selected_plan_id===c.plan&&
     state.project?.updated_at===c.updated&&state.dirty===c.dirty
   const fresh=c=>Date.now()<c.until&&performance.now()<c.deadline
+  function dispose(c) {
+    c.viewer?.destroy()
+    c.viewer=null
+    c.modal.classList.remove('mv-open')
+  }
   function revoke(c) {
+    if(c.view&&c.reading)api(prefix+'revoke',{preview_id:c.view.preview_id}).catch(()=>{})
+    c.reading=false
+    dispose(c)
     c.op?.abort()
     clearTimeout(c.timer)
     c.op=c.view=null
@@ -290,31 +306,73 @@ export function mrcHandoff({state,api,dialog,downloadPath}) {
   function failure(c,e) {
     const message=e.httpStatus===403?'本机服务会话已失效。请先保留草稿，刷新后再试。':
       [400,404,409,413,422].includes(e.httpStatus)&&text(e.message)?e.message:
-      [invalid,expired,changed,binary].includes(e.message)?e.message:'本机核对失败，请检查文件与工作台后重试。'
+      [invalid,invalidField,expired,changed,binary].includes(e.message)?e.message:'本机核对失败，请检查文件与工作台后重试。'
     select(c,e.message===changed?null:c.source,message)
   }
-  async function request(c,save) {
+  function allowed(c,v) {
+    if(!checkContext(c)||v!==c.view||c.op||!c.reading)return false
+    if(fresh(c))return true
+    select(c,c.source,expired)
+    return false
+  }
+  function toggle(c) {
+    if(!c.viewer)return request(c,'view')
+    if(!allowed(c,c.view))return
+    const mount=el(c,'viewer'),show=mount.hidden
+    mount.hidden=!show
+    el(c,'overview').hidden=show
+    el(c,'view').textContent=show?'返回预览与 ZIP':'查看三维与截面'
+    el(c,'view').setAttribute('aria-expanded',String(show))
+    el(c,'view-info').hidden=show
+    c.modal.classList.toggle('mv-open',show)
+    if(show)c.viewer.show()
+    else {
+      c.viewer.hide()
+      el(c,'view').focus({preventScroll:true})
+    }
+    c.modal.scrollTop=0
+  }
+  async function request(c,mode) {
+    const save=mode==='download',show=mode==='view'
     const s=c.source,v=c.view
     if(c.op||!s||!checkContext(c)) return
-    if(save?(!v||!el(c,'confirm')?.checked):(v||!c.local.checked||c.preview.disabled)) return
+    if(show&&(!v||c.reading||el(c,'view').disabled))return
+    if(save&&(!v||!el(c,'confirm')?.checked||el(c,'confirm').disabled))return
+    if(!show&&!save&&(v||!c.local.checked||c.preview.disabled))return
     if(v&&!fresh(c)) return select(c,s,expired)
     const op=c.op=new AbortController()
     const started=Date.now(),clock=performance.now()
     c.error.textContent=''
     c.local.checked=false
     controls(c)
-    if(save) {
+    if(v) {
+      if(show)c.reading=true
+      el(c,'view').disabled=true
       el(c,'confirm').checked=false
       el(c,'confirm').disabled=el(c,'save').disabled=true
     }
-    c.status.textContent=save?'正在重核原件与本次预览…':'正在本机核对原件与 MRC 格点…'
+    c.status.textContent=show?'正在核对体数据与原子坐标…':save?'正在重核原件与本次预览…':'正在本机核对原件与 MRC 格点…'
     c.cancel.hidden=false
     c.cancel.focus()
     try {
       const source=s.file?await readFile(s.file,s.quantity,op.signal):s
       if(!current(c,op)) return
+      if(v&&source.hash&&source.hash!==v.source_sha256) throw Error(changed)
+      if(show) {
+        const reply=await api(prefix+'view',{...source.query,preview_id:v.preview_id,
+          source_sha256:v.source_sha256,confirm_view:true},false,op.signal)
+        if(!current(c,op))return
+        const grid=await readField(reply,v,op.signal)
+        if(!current(c,op))return
+        c.viewer=mountView(el(c,'viewer'),grid,()=>allowed(c,v),downloadPath)
+        c.cancel.hidden=true
+        c.status.textContent=''
+        el(c,'confirm').disabled=el(c,'view').disabled=false
+        c.op=null
+        toggle(c)
+        return
+      }
       if(save) {
-        if(source.hash&&source.hash!==v.source_sha256) throw Error(changed)
         const blob=await api(prefix+'download',{...source.query,preview_id:v.preview_id,
           source_sha256:v.source_sha256,confirm_coordinates:true},{attachment:archive},op.signal)
         check(blob instanceof Blob&&blob.size>22&&await blob.slice(0,4).text()==='PK\u0003\u0004')
@@ -324,6 +382,9 @@ export function mrcHandoff({state,api,dialog,downloadPath}) {
         finally {setTimeout(()=>URL.revokeObjectURL(url),30000)}
         c.op=null
         c.cancel.hidden=true
+        c.reading=false
+        dispose(c)
+        el(c,'view').hidden=el(c,'view-info').hidden=true
         c.status.textContent='已请求下载。再次下载请重新选择并预览。'
         c.status.focus()
         c.modal.scrollTop=0
@@ -395,8 +456,9 @@ export function mrcHandoff({state,api,dialog,downloadPath}) {
           select(c,c.source)
           c.status.textContent='已取消等待，迟到的结果将被忽略。请重新确认。'
           return
-        case 'mrc-preview': return request(c,false)
-        case 'mrc-save': return request(c,true)
+        case 'mrc-preview': return request(c,'preview')
+        case 'mrc-view': return toggle(c)
+        case 'mrc-save': return request(c,'download')
         case 'mrc-copy': return copy(c)
       }
     }
@@ -404,7 +466,7 @@ export function mrcHandoff({state,api,dialog,downloadPath}) {
   function open(trigger) {
     if(active||!state.boot||!trigger?.isConnected||document.querySelector('dialog[open]')) return
     const p=state.project,sources=state.dirty?[]:mrcProjectSources(p)
-    dialog('CUBE 转 MRC · PyMOL 交接',picker(sources),'mrc-modal')
+    dialog('CUBE 读图与 MRC 交接',picker(sources),'mrc-modal')
     const root=$('#mrc-root')
     const c=active={root,trigger,sources,modal:root.closest('dialog'),p,plan:p?.selected_plan_id,
       updated:p?.updated_at,dirty:state.dirty,step:state.step,boot:state.boot,input:$('#mrc-file',root)}

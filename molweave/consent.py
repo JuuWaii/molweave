@@ -53,7 +53,7 @@ class Previews:
         with self._lock:
             while len(self._tickets) >= self.CAPACITY:
                 self._tickets.popitem(last=False)
-            self._tickets[key] = (time.monotonic() + self.TTL, digest, scope)
+            self._tickets[key] = (time.monotonic() + self.TTL, digest, scope, False)
         return {**data, "preview_id": key}
 
     def discard_scope(self, scope):
@@ -62,15 +62,25 @@ class Previews:
             for key in [k for k, entry in self._tickets.items() if entry[2] == scope]:
                 del self._tickets[key]
 
-    def _check(self, kind, project, data, key, *, consume):
+    def _check(self, kind, project, data, key, *, consume, view=False):
+        expected = self._digest(kind, project, data)
         with self._lock:
             entry = self._tickets.pop(key, None) if consume else self._tickets.get(key)
-        if (
-            not entry
-            or entry[0] <= time.monotonic()
-            or not secrets.compare_digest(entry[1], self._digest(kind, project, data))
-        ):
-            raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
+            if (
+                not entry
+                or entry[0] <= time.monotonic()
+                or not secrets.compare_digest(entry[1], expected)
+            ):
+                raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
+            if view:
+                deadline, digest, scope, used = entry
+                if used:
+                    raise Conflict("此预览已打开过体数据，请重新核对网格。")
+                self._tickets[key] = (deadline, digest, scope, True)
+
+    def use_view(self, kind, project, data, key):
+        """Allow one read-only view without renewing or spending the download consent."""
+        self._check(kind, project, data, key, consume=False, view=True)
 
     def revoke(self, key, *, scope):
         """Retire exactly one active preview in this editor, even after a newer preview."""
@@ -80,10 +90,11 @@ class Previews:
                 raise Conflict("该预览已失效，或不属于此项目的当前操作。")
             del self._tickets[key]
 
-    def discard(self, key):
+    def discard(self, key, *, scope=None):
         """Revoke a presented ticket if a changed payload cannot be previewed."""
         with self._lock:
-            self._tickets.pop(key, None)
+            if scope is None or (key in self._tickets and self._tickets[key][2] == scope):
+                self._tickets.pop(key, None)
 
     def verify(self, kind, project, data, key):
         """Check an attachment against its preview without authorizing execution."""
