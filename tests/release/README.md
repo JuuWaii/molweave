@@ -103,6 +103,12 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.62.0 的独立 Gaussian 振型
+
+离线执行 `MW_WEB_G09_MODES=1 node web/tests/workflows.cjs chromium`。从空工作台打开“读取 Gaussian 振动”，用自造格式示例练习选峰、读逐原子位移、下载及错误恢复。安装自检也只用合成数值。服务与数值回归见 `tests/core/test_g09_vibrations.py` 和 `tests/compute/test_g09_vibrations.py`。
+
+经许可持有[公开样本](https://github.com/cclib/cclib-data/tree/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian09)时，可另行本机复核 `benzene_freq.log` 30 项、`dvb_ir_revA.02.out` 与 `dvb_raman_revA.02.out` 各 54 项。后者含 Raman 活性。`benzene_HPfreq.log` 与 `water_gaussian.inp.log` 应分别因双表和缺频率表拒绝。不得随包分发这些日志或将解析称为执行 Gaussian。
+
 ## 0.61.0 的红外棒谱
 
 实包沿用双步长作业。重启并停用引擎后，核对 CO₂、四水合锂及精修记录的原始输出和摘要，从每个位移直接重算三分量导数及平方和。Linux x64 独立执行 `MW_WEB_INFRARED=1` 场景，使用已明确启用的 `MW_WEB_XTB_PYTHON`。无引擎时只走预览与拒绝路径。独立 ZIP 的原始坐标和逐点数据仅用于授权的本地复核。

@@ -386,6 +386,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return result
     }
+    if(env.MW_WEB_G09_MODES==='1'||env.MW_WEB_G09_VIBRATIONS==='1') {
+      await require('./g09-modes.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,
+        writes,act,base,boot,type,python,env,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_INFRARED==='1') {
       const result=await require('./infrared.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,job,
         writes,act,base,boot,type,python,env,work,reopen,calculate})

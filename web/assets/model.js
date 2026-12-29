@@ -111,8 +111,11 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
   return `<main class="workspace">${sceneHTML()}
   <form class="sidebar" id="input">
     <div class="fields">
-      <div class="row between"><h1 tabindex="-1">体系与机理</h1>
-        ${btn('examples','示例库'+icon('down',14),'layers','text')}</div>
+      <div class="row between wrap gm-entry"><h1 tabindex="-1">体系与机理</h1>
+        <div class="row">
+          ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
+          ${btn('examples','示例库'+icon('down',14),'layers','text')}
+        </div></div>
       ${draftOrigin?`<small class="shared-source">${esc(draftOrigin.label)} · 原项目保留，尚未新建</small>`:''}
       ${multi||draftOrigin||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}
       ${multi?systemTabs(draft.systems,active,true):''}

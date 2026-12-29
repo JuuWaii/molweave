@@ -510,6 +510,12 @@ async function main(){
   const logged=await actionResponse(act('confirm'),'/import')
   assert.notEqual(logged.results.at(-1).status,'success')
   await screen('incomplete')
+  const priorPosts=posts.length
+  await click(act('g09ModesOpen'))
+  await page.waitForSelector('#gm-start')
+  assert.equal(await page.locator('#gm-mode').count(),0)
+  assert.equal(posts.length,priorPosts)
+  await click('dialog '+act('close'))
   await go(1)
   await click('[data-act=focus][data-i="1"]')
   await click(act('selectPlan'))

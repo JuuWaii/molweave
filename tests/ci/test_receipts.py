@@ -98,6 +98,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_FREQUENCIES",
             "MW_WEB_ISOTOPES",
             "MW_WEB_INFRARED",
+            "MW_WEB_G09_MODES",
             "MW_WEB_REFINEMENT",
             "MW_WEB_DISTANCE",
             "MW_WEB_ALPB",
@@ -166,6 +167,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
     assert {
         "isotopes.cjs",
         "infrared.cjs",
+        "g09-modes.cjs",
         "merged-library.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -187,6 +189,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_FREQUENCIES": "1"}),
         ("workflows.cjs", {"MW_WEB_ISOTOPES": "1"}),
         ("workflows.cjs", {"MW_WEB_INFRARED": "1"}),
+        ("workflows.cjs", {"MW_WEB_G09_MODES": "1"}),
         ("workflows.cjs", {"MW_WEB_REFINEMENT": "1"}),
         ("workflows.cjs", {"MW_WEB_DISTANCE": "1"}),
         ("workflows.cjs", {"MW_WEB_ALPB": "1"}),

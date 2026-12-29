@@ -32,6 +32,7 @@ from . import (
     frame_project,
     frequencies,
     frontier,
+    g09_vibrations,
     gaussian_exchange,
     gaussian_records,
     geometry,
@@ -284,6 +285,7 @@ def guard(req, token):
                 *ranking_impact.ACTIONS,
                 *research_doc.ACTIONS,
                 *torsion.ACTIONS,
+                *g09_vibrations.ACTIONS,
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
             )
@@ -309,6 +311,7 @@ def guard(req, token):
                     ranking_impact,
                     research_doc,
                     torsion,
+                    g09_vibrations,
                     gaussian_exchange,
                     journal_lookup,
                 )
@@ -529,6 +532,7 @@ def create_app(home=None):
     media.register(app, route, store, jobs, previews)
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
+    g09_vibrations.register(app, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)

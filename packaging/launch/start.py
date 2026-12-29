@@ -569,8 +569,17 @@ def check_conformer():
 
 def check_gaussian_exchange():
     """Only inspect local code. Never probe a Gaussian binary, VMD or user files."""
-    from molweave import compute, gaussian_exchange, gaussian_records
-    from molweave.compute import _g09_exchange
+    from molweave import compute, g09_vibrations, gaussian_exchange, gaussian_records
+    from molweave.compute import _g09_exchange, _g09_vibrations
+
+    sample = _g09_vibrations.parse(g09_vibrations._EXAMPLE)
+    if (
+        sample["mode_count"] != 3
+        or not sample["has_raman"]
+        or sample["modes"][1]["near_indices"] != [3]
+        or sample["modes"][2]["ir_km_mol"] != 0
+    ):
+        raise RuntimeError("合成示例的振型和打印列核对失败，请核对便携包。")
 
     if (
         _g09_exchange.ROUTE != gaussian_records.ROUTE
