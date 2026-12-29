@@ -123,6 +123,47 @@ def test_read_only_receipt_distinguishes_three_collections(service, tmp_path):
         inspect(desk.client, pack({**files, name: files[name] + b"PrivateDemo"}), 422)
 
 
+@pytest.mark.parametrize("version", ("0.76.0", "0.77.0", __version__))
+def test_report_checks_exact_library_tag_format_for_its_version(service, version):
+    # Older imports copied list markers into keywords. The legacy exporter repeated
+    # them verbatim. A current export of that same project must strip both markers.
+    desk = Books(service)
+    (entry,) = desk.save(FORM)["curated"]
+    desk.post("/bibliography", {"ids": [entry["id"]]})
+    files = {
+        k: data.replace(__version__.encode(), version.encode()).replace(
+            __version__.replace(".", "_").encode(), version.replace(".", "_").encode()
+        )
+        for k, data in desk.archive().items()
+    }
+    name = "bibliography/records.json"
+    rows = json.loads(files[name])
+    labels = ["MolWeave 普通书目", "MolWeave 待核实候选"]
+    assert rows[0]["keywords"] == ["离子配位", "物理化学"]
+    rows[0]["keywords"] = [labels[0], "离子配位", labels[1], "物理化学"]
+    files[name] = encode(rows)
+    files["bibliography/bibliography.csl.json"] = report_check.literature.export_csl(
+        rows, kind="bibliography"
+    )
+    old = dict(files)
+    for ext, prefix in (("ris", "KW  - "), ("enw", "%K ")):
+        path = f"bibliography/bibliography.{ext}"
+        terms = "".join(prefix + t + "\r\n" for t in ("离子配位", "物理化学")).encode()
+        full = "".join(prefix + t + "\r\n" for t in rows[0]["keywords"]).encode()
+        assert files[path].count(terms) == 1
+        old[path] = files[path].replace(terms, full)
+    correct, wrong = (old, files) if version in ("0.76.0", "0.77.0") else (files, old)
+    value = inspect(desk.client, pack(correct))
+    assert value["report_version"] == version
+    assert value["counts"]["bibliography"] == 1 and value["counts"]["references"] == 0
+    for ext in ("ris", "enw"):
+        path = f"bibliography/bibliography.{ext}"
+        # Even an internally rehashed archive cannot swap either representation.
+        assert "普通书目" in inspect(desk.client, pack({**correct, path: wrong[path]}), 422)["error"]
+        edited = correct[path].replace("离子配位".encode(), "虚构主题".encode())
+        inspect(desk.client, pack({**correct, path: edited}), 422)
+
+
 def test_planning_and_prior_export_version(report):
     c, raw = report
     v = inspect(c, raw)

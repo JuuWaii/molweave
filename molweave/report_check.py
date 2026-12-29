@@ -445,7 +445,12 @@ def _library(z, p, paths):
             general = kind == "bibliography"
             chosen, _ = _selection(rows, candidate=False, general=general)
             require(len(chosen) == len(rows), _BOOKS)
-            pairs = [_record(r, doi, general=general) for r, doi in chosen.values()]
+            # Replay the declared export format. Trying both layouts would accept
+            # a rewritten library even after a third party regenerated SHA256SUMS.
+            legacy_tags = p["exported_by_version"] in ("0.76.0", "0.77.0")
+            pairs = [
+                _record(r, doi, general=general, legacy_tags=legacy_tags) for r, doi in chosen.values()
+            ]
             for i, ext in enumerate(("ris", "enw")):
                 name = f"{kind}/{kind}.{ext}"
                 _check_file(z, name, "".join(pair[i] for pair in pairs).encode(), _BOOKS)

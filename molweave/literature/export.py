@@ -55,7 +55,9 @@ def _wos_serials(row):
     return ()
 
 
-def _record(r, doi, *, candidate=False, general=False, merged=False, citation_label=""):
+def _record(
+    r, doi, *, candidate=False, general=False, merged=False, citation_label="", legacy_tags=False
+):
     pages = _line(r.get("pages") or r.get("page"))
     number = _line(r.get("article_number"))
     pieces = re.split(r"\s*[-–—]\s*", pages, maxsplit=1)
@@ -126,7 +128,10 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
     serials = _wos_serials(r) or (r.get("issn"),)
     # Older projects can contain earlier list labels alongside real keywords.
     # Filter after tag sanitization, without changing the stored evidence.
-    keywords = [v for v in r.get("keywords", []) if _line(v) not in LIBRARY_TAGS]
+    # Only the receipt checker can request the historical byte representation.
+    keywords = r.get("keywords", [])
+    if not legacy_tags:
+        keywords = [v for v in keywords if _line(v) not in LIBRARY_TAGS]
     ris = [
         ("TY", ris_type),
         *(("AU", a) for a in authors),
