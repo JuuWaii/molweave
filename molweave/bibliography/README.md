@@ -22,6 +22,10 @@
 
 题录中的中文姓名如有空格或相邻短片段，会提示核对分隔和次序。不会自行拼接、反转或翻译姓名。页码字段里的单个数字有可能是单页或文章号，按原字段保留，明确标注的文章号另列。没有提示也要以原刊为准。导入不会自动勾选、核验或授予严格引用资格。
 
+### 从机理谱导出后再导入
+
+在 RIS 和 EndNote 标签文件中，单独一行的关键词 `MolWeave 普通书目` 或 `MolWeave 待核实候选` 标明这份文件来自哪一类清单。重新导入时，机理谱会保留每行作者的完整姓名，把清单标签与论文主题词分开。标签不占用 100 个主题词的名额，也不赋予引用资格。早期版本重复写入的标签会在再次导出时清理，只保留当前清单对应的一个标签。原题录和已保存的项目不变。
+
 ## Web of Science 核心合集
 
 `format="wos"` 支持有权使用的 Plain Text 全记录的期刊子集。参看 [Clarivate 标记列表导出说明](https://webofscience.zendesk.com/hc/en-us/articles/20135824927505-Saving-and-Exporting-Marked-Lists) 与[字段标签帮助存档](https://www.bibliometrix.org/documents/Field_Tags_bibliometrix.pdf)。教学示例及单元测试均为自写虚构题录，不分发数据库内容。可用[工作台步骤](../../README.md#导入-web-of-science-纯文本)离线练习。

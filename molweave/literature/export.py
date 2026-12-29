@@ -6,6 +6,7 @@ import re
 from datetime import date
 from pathlib import Path
 
+from ..citation_tags import BIBLIOGRAPHY, CANDIDATES, LIBRARY_TAGS
 from .online import UPSTREAMS, doi_key
 from .records import LABELS, ordinary_only, reference_key
 
@@ -74,7 +75,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         "other": ("GEN", "Generic", "T2", "B"),
     }.get(typ, ("JOUR", "Journal Article", "JF", "J"))
     note = " · ".join(filter(None, [_line(r.get(k)) for k in ("plan_id", "relevance", "evidence")]))
-    marker = "MolWeave 待核实候选" if candidate else ""
+    marker = CANDIDATES if candidate else ""
     stored = _stored_provider(r) if general else ""
     # Precision belongs to the final row, independent of how it entered this
     # library. Never borrow dates or languages from the audit/source history.
@@ -83,13 +84,13 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
     if candidate:
         note = f"{marker}，不属于合格参考文献。建议单独导入临时库。{note}"
     if citation_label and general:
-        marker = "MolWeave 普通书目"
+        marker = BIBLIOGRAPHY
         note = "本组仅作补读，不作为严格引用或分区依据。"
     elif merged:
-        marker = "MolWeave 普通书目"
+        marker = BIBLIOGRAPHY
         note = "跨项目合并的普通书目。请对照原文核查，不作为严格引用或分区依据。"
     elif general:
-        marker = "MolWeave 普通书目"
+        marker = BIBLIOGRAPHY
         if ordinary_only(r):
             # Keep audit notes and source alternatives in the project, not in shared libraries.
             audit = r.get("curation") or {}
@@ -123,6 +124,9 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         note += " · 检索时间 " + _line(r.get("searched_at"))
     authors = [_line(a) for a in r["authors"]]
     serials = _wos_serials(r) or (r.get("issn"),)
+    # Older projects can contain earlier list labels alongside real keywords.
+    # Filter after tag sanitization, without changing the stored evidence.
+    keywords = [v for v in r.get("keywords", []) if _line(v) not in LIBRARY_TAGS]
     ris = [
         ("TY", ris_type),
         *(("AU", a) for a in authors),
@@ -140,7 +144,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         ("DO", doi),
         ("UR", url),
         ("KW", marker),
-        *(("KW", v) for v in r.get("keywords", [])),
+        *(("KW", v) for v in keywords),
         ("N1", note),
     ]
     enw = [
@@ -159,7 +163,7 @@ def _record(r, doi, *, candidate=False, general=False, merged=False, citation_la
         ("R", doi),
         ("U", url),
         ("K", marker),
-        *(("K", v) for v in r.get("keywords", [])),
+        *(("K", v) for v in keywords),
         ("Z", note),
     ]
     return (

@@ -7,6 +7,8 @@ import unicodedata
 from datetime import date
 from urllib.parse import urlsplit
 
+from ..citation_tags import LIBRARY_TAGS
+
 _DOMAINS = {
     "cnki": ("cnki.net", "cnki.com.cn"),
     "wanfang": ("wanfangdata.com.cn",),
@@ -309,12 +311,13 @@ def normalize(raw, kind, source, *, detailed=False):
     if len(set(fields.get("title", []))) > 1 or len(set(fields.get("journal", []))) > 1:
         return None, "同一条记录的题名或刊名冲突"
     byline = fields.get("author") or fields.get("alt_author", [])
-    # WoS is one author per line, including commas in East Asian names.
-    # Our ordinary libraries likewise write one intact name per AU / %A tag.
-    literal = kind == "wos" or (
-        kind in {"ris", "endnote"} and "MolWeave 普通书目" in fields.get("keyword", [])
-    )
-    authors = list(byline) if literal else _names(byline)
+    # Both lists use one intact name per AU / %A field, as does WoS.
+    # The list label describes the file, never a topic or an approval.
+    terms = fields.get("keyword", [])
+    labelled = kind in {"ris", "endnote"} and not LIBRARY_TAGS.isdisjoint(terms)
+    if labelled:
+        terms = [term for term in terms if term not in LIBRARY_TAGS]
+    authors = list(byline) if kind == "wos" or labelled else _names(byline)
     truncated = bool(authors and _TRUNCATED.search(authors[-1]))
     if truncated:
         notices.add("作者列表疑似截断，待核对完整姓名")
@@ -344,7 +347,7 @@ def normalize(raw, kind, source, *, detailed=False):
         "issue": _first(fields, "issue"),
         "pages": _pages(fields),
         "article_number": _first(fields, "article"),
-        "keywords": _list(fields.get("keyword", [])),
+        "keywords": _list(terms),
         "classifications": _list(fields.get("class", [])),
         "language": _language(_first(fields, "language")),
         "country": country,
