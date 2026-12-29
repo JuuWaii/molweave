@@ -26,6 +26,8 @@ def verify_files():
 
 def check_frequency_math(np):
     """Exercise the bundled LAPACK routines on a small matrix, without an engine."""
+    from molweave.compute import _infrared
+
     matrix = np.array([[2.0, 1.0], [1.0, 2.0]])
     q, r = np.linalg.qr(matrix)
     values, vectors = np.linalg.eigh(matrix)
@@ -36,6 +38,18 @@ def check_frequency_math(np):
         and np.allclose((vectors * values) @ vectors.T, matrix)
     ):
         raise RuntimeError("频率分析所需的 NumPy 线性代数自检失败，请核对便携包。")
+
+    # Arithmetic only. A display-normalized arrow would give 4 rather than 1.
+    test = {
+        "frequencies_cm1": [125.0],
+        "step_angstrom": 0.005,
+        "mass_normalized_cartesian_modes": [[[0.5, 0, 0], [-0.5, 0, 0]]],
+    }
+    sample = _infrared._stencil(
+        test, np.array([[1, 0, 0]] + [[0] * 3] * 2 + [[-1, 0, 0]] + [[0] * 3] * 2)
+    )
+    if sample["groups"][0]["strength_e2_u"] != 1:
+        raise RuntimeError("质量归一简正坐标与偶极导数的投影自检失败。")
 
 
 def example_project(project, plan_id="xtb-gfn2"):

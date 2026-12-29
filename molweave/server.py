@@ -37,6 +37,7 @@ from . import (
     geometry,
     geometry_views,
     grid,
+    infrared,
     isotopes,
     journal_lookup,
     li_comparison,
@@ -276,6 +277,7 @@ def guard(req, token):
                 *method_reader.ACTIONS,
                 *conformer_pbe0.ACTIONS,
                 *isotopes.ACTIONS,
+                *infrared.ACTIONS,
                 *media.ACTIONS,
                 *frontier.ACTIONS,
                 *merged_library.ACTIONS,
@@ -300,6 +302,7 @@ def guard(req, token):
                     method_reader,
                     conformer_pbe0,
                     isotopes,
+                    infrared,
                     media,
                     frontier,
                     merged_library,
@@ -522,6 +525,7 @@ def create_app(home=None):
     forces.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
+    infrared.register(app, route, store, jobs, previews)
     media.register(app, route, store, jobs, previews)
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)

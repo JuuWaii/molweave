@@ -781,6 +781,8 @@ def exercise(root, version, xtb_python):
                 if series >= (0, 53):
                     for item in [*spectra, refined]:
                         frequency.isotopes(third, item)
+                        if series >= (0, 61):
+                            frequency.infrared(third, item)
             if distance:
                 distance.restored(third, sampled, archive_for)
             if alpb:

@@ -63,6 +63,7 @@ def test_replay_without_an_engine_and_extract_independent_modes(
     args, view = d.approve(FREQ, source_run_id=previous["run_id"])
     assert view["ready"] and view["max_evaluations"] == 12 * previous["atom_count"] + 1
     assert view["sha256"] == previous["relaxed_sha256"]
+    assert view["infrared"] is True and "总偶极" in str(view["assumptions"])
     assert view["timeout"] == 600 and view["steps_angstrom"] == [0.005, 0.01]
     assert view["max_force_eh_bohr"] == previous["max_force_eh_bohr"]
     d.post(FREQ + "/run", {**args, "consent": False}, 403)
@@ -94,6 +95,9 @@ def test_replay_without_an_engine_and_extract_independent_modes(
     assert ai["mode"] == "result" and ai["evidence_ids"] == []
     outbound = str(ai["messages"])
     for private in (
+        "dipole_e_bohr",
+        "strength_e2_u",
+        "infrared",
         row["run_id"],
         row["source_run_id"],
         view["sha256"],

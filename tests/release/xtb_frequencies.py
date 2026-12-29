@@ -71,6 +71,8 @@ def run(client, project, source, wait_job):
     request(endpoint + "/preview", dict(args, xyz=start.decode()), expected=422)
     request(endpoint + "/preview", dict(args, max_evaluations=1), expected=422)
     view = request(endpoint + "/preview", args)
+    if tuple(map(int, client.state["version"].split(".")[:2])) >= (0, 61):
+        assert view["infrared"] is True and "总偶极" in " ".join(view["assumptions"])
     assert view["source_run_id"] == rid and view["plan_id"] == PLAN and view["method"] == "GFN2-xTB"
     limits = " ".join(view["warnings"])
     assert all(word in limits for word in ("极小值", "过渡态", "强度", "自由能", "简并"))
@@ -308,6 +310,61 @@ def isotopes(client, project):
         client.request(api + "mode", dict(mode, b=[]), expected=422)
         assert client.request(path) == project
         print("Verified isotope replay", isotope, len(changes), row["mode_count"], "modes")
+
+
+def infrared(client, project):
+    """Check both stencils from native bytes without importing production math or using xTB."""
+    path = "/api/projects/" + project["id"]
+    api = path + "/xtb/infrared/"
+    for row in (r for r in project["results"] if r["engine"] == ENGINE):
+        assert row["infrared"] is True and not client.state["capabilities"]["xtb"]["available"]
+        key = {"run_id": row["run_id"], "plan_id": PLAN, "updated_at": project["updated_at"]}
+        view = client.request(api + "view", key)
+        ticket = dict(key, preview_id=view["preview_id"], source_sha256=view["source_sha256"])
+        payload = client.request(api + "download", ticket, filename="MolWeave-infrared.zip")
+        with ZipFile(io.BytesIO(payload)) as z:
+            assert z.testzip() is None
+            for line in z.read("SHA256SUMS").decode().splitlines():
+                digest, name = line.split("  ")
+                assert sha256(z.read(name)).hexdigest() == digest
+            for name, k in (
+                ("job.json", "input"),
+                ("geometry.xyz", "geometry"),
+                ("gradients.jsonl", "output"),
+                ("hessian.json", "hessian"),
+            ):
+                assert sha256(z.read(name)).hexdigest() == row[k + "_sha256"]
+            data = json.loads(z.read("infrared.json"))
+            assert data["stencils"] == view["stencils"] and data["run_id"] == key["run_id"]
+            assert not {"preview_id", "project_id", "updated_at"} & data.keys()
+            events = [json.loads(line) for line in z.read("gradients.jsonl").splitlines()]
+            mu = [e["dipole_e_bohr"] for e in events if e["event"] == "gradient"]
+            proof = json.loads(z.read("hessian.json"))
+            assert proof["dipoles_e_bohr"] == mu and len(mu) == row["evaluations"]
+            assert data["center_dipole_e_bohr"] == mu[0]
+            n = 3 * row["atom_count"]
+            for j, (h, s) in enumerate(zip(STEPS, view["stencils"], strict=True)):
+                assert h == s["step_angstrom"]
+                vectors = proof["stencils"][j]["mass_normalized_cartesian_modes"]
+                for m, c in zip(s["modes"], vectors, strict=True):
+                    xyz = [x for a in c for x in a]
+                    start = 1 + 2 * n * j
+                    derivative = [
+                        math.fsum(
+                            x * (mu[start + 2 * i][a] - mu[start + 2 * i + 1][a])
+                            for i, x in enumerate(xyz)
+                        )
+                        * 0.529177210544
+                        / (2 * h)
+                        for a in range(3)
+                    ]
+                    assert math.dist(derivative, m["derivative_e_sqrt_u"]) < 1e-10
+                    assert math.isclose(
+                        sum(v * v for v in derivative), m["strength_e2_u"], abs_tol=1e-12
+                    )
+                assert max(g["relative"] or 0 for g in s["groups"]) == 100
+        assert client.request(path) == project
+        print("Verified native dipoles and IR projections", row["evaluations"], "evaluations")
 
 
 def restored(client, project, archive_for, recompute):

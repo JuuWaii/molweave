@@ -16,7 +16,7 @@ from ._relaxation import _digest
 
 FILES = {"modes.csv", "mode-vectors.csv", "mode.xyz", "mode.vmd"}
 PHASE = "沿记录的笛卡尔振型取正方向，整体相位任意。负波数表示虚频，不改变正负位移的定义。"
-LIMITS = "气相 GFN2-xTB 局部谐振分析，未计算红外或拉曼强度。仅凭频率不能确定极小值、过渡态或反应路径。"
+LIMITS = "气相 GFN2-xTB 局部谐振分析，波数和振型箭头不表示光谱强度。仅凭频率不能确定极小值、过渡态或反应路径。"
 CHECK = (
     "两步长各按有符号波数升序对照。简并或换序时，同一序号未必对应同一物理振型。绝对差只反映步长敏感性。"
 )

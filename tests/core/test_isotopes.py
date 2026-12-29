@@ -14,7 +14,7 @@ from zipfile import ZipFile
 import numpy as np
 import pytest
 
-from molweave import __version__, isotopes
+from molweave import __version__, frequencies, isotopes
 from molweave.compute import _frequencies, _harmonic, _optimize
 from molweave.consent import Previews
 from tests.core.test_frequencies import FREQ, _file, _relax
@@ -57,9 +57,30 @@ def co2(service, monkeypatch):
     for module in (_optimize, _frequencies):
         monkeypatch.setattr(module, "execute", replay)
     d = Desk(service, "线性二氧化碳")
-    p, q = _job(d)
+    # Recreate the gradient-only 0.60 snapshot. Restore the current reader before use.
+    prepare = frequencies.prepare
+
+    def legacy(*args):
+        task = prepare(*args)
+        task.view.pop("infrared")
+        return task
+
+    with monkeypatch.context() as old:
+        old.setattr(_frequencies, "_current_job", _frequencies._job)
+        old.setattr(frequencies, "__version__", "0.60.0")
+        old.setattr(frequencies, "prepare", legacy)
+        p, q = _job(d)
     _no_execution(monkeypatch)
     return d, p, q
+
+
+def test_gradient_only_archive_is_readable_but_has_no_ir(co2):
+    d, p, q = co2
+    assert "infrared" not in p["results"][-1]
+    assert "旧频率记录" in d.post("/xtb/infrared/view", q, 409)["error"]
+    assert d.post("/xtb/isotopes/source", q)["source_version"] == "0.60.0"
+    d.post("/xtb/frequencies/mode", {"plan_id": d.plan, "run_id": q["run_id"], "mode_index": 1})
+    assert "没有计算红外强度" in d.archive()["report.md"].decode()
 
 
 def _comparison(d, q, *, a=None, b=None):

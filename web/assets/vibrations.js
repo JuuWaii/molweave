@@ -101,7 +101,7 @@ export const modeTitle=m=>`振型 ${m.index} · ${waveNumber(m.frequency_cm1)} c
 export function frequencyEntry(p,r,i) {
   if(!frequencySource(p,r)) return ''
   return btn('frequencyPreview','核验谐振频率','orbit','outline frequency-launch',`data-i="${i}"`)+
-    '<small>核验完成后可换同位素质量，对照波数分布。</small>'
+    '<small>完成后可读红外棒谱，也可换同位素质量对照波数。</small>'
 }
 export function frequencyReport(p,r,i,download,active) {
   if(r.engine!==frequencyEngine) return ''
@@ -121,6 +121,10 @@ export function frequencyReport(p,r,i,download,active) {
         ${r.modes.map(m=>option(m.index,modeTitle(m))).join('')}</select>
       ${btn('frequencyMode','查看振型','cube','outline',`data-i="${i}" disabled`)}
     </div>
+    ${r.infrared===true?`<div class="row wrap iso-entry">
+      ${btn('infraredOpen','红外棒谱','profile','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+      <small>按总偶极变化读峰组，查看两套步长的振型位移。</small>
+    </div>`:`<small>这次记录未提供可核对的总偶极，无法生成红外棒谱。可回到上方标明的松弛来源，重新预览并授权频率核验。</small>`}
     <div class="row wrap iso-entry">
       ${btn('isotopeOpen','同位素重算','swap','outline',`data-i="${i}" aria-haspopup="dialog"`)}
       <small>沿用本次力常数，只改质量。无需再运行 xTB。</small>

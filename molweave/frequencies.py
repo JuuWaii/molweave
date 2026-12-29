@@ -13,7 +13,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi.responses import Response
 
-from . import __version__, batches, chemistry, compute, ensemble, relaxation, workflow
+from . import (
+    __version__,
+    batches,
+    chemistry,
+    compute,
+    ensemble,
+    geometry_source,
+    relaxation,
+    schema_versions,
+    workflow,
+)
 from .attribution import ATTRIBUTION, notices
 from .compute import _frequencies
 from .models import (
@@ -71,6 +81,7 @@ def prepare(store, p, request):
         timeout=TIMEOUT,
         max_force_eh_bohr=row["max_force_eh_bohr"],
         force_threshold_eh_bohr=relaxation.FORCE_THRESHOLD,
+        infrared=True,
         ready=compute.capabilities()["xtb"]["available"],
     )
     return Frequencies(args, view, plan)
@@ -121,6 +132,8 @@ def run(store, p, task):
             ),
         )
         (raw,) = data["results"]
+        if raw["status"] == "success" and raw.get("infrared") is not view.get("infrared"):
+            raise Conflict("新频率核验缺少同次计算的总偶极记录，未保存结果。")
         collect(
             "records",
             lambda out: batches._write(
@@ -132,6 +145,8 @@ def run(store, p, task):
             lambda out: ensemble.summarize_frequencies(p, task.plan, out, xyz=view["xyz"], result=raw),
         )
         (result,) = report["results"]
+        if raw.get("infrared") is True:
+            result["infrared"] = True
         result.update(
             calculation_plan_id=ENGINE,
             source_run_id=view["source_run_id"],
@@ -211,6 +226,10 @@ class Replay:
     version: str | None
     rebuilt: dict
     saved: dict
+    job: str
+    log: str
+    hessian: str
+    source_sha256: str | None
 
 
 def verified(store, p, request):
@@ -232,6 +251,8 @@ def verified_evidence(store, p, request):
         task = prepare(store, p, args)
         snap = json.loads(read("input/snapshot.json"))
         view = snap["preview"]
+        if snap["version"] not in schema_versions(5):
+            raise Conflict("无法确认频率记录的版本，请核对原件。")
         # 0.5 supported only standard relaxation. Never infer the setting from the measured force.
         if snap.get("version") == "0.5.0" and all(
             key not in entry
@@ -254,6 +275,21 @@ def verified_evidence(store, p, request):
         settings = json.loads(job)
         log = read("output/s1-xtb-frequencies.out")
         hessian = read("output/s1-xtb-frequencies-hessian.json")
+        source_sha256 = None
+        if snap["version"] in schema_versions(61):
+            plan = workflow.selected(p)
+            _, digest = geometry_source._lookup(p, rid, ENGINE, plan)
+            _, parent = geometry_source._lookup(p, row["source_run_id"], "xtb-relax", plan)
+            (event,) = [e for e in p["events"] if e.get("run_id") == rid]
+            if event.get("source_digest") != digest or not all(
+                obj.get("infrared") is True for obj in (view, row, raw)
+            ):
+                raise Conflict("频率核验与总偶极来源不一致，请核对原始任务。")
+            # The provenance identifier only depends on saved inputs and outputs.
+            # Do not tie it to a local BLAS implementation's last digit.
+            source_sha256 = geometry_source.fingerprint([digest, parent])
+        elif any("infrared" in obj for obj in (view, row, raw)):
+            raise Conflict("旧频率记录不能混入总偶极结果。")
         if (
             snap["run_id"] != rid
             or any(
@@ -263,7 +299,7 @@ def verified_evidence(store, p, request):
             or any(
                 view[k] != task.view[k]
                 for k in task.view
-                if k not in ("ready", "warnings", "assumptions", "purpose")
+                if k not in ("ready", "warnings", "assumptions", "purpose", "infrared")
             )
             or read("input/geometry.xyz") != task.view["xyz"]
             or batches._sha(raw_text) != row["records_sha256"]
@@ -278,9 +314,17 @@ def verified_evidence(store, p, request):
         evidence, saved = _frequencies.replay(
             p, task.plan, xyz=view["xyz"], result=raw, job=job, log=log, hessian=hessian
         )
-    except (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
+    except (
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        ValueError,
+        ArithmeticError,
+        RecursionError,
+    ) as exc:
         raise Conflict("频率记录或对应的松弛来源不完整，不能复用") from exc
-    return Replay(task, raw, snap.get("version"), evidence, saved)
+    return Replay(task, raw, snap["version"], evidence, saved, job, log, hessian, source_sha256)
 
 
 def render(store, p, request, *, download=False):

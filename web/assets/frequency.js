@@ -28,9 +28,10 @@ function previewHtml(p,v,r) {
           <code>SHA-256　${esc(v.sha256)}</code><pre>${esc(v.xyz)}</pre>
         </details>
       </section>
-      <small>仅核验局部曲率。频率计数不能单独确认极小值或过渡态，也不提供 IR 或 Raman 强度、反应路径或自由能。原项目记录保留。</small>
+      <p class="ir-preview"><b>同时采集分子总偶极</b> · 复用中心与每次微位移的求值，不增加电子结构计算次数。用两套中心差分求局部谐振红外相对棒谱。没有可靠信号时不归一化。</p>
+      <small>频率计数不能单独确认极小值或过渡态。此处不提供实验认峰、拉曼强度、反应路径或自由能。</small>
       ${v.warnings?.length?`<details><summary>核验范围与限制（${v.warnings.length}）</summary>${warnings(v.warnings)}</details>`:''}
-      ${v.ready===true?`<label class="check"><input type="checkbox" id="frequency-consent">已核对松弛末点和计算预算，同意本机 tblite 运行本次频率核验并保存输出。</label>
+      ${v.ready===true?`<label class="check"><input type="checkbox" id="frequency-consent">已核对松弛末点和计算预算，同意本机 tblite 运行本次频率核验，同时采集总偶极并保存红外数据。</label>
         <div class="row end">${btn('close','取消','','outline')}${btn('frequencyRun','运行核验','play','primary','disabled')}</div>`:xtbSetup}
     </div>
   </div>`
@@ -46,8 +47,8 @@ function playerHtml(m,v,frames) {
       </div><small>使用本轮 XYZ 的 ${frames.length} 帧往返示意。播放速度与实际频率无关，连线沿用中心几何。</small>`)}
     <div class="stack">
       <div><h3>${modeTitle(m)}</h3>
-        <p>对照波数 ${waveNumber(m.check_frequency_cm1)} cm⁻¹，绝对差 ${waveNumber(m.delta_cm1)} cm⁻¹。</p>
-        <small>正向与负向沿同一振型，两端最大单原子位移均为 0.1 Å。方向符号是相位约定，与波数正负无关，不代表反应物或产物。</small></div>
+        <p>同序对照波数 ${waveNumber(m.check_frequency_cm1)} cm⁻¹，绝对差 ${waveNumber(m.delta_cm1)} cm⁻¹。</p>
+        <small>两步长独立排序，同序不保证同一振型。正向与负向沿同一振型，两端最大单原子位移均为 0.1 Å。方向符号是相位约定，与波数正负无关，不代表反应物或产物。</small></div>
       <div class="mode-choices row wrap">${btn('modeMinus','预览负向草稿','minus','outline')}${btn('modePlus','预览正向草稿','plus','outline')}</div>
       <div id="mode-draft" class="stack"></div>
       <div class="mode-links row wrap">${btn('modeXyz','轨迹 XYZ','download','text')}${btn('modeZip','VMD 脚本与图文 ZIP','archive','text')}</div>
@@ -93,6 +94,7 @@ export function frequencies({state,api,endpoint,busy,dialog,closeModal,job,repla
     return busy('正在核验来源和评估预算…',async()=>{
       const v=await call('preview',body)
       const g=checkFrequencyPreview(p,r,v)
+      if(v.infrared!==true) throw Error('当前服务未确认采集总偶极。请刷新工作台，核对版本与频率预览。')
       dialog('谐振频率核验',previewHtml(p,v,r),dialogClass)
       scene=new Scene($('.batch-view .scene'))
       scene.set(g,'<h2>松弛末点</h2>',legend(g.atoms),'')

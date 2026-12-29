@@ -3854,3 +3854,115 @@ dialog.method-modal {width:min(1020px,95vw)}
   #mr-results .mr-quote {padding:8px 9px}
   #mr-text {font-size:16px;max-height:33dvh}
 }
+
+/* One saved two-step vibration run. Only physical group strengths set bar heights. */
+.ir-preview {background:var(--aqua);padding:10px 13px;border-radius:8px;font-size:13px}
+dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll-padding-bottom:25px;--ir-peak:#5950b6}
+.ir-modal:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+.ir-modal .modal-body {padding:17px 22px}
+.ir-modal .modal-body:has(#ir-body:empty) {min-height:95px}
+#ir-body {display:grid;gap:14px}
+#ir-body [hidden] {display:none}
+#ir-body summary {color:var(--teal);font-size:14px;font-weight:600;min-height:31px}
+#ir-body>details {border-top:1px solid var(--line);padding-top:9px}
+#ir-status:not(:empty) {padding:8px 12px;background:var(--bg);margin-bottom:12px;border-radius:8px}
+.ir-header {gap:12px}
+.ir-header h3 {margin-bottom:3px}
+.ir-switch {display:flex;border-radius:10px;padding:4px;background:var(--bg);gap:3px}
+.ir-switch button {flex:1 1 auto;padding:8px 13px;font-size:13px;color:var(--body);border-radius:7px}
+.ir-switch button[aria-pressed=true] {font-weight:650;background:var(--paper);color:var(--active);box-shadow:0 1px 4px #163a4922}
+.ir-layout {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:23px}
+.ir-chart,.ir-view {display:grid;align-content:start;gap:9px}
+.ir-chart>.row {gap:5px 10px}
+.ir-zoom {gap:5px}
+.ir-zoom .square,.ir-nav .square {height:34px;width:34px;border:1px solid var(--edge)}
+.ir-zoom .text {margin-left:5px;min-height:32px}
+#ir-factor {min-width:2.4em;text-align:center;color:var(--body);font-size:13px}
+.ir-plot-wrap {padding:34px 29px 6px 40px;background:var(--bg);border-radius:10px}
+.ir-plot-wrap>small {text-align:center;padding-top:28px}
+#ir-track {position:relative;height:clamp(144px,19dvh,210px);border-bottom:1px solid var(--dim);isolation:isolate}
+#ir-track[role=slider] {cursor:crosshair;touch-action:manipulation}
+#ir-track:focus-visible {outline-offset:5px;outline-width:2px}
+.ir-gridline,.ir-tick,.ir-stick,.ir-muted,.ir-pointer {position:absolute;font-size:12px;user-select:none;color:var(--body)}
+.ir-gridline {left:0;right:0;border-bottom:1px dashed var(--edge);pointer-events:none}
+.ir-gridline b {position:absolute;white-space:nowrap;right:calc(100% + 6px);transform:translateY(-50%);font-weight:450}
+.ir-tick {white-space:nowrap;top:calc(100% + 6px);transform:translateX(-50%);pointer-events:none}
+.ir-tick:before {content:'';position:absolute;left:50%;top:-6px;border-left:1px solid var(--dim);height:5px}
+.ir-stick,.ir-muted,.ir-pointer {transform:translateX(-50%);bottom:0;color:var(--teal)}
+.ir-stick {background:currentColor;width:3px}
+.ir-stick.ir-active {width:4px}
+.ir-stick:hover {box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
+.ir-muted {width:9px;height:9px;border-radius:50%;border:2px solid currentColor;background:var(--paper);bottom:-4px}
+.ir-active,.ir-pointer {color:var(--ir-peak)}
+.ir-pointer {top:0;pointer-events:none}
+.ir-muted.ir-active {box-shadow:0 0 0 3px var(--paper),0 0 0 4px currentColor}
+#ir-close .text {min-height:28px;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.ir-pointer b {white-space:nowrap;position:absolute;top:-25px;left:0;transform:translateX(-50%);font-weight:650;line-height:20px;border-radius:6px;background:var(--paper);padding:0 6px;box-shadow:0 0 0 1px currentColor}
+.ir-none {position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--body);pointer-events:none;font-size:14px}
+#ir-reading {padding:13px 15px;background:var(--bg);border-radius:10px;display:grid;gap:7px}
+.ir-group {display:flex;justify-content:space-between;gap:7px 14px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:9px}
+.ir-group b {font-size:17px;line-height:1.6;font-weight:650;color:var(--ir-peak)}
+.ir-members,.ir-one {display:flex;align-items:baseline;gap:5px 10px;font-size:13px;color:var(--body);flex-wrap:wrap}
+.ir-members button {min-width:31px;height:31px;padding:3px 6px;border:1px solid var(--edge);background:var(--paper)}
+.ir-members button[aria-pressed=true] {border-color:var(--active);background:var(--aqua);color:var(--active);font-weight:700}
+.ir-one b {font-size:14px;color:var(--ink)}
+.ir-alert,.ir-risk {color:var(--warning)}
+.ir-alert {font-size:13px;padding:9px 12px;border-left:3px solid currentColor;background:var(--bg);border-radius:3px}
+.ir-axes {display:flex;flex-wrap:wrap;gap:5px}
+.ir-axes>span {font-size:13px;border:1px solid var(--line);padding:5px 7px;background:var(--paper);flex:1 1 auto;border-radius:5px}
+.ir-axes b {margin-right:5px;color:var(--active)}
+#ir-summary small+small {margin-top:3px}
+.ir-nav select {flex:1;font-size:14px;text-overflow:ellipsis;overflow:hidden;height:38px;padding:0 8px}
+#ir-structure .scene:not(.expanded) {height:clamp(310px,40dvh,385px)}
+#ir-structure .scene-title h2 {font-size:15px}
+#ir-structure .scene:not(.expanded) .scene-tools {bottom:29px}
+#ir-structure .scene:not(.expanded) .scene-help {bottom:6px;top:auto}
+.ir-move {padding-inline:3px}
+.ir-move .outline {min-height:36px;padding:7px 11px;font-size:13px}
+.ir-move .text {min-height:36px}
+.ir-move label {flex:1}
+.ir-move label input[type=range] {margin:0;padding:0;height:24px;display:block;accent-color:var(--teal)}
+.ir-move label .row {font-size:12px;color:var(--body);font-weight:500;gap:1px}
+.ir-delivery {display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;background:var(--aqua);border-radius:10px;padding:12px 15px}
+.ir-delivery>div {flex:1 1 380px}
+.ir-delivery small {margin-top:3px;color:var(--body)}
+#ir-rows .table-scroll {max-height:375px;overflow:auto;margin-top:9px}
+#ir-rows table {width:100%;font-size:13px}
+#ir-rows :is(th,td) {text-align:right;padding:6px 7px;white-space:nowrap}
+#ir-rows thead {background:var(--bg);position:sticky;top:0;z-index:1}
+#ir-rows .ir-current {background:var(--aqua)}
+#ir-rows th button {padding:5px 9px;min-width:28px;text-decoration:underline}
+#ir-rows .ir-current th button {font-weight:700;color:var(--ir-peak)}
+.ir-proof :is(small,p) {margin-top:7px}
+.ir-proof pre {font-size:12px;max-height:148px;overflow:auto;padding:10px;background:var(--bg)}
+@media(prefers-color-scheme:dark) {dialog.ir-modal {--ir-peak:#c4b8ff}}
+@media(max-width:860px) {
+  .ir-modal .modal-body {padding:14px}
+  .ir-layout {grid-template-columns:minmax(0,1fr);gap:16px}
+  #ir-structure .scene:not(.expanded) {height:clamp(265px,36dvh,350px)}
+  #ir-rows,.ir-table {max-width:100%}
+  #ir-rows :is(tbody,table) {display:block}
+  #ir-rows thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #ir-rows tr {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr));gap:7px 11px;border-bottom:1px solid var(--line);padding:10px 7px}
+  #ir-rows :is(th,td) {display:block;padding:0;border:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+  #ir-rows [data-label]:before {display:block;content:attr(data-label);font-size:12px;color:var(--dim)}
+  #ir-rows th button:before {content:'振型 '}
+  #ir-rows .table-scroll {max-height:59dvh}
+}
+@media(max-width:540px) {
+  #ir-structure .scene:not(.expanded) .scene-tools {bottom:10px}
+  #ir-structure .scene-tools button:not(.square) {padding:0 6px;gap:4px}
+  #ir-structure .scene-help {display:none}
+  .ir-switch {width:100%}
+  .ir-switch button {padding:8px 3px;font-size:12px}
+  .ir-tick:nth-child(even of .ir-tick) {display:none}
+  .ir-plot-wrap {padding-left:35px;padding-right:28px}
+  #ir-track {height:135px}
+  #ir-reading {padding:10px}
+  .ir-group {gap:5px 9px}
+  .ir-group b {font-size:15px}
+  .ir-nav {gap:6px}
+  .ir-nav select {font-size:13px;min-width:0;padding:0 5px}
+  .ir-axes>span {flex:1 1 100px}
+  .ir-delivery .primary {width:100%}
+}

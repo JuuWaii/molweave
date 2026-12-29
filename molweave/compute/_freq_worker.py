@@ -13,6 +13,13 @@ STEPS = (0.005, 0.010)  # angstrom
 ACCURACY = 0.0001
 FORCE_LIMIT = 0.0005
 MIN_DISTANCE = 0.50
+DIPOLE_SOURCE = "tblite-result-dipole-v1"
+
+
+def point_digest(input_sha256, row):
+    """Keep each moment bound to the same call's geometry, gradient and ordinal."""
+    payload = json.dumps([input_sha256, row], allow_nan=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def stencil(size):
@@ -48,6 +55,7 @@ def calculate():
     n = len(job["numbers"])
     if (
         job["task"] != "frequencies"
+        or job["dipole_source"] != DIPOLE_SOURCE
         or job["method"] != "GFN2-xTB"
         or job["tblite"] != version
         or job["medium"] != "gas"
@@ -79,9 +87,10 @@ def calculate():
         ).all()
     ):
         raise SystemExit("INVALID_XTB_GEOMETRY")
+    input_sha256 = hashlib.sha256(payload).hexdigest()
     emit(
         event="start",
-        input_sha256=hashlib.sha256(payload).hexdigest(),
+        input_sha256=input_sha256,
         versions={"tblite": version, "numpy": np.__version__, "python": sys.version.split()[0]},
     )
     evaluations = 0
@@ -106,6 +115,7 @@ def calculate():
             result = calc.singlepoint()
             e = float(result.get("energy"))
             g = result.get("gradient")
+            dipole = result.get("dipole")
             charges = result.get("charges")
             occ = result.get("orbital-occupations")
         except TBLiteRuntimeError as exc:
@@ -115,6 +125,9 @@ def calculate():
         if (
             not math.isfinite(e)
             or abs(e) >= 1e8
+            or dipole.shape != (3,)
+            or not np.isfinite(dipole).all()
+            or np.max(np.abs(dipole)) >= 1e8
             or g.shape != (n, 3)
             or not np.isfinite(g).all()
             or np.max(np.abs(g)) >= 1e8
@@ -128,16 +141,18 @@ def calculate():
         ):
             emit(event="end", reason="electronic", evaluations=evaluations)
             return
-        emit(
-            event="gradient",
-            evaluation=evaluations,
-            converged=True,
-            positions_angstrom=x.tolist(),
-            energy_eh=e,
-            gradient_eh_bohr=g.tolist(),
-            atomic_charges_e=charges.tolist(),
-            orbital_occupations_e=occ.tolist(),
-        )
+        point = {
+            "event": "gradient",
+            "evaluation": evaluations,
+            "converged": True,
+            "positions_angstrom": x.tolist(),
+            "energy_eh": e,
+            "gradient_eh_bohr": g.tolist(),
+            "dipole_e_bohr": dipole.tolist(),
+            "atomic_charges_e": charges.tolist(),
+            "orbital_occupations_e": occ.tolist(),
+        }
+        emit(**point, point_sha256=point_digest(input_sha256, point))
         if index == -1 and max(math.hypot(*v) for v in g) > FORCE_LIMIT:
             emit(event="end", reason="force_limit", evaluations=evaluations)
             return

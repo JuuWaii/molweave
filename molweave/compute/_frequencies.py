@@ -12,13 +12,21 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from . import _harmonic, _run, _xtb
-from ._freq_worker import ACCURACY, FORCE_LIMIT, STEPS, geometry_ok, stencil
+from ._freq_worker import (
+    ACCURACY,
+    DIPOLE_SOURCE,
+    FORCE_LIMIT,
+    STEPS,
+    geometry_ok,
+    point_digest,
+    stencil,
+)
 from ._process import executable, execute
 
 ENGINE = "xtb-frequencies"
 STEM = "s1-xtb-frequencies"
 WARNINGS = [
-    "仅作气相 GFN2-xTB 谐振曲率初筛。未计算红外或拉曼强度、非谐修正、零点能和自由能。",
+    "仅作气相 GFN2-xTB 局部谐振初筛。波数不表示强度。未计算拉曼强度、非谐修正、零点能和自由能。",
     "负波数表示虚频。低频、小负频及接近零的曲率受残余力和数值误差影响，不能据此确认极小值或过渡态。",
     "两步长的有符号波数按升序逐项比较。简并、近简并或换序时不保证振型对应，步长差不能用作统计置信区间。",
 ]
@@ -30,7 +38,7 @@ REASONS = {
     "geometry": "位移几何超限或原子接触过近。",
     "timeout": "频率核验超过总时限，未输出频率。",
     "execution": "未能完成独立梯度计算，请检查本机 tblite 环境。",
-    "invalid_output": "梯度记录不完整或与预览不符，已拒绝使用。",
+    "invalid_output": "梯度或总偶极记录不完整或与预览不符，已拒绝使用。",
     "numerical": "投影或曲率数值校验失败，已拒绝使用。",
 }
 
@@ -96,6 +104,11 @@ def _job(project, plan, xyz, max_evaluations, timeout):
     return job
 
 
+def _current_job(*args):
+    # Keep the exact original _job serializer available for 0.5–0.60 replay only.
+    return dict(_job(*args), dipole_source=DIPOLE_SOURCE)
+
+
 def _require(condition):
     if not condition:
         raise ValueError("中心差分记录不完整。")
@@ -130,16 +143,24 @@ def _gradient(job, row, number, index, offset):
 def _read(job, raw, log):
     """Require one center and every +/- gradient in the prescribed order."""
     lines = iter(log.splitlines())
+    infrared = "dipole_source" in job
+    if infrared:
+        _require(job["dipole_source"] == DIPOLE_SOURCE)
 
     def event():
-        row = json.loads(next(lines))
+        line = next(lines)
+        row = json.loads(line)
         _require(isinstance(row, dict))
+        if infrared:
+            # The native worker emits one compact record. Reject duplicate keys or hidden text.
+            _require(json.dumps(row, allow_nan=False, separators=(",", ":")).encode() == line)
         return row
 
     first = event()
     versions = first["versions"]
     _require(
         first["event"] == "start"
+        and set(first) == {"event", "input_sha256", "versions"}
         and first["input_sha256"] == raw["input_sha256"]
         and isinstance(versions, dict)
         and set(versions) == {"tblite", "numpy", "python"}
@@ -148,10 +169,12 @@ def _read(job, raw, log):
     )
     raw["versions"] = versions
     gradients = []
+    dipoles = []
     for number, (index, offset) in enumerate(stencil(len(job["numbers"])), 1):
         mark = event()
         _require(
             mark["event"] == "evaluate"
+            and set(mark) == {"event", "evaluation", "coordinate", "offset_angstrom"}
             and type(mark["evaluation"]) is int
             and mark["evaluation"] == number <= job["max_evaluations"]
             and type(mark["coordinate"]) is int
@@ -166,6 +189,26 @@ def _read(job, raw, log):
             end = row
             break
         g = _gradient(job, row, number, index, offset)
+        if infrared:
+            digest = row.pop("point_sha256")
+            _require(
+                digest == point_digest(raw["input_sha256"], row)
+                and _xtb._vector(row["dipole_e_bohr"], 3)
+            )
+            dipoles.append(row.pop("dipole_e_bohr"))
+        _require(
+            set(row)
+            == {
+                "event",
+                "evaluation",
+                "converged",
+                "positions_angstrom",
+                "energy_eh",
+                "gradient_eh_bohr",
+                "atomic_charges_e",
+                "orbital_occupations_e",
+            }
+        )
         gradients.append(g)
         if number == 1:
             raw["energy_eh"] = row["energy_eh"]
@@ -179,11 +222,12 @@ def _read(job, raw, log):
         _require(end["reason"] == "completed" and len(gradients) == job["max_evaluations"])
     _require(
         end["event"] == "end"
+        and set(end) == {"event", "reason", "evaluations"}
         and type(end["evaluations"]) is int
         and end["evaluations"] == raw["evaluations"]
         and next(lines, None) is None
     )
-    return end["reason"], gradients
+    return end["reason"], gradients, dipoles
 
 
 def _result(job, payload, log, failure, deadline):
@@ -214,7 +258,7 @@ def _result(job, payload, log, failure, deadline):
     }
     evidence = None
     try:
-        reason, gradients = _read(job, raw, log)
+        reason, gradients, dipoles = _read(job, raw, log)
     except (ValueError, KeyError, TypeError, OverflowError, RecursionError, StopIteration):
         reason = "invalid_output"
     if failure:
@@ -232,6 +276,9 @@ def _result(job, payload, log, failure, deadline):
         reason = "timeout"
     success = reason == "completed"
     if success:
+        if dipoles:
+            raw["infrared"] = True
+            evidence.update(dipole_source=DIPOLE_SOURCE, dipoles_e_bohr=dipoles)
         p = evidence["projection"]
         raw.update(modes=modes, linear=p["linear"], rigid_modes=p["rigid_modes"])
         evidence.update(
@@ -265,7 +312,8 @@ def _instructions():
         "molweave/compute/_freq_worker.py，另行执行输入中的总时限。标准输出为逐行 JSON。\n"
         "首行核对完整输入的 SHA-256。evaluate 中 coordinate=-1 是未位移中心，其他从 0 按原子逐个 x,y,z 排列。"
         "坐标和步长为 Å，能量 Eh，梯度 Eh/bohr。每列为两侧梯度之差除以两倍步长（先将步长换为 bohr）。"
-        "只接受完整、正常结束且各点电子收敛的两组梯度。\n"
+        "各点 dipole_e_bohr 来自同一次 singlepoint 的 Result.get('dipole')，单位 e·bohr。"
+        "只接受完整、正常结束且各点电子收敛的两组梯度和总分子偶极。\n"
         "用 MolWeave 的 molweave.compute._harmonic.analyze(job, gradients) 重算，其中 job 是输入 JSON 对象，"
         "gradients 是依次取每个 gradient 事件的 gradient_eh_bohr 数组组成的列表。"
         "数值检查、物理常数、刚体投影和两组未对称化及已对称化矩阵见 -hessian.json。"
@@ -280,7 +328,7 @@ def run_xtb_frequencies(
     _run._check_output(out_dir)
     if any(out_dir.iterdir()):
         raise ValueError("请为频率核验提供独立空目录。")
-    job = _job(project, plan, xyz, max_evaluations, timeout)
+    job = _current_job(project, plan, xyz, max_evaluations, timeout)
     payload = _run._json(job)
     files = []
 
@@ -300,7 +348,7 @@ def run_xtb_frequencies(
     except (OSError, RuntimeError, subprocess.SubprocessError):
         failure = "未能完成计算，请核对 MOLWEAVE_XTB_PYTHON 与独立运行环境。"
     if log:
-        save(".out", log, "log", "中心和两组位移的电子计算与原始解析梯度")
+        save(".out", log, "log", "中心和两组位移的电子计算、原始解析梯度与总分子偶极")
     if diag:
         save("-stderr.txt", diag, "txt", "GFN2-xTB 频率诊断")
     raw, evidence = _result(job, payload, log, failure, deadline)
@@ -325,7 +373,9 @@ def replay(project, plan, *, xyz, result, job, log, hessian):
     try:
         _require(all(isinstance(s, str) and 0 < len(s) <= MAX_LOG for s in (job, log, hessian)))
         _require(isinstance(result, dict) and result["status"] == "success")
-        params = _job(project, plan, xyz, result["max_evaluations"], json.loads(job)["timeout_s"])
+        infrared = "infrared" in result
+        builder = _current_job if infrared else _job
+        params = builder(project, plan, xyz, result["max_evaluations"], json.loads(job)["timeout_s"])
         payload = _run._json(params)
         _require(
             job.encode() == payload and result["hessian_sha256"] == sha256(hessian.encode()).hexdigest()
@@ -336,6 +386,26 @@ def replay(project, plan, *, xyz, result, job, log, hessian):
             _require(type(result[key]) is type(checked[key]) and result[key] == checked[key])
         _require(math.isclose(result["max_force_eh_bohr"], checked["max_force_eh_bohr"], abs_tol=1e-14))
         saved = json.loads(hessian)
+        if infrared:
+            _require(set(saved) == set(evidence))
+            _require(_run._json(saved) == hessian.encode())
+            _require(_run._json(saved["dipoles_e_bohr"]) == _run._json(evidence["dipoles_e_bohr"]))
+            _require(set(saved["projection"]) == set(evidence["projection"]))
+            for block, ref, key in zip(
+                saved["stencils"],
+                evidence["stencils"],
+                ("frequency_cm1", "check_frequency_cm1"),
+                strict=True,
+            ):
+                _require(set(block) == set(ref))
+                # The two producer files contain the very same serialized wave numbers.
+                # Only the host's independent diagonalization can differ numerically.
+                _require(
+                    _run._json(block["frequencies_cm1"])
+                    == _run._json([m[key] for m in result["modes"]])
+                )
+        else:
+            _require(not {"dipole_source", "dipoles_e_bohr"}.intersection(saved))
         _harmonic.verify_evidence(saved, evidence, result["modes"])
         return evidence, saved
     except (

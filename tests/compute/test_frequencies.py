@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from molweave import chemistry, compute, ensemble, visual
-from molweave.compute import _freq_worker, _frequencies, _harmonic, _xtb
+from molweave.compute import _freq_worker, _frequencies, _harmonic, _infrared, _xtb
 from molweave.examples import EXAMPLES
 
 LIVE = pytest.mark.skipif(
@@ -81,6 +81,8 @@ def offline(tmp_path, monkeypatch, log=None, failure=""):
         return (recorded(STEM + ".out") if log is None else log), b"", failure
 
     monkeypatch.setenv("MOLWEAVE_XTB_PYTHON", sys.executable)
+    # Replay the original gradient-only producer with its original input digest.
+    monkeypatch.setattr(_frequencies, "_current_job", _frequencies._job)
     monkeypatch.setattr(_frequencies, "execute", replay)
     return run(*sample(), tmp_path, recorded("geometry.xyz").decode())
 
@@ -303,7 +305,8 @@ def test_unavailable_engine_saves_job_only(tmp_path, monkeypatch):
     monkeypatch.delenv("MOLWEAVE_XTB_PYTHON", raising=False)
     r = run(*sample(), tmp_path, recorded("geometry.xyz").decode())
     assert r["status"] == "failed" and r["evaluations"] == 0 and not r["electronic_converged"]
-    assert (tmp_path / (STEM + "-job.json")).read_bytes() == recorded(STEM + "-job.json")
+    expected = dict(json.loads(recorded(STEM + "-job.json")), dipole_source="tblite-result-dipole-v1")
+    assert (tmp_path / (STEM + "-job.json")).read_bytes() == _frequencies._run._json(expected)
 
 
 def test_mass_coverage_and_analytic_diatomic_oscillator():
@@ -366,6 +369,19 @@ def test_live_relaxation_to_harmonics(tmp_path, name, n_modes):
         )
     lines = list(map(json.loads, (out / (STEM + ".out")).read_bytes().splitlines()))
     assert sum(r["event"] == "gradient" for r in lines) == 12 * result["atom_count"] + 1
+    assert result["infrared"] is True
+    proof = json.loads((out / (STEM + "-hessian.json")).read_bytes())
+    assert proof["dipoles_e_bohr"] == [r["dipole_e_bohr"] for r in lines if r["event"] == "gradient"]
+    view = _infrared.analyze(proof)
+    for s in view["stencils"]:
+        assert len(s["modes"]) == n_modes
+        if name == "h2":
+            assert s["max_strength_e2_u"] is None and s["groups"][0]["relative"] is None
+        elif name in ("co2", "permuted"):
+            assert s["groups"][0]["mode_indices"] == [1, 2]
+            assert s["groups"][1]["relative"] is None and s["groups"][2]["relative"] == 100
+        elif name == "water":
+            assert s["max_strength_e2_u"] > 0 and len(s["groups"]) == 3
 
 
 @LIVE
@@ -383,6 +399,7 @@ def test_live_stop_after_one_evaluation(tmp_path, monkeypatch, case):
         xyz = recorded("geometry.xyz").decode()
     r = run(p, plan, tmp_path, xyz)
     assert r["status"] == "failed" and r["evaluations"] == 1
+    assert "infrared" not in r
     if case == "scc":
         assert r["termination"] == "electronic_failure" and not r["electronic_converged"]
     else:

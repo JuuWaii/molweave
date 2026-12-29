@@ -317,7 +317,7 @@ def _mode_screen(c: Context, check: Context):
         else "当前模型尚不符合局部谐振核验条件。请先检查所列限制和需要的补充输入。"
     )
     first["steps"].append(
-        "以 GFN2-xTB 松弛后的实际坐标核验局部曲率。对照两组差分步长和振型方向，低频及虚频须另行核实。没有红外、拉曼强度或热化学修正。"
+        "以 GFN2-xTB 松弛后的实际坐标核验局部曲率。对照两组差分步长和振型方向，低频及虚频须另行核实。新核验可查看红外相对棒谱，不含拉曼强度或热化学修正。"
     )
     if "polymer" in c.roles or c.has(POLYETHER + r"|聚合物|polymer|寡聚|oligomer", all_text=True):
         first["warnings"].append(
