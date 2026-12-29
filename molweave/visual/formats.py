@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from dataclasses import dataclass, field
@@ -171,15 +172,40 @@ def _cryst1(line):
     return cell_vectors(a, b, c, alpha, beta, gamma)
 
 
-def cell_vectors(a, b, c, alpha, beta, gamma):
+def _cell_rows(a, b, c, ca, cb, cg, sg):
+    cy = (ca - cb * cg) / sg
+    return [
+        [a, 0, 0],
+        [b * cg, b * sg, 0],
+        [c * cb, c * cy, c * math.sqrt(max(0, 1 - cb * cb - cy * cy))],
+    ]
+
+
+def _libm_values(v):
+    return [x for x in (v, math.nextafter(v, -math.inf), math.nextafter(v, math.inf)) if -1 <= x <= 1]
+
+
+def cell_vectors(a, b, c, alpha, beta, gamma, *, archived_cell=None):
     if min(a, b, c) <= 0 or not all(0 < v < 180 for v in (alpha, beta, gamma)):
         raise ValueError("晶胞长度或夹角无效。")
-    ca, cb, cg = (math.cos(math.radians(v)) for v in (alpha, beta, gamma))
-    sg = math.sin(math.radians(gamma))
-    cy = (ca - cb * cg) / sg
-    return check_cell(
-        [[a, 0, 0], [b * cg, b * sg, 0], [c * cb, c * cy, c * math.sqrt(max(0, 1 - cb * cb - cy * cy))]]
-    )
+    angles = tuple(map(math.radians, (alpha, beta, gamma)))
+    ca, cb, cg = map(math.cos, angles)
+    sg = math.sin(angles[2])
+    cell = check_cell(_cell_rows(a, b, c, ca, cb, cg, sg))
+    if archived_cell is None or cell == archived_cell:
+        return cell
+
+    # libm can round e.g. cos(radians(120)) differently on Darwin and Linux.
+    # Replay only adjacent binary64 sin/cos results, sharing repeated angles.
+    # All nine components must match ONE reconstruction, never a per-axis epsilon.
+    cosines = dict(zip(angles, (ca, cb, cg), strict=True))
+    options = [_libm_values(v) for v in cosines.values()]
+    for *values, sine in itertools.product(*options, _libm_values(sg)):
+        by_angle = dict(zip(cosines, values, strict=True))
+        rows = _cell_rows(a, b, c, *(by_angle[v] for v in angles), sine)
+        if rows == archived_cell:
+            return check_cell(rows)
+    raise ValueError("存档晶胞无法从原 CIF 的长度和夹角重建。")
 
 
 def read_pdb(text):
@@ -264,7 +290,7 @@ def xyz_text(structure):
     return "\n".join([str(len(coords)), header, *coords]) + "\n"
 
 
-def read_cif(text):
+def read_cif(text, *, archived_cell=None):
     """Restricted single-block P1 CIF. Never treat an asymmetric unit as a cell."""
     import shlex
 
@@ -336,6 +362,7 @@ def read_cif(text):
         cell = cell_vectors(
             *(value(tags[f"_cell_length_{v}"]) for v in "abc"),
             *(value(tags[f"_cell_angle_{v}"]) for v in ("alpha", "beta", "gamma")),
+            archived_cell=archived_cell,
         )
         frame = Frame(cell=cell, pbc=[True] * 3)
         for row in sites:

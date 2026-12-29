@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import math
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -13,12 +14,13 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import __version__, storage
+from molweave import __version__, powder, storage
 from molweave.compute import _it92, _process
 from molweave.compute._it92_worker import encode
 from molweave.consent import Previews
 from molweave.geometry_source import fingerprint
 from molweave.server import create_app
+from molweave.visual import formats
 from tests.core.test_frame_project import reject, snapshot
 from tests.core.test_periodic_neighbors import XYZ, _create
 from tests.core.test_powder import SALT, WAVE
@@ -32,6 +34,15 @@ OTHER = (
     "primary",
 )
 DEFAULT = {"wavelength": WAVE, "two_theta_min": 10.0, "two_theta_max": 90.0}
+# Synthetic sites. The second x coordinate depends directly on the b vector.
+HEXAGONAL = (
+    CIF.replace("5.43", "3.21")
+    .replace("_cell_length_c 3.21", "_cell_length_c 5.21")
+    .replace("gamma 90", "gamma 120")
+    .replace("Si", "Mg")
+    .replace(".25 .25 .25", "0 .5 0")
+)
+COS_120 = (-0.49999999999999983, -0.4999999999999998)
 
 
 def context(p, sid="s1"):
@@ -187,6 +198,90 @@ def test_factor_order_archive_no_probe_and_engine_free_restart(
         assert not got["available"] and got["peaks"] == v["peaks"]
         assert unpack(other, base, got) == files
     assert len(synthetic) == 1 and snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("origin", [0, 1])
+def test_cif_libm_replay_preserves_archived_basis_and_signed_job(
+    service, synthetic, monkeypatch, tmp_path, origin
+):
+    cosine = math.cos
+
+    def host(index):
+        monkeypatch.setattr(
+            math, "cos", lambda x: COS_120[index] if x == math.radians(120) else cosine(x)
+        )
+
+    host(origin)
+    c, base, p = _create(service, ("cif", HEXAGONAL, "bulk"))
+    path = tmp_path / p["id"] / "project.json"
+    doc = json.loads(path.read_bytes())
+    doc["version"] = "0.58.0"
+    path.write_bytes(storage.encode(doc))
+    preview = submit(c, base + "/xrd/preview", **query(p))
+    saved = submit(c, base + "/xrd/save", **confirm(preview, "it92"))
+    view = saved["view"]
+    files = unpack(c, base, view)
+    before = snapshot(tmp_path)
+
+    host(1 - origin)
+    local = formats.read_cif(HEXAGONAL)
+    assert local.cell[1][0] != view["cell"][1][0]
+    assert local.atoms[1]["x"] != view["atoms"][1]["xyz"][0]
+    other = powder.geometry(local.cell, local.atoms, **DEFAULT)
+    assert {tuple(r["hkl"]): r["d"] for r in other["reflections"]} != {
+        tuple(r["hkl"]): r["d"] for r in view["reflections"]
+    }
+    monkeypatch.delenv(_it92.ENV)
+    with TestClient(
+        create_app(tmp_path), base_url="http://127.0.0.1:8765", client=("127.0.0.1", 3070)
+    ) as fresh:
+        fresh.headers["X-MolWeave-Token"] = fresh.get("/api/bootstrap").json()["token"]
+        p = fresh.get(base).json()
+        data = submit(fresh, base + "/xrd/result", **context(p), run_id=view["run_id"])
+        assert not data["available"] and data["reflections"] == view["reflections"]
+        assert unpack(fresh, base, data) == files
+        assert submit(fresh, base + "/xrd/preview", **query(p))["cell"] == view["cell"]
+        assert snapshot(tmp_path) == before and len(synthetic) == 1
+
+        for suffix in ("-original.cif", ".xyz", "-atoms.csv"):
+            f = next(row for row in p["files"] if row["path"].endswith(suffix))
+            file = path.parent / "files" / f["bundle"] / f["path"]
+            raw = file.read_bytes()
+            file.write_bytes(b"!" + raw[1:])
+            reject(fresh, base + "/xrd/result", {**context(p), "run_id": view["run_id"]})
+            file.write_bytes(raw)
+
+        # Re-hashing a different source does not allow even a last-bit change
+        # to the projected sites. Check preview independently of the run digest.
+        doc = json.loads(path.read_bytes())
+        st = doc["structures"][0]
+        changed = st["original"].replace("0 .5 0", "0 .5000000000000001 0")
+        assert formats.read_cif(changed, archived_cell=st["cell"]).atoms != st["atoms"]
+        st["original"] = doc["systems"][0]["text"] = changed
+        item = next(row for row in doc["files"] if row["path"].endswith("-original.cif"))
+        content = changed.encode()
+        (path.parent / "files" / item["bundle"] / item["path"]).write_bytes(content)
+        item.update(size=len(content), sha256=sha256(content).hexdigest())
+        path.write_bytes(storage.encode(doc))
+        reject(fresh, base + "/xrd/preview", query(p))
+
+
+def test_cif_replay_requires_one_consistent_cell_reconstruction(monkeypatch):
+    archived = formats.read_cif(HEXAGONAL)
+    bad = [row.copy() for row in archived.cell]
+    bad[0][0] = math.nextafter(bad[0][0], math.inf)
+    with pytest.raises(ValueError, match="存档晶胞"):
+        formats.read_cif(HEXAGONAL, archived_cell=bad)
+    # Neither an impossible projection nor a two-step libm change is allowed.
+    bad = [row.copy() for row in archived.cell]
+    bad[2][1] = 0.0
+    with pytest.raises(ValueError, match="存档晶胞"):
+        formats.read_cif(HEXAGONAL, archived_cell=bad)
+    cosine = math.cos
+    changed = math.nextafter(math.nextafter(cosine(math.radians(120)), 0.0), 0.0)
+    monkeypatch.setattr(math, "cos", lambda x: changed if x == math.radians(120) else cosine(x))
+    with pytest.raises(ValueError, match="存档晶胞"):
+        formats.read_cif(HEXAGONAL, archived_cell=archived.cell)
 
 
 @pytest.mark.parametrize(
@@ -356,6 +451,8 @@ def test_double_submit_only_once(service, synthetic, monkeypatch):
         "header",
         "files",
         "phase",
+        "d",
+        "f0",
         "job",
         "event",
     ],
@@ -379,12 +476,17 @@ def test_history_corruption_fails_closed(service, synthetic, tmp_path, changed):
         raw["events"].pop()
     elif changed == "files":
         (directory / "factors.json").unlink()
-    elif changed in ("phase", "job"):
-        name = "pattern.json" if changed == "phase" else "factors.json"
+    elif changed in ("phase", "d", "f0", "job"):
+        name = "factors.json" if changed == "job" else "pattern.json"
         f = directory / name
         blob = json.loads(f.read_bytes())
         if changed == "phase":
             blob["reflections"][1]["phase"][0][0] = 0.5
+        elif changed == "d":
+            row = blob["reflections"][1]
+            row["d"] = math.nextafter(row["d"], math.inf)
+        elif changed == "f0":
+            blob["reflections"][1]["f0"][0] += 2**-20  # one float32 step at 8
         else:
             blob["job_sha256"] = "0" * 64
         f.write_bytes(encode(blob))

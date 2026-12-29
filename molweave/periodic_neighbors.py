@@ -75,17 +75,10 @@ def verified_cell(store, project, q, *, require_project_url=False, stale=_STALE)
         raise periodic_images.Unsupported("周期近邻每次最多核对 2000 个输入原子。")
     original = system["text"]
     _require(0 < len(original) <= 4_000_000 and st["original"] == original)
-    parsed = _READERS[fmt](original.strip("\r\n"))
-    # Compare both representations and the full precision atom table. Do not
-    # substitute a CP2K deck, rendered cell, wrapped points or result geometry.
+    # Check the original bytes and full-precision archive BEFORE replaying the
+    # CIF conversion. A new host's trig rounding must not replace the XYZ header.
     xyz = formats.xyz_text(st)
-    _require(
-        all(parsed.pbc)
-        and parsed.cell == st["cell"]
-        and parsed.atoms == st["atoms"]
-        and st["xyz"] == xyz
-        and all(flag is True for flag in st["pbc"])
-    )
+    _require(st["xyz"] == xyz and all(flag is True for flag in st["pbc"]))
     files = verify_files(
         store,
         project,
@@ -94,6 +87,10 @@ def verified_cell(store, project, q, *, require_project_url=False, stale=_STALE)
         xyz.encode("ascii"),
         require_project_url=require_project_url,
     )
+    options = {"archived_cell": st["cell"]} if fmt == "cif" else {}
+    parsed = _READERS[fmt](original.strip("\r\n"), **options)
+    # Recompute the original fractional sites in that same verified basis.
+    _require(all(parsed.pbc) and parsed.cell == st["cell"] and parsed.atoms == st["atoms"])
     source = {
         "system_id": sid,
         "format": fmt,
