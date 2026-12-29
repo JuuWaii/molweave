@@ -52,6 +52,7 @@ from . import (
     molfile_import,
     neighbors,
     periodic_neighbors,
+    periodic_rdf,
     questions,
     ranking_impact,
     reading,
@@ -274,6 +275,7 @@ def guard(req, token):
                 *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
                 *periodic_neighbors.ACTIONS,
+                *periodic_rdf.ACTIONS,
                 *xrd.ACTIONS,
                 *forces.ACTIONS,
                 *reading.ACTIONS,
@@ -300,6 +302,7 @@ def guard(req, token):
                     frame_energies,
                     frame_project,
                     periodic_neighbors,
+                    periodic_rdf,
                     xrd,
                     forces,
                     questions,
@@ -546,6 +549,7 @@ def create_app(home=None):
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)
     g09_vibrations.register(app, previews)
+    periodic_rdf.register(app, previews)
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)

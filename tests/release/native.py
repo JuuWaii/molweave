@@ -733,6 +733,11 @@ def exercise(root, version, xtb_python):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
                 assert script and second.request("/assets/" + asset) == script
             matrix = csl_libraries.evidence_matrix(second, citations, journal)
+        if series >= (0, 66):
+            for asset in ("periodic-rdf.js", "rdf-view.js"):
+                script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
+                assert script and second.request("/assets/" + asset) == script
+            rdf_request = trajectory.periodic_rdf(second)
         if series >= (0, 55):
             for asset in ("frontier.js", "frontier-view.js", "frontier-plot.js"):
                 script = (root / "MolWeave" / "web" / "assets" / asset).read_bytes()
@@ -827,6 +832,8 @@ def exercise(root, version, xtb_python):
                 csl_libraries.merged_library(third, citations, journal, merged)
             if series >= (0, 65):
                 csl_libraries.evidence_matrix(third, citations, journal, matrix)
+            if series >= (0, 66):
+                third.request("/api/periodic-rdf/download", rdf_request, expected=409)
             if series >= (0, 37):
                 csl_libraries.restored_subset(third, selection, archive_for)
             if series >= (0, 18):

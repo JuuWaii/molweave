@@ -103,6 +103,12 @@ python -I -B tests/release/native.py dist/bundles
 - 移除引擎配置重启后检查原始 XYZ、预览帧、逐帧任务与原始输出的摘要、分片与锚编号、CSV、图、最低输入帧、报告和 ZIP。另选第三帧预览解除刚性距离条件的松弛，核对来源，保留原记录，不启动松弛。
 - 在本机审计模式下检查国内目录以外的中外 ISSN 和末位 x 的规范化。核对 Crossref 的 ISSN 过滤器及 DOAJ 的期刊字段与页码，拒绝空值、全零、校验位错误、多号和不支持的混选。未授权的请求不得改变原有勾选、检索或校补。仅验证本地检索条件与拒绝行为，不声称期刊被收录或命中任何文章。
 
+## 0.66.0 的周期轨迹径向分布
+
+- `MW_WEB_PERIODIC_RDF=1 node web/tests/workflows.cjs chromium` 单独运行。首屏和液相方案入口、手工 Ar–Ne 例、普通轨迹、图表、错误处理、无坐标授权不能下载、改动失效与 ZIP 复读。无需 MD 引擎。
+- 原生包测试核对 `periodic-rdf.js` 与 `rdf-view.js`，用 `trajectory.periodic_rdf` 检查服务返回、改分箱拒用、原始计数与独立下载，重启后验证旧预览已失效。历史项目及非周期几何测量另行核对。
+- `tests/ensemble/test_periodic_rdf.py` 用人工点集独立枚举 27 个镜像作对照。`tests/core/test_periodic_rdf.py` 检查容量、输入边界与来源、并发、权限和归档。未以教学轨迹验证液体性质。
+
 ## 0.65.0 的跨项目证据对照
 
 - `MW_WEB_EVIDENCE_MATRIX=1 node web/tests/workflows.cjs chromium` 用本机项目检查入口、选项、分列阅读与整包导出。与普通书目合并场景分开，不需要联网或引擎。

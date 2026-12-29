@@ -294,6 +294,17 @@ def check_terms():
         raise RuntimeError("中英词表未保留期刊或歧义缩写，请核对发行包。")
 
 
+def check_periodic_rdf():
+    from molweave.ensemble import rdf
+
+    source = rdf.parse(rdf.EXAMPLE)
+    view = rdf.analyze(
+        source, box=[8, 8, 8], center="Ar", neighbor="Ne", radius=4, bins=4, source_type="example"
+    )
+    if [row["count"] for row in view["rows"]] != [1, 2, 3, 1] or view["rows"][-1]["n"] != 1.75:
+        raise RuntimeError("周期轨迹最小镜像与壳层边界无法复核，请检查程序包。")
+
+
 def check_neighbors():
     """Bounded local distance calculation. No workbench data or solver."""
     from copy import deepcopy
@@ -792,6 +803,7 @@ def check():
     check_domestic_dates()
     check_terms()
     check_neighbors()
+    check_periodic_rdf()
     check_lithium()
     check_frontier()
     check_esp()

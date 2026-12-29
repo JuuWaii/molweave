@@ -3969,9 +3969,7 @@ dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll
 
 /* Read-only Gaussian 09 viewer. It shares the scene and spectrum controls,
    never the xTB normalization, thresholds or project actions. */
-.fields>.gm-entry:first-child {gap:6px}
-.gm-entry>div {margin-left:auto;gap:9px;flex-wrap:wrap}
-.fields>.gm-entry:first-child [data-act=g09ModesOpen] {font-size:13px;padding:6px 0;background:none}
+.fields>.gm-entry:first-child {gap:6px;margin-bottom:7px}
 .gm-shortcut {border-top:1px solid var(--line);padding-top:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
 .gm-modal {font-variant-numeric:tabular-nums;--ir-peak:#5d4cc2}
 .gm-modal.gm-wide {width:min(1100px,96vw)}
@@ -4047,8 +4045,6 @@ dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll
   #gm-structure .scene:not(.expanded) .scene-help {display:none}
   #gm-reading,.gm-atom {padding:10px}
   .gm-welcome {padding:14px}
-  .gm-entry>div {gap:8px}
-  .gm-entry>div button {min-height:34px}
 }
 
 /* The sample trace and calculated sticks share their horizontal bounds only. */
@@ -4371,4 +4367,102 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
   .em-metrics b {font-size:13px}
   .em-proof .cl-detail>div {display:block}
   .em-proof .cl-detail dt {font-size:12px}
+}
+
+/* Standalone constant-box radial distribution. */
+.fields>.rdf-direct {margin:0;flex-wrap:wrap;gap:5px 20px}
+.rdf-direct .text {min-height:28px}
+.rdf-modal {width:min(660px,96vw);font-variant-numeric:tabular-nums;--rdf-blue:#475db6}
+.rdf-modal.rdf-wide {width:min(1000px,96vw)}
+#rdf-root {overflow-wrap:anywhere}
+#rdf-root [hidden] {display:none}
+.rdf-stack {display:grid;gap:16px}
+.rdf-stack :is(h3,h4) {margin:0}
+.rdf-stack h3 {font-size:17px}
+.rdf-stack h4 {font-size:15px}
+.rdf-stack summary {font-size:13px;color:var(--active);font-weight:600;min-height:28px}
+.rdf-stack summary:before {flex:none}
+.rdf-stack details p {font-size:13px;line-height:1.65}
+.rdf-stack input[type=text],.rdf-stack select {margin-top:5px}
+.rdf-stack .check {align-items:flex-start;font-size:13px;color:var(--body);line-height:1.65}
+.rdf-stack .check input {margin-top:3px;flex:none}
+#rdf-input textarea {font:13px/1.5 "SFMono-Regular",Consolas,monospace;margin:7px 0;background:var(--bg);white-space:pre}
+.rdf-demo,#rdf-replace {background:var(--bg);border-left:3px solid var(--teal);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px}
+.rdf-fields {display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:14px}
+.rdf-fields label {font-size:13px}
+.rdf-bins {align-items:end}
+#rdf-hint {line-height:1.6}
+#rdf-status:not(:empty),#rdf-wait {margin-top:13px;padding:12px 14px;border-radius:8px;background:var(--bg);font-size:13px}
+#rdf-status:not(.rdf-error),#rdf-wait {color:var(--active)}
+#rdf-status.rdf-error {color:var(--warning)}
+#rdf-wait {display:flex;align-items:center;gap:10px}
+#rdf-wait button {margin-left:auto;flex:none}
+.rdf-reading {display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,35%);gap:22px;align-items:start}
+.rdf-side {border-radius:10px;border:1px solid var(--line);padding:15px}
+.rdf-side p {font-size:13px}
+.rdf-values {display:grid;grid-template-columns:1fr 1fr;gap:12px;background:var(--bg);padding:12px;border-radius:8px;margin:11px 0}
+.rdf-values dt {font-size:12px;color:var(--dim)}
+.rdf-values dd {font-family:inherit;font-size:18px;line-height:1.4;font-weight:650}
+.rdf-g {color:var(--teal)}
+.rdf-n {color:var(--rdf-blue)}
+#rdf-plot {position:relative;overflow:hidden;touch-action:pan-y}
+#rdf-plot svg {display:block;width:100%;cursor:crosshair;user-select:none;fill:currentColor;color:var(--dim);font-size:11.5px}
+#rdf-plot :is(.rdf-g,.rdf-n) {fill:currentColor}
+#rdf-plot text:is(.rdf-g,.rdf-n) {font-size:13px;font-weight:600}
+.rdf-guide {stroke:var(--edge);stroke-width:1}
+.rdf-mark {stroke:var(--ink);stroke-width:1.2;stroke-dasharray:3 2}
+.rdf-band {fill:var(--teal);fill-opacity:.11}
+#rdf-marker circle {stroke:var(--paper);stroke-width:1.5}
+.rdf-slider {display:flex;align-items:center;gap:10px;margin:0 0 5px}
+.rdf-slider input {height:33px;accent-color:var(--teal);padding:0;cursor:pointer}
+.rdf-side details {margin-top:10px}
+.rdf-stack table {border-collapse:collapse;table-layout:fixed;width:100%;text-align:right;font-size:13px;margin:10px 0}
+.rdf-stack :is(td,th) {padding:7px;border-bottom:1px solid var(--line)}
+.rdf-stack :is(td,th):first-child {text-align:left}
+.rdf-stack thead {font-size:12px;color:var(--dim)}
+.rdf-side td,.rdf-side th {padding:7px 3px}
+.rdf-stack tbody th {font-weight:500}
+.rdf-data [aria-current] {background:var(--aqua);color:var(--active)}
+.rdf-data .outline {min-height:30px;padding:4px 10px}
+.rdf-data th:first-child {width:11%}
+.rdf-data th:nth-child(2) {width:26%}
+.rdf-delivery {display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--bg);padding:13px 16px;border-radius:9px}
+#rdf-results {gap:11px}
+@media(prefers-color-scheme:dark) {.rdf-modal {--rdf-blue:#a8b6ff}}
+@media(max-width:780px) {
+  .rdf-reading {grid-template-columns:1fr;gap:12px}
+  .rdf-side {padding:12px}
+  .rdf-values {grid-template-columns:repeat(4,1fr)}
+  .rdf-modal .modal-body {padding:16px}
+}
+@media(max-width:575px) {
+  .rdf-delivery {flex-direction:column;align-items:stretch;padding:12px}
+  .rdf-fields {grid-template-columns:1fr 1fr;gap:10px}
+  .rdf-fields>label:nth-child(3),#rdf-hint {grid-column:1/-1}
+  #rdf-setup>.rdf-box {grid-template-columns:repeat(3,1fr)}
+  #rdf-setup>.rdf-box>label {grid-column:auto}
+  .rdf-values {grid-template-columns:1fr 1fr}
+  .rdf-data thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .rdf-data tbody {display:grid;gap:5px}
+  .rdf-data tr {display:grid;grid-template-columns:1fr 1.25fr 1fr 1.25fr;gap:5px;padding:8px;border-radius:8px;border:1px solid var(--line)}
+  .rdf-data tbody th:first-child {width:auto}
+  .rdf-data td:nth-child(2) {grid-column:span 3;align-self:center}
+  .rdf-data td,.rdf-data th {border:0;padding:2px;text-align:left}
+  .rdf-data td:before {display:block;font-size:12px;color:var(--dim)}
+  .rdf-data td:nth-child(2):before {content:"范围 / Å"}
+  .rdf-data td:nth-child(3):before {content:"H"}
+  .rdf-data td:nth-child(4):before {content:"g"}
+  .rdf-data td:nth-child(5):before {content:"累计 H"}
+  .rdf-data td:nth-child(6):before {content:"N"}
+}
+@media(max-width:410px) {
+  .fields>.rdf-direct {gap:5px 12px}
+  .rdf-direct .text {min-height:34px}
+  .rdf-modal .modal-body {padding:12px}
+  .rdf-data tr {grid-template-columns:1fr 1fr}
+  .rdf-data td:nth-child(2) {grid-column:auto}
+  .rdf-data td:nth-child(n+3):before {display:inline;margin-right:6px}
+  .rdf-stack h3 {font-size:15px}
+  .rdf-fields {gap:7px}
+  .rdf-fields :is(input,select) {padding:0 7px}
 }

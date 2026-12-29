@@ -517,3 +517,40 @@ def _check_point_geometry(client, prefix, body, energy):
             digest, name = line.split("  ")
             assert sha256(z.read(name)).hexdigest() == digest
     print("Original distances, inclusive cutoffs, selected-frame changes and geometry archive OK")
+
+
+def periodic_rdf(client):
+    """Exercise the standalone periodic analysis, including its actual download."""
+    from zipfile import ZipFile
+
+    prefix = "/api/periodic-rdf/"
+    editor = "0a" * 16
+    sample = client.request(prefix + "inspect", {"editor": editor, "example": True})
+    assert sample["example"] and sample["source_sha256"] == sha256(sample["text"].encode()).hexdigest()
+    body = {
+        "editor": editor,
+        "text": sample["text"],
+        "source_sha256": sample["source_sha256"],
+        "source_type": "example",
+        "box": [8, 8, 8],
+        "center": "Ar",
+        "neighbor": "Ne",
+        "radius": 4,
+        "bins": 4,
+        "confirmed": True,
+    }
+    view = client.request(prefix + "view", body)
+    assert [r["count"] for r in view["rows"]] == [1, 2, 3, 1]
+    assert [r["n"] for r in view["rows"]] == [0.25, 0.75, 1.5, 1.75]
+    request = dict(body, preview_id=view["preview_id"], include_coordinates=True)
+    client.request(prefix + "download", dict(request, bins=5), expected=409)
+    data = client.request(prefix + "download", request, filename="MolWeave-periodic-rdf.zip")
+    with ZipFile(io.BytesIO(data)) as z:
+        result = json.loads(z.read("rdf.json"))
+        assert result["rows"] == view["rows"] and result["blocks"] == view["blocks"]
+        assert result["snapshot_sha256"] == sha256(z.read("trajectory.xyz")).hexdigest()
+        assert b"preview_id" not in z.read("rdf.json") and z.read("rdf.svg").startswith(b"<svg")
+        for row in z.read("SHA256SUMS").decode().splitlines():
+            digest, name = row.split("  ")
+            assert digest == sha256(z.read(name)).hexdigest()
+    return request

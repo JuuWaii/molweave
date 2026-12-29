@@ -9,6 +9,10 @@
 - `analyze_trajectory(project, plan, out_dir, *, system_id="s1", text=..., measurements=None)` 需要已选方案和对应结构，允许仅规划方案。统计不启动进程。工作台在同一目录另存原文 `trajectory.xyz`。
 - 上述计算与统计入口均返回 `{files, figures, results, warnings}`，适合直接交给 `Bundle.collect`。使用已创建的独立目录，文件独占创建。图已含 PNG、SVG 和定量解读，无需再调用 `visual.render_results`。上层记录来源及运行编号。
 
+## 独立周期轨迹
+
+`molweave.ensemble.rdf.parse` 核对等权、同序的普通 XYZ 结构，保留 10⁻¹² Å 整数坐标。`analyze` 另收用户核对的轴向正交盒、元素对、半径、分箱及来源，按最小镜像统计半开壳，用有向计数直接计算累计近邻数。只有显式分享坐标时才生成去注释快照。输入、公式、有限尺寸及跨工具注意事项见[使用说明](../../README.md#周期轨迹径向分布)。此入口无项目参数，不改变原有非周期轨迹及近邻统计。
+
 ## 筛查口径
 
 限 512 字符、单一连通有机 SMILES，电荷 0、多重度 1，不含带形式电荷的原子、自由基、同位素、原子映射或片段分组。支持含 C 的 H/C/N/O/F/P/S/Cl/Br/I 组合，须有 MMFF94s 参数。上限 40 个重原子、加氢后 96 原子、10 个 RDKit 可旋转键。检查 [RDKit 可识别的四面体和双键立体化学](https://www.rdkit.org/docs/RDKit_Book.html#stereochemistry)，排除碳累积双键。轴手性等其他类型不能保证被识别。

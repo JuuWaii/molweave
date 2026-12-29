@@ -10,6 +10,7 @@ import { conformerController } from './conformer-pbe0.js'
 import { torsionController } from './torsion.js'
 import { rankPreview } from './rank-preview.js'
 import { researchDoc } from './research-doc.js'
+import { periodicRdf } from './periodic-rdf.js'
 import { evidenceMatrix } from './evidence-matrix.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
@@ -94,6 +95,7 @@ const periodicUI=periodicController({state,api,endpoint,dialog,downloadPath})
 const energyUI=energyController({state,api,endpoint,dialog,closeModal,openFrame:frameUI.actions.frameOpen,downloadPath})
 const trajectoryUI=trajectoryImporter({state,dialog,busy,load,api,endpoint,pickFile,readFile})
 const booksUI=curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const rdfUI=periodicRdf({state,api,dialog,downloadPath})
 const g09ModesUI=gaussianVibrations({state,api,dialog,downloadPath})
 const infraredUI=infrared({state,api,endpoint,dialog,downloadPath})
 const isotopeUI=isotopes({state,api,endpoint,dialog,downloadPath})
@@ -218,7 +220,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||rdfUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -253,6 +255,7 @@ function closeModal() {
   batchUI.destroy()
   liUI.destroy()
   relaxUI.destroy()
+  rdfUI.destroy()
   g09ModesUI.destroy()
   infraredUI.destroy()
   isotopeUI.destroy()
@@ -736,6 +739,7 @@ async function act(button) {
   const sys=draft?.systems[active]
   if(action.startsWith('force')) return forceUI.act(button)
   if(action.startsWith('xrd')) return xrdUI.act(button)
+  if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
