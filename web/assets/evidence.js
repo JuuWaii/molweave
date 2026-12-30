@@ -161,6 +161,8 @@ function reference(ref,s,i,bookIndex,reader) {
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
     ${correct&&editable(ref)?btn('bookCorrect',editLabel,'edit','text correct-link',`data-i="${i}"`):''}
     ${general?'<details class="book-details"><summary>方法、依据与核对记录</summary>':''}
+    ${!ref.user_review&&ref.search_terms?.length&&ref.source_records?.some(x=>x.mode==='keyword')?
+      '<small class="ref-original">入库时的检索说明 · 旧版记录保留原判断。有返回记录时请逐来源复核原词。</small>':''}
     <p>${esc(ref.relevance)}</p>
     <div class="rankings">${Object.entries(schemes).map(([scheme,title])=>{
       const rows=rankingRows(ref,scheme)

@@ -10,7 +10,7 @@ from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
-from . import _openalex
+from . import _openalex, matching
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve, validate_article_wait
 from .query import build_preview, validate_page
@@ -646,23 +646,24 @@ def _describe(ref, preview, searched_at):
                 ref[key] = values.pop()
     sources = LABELS
     evidence = []
-    title_hits = set()
-    abstract_hits = set()
+    title_hits, abstract_hits, fragments = set(), set(), set()
+    topics = {q["source"]: q.get("topics", preview["terms"]) for q in preview["queries"]}
     for record in ref["source_records"]:
-        title_hits.update(record["title_hits"])
-        abstract_hits.update(record["abstract_hits"])
+        # Each title must contain a whole phrase on its own. Never pool text across
+        # sources, score a journal filter, or lend an alternate title to this one.
+        if record["title"] == ref["title"]:
+            title_hits.update(record["title_hits"])
+            fragments.update(
+                matching.partial_hits(
+                    matching.title_text(record), topics[record["source"]], record["title_hits"]
+                )
+            )
+            abstract_hits.update(record["abstract_hits"])
         evidence.append(f"{sources[record['source']]} {record['date']} {record['metadata_url']}")
     title = [s for s in ref["search_terms"] if s in title_hits]
     abstract = [s for s in ref["search_terms"] if s in abstract_hits and s not in title_hits]
     ref["matched_terms"] = title + abstract
-    fragments = {
-        w.casefold()
-        for t in ref["search_terms"]
-        if t not in title and " " in t
-        for w in t.split()
-        if len(w) >= 4 and w.isalpha()
-    }
-    partial = sorted(fragments & set(re.findall(r"\w+", ref["title"].casefold())))
+    partial = sorted(fragments)
     ref["partial_title_hits"] = partial
     ref["provider_position"] = min(
         (r["position"] for r in ref["source_records"] if r.get("position")), default=0
@@ -679,12 +680,19 @@ def _describe(ref, preview, searched_at):
         reasons.append("摘要命中 " + "、".join(abstract))
     if partial:
         reasons.append("标题仅部分命中短语中的词 " + "、".join(partial))
-    translated = {word for row in ref["source_records"] for word in row.get("equivalent_hits", [])}
+    translated = {
+        word
+        for row in ref["source_records"]
+        if row["title"] == ref["title"]
+        for word in row.get("equivalent_hits", [])
+    }
     if translated:
         reasons.append("标题命中已预览的中文对应词 " + "、".join(sorted(translated)))
         ref["match_score"] += 2 * len(translated)
     if not reasons:
         reasons.append("检索服务返回的候选，未在可用标题或摘要中找到完整检索词")
+    if any(r["title"] != ref["title"] for r in ref["source_records"]):
+        reasons.append("同一条目有不同题名，只计与展示题名一致的来源。请在本次返回逐位置复核")
     if ref.get("metadata_conflict"):
         reasons.append("来源间的年份或期刊标识冲突，不能核准或导入")
     elif ref.get("metadata_incomplete"):
@@ -697,6 +705,7 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
     searched_at = datetime.now(UTC).isoformat(timespec="seconds")
     providers = []
     rows_online = []
+    checked = []
     warnings.extend(preview["warnings"])
     for rows, status in retrieve(preview, **_openalex.options(openalex_api_key)):
         providers.append(status)
@@ -704,6 +713,7 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
             warnings.append(status["message"])
         for paper in rows:
             ref = _reference({**paper, "searched_at": searched_at}, None, plan)
+            checked.append(ref.pop("abstract_checked", False))
             source = ref["source_records"][0]
             source.update(page=preview["page"], limit=preview["limit"])
             if "date_match" in ref:
@@ -729,7 +739,10 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
         "searched_at": searched_at,
         "providers": providers,
         "returned": count,
-        "return_items": [return_snapshot(r, conflicts) for r in rows_online],
+        "return_items": [
+            return_snapshot(r, conflicts, abstract_checked=seen)
+            for r, seen in zip(rows_online, checked, strict=True)
+        ],
         "warnings": warnings[:],
     }
 

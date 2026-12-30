@@ -234,16 +234,26 @@ def _unique(terms):
     return list(found.values())
 
 
+def _system_label(text):
+    # Do not let compatibility normalization turn CO² into CO2.
+    return unicodedata.normalize("NFKC", re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", r"^\g<0>", text))
+
+
 def _names(text, vocabulary):
     # Disjoint matches avoid e.g. "methanol" in "ethanol" or "ethanol" in a polymer name.
-    text = unicodedata.normalize("NFKC", text).translate(str.maketrans("‐‑–−", "----"))
+    text = _system_label(text) if vocabulary is _SYSTEMS else unicodedata.normalize("NFKC", text)
+    text = text.translate(str.maketrans("‐‑–−", "----"))
     matches = []
     for term, aliases in vocabulary.items():
         for alias in (term, *aliases):
             pattern = re.escape(alias)
             if alias.isascii():
                 pattern = rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])"
-            match = re.search(pattern, text, flags=re.IGNORECASE)
+            formula = vocabulary is _SYSTEMS and _formula(alias)
+            if formula:
+                # A molecule alias is not a case-insensitive English noun (CO₂ ≠ Co₂).
+                pattern += r"(?![+^]|-(?![A-Za-z])|\.\d)"
+            match = re.search(pattern, text, flags=0 if formula else re.IGNORECASE)
             if match:
                 matches.append((match.start(), match.end(), term))
     chosen = []
@@ -267,7 +277,7 @@ def _systems(project):
     for system in project.get("systems", [])[:8]:
         if not isinstance(system, dict):
             continue
-        text = unicodedata.normalize("NFKC", str(system.get("name", ""))).strip()
+        text = _system_label(str(system.get("name", ""))).strip()
         labels = [_EXACT[text]] if text in _EXACT else _names(text, _SYSTEMS)
         # In expressions like "THF 中的氯化锂", the solute should anchor title search.
         if "中的" in text and len(labels) > 1:
@@ -342,7 +352,14 @@ def _validate_terms(terms, project, sources):
                 "每个检索词限 1 至 96 字的公开化学术语，不能包含结构、链接、文件、凭据或控制字符"
             )
         clean.append(canonical or " ".join(term.split()))
-    return _unique(clean)
+    from .matching import key
+
+    # Do not collapse older, independently sent spellings such as Pt(111)
+    # and Pt (111). A new query can distinguish CO and Co, even in phrases.
+    distinct = {}
+    for term in clean:
+        distinct.setdefault((term.casefold(), key(term)), term)
+    return list(distinct.values())
 
 
 def _date_option(value, default):
@@ -519,7 +536,11 @@ def build_preview(
         terms = suggested or ["computational chemistry"]
     if not systems:
         warnings.append("未识别出可公开的体系词，请在预览中确认通用名称或分子式。")
+    from .matching import CO_NOTE, mentions_co
+
     terms = _validate_terms(terms, project, sources)
+    if mentions_co(terms):
+        warnings.append(CO_NOTE)
     if any(_formula(word) and any(c.isdigit() for c in word) for word in (*systems, *terms)):
         warnings.append(
             "分子式只反映元素组成，不能唯一确定异构体、团簇或配位方式。"

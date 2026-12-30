@@ -270,6 +270,19 @@ def check_csl():
         raise RuntimeError("跨项目证据对照未按原位置分列无 DOI 题录，请核对发行包。")
 
 
+def check_chemical_hits():
+    """Check literal cues locally without contacting any upstream."""
+    from molweave.literature.matching import direct_hits
+
+    words = ["CO", "Co", "Pt(111)", "adsorption"]
+    if (
+        direct_hits("Co‐adsorption 与 CO₂", words) != ["adsorption"]
+        or direct_hits("CO on Pt (111)", words) != ["CO", "Pt(111)"]
+        or direct_hits("Co 与 Contrasting sites", words) != ["Co"]
+    ):
+        raise RuntimeError("检索命中字样核对失败，请检查发行包。")
+
+
 def check_byline():
     """A partial byline must carry positions without copying a free-form name."""
     from molweave.literature.byline import crossref_byline, valid_review
@@ -1146,6 +1159,7 @@ def check():
     check_solvent_preview()
     check_software_citation()
     check_csl()
+    check_chemical_hits()
     check_byline()
     check_domestic_dates()
     check_terms()

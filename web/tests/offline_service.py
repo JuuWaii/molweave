@@ -571,6 +571,58 @@ def return_articles(params):
     return []
 
 
+def chemical_articles(params, *, pmc=False):
+    """Original inorganic teaching examples. Only the upstream data are substituted."""
+    if params.get("offset"):
+        return []
+    name = "Synthetic Materials Tests"
+    date = "2025-03-15"
+    prefix = "10.5555/mw-chemical-"
+    if pmc:
+        # One DOI in common with a *different* Crossref title at position 3.
+        variations = (
+            (3, "CO near a model boundary", "Contrasting test films"),
+            (9, "晶层上的小分子", "An isolated CO probe"),
+            (10, "Stacked test plates", "A Co marker"),
+        )
+        return [
+            {
+                "title": title + " (合成)",
+                "doi": prefix + str(i),
+                "pubTypeList": {"pubType": ["Journal Article"]},
+                "journalInfo": {"journal": {"title": name}, "volume": "1"},
+                "firstPublicationDate": date,
+                "pageInfo": "12-15",
+                "authorList": {"author": [{"lastName": "测试甲"}]},
+                "abstractText": text + " OMITTED-ABSTRACT-SENTINEL",
+            }
+            for i, title, text in variations
+        ]
+    titles = (
+        "CO adsorption on Pt (111)",
+        "Co on Pt(111)",
+        "Contrasting samples",
+        "Co‐Adsorption in a synthetic lattice",
+        "Decomposition on platinum",
+        "CO₂ over test layers",
+        "铂 Pt(111) 上的 CO 信号",
+        "Surface reconstruction",
+    )
+    return [
+        {
+            "type": "journal-article",
+            "title": [title + " (合成)"],
+            "DOI": prefix + str(i),
+            "container-title": [name],
+            "published": {"date-parts": [[2025, 3, 15]]},
+            "author": [{"family": "测试甲"}],
+            "volume": "1",
+            "page": "12-15",
+        }
+        for i, title in enumerate(titles, 1)
+    ][: params["rows"]]
+
+
 def byline_articles(params, *, domestic=False):
     """Original test-only deposits, passed through the real provider parsers."""
     if params.get("offset"):
@@ -874,6 +926,7 @@ def serve():
                 return [doaj, shared]
             return [doaj]  # The second page deliberately repeats one test record.
 
+        chemical_test = os.getenv("MW_WEB_CHEMICAL_HITS") == "1"
         byline_test = os.getenv("MW_WEB_BYLINE_REVIEW") == "1"
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
@@ -906,12 +959,18 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)
             if source_test
+            else patch.object(online, "_request", side_effect=chemical_articles)
+            if chemical_test
             else patch.object(online, "_request", side_effect=byline_articles)
             if byline_test
             else patch.object(
                 online, "_request", side_effect=return_articles if returns_test else TimeoutError
             ),
-            patch.object(online, "_request_europe_pmc", return_value=[]),
+            patch.object(
+                online, "_request_europe_pmc", side_effect=partial(chemical_articles, pmc=True)
+            )
+            if chemical_test
+            else patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_read_json", side_effect=sample_crossref_journals)
             if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1"
             else nullcontext(),

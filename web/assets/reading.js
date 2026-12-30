@@ -116,7 +116,7 @@ function shell(c) {
   return `<section id="reading-root" class="stack">
     <div class="rd-about"><strong>${esc(plan?.title)} · ${esc(plan?.method)}</strong>
       <small>本方案一般文库 ${c.refs.length} 篇 · 当前勾选 ${c.checked.size} 篇。初筛不受文库筛选限制，也不改勾选。</small>
-      <small>只读题名，不判断论文质量、方法采用或分区。关闭后清除初筛和 AI 顺序。</small></div>
+      <small>只核对当前文库题名。「本次返回」按来源逐项核词，另列可核摘要。初筛对短记号更谨慎，不判断质量、方法或分区。关闭后清除初筛和 AI 顺序。</small></div>
     <div id="reading-query"></div>
     <div id="reading-notice" role="status" tabindex="-1"></div>
     <div id="reading-board" class="stack" hidden>

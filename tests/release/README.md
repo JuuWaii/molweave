@@ -452,3 +452,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_BYLINE_REVIEW=1 node web/tests/workflows.cjs chromium webkit` 为第 89 项。用合成硅材料题录检查通用和国内 Crossref，逐行核对作者、移动和撤销单个数字页码，确认前检查原件与副本。核对重启后 ENW、RIS 和 CSL-JSON 的次序、文章号、空页码与原件。
 - `python -B -m pytest -q tests/literature/test_byline.py tests/core/test_byline_review.py` 脱网验证计数、恶意输入、同 DOI 多来源、旧记录、校补授权、真实本机 HTTP 重开和导出读回。无需 EndNote 或真实期刊服务。
+
+## 0.93.0 主题词原位置核对
+
+- `MW_WEB_CHEMICAL_HITS=1 node web/tests/workflows.cjs chromium webkit` 使用离线合成来源，核对两次独立确认、同 DOI 的异名、题名与摘要筛选、恢复和待核提示。
+- `python -B -m pytest -q tests/literature/test_matching.py tests/core/test_chemical_hits.py tests/chemistry/test_surface_planning.py` 核对字形边界、来源与页内位置、重复检索、原题录、清单、旧项目和本机 HTTP 重启。没有外网检索或商业软件验收。

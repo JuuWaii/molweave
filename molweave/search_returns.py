@@ -9,6 +9,7 @@ from hashlib import sha256
 from . import __version__
 from .assistant._protocol import decode
 from .attribution import ATTRIBUTION
+from .literature import matching
 from .literature.online import DOMESTIC_SOURCES, UPSTREAMS, doi_key
 from .literature.reading import match_query_title
 from .literature.records import LABELS, source_fingerprint
@@ -22,7 +23,7 @@ _BAD = "无法核对本次返回与原检索记录，请刷新并选择同一方
 _FORMAT = "molweave.search-returns.v1"
 FILE = "literature/search-returns.json"
 _LIMIT = "这里仅包含各来源在所选页通过本机筛选的题录。未列出不表示论文不存在或未被收录。"
-_TITLE = "只按当次题名核对原检索词。命中不证明采用了方法，也不代表 SCIE 收录或期刊分区。"
+_TITLE = "按本版规则重读当次题名。摘要仅列原检索留存的额外命中词，缺记录不能判为未命中。命中不证明采用了方法，也不代表 SCIE 收录或期刊分区。"
 _UNCERTAIN = "无 DOI 的位置各自列出。即使题名相同，也无法确认只出现一次或两次共有。"
 _INCOMPLETE = "请逐个查看来源状态。部分可用时只核对保留的题录，超时、未发送或失败不能当成零命中。"
 _FIELDS = (
@@ -74,6 +75,18 @@ def _consistent(project, hit, items):
         and _count(items) == hit["return_count"]
     ):
         return False
+    # v0.93 stores only the bounded ordered subset, never abstract text.
+    # Missing key is valid for all prior versions and non-abstract providers.
+    for item in items:
+        if "abstract_hits" in item and item["abstract_hits"] is not None:
+            extra = item["abstract_hits"]
+            if not (
+                item["source"] in {"doaj", "europe_pmc"}
+                and isinstance(extra, list)
+                and len(extra) <= 12
+                and extra == [word for word in hit["terms"] if word in extra]
+            ):
+                return False
     counts = Counter(row["source"] for row in items)
     for row in hit["providers"]:
         source = row["source"]
@@ -154,12 +167,17 @@ def _matched(hit, items):
     # Domestic sources can remove a journal name or ISSN from the keyword list.
     words = {q["source"]: q.get("topics", hit["terms"]) for q in hit["queries"]}
     for item in items:
-        status, hits, reason = match_query_title(item["title"], words[item["source"]])
+        topics = words[item["source"]]
+        title = matching.title_text(item)
+        status, hits, reason = match_query_title(title, topics)
+        abstract = item.get("abstract_hits")
         yield {
             **{k: item[k] for k in _FIELDS},
             "year": int(item["date"][:4]),
             "status": status,
             "hits": hits,
+            "abstract_hits": None if abstract is None else [w for w in abstract if w not in hits],
+            "partial_title_hits": matching.partial_hits(title, topics, hits),
             "reason": reason,
         }
 

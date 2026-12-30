@@ -35,6 +35,10 @@ def text(name, direction):
         ("Co(111) + CO₂", "CO₂ adsorption sites", ["Co(111)", "carbon dioxide"]),
         ("Co（111）", "一氧化碳的吸附", ["Co(111)", "carbon monoxide"]),
         ("Cu(111) / co", "adsorption", ["Cu(111)"]),
+        ("Pt(111) 与 Co₂", "吸附能", ["Pt(111)"]),
+        ("Pt(111) 与 CO⁺", "吸附能", ["Pt(111)"]),
+        ("Pt(111) 与 CO²", "吸附能", ["Pt(111)"]),
+        ("Pt(111) 与 CO₂", "吸附能", ["Pt(111)", "carbon dioxide"]),
         ("固体表面", "比较吸附前后能量", []),
         ("sample-Xx(321)", "表面吸附能", []),
         ("Pt(111) 和 (100)", "比较 CO 吸附能", ["Pt", "carbon monoxide"]),
@@ -173,3 +177,43 @@ def test_goals_do_not_leak_across_surface_questions():
         terms.append({w for g in guide(q, row["plans"][0])["groups"] for w in g["terms"]})
     assert "surface hydroxylation" in terms[0] - terms[1]
     assert "infrared spectroscopy" in terms[1] - terms[0]
+
+
+@pytest.mark.parametrize(
+    "name, expected, chinese",
+    [
+        ("晶体硅 (100) 面", "Si(100)", "硅(100)"),
+        ("单晶硅表面", "silicon", "硅"),
+        ("silicon (1 0 0)", "Si(100)", "硅(100)"),
+        ("Si(111) 与 (100)", "silicon", "硅"),
+        ("silicon dioxide (100)", "SiO2(100)", "二氧化硅(100)"),
+        ("二氧化硅表面", "SiO2", "二氧化硅"),
+        ("CaCO3 方解石 (104) 表面", "calcite(104)", "方解石(104)"),
+        ("Calcite (104)", "calcite(104)", "方解石(104)"),
+        ("CaCO₃（104）", "CaCO3(104)", "碳酸钙(104)"),
+        ("CaCO3 表面", "calcium carbonate", "碳酸钙"),
+        ("calcium carbonate surface", "calcium carbonate", "碳酸钙"),
+        ("方解石 (100) 和 (104)", "calcite", "方解石"),
+        ("Pt(111) Co‐adsorption", "Pt(111)", "铂(111)"),
+    ],
+)
+def test_only_explicit_substrates_and_unambiguous_adjacent_facets(name, expected, chinese):
+    p = text(name, "水的吸附能及解离后羟基稳定性")
+    plan = chemistry.project_plans(p)[0]
+    assert literature.preview_search(p, plan)["terms"] == [expected, "water", "adsorption", "PBE-D3"]
+    choices = {choice["id"]: choice["terms"] for choice in guide(p, plan)["focuses"]}
+    assert choices["zh"] == [chinese, "水", "吸附"]
+    assert not plan["ready"]
+
+
+def test_no_new_surface_terms_in_existing_recipes_or_unrelated_substances():
+    for name in ("晶体硅(100)面", "CaCO3 方解石 (104) 表面"):
+        p = text(name, "考察水的电荷转移和吸附能")
+        for version in ("0.91.0", "0.92.0"):
+            old = dict(p, version=version)
+            plan = chemistry.project_plans(old)[0]
+            assert literature.preview_search(old, plan)["systems"] == ["water"]
+    for name in ("碳化硅 (100)", "silicon carbide surface", "CaCo3 (104)", "硅酸盐表面", "有机硅表面"):
+        p = text(name, "水吸附能")
+        plan = chemistry.project_plans(p)[0]
+        assert literature.preview_search(p, plan)["systems"] == ["water"]

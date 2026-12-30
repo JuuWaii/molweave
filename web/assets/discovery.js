@@ -67,7 +67,7 @@ function queryEditor(d,undo,catalog,seconds) {
       <div class="row wrap"><span id="query-undo">${undoControl(undo)}</span>${guideButton()}${btn('defaultQuery','生成默认词','molecule','text')}</div></div>
     <textarea rows="4" id="terms" aria-describedby="guide-tip term-tip" spellcheck="false" autocomplete="off" placeholder="可编辑或删除系统建议词">${esc(d.text)}</textarea>
     <small id="guide-tip" role="status"></small>${guideHost}
-    <small id="term-tip">分子式不能唯一确定物质。首行建议填公开通用名，或从下方助手查词表。请勿填项目代号、文件名和坐标。</small>
+    <small id="term-tip">分子式不能唯一确定物质。首行建议填公开通用名，或从下方助手查词表。短记号有歧义时可手填全名再预览。勿填项目代号、文件名和坐标。</small>
     ${termEntry()}
     <div class="row wrap"><strong>来源</strong>${Object.entries(providers).map(([id,title])=>
       `<label class="check"><input name="provider" type="checkbox" value="${id}" ${d.sources.includes(id)?'checked':''}>${title}</label>`).join('')}</div>

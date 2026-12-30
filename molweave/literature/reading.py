@@ -6,11 +6,12 @@ import re
 import unicodedata
 from hashlib import sha256
 
-from . import doi, online, stored
-from .query import _formula
+from . import doi, matching, online, stored
+from .matching import METHOD_LABELS as _METHOD_LABELS
+from .matching import key as _key
 from .records import ordinary_only
 from .search import _method, _topics
-from .terms import _TERMS, _lookup
+from .terms import _lookup
 
 # This is a separate, stricter boundary than displaying or correcting a local citation.
 # Reject the whole title rather than trimming away a suspect substring and sending the rest.
@@ -218,80 +219,13 @@ def public_title(reference: dict) -> dict:
     }
 
 
-# Only the local comparison normalizes spelling. Do not fold exponents into stoichiometry.
-_SPELLING = {
-    **{value: value - 0xFEE0 for value in range(0xFF01, 0xFF5F)},  # full-width ASCII
-    **str.maketrans("₀₁₂₃₄₅₆₇₈₉⁺⁻‐‑‒–—−", "0123456789+-------"),
-}
-_HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
-_HYPHEN = re.compile(r"(?<=[a-zA-Z]{2})-(?=[a-zA-Z]{2})")
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,127}")
-_FORMULA_SPELLINGS = frozenset(
-    word.casefold() for entry in _TERMS.values() for word in entry.aliases if _formula(word)
-)
 _METHOD_VARIANTS = {
     "wB97XD": ("ωB97X-D",),
     "TD-wB97XD": ("TD-ωB97X-D",),
     "HF": ("Hartree-Fock",),
     "ETKDGv3 + MMFF94s": ("ETKDGv3", "MMFF94s"),
 }
-_METHOD_LABELS = {m.casefold(): m for m in (*online.METHODS, "DFT", "CP2K", "QM/MM", "MMFF94s")}
-
-
-def _spelling(text):
-    literal = unicodedata.normalize("NFC", text).translate(_SPELLING)
-    return _HYPHEN.sub(" ", " ".join(literal.split()))
-
-
-def _inside(c):
-    return (
-        c == "_" or (c.isalnum() or unicodedata.category(c).startswith("M")) and not _HAN.fullmatch(c)
-    )
-
-
-def _contains(title, needle):
-    """Whole Latin words or formulae, including next to Chinese prose. Never split a phrase."""
-    pos = 0
-    while (start := title.find(needle, pos)) != -1:
-        end = start + len(needle)
-        pos = start + 1
-        if start and _inside(needle[0]) and _inside(title[start - 1]):
-            continue
-        if end < len(title):
-            if _inside(needle[-1]) and _inside(title[end]):
-                continue
-            if needle[-1] in "+-" and (title[end] in "+-" or title[end].isdigit()):
-                continue
-            if (
-                _inside(needle[-1])
-                and title[end] in "+-"
-                and _chemical(needle)
-                and (title[end] == "+" or end + 1 == len(title) or title[end + 1].isspace())
-            ):
-                continue
-        return True
-    return False
-
-
-def _ambiguous(text):
-    return len(text) == 1 or text.isnumeric() or bool(re.fullmatch(r"[A-Za-z]{2}", text))
-
-
-def _chemical(word):
-    # CP2K also parses as C + P2 + K. Give known method names priority,
-    # keeping short, ambiguous labels (e.g. HF) subject to manual review.
-    if word.casefold() in _METHOD_LABELS and not _ambiguous(word):
-        return False
-    return (
-        _formula(word)
-        or word.casefold() in _FORMULA_SPELLINGS
-        or (any(c.isdigit() for c in word) and _formula(word.upper()))
-    )
-
-
-def _key(term):
-    word = _spelling(term)
-    return word if _chemical(word) or _ambiguous(word) else word.casefold()
 
 
 def _suggestions(plan):
@@ -350,7 +284,7 @@ def _terms(items):
     return list(result.values())
 
 
-def _match(title, terms):
+def _match(title, terms, *, manual=True):
     if (
         not isinstance(title, str)
         or len(title) > 2000
@@ -361,24 +295,13 @@ def _match(title, terms):
         return "review", [], "题名缺失或格式异常，请核对原件。"
     if not terms:
         return "review", [], "尚无适用的方案词，请输入主题词。"
-    text = _spelling(title)
-    folded = text.casefold()
-    hits, doubtful = [], []
-    for term, needle in terms:
-        if _ambiguous(needle):
-            if _contains(text, needle):
-                doubtful.append(term)
-        elif _chemical(needle):
-            if _contains(text, needle):
-                hits.append(term)
-            elif _contains(folded, needle.casefold()):
-                doubtful.append(term)
-        elif _contains(folded, needle):
-            hits.append(term)
+    hits, doubtful = matching.compare(title, terms, manual=manual)
     if hits:
         reason = "题名含所列词或短语。"
+        if matching.mentions_co(hits):
+            reason += "CO 或 Co 仅为原字样，化学含义待核。"
         if doubtful:
-            reason += "另有短词或化学式大小写待核。"
+            reason += "另有短词或化学式大小写待核（" + "、".join(doubtful) + "）。"
         return "matched", hits, reason
     if doubtful:
         return "review", [], "短词或化学式大小写需核对（" + "、".join(doubtful) + "）。"
@@ -389,7 +312,7 @@ def match_query_title(title, terms):
     """Use exactly the saved page's topic words. Never fall back to current plan suggestions."""
     if not terms:
         return "review", [], "该来源只限定期刊，没有可核对的题名主题词。"
-    return _match(title, [(term, _key(term)) for term in terms])
+    return _match(title, terms, manual=False)
 
 
 def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
@@ -403,7 +326,6 @@ def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
     entered = _terms(terms)
     suggestions = _suggestions(plan)
     active = entered or suggestions
-    needles = [(term, _key(term)) for term in active]
     seen = set()
     rows = []
     for record in records:
@@ -411,7 +333,7 @@ def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
         if not isinstance(key, str) or not _ID.fullmatch(key) or key in seen:
             raise ValueError("题录标识缺失或重复，请重新打开当前方案。")
         seen.add(key)
-        status, hits, reason = _match(record.get("title"), needles)
+        status, hits, reason = _match(matching.title_text(record), active)
         public = public_title(record)
         rows.append(
             {
@@ -425,6 +347,8 @@ def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
             }
         )
     warnings = ["仅比对题名中的字词，命中不证明采用了方法，未命中也不能排除相关性。"]
+    if matching.mentions_co(active):
+        warnings.append(matching.CO_NOTE)
     if not active:
         warnings.append("当前方案没有可直接采用的公开建议词，请手动填写。")
     if len(entered) < len(terms):

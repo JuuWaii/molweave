@@ -1,6 +1,7 @@
 // Compare immutable hits, not the current library. Only the service resolves
 // identity and links to current records. A match never grants citation status.
 import { $, $$, btn, esc, option, tool } from './ui.js'
+import { accepts, hitFilters, hitEvidence, hitTools, validHits } from './chemical-hits.js'
 import { ordinaryRecords } from './library.js'
 import { editable } from './curation.js'
 import { savedSearch, resultHistory } from './search-pages.js'
@@ -29,7 +30,7 @@ function occurrence(o,record) {
     (o.year===null||number(o.year))&&typeof o.metadata_incomplete==='boolean'&&typeof o.metadata_conflict==='boolean'&&
     (o.previous_sources==null||array(o.previous_sources))&&(o.date===undefined||text(o.date))&&
     (o.partial_date===undefined||typeof o.partial_date==='boolean')&&Object.hasOwn(hitTypes,o.status)&&
-    array(o.hits)&&o.hits.every(t=>(record.queries?.find(q=>q.source===o.source)?.topics||record.terms).includes(t))&&
+    validHits(o,record)&&
     (o.status==='matched')===Boolean(o.hits.length)&&text(o.reason)
 }
 
@@ -192,44 +193,50 @@ function entryNotes(c) {
     </div>
     ${delta?`<small class="sr-delta">${esc(delta)}</small>`:''}
     ${caveats.length?`<p class="sr-issue">${caveats.join(' ')}</p>`:''}
-    <small>${pair?'只比较两次实际保留的页面。同一 DOI 才算共同，':'同一 DOI 合为一行，'}无 DOI 逐条待核。题名命中不证明使用了方法、收录或分区。</small>
+    <small>${pair?'只比较两次实际保留的页面。同一 DOI 才算共同，':'同一 DOI 合为一行，'}无 DOI 逐条待核。外部返回不保证含原词。这里按本版重读当次题名，旧记录不补摘要。</small>
     <details class="sr-readme"><summary>计数口径与离线复核</summary>
-      <p>各路返回可重复，入库新增受原文库和合并规则影响。题名只按当时的主题词核对，国内专查不把限定刊名当作主题。若一行有多条来源，任一次题名命中即归到命中组。题名未命中不排除正文相关。</p>
-      <p>同一上游的不同入口可返回相同题录。只在某一页出现无法证明另一来源没有收录。原始检索条件与逐次返回可在项目报告 ZIP 中复查，请先核对分享范围。</p>
+      <p>各路返回可重复，入库新增受原文库和合并规则影响。题名只按当时的主题词核对，国内专查不把限定刊名当作主题。同一行在所选侧有任一位置含原词，即计入该词。题名命中过滤也按整行归组。摘要只列当时核过、题名未命中的额外词。「无直接命中」指各位置都未记录完整词的命中，含仅有短语片段或缺主题词的行，不能排除正文相关。</p>
+      <p>同一上游的不同入口可返回相同题录。只在某一页出现无法证明另一来源没有收录。请到「一般文库 → 题名初筛」按当前题名复查。短记号如 CO 与 Co 在这里按原字样区分，初筛会提示待判断。可用「多轮汇总」记录本机筛读决定。</p>
+      <p>命中不证明采用方法、收录或分区。原始条件与逐次返回可在项目报告 ZIP 中复查，分享前请检查内容。</p>
       <code>literature/search-returns.json</code>
       ${c.warnings.map(w=>`<small>${esc(w)}</small>`).join('')}
     </details>`
 }
 
 const hasIssue=o=>o.metadata_incomplete||o.metadata_conflict||o.partial_date
-function occurrenceHTML(o,side) {
+function occurrenceHTML(o,side,term) {
   const prior=o.previous_sources
   const sources=Array.isArray(prior)?prior.length?
     '此前同 DOI 来源 · '+prior.map(sourceName).join('、'):'检索前文库未见此 DOI':'此前身份无法核实'
   return `<div>
     <b>${side}${esc(sourceName(o.source))}${o.position===null?'':' · 页内位置 '+o.position}</b>
     <p>${esc(o.title||'未提供题名')}</p><small>${esc(o.journal||'刊名待核')} · ${esc(o.date||o.year||'日期待核')}</small>
-    <small>${hitTypes[o.status]}${o.hits.length?' · '+o.hits.map(esc).join('、'):''}　${esc(o.reason)}</small>
+    <small>${hitEvidence(o,term)}　${esc(o.reason)}</small>
     <small>${esc(sources)}</small>
     ${hasIssue(o)?`<small class="sr-issue">${[o.metadata_incomplete&&'题录不完整',o.metadata_conflict&&'元数据冲突',o.partial_date&&'日期边界待核'].filter(Boolean).join(' · ')}</small>`:''}
   </div>`
 }
 
-function hits(list,side) {
-  if(!list.length) return ''
-  const groups=new Map()
-  for(const o of list) {
-    const key=JSON.stringify([o.status,o.hits])
-    if(!groups.has(key)) groups.set(key,{o,sources:new Set()})
-    groups.get(key).sources.add(sourceName(o.source))
-  }
-  const summary=[...groups.values()].slice(0,2).map(({o,sources})=>
-    `<small><b>${side}${[...sources].map(esc).join('、')}</b> ${o.hits.length?'命中　'+o.hits.map(esc).join(' · '):hitTypes[o.status]}</small>`)
-  if(groups.size>2) summary.push('<small>其余匹配见明细</small>')
-  return summary.join('')
+// A DOI can refer to different returned titles. Keep each location's evidence
+// with its own title. A matching later location stays visible in the summary.
+function hits(r,key,pair,filter) {
+  const term=filter?.side===key?filter.term:null
+  const list=r[key],side=pair?key.toUpperCase()+' · ':''
+  const selected=o=>term&&(o.hits.includes(term)||o.abstract_hits?.includes(term))
+  const show=list.slice(0,2)
+  if(term&&!show.some(selected)&&list.some(selected)) show[1]=list.find(selected)
+  const lines=show.map(o=>{
+    const other=o.title!==r.all[0].title
+    const label=esc(sourceName(o.source))+(o.position===null?'':' #'+o.position)
+    return `<small class="sr-position" data-source="${esc(o.source)}" data-position="${o.position??''}">
+      <b>${side}${label}</b>${other?`<span>另一题名 · ${esc(o.title||'未提供')}</span>`:''}
+      ${hitEvidence(o,term)}</small>`
+  })
+  if(list.length>show.length) lines.push(`<small>${side}另 ${list.length-show.length} 个位置见明细</small>`)
+  return lines.join('')
 }
 
-export function returnRow(r,pair,checked,pending) {
+export function returnRow(r,pair,checked,pending,filter) {
   const {ref,book,i}=r,first=r.all[0],label=r.group==='uncertain'?
     (pair?(r.a.length?'A':'B')+' · ':'')+'身份待核':pair?sides[r.side]:''
   const variant=r.all.some(o=>o.title!==first.title)
@@ -241,12 +248,12 @@ export function returnRow(r,pair,checked,pending) {
     <div class="sr-title">${label?`<span class="badge ${r.group==='uncertain'?'amber':'neutral'}">${label}</span>`:''}
       <strong id="sr-title-${i}">${esc(first.title||'题名待核')}</strong></div>
     <small>${esc(first.journal||'刊名待核')} · ${esc(first.date||first.year||'日期待核')} · ${r.doi?'DOI '+esc(r.doi):'无 DOI，不能判断是否同一篇'}</small>
-    <div class="sr-hits">${hits(r.a,pair?'A · ':'')}${hits(r.b,'B · ')}</div>
+    <div class="sr-hits">${hits(r,'a',pair,filter)}${hits(r,'b',pair,filter)}</div>
     ${variant||r.all.some(hasIssue)?`<small class="sr-issue">${[variant&&'来源题名不同',r.all.some(o=>o.metadata_incomplete)&&'有题录不全',r.all.some(o=>o.metadata_conflict)&&'元数据冲突',r.all.some(o=>o.partial_date)&&'日期边界待核'].filter(Boolean).join(' · ')}</small>`:''}
     ${current?`<small class="sr-current">${r.curated?'普通书目将使用校补副本':'当前文库题名不同'}　${esc(book.title)}${book.doi!==r.doi?' · '+esc(book.doi||'无 DOI'):''}</small>`:''}
     <div class="sr-line">
       <details><summary>返回明细与依据（${r.all.length}）</summary>
-        ${r.a.map(o=>occurrenceHTML(o,pair?'A · ':'')).join('')}${r.b.map(o=>occurrenceHTML(o,'B · ')).join('')}
+        ${r.a.map(o=>occurrenceHTML(o,pair?'A · ':'',filter?.side==='a'?filter.term:null)).join('')}${r.b.map(o=>occurrenceHTML(o,'B · ',filter?.side==='b'?filter.term:null)).join('')}
         ${book?`<div><b>当前一般文库${r.curated?' · 校补副本':''}</b><p>${esc(book.title)}</p>
         <small>${esc(book.authors?.join('、')||'作者待核')} · ${esc(book.journal)} · ${esc(book.date||book.year)}</small>
         <small>${esc(book.doi||'无 DOI')} · ${(book.sources||[]).map(sourceName).map(esc).join('、')}</small></div>`:''}
@@ -272,8 +279,9 @@ function filters(c) {
   return `<div class="sr-controls">
     <div role="group" class="row wrap" aria-label="按返回范围筛选">${Object.entries(groups).map(([k,label])=>
       btn('returnsGroup',label+' '+(counts[k]||0),'','outline',`data-group="${k}" aria-pressed="${k==='all'}"`)).join('')}</div>
-    <input id="sr-find" type="search" aria-label="查找返回记录" placeholder="题名、刊名、年份或 DOI" autocomplete="off" maxlength="180">
+    <input id="sr-find" type="search" aria-label="查找返回记录中的文字片段，不区分大小写" placeholder="文字包含（忽略大小写）" title="搜题名、刊名、年份或 DOI 的文字片段。核对原词请用下方按钮。" autocomplete="off" maxlength="180">
     <select id="sr-hit" aria-label="按题名命中筛选">${option('','所有题名','')}${Object.entries(hitTypes).map(([k,v])=>option(k,v,'')).join('')}</select>
+    ${hitTools(c.facets)}
   </div>`
 }
 
@@ -292,15 +300,23 @@ function dock(c) {
 }
 function draw(c,scroll=false) {
   const group=$('[data-act=returnsGroup][aria-pressed=true]',c.root)
-  const rows=returnFilter(c.rows,group.dataset.group,$('#sr-hit').value,$('#sr-find').value)
+  const pool=returnFilter(c.rows,group.dataset.group,$('#sr-hit').value,$('#sr-find').value)
+  const rows=pool.filter(row=>accepts(row,c.filter))
+  for(const button of $$('[data-act=returnsHit]',c.root)) {
+    const facet=c.facets[button.dataset.i],count=pool.filter(r=>accepts(r,facet)).length
+    button.setAttribute('aria-pressed',String(facet===c.filter))
+    $('b',button).textContent=count+' 行'
+    if(facet.kind==='none') $('#sr-tally').textContent=`范围内直接命中 ${pool.length-count} / ${pool.length} 行`
+  }
   const pages=Math.ceil(rows.length/limit)
   c.page=Math.max(0,Math.min(c.page,pages-1))
   const pager=pages<2?'':`<div class="row wrap">
     ${btn('returnsPage','上一页','back','text',`data-delta="-1" ${!c.page?'disabled':''}`)}
     <small>${c.page+1} / ${pages}</small>${btn('returnsPage','下一页','next','text',`data-delta="1" ${c.page+1===pages?'disabled':''}`)}
   </div>`
-  $('#sr-range').innerHTML=`<small role="status">当前显示 ${rows.length} 行</small>${pager}`
-  $('#sr-rows').innerHTML=rows.slice(c.page*limit,c.page*limit+limit).map(r=>returnRow(r,c.ids.length===2,c.checked,c.pending)).join('')||
+  $('#sr-range').innerHTML=`<div class="row wrap"><small>${c.filter?esc(c.filter.label)+' · ':''}当前显示 ${rows.length} 行 / 全部 ${c.rows.length} 行</small>
+    ${btn('returnsReset','清空筛选','reset','text')}</div>${pager}`
+  $('#sr-rows').innerHTML=rows.slice(c.page*limit,c.page*limit+limit).map(r=>returnRow(r,c.ids.length===2,c.checked,c.pending,c.filter)).join('')||
     '<p>此范围没有条目。可切换到全部或调整本机筛选。</p>'
   $('#sr-next').innerHTML=pager
   dock(c)
@@ -311,10 +327,12 @@ function draw(c,scroll=false) {
 }
 function render(c) {
   const body=$('#sr-results',c.root)
+  c.filter=null
+  c.facets=hitFilters(c.active.map(e=>e.row),c.rows)
   const both=c.rows.filter(r=>r.group==='both').length
   const jump=c.rows.length?btn('returnsJump','查看 '+c.rows.length+' 行'+(c.ids.length>1?' · 共同 DOI '+both+' 个':''),'down','text sr-jump'):''
   body.innerHTML=jump+entryNotes(c)+(c.rows.length?`${filters(c)}
-    <div id="sr-range" class="row between wrap"></div><div id="sr-rows"></div>
+    <div id="sr-range" class="row between wrap" aria-live="polite"></div><div id="sr-rows"></div>
     <div id="sr-next"></div><div id="sr-dock"></div>`:'')
   if(!c.rows.length) return
   c.page=0
@@ -397,6 +415,20 @@ export function returnsController({state,api,endpoint,dialog,reuse,correct,revie
       for(const el of $$('[data-act=returnsGroup]',c.root)) el.setAttribute('aria-pressed',String(el===b))
       c.page=0
       draw(c)
+    }),
+    returnsHit:action((c,b)=>{
+      const next=c.facets[b.dataset.i]
+      if(!next) return
+      c.filter=c.filter===next?null:next
+      c.page=0
+      draw(c)
+    }),
+    returnsReset:action(c=>{
+      $('#sr-find').value=$('#sr-hit').value=''
+      for(const b of $$('[data-act=returnsGroup]',c.root)) b.setAttribute('aria-pressed',String(b.dataset.group==='all'))
+      c.filter=null
+      c.page=0
+      draw(c,true)
     }),
     returnsPage:action((c,b)=>{c.page+=Number(b.dataset.delta);draw(c,true)}),
     returnsClear:action(c=>{c.pending.clear();draw(c,true)}),

@@ -96,5 +96,6 @@ export function returnControls(list,last) {
     ${btn('returnsOpen',top.row===last?'本次返回':'最近主题检索返回','book','outline',attrs)}
     ${list.length>1?btn('returnsCompare','两次对照','swap','outline',attrs):'<small>再检索一次后，可对照两次返回。</small>'}
     ${summary}
+    <small>打开返回记录按原词筛，逐条筛读可用「多轮汇总」。</small>
   </div>`
 }

@@ -8,7 +8,6 @@ from molweave.literature.byline import crossref_byline
 from ._catalog import edition_matches, title_matches
 from ._dates import date_bounds
 from ._online import _doi, _text
-from ._query import _key
 
 _NOTICE = re.compile(
     r"^(?:retract(?:ed|ion)|withdraw(?:n|al)|corrigendum|erratum|correction|expression of concern)\b"
@@ -80,7 +79,8 @@ def parse_item(item, catalog, query):
     if not title or _NOTICE.match(title):
         return None
     byline = crossref_byline(item.get("author"))
-    title_key = _key(title)
+    from ..literature.matching import direct_hits
+
     return {
         "title": title,
         "year": year,
@@ -107,7 +107,7 @@ def parse_item(item, catalog, query):
         "country": "CN",
         "domestic": True,
         "classifications": [journal["category"]],
-        "title_hits": [t for t in query["topics"] if _key(t) in title_key],
+        "title_hits": direct_hits(title, query["topics"]),
         "abstract_hits": [],
         "equivalent_hits": [],
         "metadata_incomplete": "byline_review" in byline,

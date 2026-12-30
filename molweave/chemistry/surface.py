@@ -33,6 +33,20 @@ _OXIDES = {
     "CuO": ("氧化铜", r"氧化铜|\bcuo\b"),
 }
 _PHASES = {"anatase": ("锐钛矿", r"锐钛矿|\banatase\b"), "rutile": ("金红石", r"金红石|\brutile\b")}
+# Finite vocabulary. A formula does not identify a carbonate polymorph.
+_SUBSTRATES = {
+    "silicon": (
+        "硅",
+        (
+            r"(?:晶体|单晶|多晶)硅|硅单晶|(?<![\u3400-\u9fff])硅(?!酸|烷|胶|油|橡胶|氧)|"
+            r"\b(?-i:Si)\b(?![- ]*(?:O[0-9]|C\b|N\b))|"
+            r"\bsilicon\b(?![- ]*(?:di)?oxide|[- ]*(?:carbide|nitride|dioxide|oxynitride))"
+        ),
+    ),
+    "calcium carbonate": ("碳酸钙", r"碳酸钙|\b(?-i:CaCO3)\b|\bcalcium carbonate\b"),
+    "calcite": ("方解石", r"方解石|\bcalcite\b"),
+}
+_FACE_NAMES = {"silicon": "Si", "calcium carbonate": "CaCO3"}
 _GUESTS = {
     "carbon monoxide": ("一氧化碳", r"一氧化碳|\bcarbon monoxide\b|(?-i:\bCO\b)"),
     "carbon dioxide": ("二氧化碳", r"二氧化碳|\b(?:carbon dioxide|co2)\b"),
@@ -53,7 +67,7 @@ _GUEST_ELEMENTS = {
 # and isolated numbers. A facet is attached to a search word only locally.
 _FACE = r"\(\s*(?!0\s*0\s*0\s*\))([0-9])\s*([0-9])\s*([0-9])\s*\)"
 _KNOWN = ("111", "100", "110", "101", "001", "011", "010", "211")
-_LABELS = {**_METALS, **_OXIDES, **_PHASES, **_GUESTS}
+_LABELS = {**_METALS, **_OXIDES, **_PHASES, **_GUESTS, **_SUBSTRATES}
 PUBLIC_ZH = {k: v[0] for k, v in _LABELS.items()}
 PUBLIC_ZH["graphene"] = "石墨烯"
 PUBLIC_ZH.update(
@@ -63,6 +77,10 @@ PUBLIC_ZH.update(
         for face in _KNOWN
     }
 )
+for _name, (_zh, _) in _SUBSTRATES.items():
+    for _index in _KNOWN if _name == "silicon" else (*_KNOWN, "104"):
+        PUBLIC_ZH[f"{_FACE_NAMES.get(_name, _name)}({_index})"] = f"{_zh}({_index})"
+
 _PORE = r"孔[道隙内腔]|多孔|沸石|金属有机[骨框]架|\b(?:MOF|COF)s?\b|zeolite|porous|\bpores?\b"
 _ADSORB = r"吸附|脱附|解吸|adsorp|adsorb|desorp|desorb|chemisorp|physisorp"
 _SLAB = r"晶面|板层|表面|基底|衬底|薄膜|薄层|单层|石墨烯|\b(?:slabs?|surfaces?|facets?|substrates?|graphene|monolayer)\b"
@@ -102,17 +120,34 @@ def _facet(label, fields):
             rf"(?:{pattern})[\s–—-]{{0,8}}(?:的|表面|晶面)?\s{{0,8}}{_FACE}", text, _FLAGS
         )
     }
-    if len(found) == 1 and (index := next(iter(found))) in _KNOWN:
-        return f"{label}({index})"
+    if len(found) == 1:
+        term = f"{_FACE_NAMES.get(label, label)}({next(iter(found))})"
+        if term in PUBLIC_ZH:
+            return term
     return label
 
 
 def classify(c: Context, *, cell: bool, polymer: bool) -> Surface:
     """Use independent evidence for a solid and the question. Never inspect coordinate headers."""
-    fields = tuple(normalize("NFKC", label) for label in c.surface_labels)
+    labels = c.surface_labels
+    if c.extended_surface_terms:
+        labels = tuple(re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", r"^\g<0>", s) for s in labels)
+    fields = tuple(normalize("NFKC", label) for label in labels)
     if not fields:
         return Surface()  # Retain saved recipes through 0.90.
 
+    if c.extended_surface_terms:
+        # Keep Co₂ distinct from CO₂, co- prefixes from the metal and
+        # explicitly charged tokens from the neutral molecule.
+        fields = tuple(
+            re.sub(
+                r"\b(?:(?:Co2|co2|cO2)\b|(?:CO2?|Co)\b(?=[+‐‑‒–—−^-]|\.\d))",
+                " ",
+                label,
+                flags=re.ASCII,
+            )
+            for label in fields
+        )
     text = " ".join(fields)
 
     def has(pattern):
@@ -147,6 +182,7 @@ def classify(c: Context, *, cell: bool, polymer: bool) -> Surface:
 
     phases = _named(text, _PHASES)
     oxides = _named(text, _OXIDES)
+    supports = _named(text, _SUBSTRATES) if c.extended_surface_terms else []
     oxide = bool(oxides or phases or has(r"氧化物|氧化[锌钛铝铁钴铜镍锡镓铈锆锰]|\boxides?\b"))
     metals = [] if oxide else _named(text, _METALS)
     if not oxide and not metals:
@@ -170,6 +206,7 @@ def classify(c: Context, *, cell: bool, polymer: bool) -> Surface:
         or cell
         or guest_role
         or material
+        or supports
         or has(
             r"固体|晶体|晶格|晶面|基底|衬底|板层|石墨烯|二维材料|solid.state|crystal|graphene|\b(?:facets?|slabs?|substrates?)\b"
         )
@@ -197,12 +234,23 @@ def classify(c: Context, *, cell: bool, polymer: bool) -> Surface:
     ):
         # Do not silently privilege the first facet in "Pt(111) and (100)".
         substrates = [_facet(k, fields) if len(faces) == 1 else k for k in [*oxides, *metals, *phases]]
+        for name in supports:
+            label = _facet(name, fields) if len(faces) == 1 else name
+            # If both labels are given, keep the specific phase and any explicit
+            # formula/facet pair. Do not transfer a facet across unrelated words.
+            if label == "calcium carbonate" and "calcite" in supports:
+                continue
+            substrates.append(label)
         if has(r"石墨烯|\bgraphene\b"):
             substrates.append("graphene")
         topics = tuple(dict.fromkeys([*substrates, *guests]))[:4]
         required = frozenset(
             el for name in (*oxides, *metals) for el in re.findall("[A-Z][a-z]?", name)
         )
+        if "silicon" in supports:
+            required |= {"Si"}
+        if "calcium carbonate" in supports:
+            required |= {"Ca", "C", "O"}
         required |= frozenset(el for guest in guests for el in _GUEST_ELEMENTS[guest])
         return Surface("adsorption", topics, material, face, bool(guests), required)
     if not explicit_solid and uptake:

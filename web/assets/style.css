@@ -3110,6 +3110,19 @@ dialog.returns-modal {width:min(940px,95vw);font-variant-numeric:tabular-nums;sc
 .sr-delta {color:var(--active);font-weight:600}
 .sr-controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap;scroll-margin-top:9px}
 .sr-controls .row {flex:1 1 auto}
+#sr-words {flex:1 0 100%;min-width:0;padding:9px 12px;background:var(--bg);border-radius:9px}
+#sr-words small {display:inline-block;margin:0;color:var(--body)}
+#sr-tally {display:inline-block;margin-right:12px;font-size:13px;color:var(--active)}
+.sr-word-list {display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sr-word-list button {background:var(--paper);white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:100%}
+.sr-word-list b {color:var(--active);white-space:nowrap;font-size:12px}
+.sr-word-list button[data-kind=none] {border-style:dashed}
+#sr-range small {margin:0;overflow-wrap:anywhere}
+.sr-position {min-width:0;overflow-wrap:anywhere}
+.sr-position span {display:block;color:var(--body)}
+#sr-rows mark {background:var(--aqua);color:var(--active);border-radius:3px;padding:1px 3px;font-weight:650}
+#sr-rows .sr-item {grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#sr-rows .sr-line details,.sr-run li {min-width:0;overflow-wrap:anywhere;max-width:100%}
 .sr-controls [aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:var(--teal);font-weight:600}
 .sr-controls [aria-pressed=true]:before {content:"✓"}
 .sr-controls select {flex:0 1 136px}
@@ -3120,7 +3133,8 @@ dialog.returns-modal {width:min(940px,95vw);font-variant-numeric:tabular-nums;sc
 .sr-item {display:grid;gap:5px;padding:14px 0;border-top:1px solid var(--line);font-size:14px}
 .sr-title strong {font-size:15px}
 .sr-title .badge {margin-right:8px;vertical-align:1px}
-.sr-hits {display:flex;gap:5px 20px;flex-wrap:wrap}
+.sr-hits {display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.sr-hits small {margin:0}
 .sr-hits b {color:var(--body);margin-right:5px}
 .sr-line {display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
 .sr-line .check {font-size:13px;align-items:center;gap:6px;padding:5px 0;color:var(--active)}

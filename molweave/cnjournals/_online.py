@@ -14,7 +14,7 @@ from molweave.literature import _openalex
 
 from ._catalog import catalog, edition_matches, title_matches
 from ._dates import date_bounds
-from ._query import _CJK, CROSSREF_HOST, DOAJ_HOST, HOST, PATH, _key, _variants, doaj_path
+from ._query import _CJK, CROSSREF_HOST, DOAJ_HOST, HOST, PATH, _variants, doaj_path
 
 _MAX_BYTES = 2_500_000
 _DOI = re.compile(r"10\.[0-9]{4,9}/[a-z0-9._;()/:+-]{1,230}")
@@ -158,7 +158,9 @@ def _text(value):
     if type(value) not in (str, int) or len(str(value)) > 4096:
         raise ValueError("题录字段异常")
     # Preserve chemical formulas across inline formatting. Never return active markup.
-    plain = unescape(str(value))
+    from ..literature.matching import preserve_exponents
+
+    plain = preserve_exponents(unescape(str(value)))
     plain = re.sub(r"</?(?:sub|sup|i|b|em|strong|italic|bold)>", "", plain, flags=re.IGNORECASE)
     plain = " ".join(plain.split())
     if (
@@ -274,8 +276,10 @@ def _record(item, selected, query):
     doi = _doi(item.get("doi"))
     landing = _landing(issn, location, work_url, doi)
     topics = query["topics"]
-    hits = [t for t in topics if _key(t) in _key(title)]
-    equivalents = [w for t in topics for w in _variants(t)[1:] if w in title]
+    from ..literature.matching import direct_hits
+
+    hits = direct_hits(title, topics)
+    equivalents = direct_hits(title, [w for t in topics for w in _variants(t)[1:]])
     # Original bibliographic data only. No abstracts, affiliations, API notices or personal contacts.
     return {
         "title": title,
@@ -313,6 +317,8 @@ def _doaj_record(item, selected, query):
     # Use the identical article parser for both DOAJ views. A journal entry is not a paper.
     from molweave.literature.doaj import parse_article
     from molweave.literature.journal import article_issns
+
+    from ..literature.matching import direct_hits
 
     # A non-empty day without a month is malformed. The common DOAJ reader
     # otherwise stops at the missing component and would reduce this to a year.
@@ -355,7 +361,7 @@ def _doaj_record(item, selected, query):
         domestic=True,
         issn=next(code for code in row["issns"] if code in journal["issns"]),
         title=title,
-        title_hits=[t for t in query["topics"] if _key(t) in _key(title)],
+        title_hits=direct_hits(title, query["topics"]),
         equivalent_hits=[],
         abstract_hits=[],
         classifications=[journal["category"]],

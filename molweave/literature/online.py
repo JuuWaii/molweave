@@ -438,7 +438,12 @@ def doi_key(value):
 def _clean(value):
     if not isinstance(value, str):
         return ""
-    return " ".join(re.sub(r"<[^>]*>|[\x00-\x08\x0b-\x1f\x7f]", "", unescape(value)).split())
+    value = unescape(value)
+    if "<" in value:
+        from .matching import preserve_exponents
+
+        value = preserve_exponents(value)
+    return " ".join(re.sub(r"<[^>]*>|[\x00-\x08\x0b-\x1f\x7f]", "", value).split())
 
 
 def _notice(title):
@@ -904,6 +909,8 @@ def _fetch(
         return result("error", [], "暂不可用或返回格式异常。")
     if not isinstance(data, list):
         return result("error", [], "题录格式异常，未切换来源。")
+    from .matching import direct_hits, title_text
+
     rows = []
     for position, raw in enumerate(data[:limit], 1):
         try:
@@ -927,12 +934,12 @@ def _fetch(
                 start[: len(published)] <= published <= end[: len(published)]
             ):
                 continue
-            title = record["title"].casefold()
+            topics = query.get("topics", terms)
             abstract = ""
             if source == "europe_pmc":
-                abstract = _clean(raw.get("abstractText"))[:24_000].casefold()
+                abstract = _clean(raw.get("abstractText"))
             elif source == "doaj":
-                abstract = _clean(raw["bibjson"].get("abstract"))[:24_000].casefold()
+                abstract = _clean(raw["bibjson"].get("abstract"))
             record["source"] = source
             # Domestic providers perform their own local filtering and may
             # already know the original upstream position before filtering.
@@ -940,10 +947,21 @@ def _fetch(
                 position = raw.get("position", position)
             if type(position) is int and 1 <= position <= limit:
                 record["position"] = position
-            record["title_hits"] = [t for t in terms if t.casefold() in title]
-            record["abstract_hits"] = [
-                t for t in terms if t.casefold() in abstract and t.casefold() not in title
-            ]
+            record["title_hits"] = direct_hits(title_text(record), topics)
+            if source == "cnjournals":
+                from molweave.cnjournals._query import _variants
+
+                equivalents = [word for t in topics for word in _variants(t)[1:]]
+                record["equivalent_hits"] = direct_hits(title_text(record), equivalents)
+            # Never turn the cut edge of a long abstract into a word boundary.
+            checked = bool(abstract) and len(abstract) <= 24_000
+            record["abstract_hits"] = (
+                [t for t in direct_hits(abstract, topics) if t not in record["title_hits"]]
+                if checked
+                else []
+            )
+            if checked:
+                record["abstract_checked"] = True
             rows.append(record)
         except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
             continue

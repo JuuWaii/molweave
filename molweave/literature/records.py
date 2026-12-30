@@ -166,7 +166,7 @@ def _return_text(text):
     return text
 
 
-def return_snapshot(ref, conflicts):
+def return_snapshot(ref, conflicts, *, abstract_checked=False):
     """Record one retained occurrence before grouping by DOI or joining the local catalog."""
     source = ref["source_records"][0]
     doi = source["doi"]
@@ -181,6 +181,7 @@ def return_snapshot(ref, conflicts):
         "partial_date": bool(source.get("date_match", {}).get("partial")),
         "metadata_incomplete": bool(source["metadata_incomplete"] or not title or not journal),
         "metadata_conflict": doi in conflicts,
+        **({"abstract_hits": source["abstract_hits"]} if abstract_checked else {}),
         **({} if doi else {"source_sha256": source_fingerprint(source)}),
     }
 
@@ -432,14 +433,8 @@ def normalize_paper(item, source):
         record.update(country="unknown", domestic=None)
         if names := csl_names(item.get("csl_authors"), record["authors"]):
             record["csl_authors"] = names
-    for key in (
-        "keywords",
-        "classifications",
-        "missing_fields",
-        "title_hits",
-        "abstract_hits",
-        "equivalent_hits",
-    ):
+    # Incoming metadata cannot assert that the user's query matched.
+    for key in ("keywords", "classifications", "missing_fields"):
         record[key] = _texts(item.get(key) or [])
     return record
 
@@ -549,6 +544,33 @@ def _merge_pair(old, new):
             candidate_exportable=False,
             bibliography_exportable=False,
         )
+    # A repeated search keeps the original bibliography. Do not attach a new
+    # query to stale scores, or transfer a hit across conflicting titles.
+    if (
+        new.get("search_terms")
+        and "partial_title_hits" in new
+        and not (builtin(result) or result.get("user_review"))
+    ):
+        if result["title"] == new["title"]:
+            for field in (
+                "matched_terms",
+                "partial_title_hits",
+                "match_score",
+                "relevance",
+                "provider_position",
+            ):
+                if field in new:
+                    result[field] = deepcopy(new[field])
+                else:
+                    result.pop(field, None)
+        else:
+            result.update(
+                matched_terms=[],
+                partial_title_hits=[],
+                match_score=0,
+                relevance="保留的题名与新检索题名不同，未转用新命中。请在本次返回按来源和位置核对。",
+            )
+            result.pop("provider_position", None)
     for key in ("searched_at", "search_terms", "search_systems", "search_mechanisms"):
         if new.get(key):
             result[key] = deepcopy(new[key])
