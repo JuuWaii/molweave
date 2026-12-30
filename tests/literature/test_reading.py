@@ -9,6 +9,7 @@ import pytest
 from molweave import cnjournals, literature
 from molweave.literature import doi, online
 from molweave.literature.reading import public_title, screen_titles
+from molweave.literature.terms import suggest_terms
 
 D = "10.5555/synthetic-reading-032"
 TITLE = "单层 MoS₂ 的电荷转移与界面吸附"
@@ -234,6 +235,17 @@ def test_public_suggestion_vocabulary_only(settings, expected):
     result = screen_titles({**settings, "private": "PRIVATE"}, [], [])
     assert expected <= set(result["suggestions"]) and "PRIVATE" not in str(result)
     assert result["warnings"] and not result["rows"]
+
+
+@pytest.mark.parametrize(("alias", "label"), [("Fe(II)", "铁(II)"), ("CO2", "二氧化碳")])
+def test_journal_retry_does_not_restrict_title_screening(alias, label):
+    plan = {"keywords": [alias, "spin"]}
+    original = screen_titles(plan, [], [])
+    assert {label, "自旋", "spin"} <= set(original["suggestions"])
+    choices = suggest_terms([alias, "spin"], words_only=True)["rows"]
+    assert not choices[0]["suggestions"]
+    assert choices[1]["suggestions"][0]["text"] == "自旋"
+    assert screen_titles(plan, [], []) == original
 
 
 def test_no_vocabulary_no_guess_and_explicit_term_limits():

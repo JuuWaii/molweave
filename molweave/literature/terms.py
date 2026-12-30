@@ -77,7 +77,7 @@ def term_catalog() -> dict:
     }
 
 
-def _lookup(text, words_only):
+def _lookup(text, *, words_only=False):
     # A journal retry replaces an existing slot. Do not offer to reinterpret
     # a formula, symbol or short abbreviation there, even inside a word pair.
     if words_only and not _HAN.search(text):
@@ -87,12 +87,13 @@ def _lookup(text, words_only):
 
 def _match(text, words_only):
     """Prefer a full entry, otherwise require a unique, approved two-term split."""
-    if entry := _lookup(text, words_only):
+    if entry := _lookup(text, words_only=words_only):
         return (entry,)
     matches = []
     for boundary in re.finditer(" ", text):
         left, right = text[: boundary.start()], text[boundary.end() :]
-        first, second = _lookup(left, words_only), _lookup(right, words_only)
+        first = _lookup(left, words_only=words_only)
+        second = _lookup(right, words_only=words_only)
         if (
             first
             and second
