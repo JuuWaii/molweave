@@ -27,6 +27,7 @@ from . import (
     trajectory_batch,
     visual,
 )
+from .chemistry.neutral_cp import PLAN as NEUTRAL
 from .literature.rankings import confirms_li_cp
 from .models import Molecule, NewProject, References
 from .storage import Conflict, Forbidden, Missing, encode, safe_path, timestamp, uid
@@ -286,7 +287,11 @@ def select(store, p, request, *, previews=None):
         warnings=list(p["structure_warnings"]),
     )
     with store.transaction(p) as bundle:
-        if plan["ready"]:
+        if plan["id"] == NEUTRAL:
+            from . import neutral_cp
+
+            bundle.collect(f"inputs/{NEUTRAL}", "plan", lambda out: neutral_cp.write_input(p, out))
+        elif plan["ready"]:
             if plan["id"] in lithium.PLANS:
                 bundle.collect(
                     f"inputs/{plan['id']}", "plan", lambda out: lithium.write_input(p, plan, out)
@@ -308,6 +313,8 @@ def select(store, p, request, *, previews=None):
         p["literature"] = literature.search_literature(p, plan, online=False)
         p["warnings"].extend(getattr(p["literature"], "warnings", []))
         event(p, "select", plan_id=plan["id"], online=False)
+        if plan["id"] == NEUTRAL:
+            neutral_cp.verify_project(store, p, bundle)
     return p
 
 
@@ -550,6 +557,8 @@ def assistant_preview(p, request, *, store=None):
     current = {**p, "literature": literature.apply_rankings(p["literature"], p["rankings"])}
     if request.run_id is None:
         return assistant.preview(current, plan, include_system=request.include_system)
+    if plan["id"] == NEUTRAL:
+        raise Conflict("双中性片段反平衡请核对本机五点记录与报告，不开放 AI 结果解读。")
     if plan["id"] in lithium.PLANS:
         raise Conflict("单锂簇计算尚未开放 AI 结果解读，请核对本机原始记录与报告")
     results = [r for r in p["results"] if r.get("run_id") == request.run_id]
@@ -927,6 +936,8 @@ def validate_comparison(p, plan, result):
 
 def _import_plan(p):
     plan = selected(p)
+    if plan["id"] == NEUTRAL:
+        raise Conflict("双中性片段只接受专用五点计算，请在其他方案下导入外部文件。")
     if plan["id"] in lithium.PLANS:
         raise Conflict("单锂簇方案仅接受本机 PySCF 作业，请在其他方案导入外部文件")
     if plan["id"] == "xtb-alpb":
@@ -1072,6 +1083,8 @@ def authorize(p, request):
         raise Forbidden("每次启动本地计算或渲染都需要单独授权")
     if request.plan_id is not None and request.plan_id != plan["id"]:
         raise Conflict("当前方案已变更，请刷新并重新确认")
+    if plan["id"] == NEUTRAL and engine not in {"vmd", "pymol"}:
+        raise Conflict("请先单独预览双中性片段并分别确认两份参照，仅接受专用五点任务。")
     if not plan["ready"] or (
         engine not in {"vmd", "pymol"}
         and (plan["id"] in {"xtb-alpb", *lithium.PLANS} or engine not in plan["engines"])
@@ -1117,6 +1130,10 @@ def run(store, p, request):
         difference.preflight(store, p, plan)
     with store.transaction(p) as bundle:
         if engine in {"vmd", "pymol"}:
+            if plan["id"] == NEUTRAL:
+                from . import neutral_cp
+
+                neutral_cp.verify_project(store, p)
             rendering.render(store, p, engine, bundle, rid)
             event(p, engine, plan_id=plan["id"], run_id=rid, geometry_source="input")
             return True

@@ -14,6 +14,7 @@ import { gridEntry, gridRuns } from './grid.js'
 import { differencePlan, differenceFigure, differenceNotice, differenceEntry } from './difference.js'
 import { canCompareLi } from './li-comparison.js'
 import { liBasisEntry, liBasisHistory, liBasisReason } from './li-basis.js'
+import { neutralCpId, neutralCpPanel, neutralCpTheory, neutralCpReport, neutralRecord, validNeutralCp } from './neutral-cp.js'
 import { liCpId, liCpNext, liCpPanel, liCpReport, liCpTheory, validLiCp } from './li-cp.js'
 import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
@@ -117,7 +118,7 @@ const renderers=['pymol','vmd']
 export function canRun(p,capabilities,id) {
   const plan=selected(p)
   return Boolean(id!==pairEngine&&plan?.id!==pairEngine&&plan?.ready&&p.structures.length&&capabilities[id]?.available&&
-    (renderers.includes(id)||(plan.id!==lithiumPlan&&plan.id!==liCpId&&plan.engines.includes(id))))
+    (renderers.includes(id)||(plan.id!==lithiumPlan&&plan.id!==liCpId&&plan.id!==neutralCpId&&plan.engines.includes(id))))
 }
 function enginePanel(p,caps,engine) {
   const cap=caps[engine],plan=selected(p)
@@ -133,7 +134,7 @@ function enginePanel(p,caps,engine) {
 }
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
-  const pair=plan.id===pairEngine,li=plan.id===lithiumPlan,cp=plan.id===liCpId
+  const pair=plan.id===pairEngine,li=plan.id===lithiumPlan,cp=plan.id===liCpId,neutral=plan.id===neutralCpId
   const records=p.files.filter(f=>!['conformer','gaussian','torsion'].includes(f.scope)&&!['ris','enw'].includes(f.kind))
     .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
   const engines=['rdkit','xtb','pyscf','gaussian','cp2k'].filter(e=>plan.engines.includes(e))
@@ -194,7 +195,7 @@ export function runView({project:p,boot,job,advice}) {
         <h2>本机软件</h2>
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
         ${job?`<p class="job">${esc(job.message)}</p>`:''}
-        ${cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
+        ${neutral?neutralCpPanel(p,boot):cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
         ${cp?liBasisEntry(p):''}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
@@ -208,7 +209,7 @@ export function runView({project:p,boot,job,advice}) {
           ${['rdkit-conformers','xtb-gfn2'].includes(plan.id)?'<small>要画已计算的代表构象或收敛末帧，请到「结果图谱」选择具体运行。</small>':''}
           ${drawTools.map(e=>enginePanel(p,boot.capabilities,e)).join('')}
         </details>`:''}
-      </section>${cp?liCpTheory(p):li?lithiumEvidence():logs}
+      </section>${neutral?neutralCpTheory(p):cp?liCpTheory(p):li?lithiumEvidence():logs}
     </div>`}
     <section class="pane records"><h2>输入与项目文件</h2>
       <p>${pair?'气相与 ALPB 的输入文件分开保存，计算记录按本次配对归档。':'按需下载，在自己的计算环境中打开。VMD 脚本需配套结构文件。'}</p>
@@ -234,6 +235,10 @@ function quantities(values) {
 // Prefer the comparison plot for the newest completed batch over a single geometry.
 export function initialFigure(p) {
   const last=p.results.at(-1)
+  if(p.selected_plan_id===neutralCpId&&(!last||neutralRecord(last))) {
+    const i=p.figures.findIndex(f=>f.system_id==='s1'&&!f.run_id)
+    if(i>=0) return i
+  }
   if(last?.engine==='pyscf') {
     const i=differenceFigure(p,last)
     if(i>=0) return i
@@ -281,12 +286,13 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
   const cards=p.results.slice().reverse().map((r,i)=>`<article class="result ${r.comparison?'comparison':''}">
     <div class="row between">
       <h3>${r.comparison?'<span>外部对照·非所选方案</span>':''}${esc(systemName(p,r.system_id))} · ${esc(engineName(r.engine))}</h3>
-      ${r.plan_id===liCpId&&!validLiCp(p,r)?chip('未通过核对','amber'):r.engine==='xtb-batch'&&!linkedBatch(p,r)?chip('来源待核对','amber'):r.engine===pairEngine?completePair(p,r)?chip('配对完成'):chip('配对未完成','amber'):r.engine===frequencyEngine?completeFrequencies(p,r)?chip('核验完成'):chip('核验未通过','amber'):r.engine==='xtb-relax'?validRelaxation(p,r)?chip('已收敛'):chip('未收敛','amber'):chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
+      ${(neutralRecord(r)&&r.status==='success'&&!validNeutralCp(p,r)||r.plan_id===liCpId&&!validLiCp(p,r))?chip('未通过核对','amber'):r.engine==='xtb-batch'&&!linkedBatch(p,r)?chip('来源待核对','amber'):r.engine===pairEngine?completePair(p,r)?chip('配对完成'):chip('配对未完成','amber'):r.engine===frequencyEngine?completeFrequencies(p,r)?chip('核验完成'):chip('核验未通过','amber'):r.engine==='xtb-relax'?validRelaxation(p,r)?chip('已收敛'):chip('未收敛','amber'):chip(({success:'成功',partial:'部分结果',failed:'失败'})[r.status]||'状态未知',r.status==='success'?'':'amber')}
     </div>
     <small>${method(r)} · ${r.engine==='trajectory'?'导入多帧 XYZ':r.source==='import'?'导入日志':r.source?'本机运行':'来源未标明'}${r.recorded_at?' · '+esc(new Date(r.recorded_at).toLocaleString('zh-CN')):''}</small>
-    ${(r.plan_id===liCpId||r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
+    ${(neutralRecord(r)&&r.status==='success'||r.plan_id===liCpId||r.engine==='xtb-batch'&&!linkedBatch(p,r)||r.engine===pairEngine||r.engine==='xtb-relax'&&validRelaxation(p,r)||r.engine===frequencyEngine&&r.status==='success')?'':`<p>${esc(r.summary)}</p>`}
     ${forceEntry(p,r,p.results.length-i-1)}
     ${geometryEntry(p,r,p.results.length-i-1,figure)}
+    ${neutralCpReport(p,r,download)}
     ${liCpReport(p,r,download)}
     ${differenceEntry(p,r,p.results.length-i-1)}
     ${lithiumReport(p,r,download)}
@@ -302,7 +308,7 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     ${relaxReport(p,r,p.results.length-i-1,formatValue,download,figure)}
     ${r.engine==='xtb-relax'?frequencyEntry(p,r,p.results.length-i-1):''}
     ${frequencyReport(p,r,p.results.length-i-1,download,figure)}
-    ${r.plan_id===liCpId?'':r.engine==='trajectory'&&r.measurements?.length?`<details class="batch-more"><summary>整体结构统计与原始读数</summary>${quantities(r.values||[])}</details>`:
+    ${neutralRecord(r)||r.plan_id===liCpId?'':r.engine==='trajectory'&&r.measurements?.length?`<details class="batch-more"><summary>整体结构统计与原始读数</summary>${quantities(r.values||[])}</details>`:
       r.engine===pairEngine?'':r.engine===frequencyEngine?(r.values?.length&&completeFrequencies(p,r)?`<details class="batch-more"><summary>核验汇总与原始数值</summary><p>${esc(r.summary)}</p>${quantities(r.values)}</details>`:''):
       r.engine==='xtb-relax'?(r.values?.length?`<details class="batch-more"><summary>几何变化与完整数值</summary>
       ${validRelaxation(p,r)?`<p>${esc(r.summary)}</p>`:''}${quantities(r.values)}</details>`:''):r.engine!=='xtb-batch'?quantities(r.values||[]):completeBatch(r,p)?

@@ -563,6 +563,43 @@ def check_assembly():
         raise RuntimeError("双片段几何、编号或结构入口自检失败。")
 
 
+def check_neutral_cp():
+    """Create the five point descriptors from a water/methanol guess. No engine."""
+    from molweave import assembly, workflow
+    from molweave.chemistry import neutral_cp as scheme
+    from molweave.compute import _neutral, _neutral_worker
+    from molweave.models import NewProject
+    from molweave.server import WEB
+
+    def fragment(xyz):
+        return {"xyz": xyz, "charge": 0, "multiplicity": 1, "confirmed": True}
+
+    v = assembly._preview(
+        assembly.Placement(
+            a=fragment("3\nWater\nO 0 0 0\nH .9572 0 0\nH -.239 .927 0"),
+            b=fragment(
+                "6\nMethanol\nO 0 0 0\nC 1.42 0 0\nH -.32 .9 0\nH 1.8 1 0\nH 1.8 -.5 .89\nH 1.8 -.5 -.89"
+            ),
+            anchor_a=1,
+            anchor_b=1,
+            distance=2.9,
+            direction="+x",
+            from_a=None,
+            align_b=None,
+            twist=0,
+        )
+    )
+    p = workflow.prepare(NewProject(name="离线自检", **scheme.draft(v)))
+    p.update(plans=[scheme.plan(p)], selected_plan_id=scheme.PLAN)
+    data = _neutral.prepare(p)
+    if (
+        not v["neutral_cp"]["available"]
+        or [s["electrons"] for s in _neutral_worker.points(data, "0" * 12)] != [28, 10, 10, 18, 18]
+        or scheme.PLAN.encode() not in (WEB / "assets" / "neutral-cp.js").read_bytes()
+    ):
+        raise RuntimeError("双中性片段分组、电子数或五点输入自检失败。")
+
+
 def check_pubchem():
     """Preview only. An installation check must not send a query."""
     from molweave import pubchem_data
@@ -1064,6 +1101,7 @@ def check():
     check_li_basis()
     check_pubchem()
     check_assembly()
+    check_neutral_cp()
     check_esp()
     check_xrd()
     from struct import unpack_from

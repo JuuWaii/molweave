@@ -65,6 +65,21 @@ def verify(data, rid, files, *, viewer=False):
     require(files.keys() == bounds.keys() and all(0 < len(files[k]) <= n for k, n in bounds.items()))
     expected = worker.job(data["atoms"], data["source_sha256"], data["origin_sha256"])
     require(files["job.json"] == encode(data) == encode(expected))
+    versions, points = replay_points(data, rid, files, worker.points(data, rid))
+    small, large = (_level(worker.BASES[i], points[i * 5 : i * 5 + 5]) for i in range(2))
+    delta = _readings(*(large[k] - small[k] for k in ("raw_eh", "cp_eh", "bsse_eh")))
+    return {
+        "versions": versions,
+        "levels": [small, large],
+        "delta": delta,
+        "svp_cp_kj_mol": small["cp_kj_mol"],
+        "tzvp_cp_kj_mol": large["cp_kj_mol"],
+        "delta_cp_kj_mol": delta["cp_kj_mol"],
+    }
+
+
+def replay_points(data, rid, files, expected_points):
+    """Check all point identities, native iterations and footers, without assuming a charge."""
     require(files["run.txt"] == rid.encode("ascii"))
     require(files["geometry.xyz"] == worker.base.xyz(data["atoms"]))
     raw = files["done.json"]
@@ -80,7 +95,7 @@ def verify(data, rid, files, *, viewer=False):
     )
     log = files["output.log"]
     points = []
-    for point, row in zip(worker.points(data, rid), rows, strict=True):
+    for point, row in zip(expected_points, rows, strict=True):
         start = worker.heading(point)
         require(log.startswith(start))
         points.append(_measurements(point, row, versions))
@@ -89,13 +104,4 @@ def verify(data, rid, files, *, viewer=False):
         require(match)
         _frontier._transcript(data, row, encode(row), transcript + footer)
     require(log == b"done_sha256=" + digest(raw).encode() + b"\n")
-    small, large = (_level(worker.BASES[i], points[i * 5 : i * 5 + 5]) for i in range(2))
-    delta = _readings(*(large[k] - small[k] for k in ("raw_eh", "cp_eh", "bsse_eh")))
-    return {
-        "versions": versions,
-        "levels": [small, large],
-        "delta": delta,
-        "svp_cp_kj_mol": small["cp_kj_mol"],
-        "tzvp_cp_kj_mol": large["cp_kj_mol"],
-        "delta_cp_kj_mol": delta["cp_kj_mol"],
-    }
+    return versions, points

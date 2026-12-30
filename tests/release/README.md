@@ -430,3 +430,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - 启动自检以两份水 XYZ 在本机生成 2.9 Å 初猜。`python -B -m pytest -q tests/core/test_assembly.py` 覆盖变换、反平行、近接触、双重编号、独立授权、撤销、并发和两条后续方案，不运行求解器。
 - `MW_WEB_ASSEMBLY=1 node web/tests/workflows.cjs chromium webkit` 核对双片段输入、预览、下载、带入和撤销。CI 保留原 84 项，在末尾追加第 85 项 Chromium 场景。小分子坐标为教学初猜，不代表实验或能量结果。
+
+## 0.89.0 双中性片段反平衡
+
+- `python -B -m pytest -q tests/core/test_neutral_cp.py` 离线使用合成回执，覆盖三套原位结构、独立授权、隔离输入、取消、失败、重启和报告核对。不能以合成回执代替 PySCF 验收。
+- `MW_WEB_NEUTRAL_CP=1 node web/tests/workflows.cjs chromium webkit` 为第 86 项，保留之前 85 项。检查水与乙醇、手输、草稿撤回和三个确认框。默认无引擎，用拦截响应检查授权失效与取消交互。
+- 实算在另行指定的 PySCF 2.15.0 环境中按 README 的水与乙醇示例核验全部五点。核对 AB 36 电子、A 10 电子、B 26 电子，虚中心不改变电子数。检查图、表、回执与两份参照，去掉引擎配置后重开并核对完整报告 ZIP。

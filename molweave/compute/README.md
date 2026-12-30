@@ -191,9 +191,15 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 [同位素重算](../../README.md#同位素重算)从完整任务调用 `_frequencies.replay`。先用原电子计算梯度重建两组笛卡尔矩阵并核对归档模式。默认质量仍取原件。指定替换后，`_harmonic.solve` 以新质心与质量重新构造前述正交补 Q，取质量对角阵 M 每原子重复三次，分别求解 `(M^(-1/2) Q)ᵀ H (M^(-1/2) Q)`。保留零模及虚频，线性判别不稳定时拒绝求解。各组独立排序，展示的波数差仅检验步长敏感性。
 
+## 气相双中性片段反平衡
+
+`neutral-cp-pbe0-svp` 为独立方案。`compute/_neutral.py` 从复合物及两份原位 XYZ 重建输入，`_neutral_worker.py` 在隔离进程逐点调用已有 RKS 求解器，仅取电子能和收敛证据。限水或饱和无环醇、醚和烷烃的两种分子式，显式全氢，至少一片含氧，合计 ≤24 原子。三份均显式 0/1，用户另确认两片及五点授权。PySCF 2.15.0、PBE0/def2-SVP、网格 3、单线程，SCF 阈值 10⁻¹⁰，最多 80 轮，整批 600 秒。无密度拟合或体数据输出。
+
+按 AB、A、A 加 B 虚中心、B、B 加 A 虚中心的顺序核对每点实原子、虚中心、电子数、基组壳层、Tr(DS)、版本、SCF 轨迹及最终能量。`replay` 从同一批未舍入 Eh 得到两种相互作用能，校正量取 CP 减未校正。复核前不得混用其他批次、弛豫后的单体或水簇专用产物。阅读 [CP 原文](https://doi.org/10.1080/00268977000101561)和 [PySCF 虚中心](https://pyscf.org/user/gto.html)了解方法。
+
 ## PySCF 和 Gaussian 计算范围和产物
 
-PySCF 仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10⁻¹⁰，最多 80 轮。原有 `hf-sto3g` 和 `pbe0-svp` 仅覆盖 H、B、C、N、O、F、Si、P、S、Cl。缺几何、电荷、自旋、占用不合理或超规模时阻断。
+通用 PySCF 单点仅支持单个气相非周期体系，固定输入坐标，SCF 阈值 10⁻¹⁰，最多 80 轮。原有 `hf-sto3g` 和 `pbe0-svp` 仅覆盖 H、B、C、N、O、F、Si、P、S、Cl。缺几何、电荷、自旋、占用不合理或超规模时阻断。
 
 | 方案 | 约束 | 解释 |
 | --- | --- | --- |
@@ -293,7 +299,7 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
 

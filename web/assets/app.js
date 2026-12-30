@@ -35,6 +35,7 @@ import { questionController } from './questions.js'
 import { checklistController } from './checklist.js'
 import { neighborController } from './neighbors.js'
 import { liCompareController } from './li-comparison.js'
+import { neutralCpController, neutralCpId } from './neutral-cp.js'
 import { liCpDraft, liCpId, liCpPreview, liCpDirection } from './li-cp.js'
 import { lithiumPreview, lithiumPlan, lithiumDraft } from './lithium.js'
 import { trajectorySource } from './trajectory-batch.js'
@@ -129,6 +130,7 @@ const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,rep
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
 const espUI=espController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
+const neutralUI=neutralCpController({state,api,endpoint,busy,dialog,closeModal,job,modal,toast})
 const liBasisUI=liBasisController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const frontierUI=frontierController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const solventUI=solventsController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
@@ -256,7 +258,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -293,6 +295,7 @@ function closeModal() {
   checklistUI.destroy()
   discoveryUI.dismiss()
   espUI.destroy()
+  neutralUI.destroy()
   liBasisUI.destroy()
   frontierUI.destroy()
   solventUI.destroy()
@@ -359,7 +362,7 @@ function replaceDraft(fn) {
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||modal.open&&modal.classList.contains('neutral-progress')||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -645,16 +648,31 @@ function importCube() {
 }
 async function job(engine,batch=null) {
   await busy('正在提交本机任务…',async()=>{
-    const route={pyscf:batch?.plan_id===liCpId?'/pyscf/li-cp/run':'/pyscf/li/run','xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
+    const neutral=engine==='pyscf'&&batch?.plan_id===neutralCpId
+    const pyscf=neutral?'/pyscf/neutral-cp/run':batch?.plan_id===liCpId?'/pyscf/li-cp/run':'/pyscf/li/run'
+    const route={pyscf,'xtb-alpb':'/xtb/alpb/run','xtb-relax':'/xtb/relax/run','xtb-frequencies':'/xtb/frequencies/run'}
     let data=batch?await api(endpoint(route[engine]||'/xtb/run'),batch):
       await api(endpoint('/run'),{engine,consent:true,plan_id:state.project.selected_plan_id})
     const title=engine==='xtb-relax'&&batch?.precision==='tight'?'GFN2-xTB 精细松弛':engineName(engine)
     const start=Date.now()
-    while(['running','queued'].includes(data.status)) {
-      state.job=data
-      toast(`${title} · ${data.message||'处理中'}（${Math.round((Date.now()-start)/1000)} 秒）`,false,true)
-      await new Promise(resolve=>setTimeout(resolve,1000))
-      data=await api(`/api/jobs/${encodeURIComponent(data.id)}`)
+    const id=data.id
+    try {
+      while(['running','queued'].includes(data.status)) {
+        if(neutral) {
+          if(!/^[0-9a-f]{32}$/.test(id)||data.id!==id||data.project_id!==state.project.id) throw Error('任务来源不符，请重开项目核对结果。')
+          if(!modal.open) neutralUI.progress(data)
+        }
+        state.job=data
+        toast(`${title} · ${data.message||'处理中'}（${Math.round((Date.now()-start)/1000)} 秒）`,false,true)
+        await new Promise(resolve=>setTimeout(resolve,1000))
+        data=await api(`/api/jobs/${encodeURIComponent(data.id)}`)
+      }
+      if(neutral&&(data.id!==id||data.project_id!==state.project.id)) throw Error('请重开项目核对任务状态。')
+    } finally {
+      if(neutral) {
+        state.job=null
+        if(modal.open&&modal.classList.contains('neutral-progress')) closeModal()
+      }
     }
     const p=await api(endpoint())
     load(p,data.status==='success'||p.results.length>state.project.results.length?3:2,false,true)
@@ -867,6 +885,7 @@ async function act(button) {
     case 'close': if(!frameUI.back()&&!summaryUI.back()) closeModal();return
     case 'confirm': {
       if($('#trajectory-confirm',modal)) return trajectoryUI.submit()
+      if(modal.classList.contains('neutral-cp-modal')) return neutralUI.submit()
       if(modal.classList.contains('li-cp-modal')&&!cpConfirmed()) return
       if($('#consent')&&!$('#consent').checked) return
       const fn=afterConfirm
@@ -1000,6 +1019,7 @@ async function act(button) {
     case 'forkPlan':return forkPlan()
     case 'liFork':return forkPlan(lithiumPlan)
     case 'liCpFork':return forkPlan(liCpId)
+    case 'neutralCpPreview':return neutralUI.open(button)
     case 'liCpPreview':return busy('正在本机核对两片段与输入文件…',async()=>{
       if(p.selected_plan_id!==liCpId||state.step!==2) return
       const v=await api(endpoint('/pyscf/li-cp/preview'),{plan_id:liCpId})

@@ -2,6 +2,7 @@
 // geometry; the viewer and draft always use the exact XYZ it returned.
 import {$,esc,icon,option,warnings} from './ui.js'
 import {draftFrom,incompatibleSource} from './model.js'
+import {neutralDirection} from './neutral-cp.js'
 import {Scene,draftXYZ,sceneHTML} from './scene.js'
 import {digest,sha} from './precision.js'
 
@@ -25,6 +26,8 @@ export const waterExample={
   a:'3\nWater A (Angstrom)\nO 0 0 0\nH 0.9572 0 0\nH -0.2390 0.9270 0\n',
   b:'3\nWater B (Angstrom)\nO 0 0 0\nH 0.5860 0.7570 0\nH 0.5860 -0.7570 0\n'
 }
+
+export const ethanol='9\nEthanol B (Angstrom)\nO 0 0 0\nC 1.42 0 0\nC 1.96 1.42 0\nH -.32 .9 0\nH 1.8 -.5 .89\nH 1.8 -.5 -.89\nH 1.6 1.94 .88\nH 1.6 1.94 -.88\nH 3.04 1.42 0\n'
 
 export function draftIssue(s) {
   if(s.format!=='xyz') return '仅限 XYZ'
@@ -129,14 +132,39 @@ export async function verifyAssembly(v,input,inspected) {
 }
 
 const goals={
+  neutral:neutralDirection,
   water:'氢键结合能与几何、频率',
   scan:'GFN2-xTB 刚性片段间距离序列',
   manual:''
 }
+// Both reference XYZs must use the actual placed rows, including all
+// printed digits. Never take B from the untransformed input textarea.
+function neutralDraft(v,receipt) {
+  check(v.neutral_cp?.available===true&&!v.water_pair&&sameData(v.fragments,groups(v.a.atom_count,v.b.atom_count)))
+  const rows=v.xyz.split('\n').slice(2,-1),base={format:'xyz',charge:0,multiplicity:1}
+  check(rows.length===v.a.atom_count+v.b.atom_count&&rows.length<=24)
+  const systems=[{...base,name:'复合物 AB',role:'complex',fragments:v.fragments,text:v.xyz}]
+  for(const [i,group] of v.fragments.entries()) {
+    const label=i?'B':'A'
+    const text=[group.length,`MolWeave fragment ${label} (Angstrom) charge=0 multiplicity=1`,
+      ...group.map(j=>rows[j-1]),''].join('\n')
+    systems.push({...base,name:'片段 '+label,role:'fragment',text,fragments:[]})
+  }
+  if(receipt!==undefined) {
+    check(receipt.direction===neutralDirection&&Array.isArray(receipt.systems)&&receipt.systems.length===3)
+    for(const [i,{fragments,...fields}] of systems.entries()) {
+      const s=receipt.systems[i]
+      check(same(s,fields)&&sameData(s.fragments,fragments))
+    }
+  }
+  return draftFrom({name:`${v.a.formula} 与 ${v.b.formula} · 双片段`,direction:neutralDirection,solvent:'',systems})
+}
+
 export function assemblyDraft(v,goal,receipt) {
   check(Object.hasOwn(goals,goal)&&(goal!=='water'||v.water_pair))
   if(receipt!==undefined) check(same(receipt,{xyz:v.xyz,xyz_sha256:v.xyz_sha256,role:'complex',format:'xyz',
     charge:0,multiplicity:1,water_pair:v.water_pair})&&sameData(receipt.fragments,v.fragments))
+  if(goal==='neutral') return neutralDraft(v,receipt)
   const name=v.water_pair?'水二聚体':'双片段模型'
   return draftFrom({name,direction:goals[goal],solvent:'',systems:[
     {name,role:'complex',format:'xyz',charge:0,multiplicity:1,fragments:v.fragments,text:v.xyz}
@@ -168,12 +196,15 @@ function shell(systems) {
       <button type="button" id="asm-cancel" class="outline">取消</button></div>
     <div id="asm-input" class="stack">
       <div class="row between wrap"><h3 tabindex="-1" id="asm-start">1 / 2　准备两份单体 XYZ</h3>
-        <button type="button" id="asm-example" class="outline">填入水二聚体示例</button></div>
+        <div class="row wrap">
+          <button type="button" id="asm-example" class="outline">填入水二聚体示例</button>
+          <button type="button" id="asm-ethanol" class="outline">填入水与乙醇示例</button>
+        </div></div>
       <p>仅限非周期、普通非生物小分子。每份应是完整含氢的稳定中性闭壳层单重态，坐标用 Å。只在本机处理，不改项目。</p>
       <div class="asm-columns">${sides.map(s=>source(s,systems)).join('')}</div>
       <div class="row between wrap"><small>每份 2–64 个原子，UTF-8 至多 32 KiB。编辑框改动后以框内文本为准。</small>
         <button type="button" id="asm-inspect" class="primary" disabled>检查两份 XYZ ${icon('right',16)}</button></div>
-      <details><summary>水与乙醇怎么摆放？</summary><p>用示例中的水 A，选 O1 为锚，沿 +X 朝 H2 放置另一份分子。按乙醇实际编号选 B 的 O 作锚，将 O 到相连 C 的方向对齐 +X，先试 2.9 Å。检查最近接触，再转动 B 或加大间距。可另试距离序列，水二聚体专用反平衡路线不适用。</p></details>
+      <details><summary>水与乙醇怎么摆放？</summary><p>示例已将乙醇 O1 → C2 朝向 +X。两边都选 O1，保持原方向，先试 2.9 Å。用自己的 XYZ 时请按实际编号选氧，检查最近接触。预览后可选「两个中性分子」准备反平衡计算，也可另走距离序列。反平衡限水或饱和无环醇、醚、烷烃，分子式不同且至少一片含氧，仅 H/C/O、显式全氢，合计最多 24 个原子。</p></details>
     </div>
     <div id="asm-position" hidden class="stack"></div>
   </section>`
@@ -233,8 +264,10 @@ function previewHTML(v) {
     <section class="asm-card stack">
       <label for="asm-route"><strong>下一步 · 带到新气相草稿</strong></label>
       <select id="asm-route"><option value="">选择研究方向…</option>
+        ${v.neutral_cp?.available===true&&!v.water_pair?option('neutral','两个中性分子 · 反平衡相互作用'):''}
         ${v.water_pair?option('water','水二聚体 · 反平衡路线'):''}
         ${option('scan','GFN2-xTB · 刚性片段间距离序列')}${option('manual','留空，稍后自填方向')}</select>
+      ${!v.water_pair&&v.neutral_cp?.available===false?`<small>双中性反平衡暂不可用。${esc(v.neutral_cp.reason)}</small>`:''}
       <div id="asm-target" class="stack" hidden></div>
     </section>
     <details id="asm-export" class="asm-card"><summary>下载独立模型 ZIP</summary>
@@ -245,12 +278,20 @@ function previewHTML(v) {
 function draftHTML(v,key,count) {
   const draft=assemblyDraft(v,key),s=draft.systems[0]
   const next={
+    neutral:'生成方案后手选 PBE0/def2-SVP。PySCF 将用同一组坐标算 5 次气相单点，运行另行授权。',
     water:'生成方案后另选 PBE0/def2-SVP，核对两个水片段和 PySCF 反平衡输入。',
     scan:'另选 GFN2-xTB，进入距离序列。用全局编号重选两锚并核对各帧接触，只比较固定取向的总能与力。'+
       (v.water_pair&&v.a.atoms[0].element==='O'&&v.b.atoms[0].element==='O'&&v.anchor.global_a===1&&v.anchor.global_b===4?'示例可试 O1 / O4、2.6–3.8 Å、7 点。':''),
     manual:'在“体系与机理”补充方向后再生成方案。'
   }
-  return `<p>${s.name} · 复合物 · 气相 · 电荷 0 · 多重度 1<br>原子分组 ${s.fragments}<br>方向　${draft.direction||'留空'}</p>
+  return `<p>${s.name}${key==='neutral'?'':' · 复合物'} · 气相 · 电荷 0 · 多重度 1<br>原子分组 ${s.fragments}<br>方向　${draft.direction||'留空'}</p>
+    ${key==='neutral'?`<div id="asm-references">
+      <strong>共 3 套 XYZ · 原位参照不单独优化</strong>
+      ${draft.systems.slice(1).map((ref,i)=>`<details>
+        <summary>${ref.name} · ${esc(i?v.b.formula:v.a.formula)} · 电荷 0 · 多重度 1</summary>
+        <small>按全局 ${v.fragments[i].join('、')} 原序截取组合坐标（Å）</small>
+        <pre tabindex="0">${esc(ref.text)}</pre></details>`).join('')}
+      </div>`:''}
     <small>${next[key]} 仍须满足原有体系与引擎限制。</small>
     <label class="check"><input id="asm-draft-ok" type="checkbox" autocomplete="off">我确认用上方模型替换原草稿的 ${count} 套体系、名称、方向和环境。可在下次编辑前撤销。不会改动项目、建项或计算。</label>
     <button type="button" class="primary" id="asm-apply" disabled>带入新草稿</button>`
@@ -529,7 +570,8 @@ export function assemblyController({state,api,dialog,downloadPath,editSystems}) 
         const apply=action==='apply',approval=get(apply?'draft-ok':'zip-ok')
         check(view&&approval?.checked)
         const payload={input,preview_id:view.preview_id,xyz_sha256:view.xyz_sha256,confirmed:true}
-        const data=await post(action,payload,apply?false:{attachment:filename})
+        const path=apply&&goal==='neutral'?'neutral':action
+        const data=await post(path,payload,apply?false:{attachment:filename})
         if(!current()) return
         if(!apply) check(data instanceof Blob&&data.size>22&&await data.slice(0,4).text()==='PK\u0003\u0004')
         if(!current()) return
@@ -586,6 +628,7 @@ export function assemblyController({state,api,dialog,downloadPath,editSystems}) 
       return
     }
     if(!c.info) {
+      if(key==='ethanol') return replace({a:[waterExample.a,'水 A · 教学初猜'],b:[ethanol,'乙醇 B · 教学初猜']})
       if(key==='example') return replace({a:[waterExample.a,'水 A · 教学初猜'],b:[waterExample.b,'水 B · 教学初猜']})
       if(key==='a-read'||key==='b-read') get(key[0]+'-file').click()
       if(key==='inspect') return run(key)

@@ -16,6 +16,7 @@ _KEYS = {
 _WORKERS = {
     "pyscf": "_worker.py",
     "pyscf-conformer": "_conformer_worker.py",
+    "pyscf-neutral-cp": "_neutral_worker.py",
     "pyscf-li-basis": "_li_basis_worker.py",
     "pyscf-frontier": "_frontier_worker.py",
     "pyscf-esp": "_esp_worker.py",
@@ -58,7 +59,7 @@ def capabilities() -> dict:
         elif engine == "xtb":
             detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛与谐振频率核验，可独立导出输入。"
         else:
-            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。单锂换基组复算另需 PySCF 2.15.0，含 def2-TZVP。"
+            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。"
         result[engine] = {"available": present, "detail": detail}
     return result
 
@@ -212,6 +213,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
             failure = messages.get(diag.strip(), failure)
         elif b"SCF_NOT_CONVERGED" in diag:
             failure = "SCF 未收敛，未采纳数值。"
+        elif b"NEUTRAL_CP_PYSCF_VERSION" in diag:
+            failure = "双中性片段反平衡需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"LI_BASIS_PYSCF_VERSION" in diag:
             failure = "换基组复算需要 PySCF 2.15.0，请核对独立引擎环境。"
         elif b"FRONTIER_PYSCF_VERSION" in diag:

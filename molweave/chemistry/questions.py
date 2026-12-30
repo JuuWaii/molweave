@@ -3,7 +3,8 @@
 import re
 import unicodedata
 
-from . import li_cp
+from .. import schema_versions
+from . import li_cp, neutral_cp
 from .lithium import li_pbe0_plan
 from .planning import propose_plans
 from .tight_binding import PHONONS
@@ -11,6 +12,11 @@ from .tight_binding import PHONONS
 
 def project_plans(project: dict) -> list[dict]:
     """The normal new-project ranking, including the two independent Li checks."""
+    if (
+        project.get("version") in schema_versions(89)
+        and project.get("direction") == neutral_cp.DIRECTION
+    ):
+        return [neutral_cp.plan(project)]
     plans = propose_plans(project)
     structures = project.get("structures", [])
     if len(structures) == 1 and any(a.get("element") == "Li" for a in structures[0].get("atoms", [])):

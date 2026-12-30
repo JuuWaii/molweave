@@ -438,3 +438,13 @@ test('Li basis comparison is a distinct action only under the ready two-fragment
   cp.project.plans[0].ready=false
   for(const s of [cp,state(li,'pyscf'),state()]) assert.notEqual(selector('li-basis',s),action('li_basisOpen'))
 })
+
+test('neutral counterpoise only targets its separate budget review',()=>{
+  const s=state('neutral-cp-pbe0-svp','pyscf')
+  assert.equal(selector('quantum',s),action('neutralCpPreview'))
+  assert.match(toolRoute('quantum',{...s,boot:without}).hint,/预览并下载输入/)
+  for (const key of ['logs','cube','xyz'])
+    assert.equal(toolRoute(key,s).status,'prepare')
+  s.project.selected_plan_id=null
+  assert.equal(selector('quantum',s),at('focus',0))
+})

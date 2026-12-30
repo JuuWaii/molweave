@@ -105,7 +105,7 @@ class TooLarge(ValueError):
     """An XYZ exceeded the byte limit independent of its character count."""
 
 
-def _parse(text):
+def _parse(text, *, combined=False):
     if len(text.encode("utf-8")) > LIMIT:
         raise TooLarge("每份 XYZ 不得超过 32 KiB。")
     clean = text.removeprefix("\ufeff").replace("\r\n", "\n").rstrip("\n")
@@ -133,7 +133,8 @@ def _parse(text):
         raise ValueError("中性电子数为奇数或不属于本工具的常规闭壳层范围。" + STATE)
     # Near a contact cutoff, subtracting separately rounded large coordinates
     # can change the verdict under a translation of the original XYZ.
-    _connected(atoms, _centered(clean, 0))
+    if not combined:
+        _connected(atoms, _centered(clean, 0))
     return {
         "sha256": digest(text),
         "formula": _formula(elements),

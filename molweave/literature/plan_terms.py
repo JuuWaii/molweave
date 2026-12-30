@@ -221,9 +221,9 @@ def _topics(project, plan):
 def _goals(plan, question):
     task = plan["task"]
     options = [w for w in plan["keywords"] if w in _GOALS or w in _MORE]
-    if task in {"cp", "pyscf-cp", "pyscf-li-cp"}:
+    if task in {"cp", "pyscf-cp", "pyscf-li-cp", "pyscf-neutral-cp"}:
         options = ["counterpoise correction", "BSSE", "interaction energy", *options]
-        if task != "cp" or plan["id"] == "hf-sto3g":
+        if task not in {"cp", "pyscf-neutral-cp"} or plan["id"] == "hf-sto3g":
             options.append("electron density difference")
     elif task == "xtb-alpb":
         options = ["implicit solvation"]
@@ -361,7 +361,7 @@ def guide(project, plan):
             notes.append("最小基组仅作教学对照，不能据此判断弱相互作用强度。")
         if plan["task"] == "pyscf-cp" and "charge distribution" in goals:
             notes.append("电荷分布是待查的研究目标。此路线给出的密度差不能替代原子布居分析。")
-        if plan["task"] in ("pyscf-cp", "pyscf-sp", "pyscf-li-cp", "cp"):
+        if plan["task"] in ("pyscf-cp", "pyscf-sp", "pyscf-li-cp", "pyscf-neutral-cp", "cp"):
             notes.append(
                 "固定几何电子能不等于结合自由能。查反平衡时还须核对片段参照和全体系基组。"
                 if plan["task"] != "pyscf-sp"

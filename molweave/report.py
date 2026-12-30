@@ -33,6 +33,8 @@ from . import (
     measurements,
     media_export,
     media_records,
+    neutral_cp,
+    neutral_report,
     records,
     relaxation,
     sdf_origin,
@@ -1143,6 +1145,22 @@ def documents(
     doc = introduction(p, plan, refs, time)
     doc.line(plan["rationale"])
     doc.items(plan["tradeoffs"])
+    if plan["id"] == neutral_cp.PLAN:
+        doc.line("双中性片段 · 气相固定几何", "h3")
+        doc.table(
+            ["片段", "全局原子编号", "电荷", "多重度", "电子数"],
+            [
+                [
+                    f["label"],
+                    "、".join(map(str, f["atoms"])),
+                    f["charge"],
+                    f["multiplicity"],
+                    f["electrons"],
+                ]
+                for f in plan["cp_fragments"]
+            ],
+        )
+        doc.links([(neutral_cp.INPUT, "PySCF 五点固定几何任务 JSON")])
     if plan["id"] in lithium.PLANS:
         sources = [("PBE0 杂化泛函", "10.1063/1.478522"), ("def2 基组系列", "10.1039/B508541A")]
         if plan["id"] == lithium.CP:
@@ -1227,7 +1245,9 @@ def documents(
                 [[x["label"], display_value(x["value"]), x["unit"]] for x in result["values"]],
             )
             doc.line("表中小数最多显示 9 位有效数字。原始数值见项目快照。", "small")
-        if plan["id"] == lithium.PLAN:
+        if plan["id"] == neutral_cp.PLAN:
+            neutral_report.describe(doc, result)
+        elif plan["id"] == lithium.PLAN:
             lithium_details(doc, result, p["files"])
         elif result["source"] == "pyscf" and plan["id"] in difference.PLANS:
             if plan["id"] == lithium.CP:
@@ -1403,6 +1423,7 @@ def verified_records(store, p):
     frame_origin.verify(store, p)
     sdf_origin.verify(store, p)
     lithium.verify_project(store, p)
+    neutral_cp.verify_project(store, p)
     torsion_followup.verify_project(store, p, replay=False)
     geometry_views.verify(store, p)
     conformers = [r for r, _ in conformer_records.verified(store, p)]

@@ -22,8 +22,8 @@ const catalog = [
     'gaussian g09 gaussian09 高斯 热化学 热化学核对 核对热化学 核对gaussian热化学 频率热化学 热校正 零点能 零点校正 自由能 吉布斯自由能 吉布斯 吉布斯能 熵 焓 热容 gibbs entropy enthalpy thermochemistry zpe rrho'],
   ['ir-compare', files, '对照红外曲线', '两列 CSV / TSV 和一份计算棒谱，或合成示例', '手选原采样点与振型，核对波数差',
     '红外曲线 红外 红外对照 红外对比 透射比 透射率 透过率 百分透射 吸光度 吸收光谱 仪器 实测谱 csv tsv txt ftir ir 对峰 指认峰 读峰 波数 峰位 叠图 absorbance transmittance %t'],
-  ['assembly', start, '搭建双片段', '两个已核实的普通中性单重态分子 XYZ，或水二聚体示例', '固定 A、摆放 B，核对锚距和最近接触，带入新草稿或保存模型',
-    '搭建双片段 组装双片段 双片段 两片段 拼接xyz 合并xyz 两个xyz 组装复合物 搭水二聚体 摆放单体 摆放分子 锚距 氢键初猜 片段朝向 dimer assembly'],
+  ['assembly', start, '搭建双片段', '两个已核实的普通中性单重态分子 XYZ，或水二聚体、水与乙醇示例', '固定 A、摆放 B，核对锚距和最近接触，带入新草稿或保存模型',
+    '搭建双片段 组装双片段 双片段 两片段 拼接xyz 合并xyz 两个xyz 组装复合物 搭水二聚体 摆放单体 摆放分子 锚距 氢键初猜 片段朝向 水与乙醇 水和乙醇 两个中性分子 双中性片段 反平衡相互作用 neutral cp dimer assembly'],
   ['pubchem', start, 'PubChem 找结构', '公开化合物名称或单个 CID，分两次确认联网', '核对身份和 3D 模型，保存 SDF 或带入空白体系',
     'pubchem cid pugrest 查分子 查结构 找结构 分子名称 名称找结构 按名称找结构 只有名称 没有坐标 下载三维结构 3d模型 查cid 获取sdf'],
   ['sdf', start, '从 MOL / SDF 选构型', '有三维坐标的本地结构文件', '逐条预览或选同拓扑构型组，转 XYZ',
@@ -226,7 +226,8 @@ function score({text,breaks}, terms) {
 const fieldPlans=['hf-sto3g','pbe0-svp','li-pbe0-svp']
 const crystals=['cp2k-pbe','cp2k-pbe-d3']
 const gas='xtb-gfn2', rdkit='rdkit-conformers', cp='li-cp-pbe0-svp', pair='xtb-alpb'
-const separated=[cp, 'li-pbe0-svp', pair]
+const neutralCP='neutral-cp-pbe0-svp'
+const separated=[cp, neutralCP, 'li-pbe0-svp', pair]
 const array = x => Array.isArray(x) ? x : []
 const relaxed = r => r.engine==='xtb-relax' && r.source===r.engine && r.geometry_converged===true &&
   r.electronic_converged===true && r.termination==='converged' && r.atom_count>=2
@@ -515,6 +516,11 @@ function navigator(s, options) {
     switch(key) {
       case 'xtb': return engine('xtb',[gas],'请选已就绪的气相 GFN2-xTB 方案。')
       case 'quantum': {
+        if (id===neutralCP && current.ready)
+          return direct(button(2,'neutralCpPreview','核对分片与计算预算'),active('pyscf')?
+            '分别确认两个中性片段，核对 5 次 SCF 预算。':'尚未配置 PySCF，仍可预览并下载输入。')
+        if (choices.some(v=>v.id===neutralCP&&v.ready))
+          return choose([neutralCP],'有双中性片段反平衡方案。')
         if (id==='li-pbe0-svp') return route({id:'lithium'})
         const ordinary=choices.filter(v=>v.engines?.includes('pyscf')&&!separated.includes(v.id))
         return engine('pyscf',ordinary.map(v=>v.id),'请选普通 PySCF 单点方案。')

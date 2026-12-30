@@ -15,7 +15,16 @@ from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from . import __version__, literature, records, report, search_returns, storage, workflow
+from . import (
+    __version__,
+    literature,
+    records,
+    report,
+    schema_versions,
+    search_returns,
+    storage,
+    workflow,
+)
 from ._report_zip import MAX_UPLOAD, MIB, Archive, Invalid, Limit, digest, require
 from .attribution import ATTRIBUTION, CREDIT, TERMS, notices, software_files
 from .literature.export import _record, _selection
@@ -37,6 +46,7 @@ VERSIONS = (
     "0.86.0",
     "0.87.0",
     "0.88.0",
+    "0.89.0",
 )
 _SHA = re.compile("[a-f0-9]{64}")
 _RID = re.compile("[0-9a-f]{12}")
@@ -46,7 +56,7 @@ _FILES = "报告的实际条目、登记文件或来源摘要不一致。请重�
 _RESULT = "计算、导入或轨迹记录与方案、运行索引或附件不符。请核对原项目。"
 _BOOKS = "严格引用、普通书目或候选的选集、计数和导出文件不符。请重新导出。"
 _HISTORY = "检索历史、逐次返回清单或计数不符。请重新导出。"
-_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0 或 0.88.0 导出的原始完整 ZIP。"
+_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 或 0.89.0 导出的原始完整 ZIP。"
 _POLICY = "仅核对包内清单、摘要和可交叉检查的记录。无法证明作者、真伪、授权、计算正确性或论文结论。"
 _ARTIFACT_TYPES = frozenset(
     [
@@ -284,7 +294,7 @@ def _artifacts(z, p, paths, systems):
 
 def _basis_runs(z, p, paths):
     """Check bounded public bytes without creating a project or invoking an engine."""
-    from . import compute, li_basis_export, schema_versions
+    from . import compute, li_basis_export
     from . import frontier_records as records
     from .compute import _li_basis as calc
     from .geometry_source import fingerprint
@@ -772,7 +782,7 @@ def _inspect(z):
     version = m["version"]
     require(
         version in VERSIONS,
-        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0 与 0.88.0 导出的常规完整报告。可用新版从原项目重新导出。",
+        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 与 0.89.0 导出的常规完整报告。可用新版从原项目重新导出。",
     )
     require(m["files"] == sorted(z.entries) and m["software"] == "MolWeave", _FILES)
     software = check_software(z, version)
@@ -795,6 +805,12 @@ def _inspect(z):
     systems = _systems(z, p, paths)
     owners = _artifacts(z, p, paths, systems)
     results, lines = _results(z, p, systems, owners, paths)
+    try:
+        if report.neutral_cp.check_scope(p):
+            require(version in schema_versions(89), _RESULT)
+            report.neutral_cp.check_records(p, lambda item, limit: z.read(item["path"], limit))
+    except report.neutral_cp.ERRORS:
+        require(False, _RESULT)
     _sidecars(z, p, paths)
     _basis_runs(z, p, paths)
     indexed = _searches(z, p, paths)
@@ -819,7 +835,7 @@ def _inspect(z):
     highlights, notes = _guidance(m, counts, indexed, paths)
     if lines:
         highlights.append("每条剖面 201 个采样点")
-    if plan["id"] == report.lithium.CP:
+    if plan["id"] in (report.lithium.CP, report.neutral_cp.PLAN):
         batches = [r for r in p["results"] if r["source"] == "pyscf" and r["status"] == "success"]
         if batches:
             require(

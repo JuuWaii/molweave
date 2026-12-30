@@ -180,6 +180,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_LI_PAIR",
             "MW_WEB_PUBCHEM",
             "MW_WEB_ASSEMBLY",
+            "MW_WEB_NEUTRAL_CP",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -221,6 +222,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "li-pair.cjs",
         "pubchem.cjs",
         "assembly.cjs",
+        "neutral-cp.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -320,6 +322,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_LI_PAIR": "1"}),
         ("workflows.cjs", {"MW_WEB_PUBCHEM": "1"}),
         ("workflows.cjs", {"MW_WEB_ASSEMBLY": "1"}),
+        ("workflows.cjs", {"MW_WEB_NEUTRAL_CP": "1"}),
     ]
 
 

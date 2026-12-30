@@ -60,6 +60,7 @@ from . import (
     molfile_import,
     mrc_handoff,
     neighbors,
+    neutral_cp,
     periodic_neighbors,
     periodic_rdf,
     pubchem,
@@ -301,7 +302,7 @@ def guard(req, token):
                 return error(413, msg)
         if trace and int(length) > reference_trace.MAX_BYTES:
             return error(413, reference_trace.INVALID)
-        if req.url.path.endswith(lithium.CP_ROUTES):
+        if req.url.path.endswith(lithium.CP_ROUTES + neutral_cp.ROUTES):
             if (
                 req.scope["query_string"]
                 or "authorization" in headers
@@ -668,12 +669,14 @@ def create_app(home=None):
     journal_lookup.register(app, route, store, jobs, previews)
     difference.register(app, route, store, jobs)
     grid.register(app, route, store, jobs, previews)
+    neutral_cp.register(app, route, store, jobs, previews)
 
     @app.get(route)
     def project(pid: str):
         p = store.load(pid)
         sdf_origin.verify(store, p)
         lithium.verify_project(store, p)
+        neutral_cp.verify_project(store, p)
         difference.verify(store, p)
         geometry_views.verify(store, p)
         conformer_records.verified(store, p)
@@ -687,6 +690,7 @@ def create_app(home=None):
     def change(pid, op, data):
         with jobs.writing(pid) as p:
             lithium.verify_project(store, p)
+            neutral_cp.verify_project(store, p)
             return public_project(op(store, p, data))
 
     @app.post(route + "/select/preview")
@@ -701,6 +705,7 @@ def create_app(home=None):
     @app.post(route + "/select")
     def select(pid: str, request: Selection):
         with jobs.writing(pid) as p:
+            neutral_cp.verify_project(store, p)
             if p["selected_plan_id"] == request.plan_id and request.plan_id in lithium.PLANS:
                 lithium.verify_project(store, p)
             return public_project(workflow.select(store, p, request, previews=previews))
@@ -926,6 +931,7 @@ def create_app(home=None):
             or "conformer_batch_id" in item
         ):
             conformer_records.verified(store, p, item.get("conformer_batch_id"))
+        neutral_cp.verify_project(store, p)
         if p["selected_plan_id"] == lithium.CP:
             lithium.verify_project(store, p)
         if match := re.match(r"results/([a-f0-9]{12})/", item["path"]):

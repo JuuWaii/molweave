@@ -34,6 +34,9 @@ def _quantity(store, p, row, attached):
         verified, _ = force_records.read(store, p, query)
         unit = "Eh/胞" if verified["periodic"] else "Eh"
         return f"固定几何总能 {verified['energy_eh']:.10f} {unit}"
+    if row["plan_id"] == report.neutral_cp.PLAN:
+        # verified_records already replayed both the printed steps and this exact summary.
+        return row["summary"]
     if row["source"] == "pyscf" and row.get("steps") and "energy_eh" in row:
         result = {
             key: value

@@ -13,6 +13,7 @@ from . import (
     grid,
     lithium,
     media,
+    neutral_cp,
     relaxation,
     solvation,
     torsion,
@@ -73,6 +74,21 @@ class Jobs:
             item["message"] = f"正在取消{field.label}，等待清理"
             return item.copy()
 
+    def cancel_neutral(self, pid, query):
+        with self.lock:
+            task = self.batches.get(query.job_id)
+            item = self.items.get(query.job_id)
+            if (
+                not isinstance(task, neutral_cp.Task)
+                or not item
+                or item["project_id"] != pid
+                or task.query.plan_id != query.plan_id
+                or not task.cancel()
+            ):
+                raise Conflict("未找到当前项目可取消的双中性片段任务，或已进入最终核验。")
+            item["message"] = "正在取消双中性片段反平衡，等待清理"
+            return {"cancelled": True}
+
     def cancel_media(self, pid, query):
         with self.lock:
             batch = self.batches.get(query.job_id)
@@ -97,7 +113,7 @@ class Jobs:
                 or not item
                 or item["project_id"] != pid
                 or isinstance(batch, torsion.Scan) != scan
-                or isinstance(batch, (media.Batch, frontier.Task))
+                or isinstance(batch, (media.Batch, frontier.Task, neutral_cp.Task))
                 or batch.query.plan_id != query.plan_id
                 or not batch.cancel()
             ):
@@ -155,6 +171,8 @@ class Jobs:
                 item["message"] = (
                     f"换基组复算 · {basis} · 第 {batch.position}/10 个单点 · 正在计算或核验"
                 )
+            if isinstance(batch, neutral_cp.Task) and batch.position and not batch.stopped():
+                item["message"] = f"双中性片段反平衡 · 第 {batch.position}/5 个单点 · 正在计算或核验"
             if isinstance(batch, media.Batch) and batch.position and not batch.stopped():
                 total = 1 + len(batch.query.solvents)
                 item["message"] = f"多介质对照 · 第 {batch.position}/{total} 点 · 正在计算或核验"
@@ -178,6 +196,8 @@ class Jobs:
                 request = conformer_pbe0.authorize(self.store, p, request, previews)
             elif isinstance(request, grid.Run):
                 request = grid.authorize(self.store, p, request, previews)
+            elif isinstance(request, neutral_cp.Run):
+                request = neutral_cp.authorize(self.store, p, request, previews)
             elif isinstance(request, LithiumRun):
                 request = lithium.authorize(self.store, p, request, previews)
             elif isinstance(request, AlpbRun):
@@ -211,6 +231,7 @@ class Jobs:
                 if isinstance(request, conformer_pbe0.Batch):
                     self.batches[jid] = request
                     tag = {
+                        neutral_cp.Task: "neutral_cp_run_id",
                         media.Batch: "media_run_id",
                         torsion.Scan: "torsion_batch_id",
                     }.get(type(request), "conformer_batch_id")
@@ -239,6 +260,7 @@ class Jobs:
                 media.Batch: media.run,
                 frontier.Task: frontier.run,
                 grid.Experiment: grid.run,
+                neutral_cp.Task: neutral_cp.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
                 batches.Batch: batches.run,
@@ -247,6 +269,8 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, neutral_cp.Task):
+                message = p["results"][-1]["summary"]
             elif isinstance(request, media.Batch):
                 reason = "已取消" if request.stopped() else "未完整成功"
                 message = f"多介质对照{reason}。已保存诊断，不提供本批差值。"

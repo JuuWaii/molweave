@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from . import __version__, storage
 from . import assembly_geometry as geometry
 from .assistant._protocol import decode
+from .chemistry import neutral_cp
 from .chemistry.context import position
 from .consent import Previews
 from .models import Payload
@@ -64,6 +65,7 @@ _ACTIONS = {
     "inspect": Input,
     "preview": Placement,
     "apply": Transfer,
+    "neutral": Transfer,
     "download": Transfer,
     "discard": Discard,
 }
@@ -178,7 +180,17 @@ def _preview(p):
             raise Forbidden(f"请单独核实片段 {name} 的 Å 单位、中性电荷和闭壳层单重态。")
         if (fragment.charge, fragment.multiplicity) != (0, 1):
             raise ValueError(f"片段 {name} 的电子态不适用。" + geometry.STATE)
-    return geometry.build(p)
+    view = geometry.build(p)
+    try:
+        neutral_cp.draft(view)
+    except ValueError as exc:
+        view["neutral_cp"] = {"available": False, "reason": str(exc)}
+    else:
+        view["neutral_cp"] = {
+            "available": True,
+            "reason": "核对两份原位片段参照，另选方案并分别确认后方可计算。",
+        }
+    return view
 
 
 def _run(previews, action, req):
@@ -196,12 +208,13 @@ def _run(previews, action, req):
         if view["xyz_sha256"] != req.xyz_sha256:
             raise Conflict("本次组合 XYZ 已变化，请重新预览。")
         binding = ("assembly", _LOCAL, view, req.preview_id)
-        if action == "apply":
+        if action in ("apply", "neutral"):
             previews.consume(*binding)
             return {
                 **{k: view[k] for k in ("xyz", "xyz_sha256", "fragments", "water_pair")},
                 "charge": 0,
                 "multiplicity": 1,
+                **(neutral_cp.draft(view) if action == "neutral" else {}),
                 "role": "complex",
                 "format": "xyz",
             }

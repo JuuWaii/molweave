@@ -1856,14 +1856,14 @@ dialog.diff-modal {width:min(1020px,96vw);height:min(880px,93dvh);max-height:95d
   #diff-sample {padding:7px 9px}
 }
 
-/* Frozen Li+ interaction. Keep the two different authorizations visible. */
-dialog.li-cp-modal {width:min(704px,95vw)}
-.li-cp-modal :is(p,.check),.cp-theory p {font-size:14px}
-.li-cp-modal .check {align-items:flex-start}
-.li-cp-modal .check input {flex:none;margin-top:3px}
-.li-cp-modal .stack {gap:13px}
-.li-cp-modal .warning {font-size:13px}
-.li-cp-modal .warning p {font-size:inherit}
+/* Frozen interactions. Keep all required authorizations visible. */
+dialog:is(.li-cp-modal,.neutral-cp-modal) {width:min(704px,95vw)}
+:is(.li-cp-modal,.neutral-cp-modal) :is(p,.check),.cp-theory p {font-size:14px}
+:is(.li-cp-modal,.neutral-cp-modal) .check {align-items:flex-start}
+:is(.li-cp-modal,.neutral-cp-modal) .check input {flex:none;margin-top:3px}
+:is(.li-cp-modal,.neutral-cp-modal) .stack {gap:13px}
+:is(.li-cp-modal,.neutral-cp-modal) .warning {font-size:13px}
+:is(.li-cp-modal,.neutral-cp-modal) .warning p {font-size:inherit}
 .cp-overview>small {margin-top:4px}
 .cp-groups {margin:12px 0;display:grid;grid-template-columns:minmax(150px,.82fr) minmax(0,1.3fr);gap:10px}
 .cp-groups>div {border-radius:10px;background:var(--bg);padding:12px 14px;border-left:3px solid var(--teal)}
@@ -1871,6 +1871,18 @@ dialog.li-cp-modal {width:min(704px,95vw)}
 .cp-groups strong {font-size:15px}
 .cp-groups small {margin:4px 0}
 .cp-groups span {font-size:13px;word-spacing:3px;font-variant-numeric:tabular-nums}
+.neutral-groups {grid-template-columns:repeat(2,minmax(0,1fr))}
+.neutral-report p {font-size:14px;margin:10px 0}
+.neutral-report>.row {margin-top:8px;gap:12px}
+.neutral-chart {padding:12px;background:var(--bg);border-radius:10px}
+.neutral-reading {margin-top:8px;font-size:14px}
+.neutral-reading b {font-variant-numeric:tabular-nums}
+.neutral-reading:nth-child(2) {color:var(--active);font-weight:600}
+.neutral-reading:nth-child(2) b {font-size:19px}
+.neutral-scale {position:relative;height:9px;margin:4px 0;background:var(--line);border-radius:2px}
+.neutral-scale::after,.neutral-scale span {position:absolute;display:block;height:100%;background:var(--teal)}
+.neutral-scale::after {content:'';left:50%;top:-2px;height:13px;width:1px;background:var(--ink)}
+.neutral-scale.positive span {background:var(--warning)}
 .cp-theory details,.cp-result details {margin-top:12px}
 .cp-theory summary,.cp-result summary {color:var(--teal);font-size:14px}
 .cp-result {margin-top:12px}
@@ -1887,10 +1899,10 @@ dialog.li-cp-modal {width:min(704px,95vw)}
 @media (max-width:540px) {
   .cp-groups {grid-template-columns:1fr;gap:6px}
   .cp-groups>div {padding:8px 10px}
-  .li-cp-modal .modal-body {padding:14px}
-  .li-cp-modal h2 {font-size:17px}
-  .li-cp-modal .check {font-size:13px}
-  .li-cp-modal>header {padding:11px 12px}
+  :is(.li-cp-modal,.neutral-cp-modal) .modal-body {padding:14px}
+  :is(.li-cp-modal,.neutral-cp-modal) h2 {font-size:17px}
+  :is(.li-cp-modal,.neutral-cp-modal) .check {font-size:13px}
+  :is(.li-cp-modal,.neutral-cp-modal)>header {padding:11px 12px}
   .cp-result .diff-table :is(th,td) {font-size:12px}
 }
 .diff-sites {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;margin:12px 0 5px}
@@ -5641,8 +5653,8 @@ dialog.pc-modal:not(.gm-wide) {width:min(650px,96vw)}
 #asm-model .scene:not(.expanded) .scene-help {display:block;top:auto;bottom:4px;letter-spacing:normal}
 #asm-model .scene.expanded {visibility:visible}
 #asm-model .scene-title:empty {display:none}
-#asm-proof :is(pre,code) {display:block;background:var(--bg);border-radius:6px;padding:8px;white-space:pre-wrap;font-size:12px}
-#asm-proof pre {max-height:190px;overflow:auto}
+:is(#asm-proof,#asm-references) :is(pre,code) {display:block;background:var(--bg);border-radius:6px;padding:8px;white-space:pre-wrap;font-size:12px}
+:is(#asm-proof,#asm-references) pre {max-height:190px;overflow:auto}
 @media(max-width:810px) {
   .asm-layout {grid-template-columns:minmax(0,1fr);gap:12px}
   .asm-wait {padding:12px}

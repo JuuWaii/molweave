@@ -214,13 +214,18 @@ def main():
     rid = Path("run.txt").read_bytes().decode("ascii")
     require(re.fullmatch("[a-f0-9]{12}", rid))
 
+    solve_points(data, points(data, rid), "LI_BASIS_PYSCF_VERSION")
+
+
+def solve_points(data, ordered_points, version_error):
+    """Shared restricted five-point CP kernel. The caller supplies all validated center sets."""
     import numpy as np
     import pyscf
     import scipy
     from pyscf import dft, lib
 
     if pyscf.__version__ != data["pyscf_version"]:
-        raise RuntimeError("LI_BASIS_PYSCF_VERSION")
+        raise RuntimeError(version_error)
     if lib.num_threads() != 1:
         lib.num_threads(1)
     versions = {
@@ -230,7 +235,7 @@ def main():
         "libxc": dft.libxc.libxc_version(),
     }
     records = []
-    for point in points(data, rid):
+    for point in ordered_points:
         with Path("progress").open("ab") as marker:
             marker.write(b".")
         sys.stdout.buffer.write(heading(point))
