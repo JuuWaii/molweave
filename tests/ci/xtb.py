@@ -79,6 +79,20 @@ def install(root, bundles, commit):
     return exe
 
 
+# Staged only inside the disposable browser check, never in a portable ZIP.
+# site_grid_fixture -> kpoint_fixture -> grid_fixture (via runpy).
+BROWSER_FIXTURES = (
+    "tests/solid/crystal-a-pbe.txt",
+    "tests/solid/grid_fixture.py",
+    "tests/solid/kpoint_fixture.py",
+    "tests/solid/site_grid_fixture.py",
+    "tests/solid/volume_fixture.py",
+    "tests/compute/g09_synthetic.py",
+    "tests/compute/li_basis_packet.py",
+    "tests/compute/evidence/li-basis-water.json",
+)
+
+
 def check_browser_inputs(app, path, commit, target, fixtures):
     """Reject a stale checkout or mismatched source ZIP before executing browser scripts."""
     source = path.with_name(path.name.removesuffix(f"-{target}.zip") + "-source.zip")
@@ -102,6 +116,7 @@ def check_browser_inputs(app, path, commit, target, fixtures):
         for name in manifest
         if name.startswith("web/tests/") and name.endswith((".cjs", "/offline_service.py"))
     }
+    expected.update(set(BROWSER_FIXTURES) & manifest.keys())
     missing = expected - {f.relative_to(app).as_posix() for f in fixtures}
     if missing:
         raise ValueError(f"浏览器测试文件未备齐 {sorted(missing)}")
@@ -111,14 +126,36 @@ def check_browser_inputs(app, path, commit, target, fixtures):
             raise ValueError(f"浏览器测试脚本或数据与源码包不同 {name}")
 
 
+def stage_browser_inputs(app, bundles, commit, target):
+    """Stage and verify the companion sources before running even the first browser."""
+    tests = app / "web/tests"
+    tests.mkdir(parents=True)
+    for name in BROWSER_FIXTURES:
+        src = HERE.parents[1] / name
+        if src.is_symlink() or not src.is_file():
+            raise ValueError(f"无效的浏览器测试数据 {name}")
+        (app / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, app / name)
+    scripts = HERE.parents[1] / "web/tests"
+    # workflows.cjs loads some modules only after multiple browser sessions.
+    # Stage the entire suite and verify it against the matching source build.
+    for script in [scripts / "offline_service.py", *sorted(scripts.glob("*.cjs"))]:
+        if script.is_symlink() or not script.is_file():
+            raise ValueError(f"无效的浏览器测试文件 {script.name}")
+        shutil.copyfile(script, tests / script.name)
+    check_browser_inputs(
+        app, bundles, commit, target, [*(app / f for f in BROWSER_FIXTURES), *tests.iterdir()]
+    )
+    return tests
+
+
 def browser_checks(root, bundles, commit, interpreter):
     """Use the ZIP's application, assets, dependencies and interpreter in a fresh profile."""
     root.mkdir()
     target = native.native_target()
     native.install(bundles, root, target, commit)
     app = root / "MolWeave"
-    tests = app / "web/tests"
-    tests.mkdir(parents=True)
+    tests = stage_browser_inputs(app, bundles, commit, target)
     env = {
         "HOME": str(root),
         "TMPDIR": str(root),
@@ -128,26 +165,6 @@ def browser_checks(root, bundles, commit, interpreter):
         "MW_WEB_XTB_PYTHON": str(interpreter),
         "LANG": "C.UTF-8",
     }
-    fixtures = [
-        Path("tests/solid/crystal-a-pbe.txt"),
-        Path("tests/solid/grid_fixture.py"),
-        Path("tests/solid/kpoint_fixture.py"),
-        Path("tests/solid/volume_fixture.py"),
-        Path("tests/compute/g09_synthetic.py"),
-        Path("tests/compute/li_basis_packet.py"),
-        Path("tests/compute/evidence/li-basis-water.json"),
-    ]
-    for fixture in fixtures:
-        (app / fixture.parent).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HERE.parents[1] / fixture, app / fixture)
-    scripts = HERE.parents[1] / "web/tests"
-    # workflows.cjs loads some modules only after multiple browser sessions.
-    # Stage the entire suite and verify it against the matching source build.
-    for script in [scripts / "offline_service.py", *sorted(scripts.glob("*.cjs"))]:
-        if script.is_symlink() or not script.is_file():
-            raise ValueError(f"无效的浏览器测试文件 {script.name}")
-        shutil.copyfile(script, tests / script.name)
-    check_browser_inputs(app, bundles, commit, target, [*(app / f for f in fixtures), *tests.iterdir()])
     # Each optional branch returns early. Keep the default and every branch independent.
     for script, options, flags in (
         ("referrer.cjs", ["chromium"], {"MW_WEB_FIXTURE": "1"}),
@@ -245,6 +262,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_METHODS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DOI_FINDER": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_GRID": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_GRID_RUN": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

@@ -104,12 +104,12 @@ def _timeout(seconds, batch):
         raise ValueError(f"网格计算总时限须为 1 至 {batch.timeout} 秒的整数。")
 
 
-def _execute(config, payload, d3, deadline, cancelled):
+def _execute(config, payload, d3, deadline, cancelled, *, point_seconds=300):
     exe, data, _ = config
     log, diag = b"", b""
     if cancelled():
         return log, diag, "cancelled"
-    end = min(deadline, time.monotonic() + 300)
+    end = min(deadline, time.monotonic() + point_seconds)
     if time.monotonic() >= end:
         return log, diag, "timeout"
     try:

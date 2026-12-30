@@ -309,7 +309,8 @@ def register(app, route, store, jobs, previews):
             previews.revoke(q.preview_id, scope=scope)
             return {"revoked": True}
         download = isinstance(q, Download)
-        with jobs.writing(pid) as p:
+        claim = jobs.writing if download else jobs.reading_sites
+        with claim(pid) as p:
             if not download:
                 previews.discard_scope(scope)
             try:

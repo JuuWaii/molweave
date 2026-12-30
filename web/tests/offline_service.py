@@ -764,6 +764,7 @@ def synthetic_site():
         not methods
         and os.getenv("MW_WEB_SITE_ENERGY") != "1"
         and os.getenv("MW_WEB_SITE_GRID") != "1"
+        and os.getenv("MW_WEB_SITE_GRID_RUN") != "1"
         and os.getenv("MW_WEB_SITE_RECEIVE") != "1"
     ):
         yield
@@ -806,6 +807,50 @@ def synthetic_site():
         patch.object(_run, "execute", execute),
     ):
         yield
+
+
+@contextmanager
+def synthetic_site_grid_run():
+    """Exercise the real queue, evidence store and replay. No executable is used."""
+    if os.getenv("MW_WEB_SITE_GRID_RUN") != "1":
+        yield
+        return
+    from molweave.solid import _process
+
+    produce = runpy.run_path("tests/solid/site_grid_fixture.py")["output"]
+    levels = {(500, 60): "a", (750, 60): "b", (500, 85): "c", (750, 85): "d"}
+    calls = 0
+    with TemporaryDirectory(prefix="site-grid-test-") as tmp:
+        data = Path(tmp).resolve()
+        exe = data / "synthetic.txt"
+        for n in (exe.name, "BASIS_MOLOPT", "GTH_POTENTIALS", "dftd3.dat"):
+            (data / n).write_bytes(b"SYNTHETIC TEST ONLY")
+
+        def execute(program, directory, work, deadline, *, cancelled):
+            nonlocal calls
+            assert (program, directory) == (exe, data)
+            deck = (work / "input.inp").read_bytes()
+            grid = tuple(map(int, re.findall(rb"(?:REL_)?CUTOFF (\d+)\n", deck)))
+            sid = re.search(rb"PROJECT mw_(s[12])_d3\b", deck)[1].decode()
+            folder = "7" + levels[grid] + sid
+            # Complete AB and BA, fail the third point, then wait for cancellation.
+            calls += 1
+            for _ in range(1200 if calls >= 20 else 8):
+                if cancelled():
+                    return b"", b"", "合成场景取消"
+                time.sleep(0.02)
+            raw = produce(folder, deck).replace(
+                b"Input file name deck.inp", b"Input file name input.inp"
+            )
+            if calls == 19:
+                raw = raw.replace(b"SCF run converged", b"SCF run NOT converged")
+            return raw, b"", ""
+
+        with (
+            patch.object(_process, "configuration", return_value=(exe, data)),
+            patch.object(_process, "execute", execute),
+        ):
+            yield
 
 
 @contextmanager
@@ -1058,6 +1103,7 @@ def serve():
             else nullcontext(),
             synthetic_grid(),
             synthetic_site(),
+            synthetic_site_grid_run(),
             synthetic_pubchem(),
             patch.object(online, "_json_request", side_effect=finder_results)
             if os.getenv("MW_WEB_DOI_FINDER") == "1"

@@ -1,7 +1,8 @@
 // Read-only comparison of one CP2K batch. Only the service rereads the
 // outputs, checks the partition and computes differences at full precision.
 import {$,btn,esc,option,warnings} from './ui.js'
-import {gridController,gridEligible} from './site-grid.js'
+import {gridController,gridEligible,siteTime} from './site-grid.js'
+import {localGridController} from './site-grid-run.js'
 import {forceQuery} from './force-view.js'
 import {digest,sha} from './precision.js'
 
@@ -57,7 +58,7 @@ export function siteRuns(p) {
 export function siteEntry(p) {
   if(!target(p)||p.systems.length<2) return ''
   return siteRuns(p).size?`<div class="cg-shortcut row between wrap">
-    <span>同批 CP2K 固定晶胞单点 · 核对每胞 E(B) − E(A)，可继续对照网格或冻结片段。</span>
+    <span>同批 CP2K 固定晶胞单点 · 核对每胞 E(B) − E(A)，可对照冻结片段、计算网格或复查本机批次。</span>
     ${btn('siteOpen','位点能量对照','layers','outline','aria-haspopup="dialog"')}</div>`:
     '<small class="site-next">位点对照需要同一批至少两份成功的本机 CP2K 单点。请到「计算与导入」核对方案与运行记录，导入日志不能参加。</small>'
 }
@@ -170,7 +171,7 @@ export function siteResult(p,v,locations=null) {
     <p>${proof}</p>
     ${v.warnings.length>3?warnings(v.warnings.slice(0,-3)):''}
     ${!p?'':gridEligible(v)?`<div class="sg-entry row between wrap">
-      <span>网格加密后，整胞差值会变多少？</span>
+      <span>网格加密后，整胞差值会变多少？可复查本机历史。</span>
       ${btn('siteGrid','预览网格对照','layers','outline')}</div>`:
       '<small>网格对照需原项目的 CP2K 2025.1 标准单点，500 / 60 Ry，EPS_SCF 1e−7，MAX_SCF 120。</small>'}
     ${siteEvidence(p,v,locations)}
@@ -300,7 +301,7 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
     const list=c.runs.get(c.run.value)
     if(resetRun) {
       const run=list[0]
-      $('#site-run-time',c.root).textContent=run.method+' · '+(run.recorded_at?.slice(0,16).replace('T',' ')||'')
+      $('#site-run-time',c.root).textContent=run.method+' · '+siteTime(run.recorded_at)
     }
     siteChoices(c.root,resetRun?list:null,c.p)
     c.check.disabled=!query(c)
@@ -378,11 +379,18 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
     clear(c)
     note(c,'')
     c.check.hidden=true
-    c.grid=gridController({output:c.output,api,path:endpoint('/site-grid/'),downloadPath,
+    const options={output:c.output,api,path:endpoint('/site-grid/'),downloadPath,projectId:c.p.id,
       query:{...q,records:q.records.slice(0,2)},original,
       current:()=>live(c)&&same(q,query(c)),
-      back:()=>{changed(c);c.check.focus()}})
-    c.grid.start()
+      back:()=>{changed(c);c.check.focus()}}
+    function enter(local,portable=null) {
+      if(!options.current()) return fail(c,stale)
+      c.grid?.destroy()
+      const create=local?localGridController:gridController
+      c.grid=create({...options,portable,switchMode:v=>enter(!local,v)})
+      c.grid.start()
+    }
+    enter(false)
   }
   function open(trigger) {
     const p=state.project
@@ -411,5 +419,5 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
     if(action==='siteSwap') {swapSites(c.root);changed(c)}
     if(action==='siteCheck'||action==='siteDownload') return request(c,action==='siteDownload')
   }
-  return {act,destroy,get trigger(){return active?.trigger}}
+  return {act,destroy,get trigger(){return active?.trigger},get running(){return Boolean(active?.grid?.running)}}
 }

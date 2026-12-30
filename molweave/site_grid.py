@@ -11,9 +11,11 @@ from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from . import force_records, site_energy
+from . import site_energy
 from . import site_grid_files as files
 from .assistant._protocol import decode
+from .chemistry import writers
+from .chemistry.periodic import cp2k_text
 from .sdf_group import fingerprint
 from .solid import _site_grid as grid
 from .storage import Conflict, Forbidden
@@ -52,11 +54,15 @@ def prepare(store, project, query):
         if len(query.records) != 2 or len({s.system_id for s in query.records}) != 2:
             raise ValueError
         source, proof, _ = site_energy.inspect_points(store, project, query)
+        # inspect_points has already required byte equality with the archived inputs.
+        # Regenerate both decks here so even a second disk read cannot supply commands.
+        (plan,) = (r for r in project["plans"] if r["id"] == query.plan_id)
+        context, recipe = writers.selected(project, plan, "cp2k")
+        selected = {r.system_id for r in query.records}
         originals = {
-            r.system_id: force_records._file(
-                store, project, r.system_id, f"inputs/cp2k/{r.system_id}-{query.plan_id}.inp"
-            )
-            for r in query.records
+            s["id"]: cp2k_text(s, recipe["id"] == "cp2k-pbe-d3").encode("ascii")
+            for s in context.systems
+            if s["id"] in selected
         }
         decks, points = grid.decks(source, originals)
     except site_energy._BAD:
@@ -78,30 +84,47 @@ def prepare(store, project, query):
     }, decks
 
 
-def _read_points(view, decks, entries):
+def check_next(checked, point):
+    """Keep the same cross-point invariants during execution and both replay paths."""
+    for previous in checked:
+        folder = point["folder"]
+        if previous["cutoff_ry"] == point["cutoff_ry"] and previous["pw_meshes"] != point["pw_meshes"]:
+            raise ValueError(f"{folder} 四层实际网格尺寸与相同 CUTOFF 的其他点不一致。")
+        if previous["orbitals"] != point["orbitals"]:
+            raise ValueError(f"{folder} 电子或轨道数与同批其他点不一致。")
+        if previous["output_sha256"] == point["output_sha256"]:
+            raise ValueError(f"{folder} 与另一点共用日志。请在独立目录核对每个点。")
+    checked.append(point)
+
+
+def _read_points(view, decks, entries, diagnostics=None):
     checked = []
-    meshes = {}
     for p in view["points"]:
         folder = p["folder"]
         path = folder + "/deck.inp"
         if decks[path] != entries[path]:
             raise ValueError(f"{path} 与本批预期字节不符。请核对体系号、网格和换行，使用未编辑的输入。")
-        result = grid.inspect(p, decks[path], entries[folder + "/run.out"], view["source"])
-        if meshes.setdefault(p["cutoff_ry"], result["pw_meshes"]) != result["pw_meshes"]:
-            raise ValueError(f"{folder} 四层实际网格尺寸与相同 CUTOFF 的其他点不一致。")
-        if checked and result["orbitals"] != checked[0]["orbitals"]:
-            raise ValueError(f"{folder} 电子或轨道数与同批其他点不一致。")
-        if any(r["output_sha256"] == result["output_sha256"] for r in checked):
-            raise ValueError(f"{folder} 与另一点共用日志。请在独立目录核对每个点。")
-        checked.append(result)
+        result = grid.inspect(
+            p,
+            decks[path],
+            entries[folder + "/run.out"],
+            view["source"],
+            local_stderr=None if diagnostics is None else diagnostics[folder],
+        )
+        check_next(checked, result)
     return checked
 
 
 def calculate(view, decks, upload):
     entries, archive_sha = files.read(upload, decks)
+    return summarize(view, decks, entries, archive_sha=archive_sha)
+
+
+def summarize(view, decks, entries, *, archive_sha=None, diagnostics=None):
+    """Apply one evidence and arithmetic contract to a complete batch from either origin."""
     with localcontext() as ctx:
         ctx.prec = site_energy.ENERGY_PRECISION
-        points = _read_points(view, decks, entries)
+        points = _read_points(view, decks, entries, diagnostics)
         energies = {(p["key"], p["role"]): Decimal(p["energy_printed"]) for p in points}
         delta = {k: energies[k, "B"] - energies[k, "A"] for k in grid.LEVELS}
         delta["original"] = Decimal(view["source"]["delta"]["exact_eh"])
@@ -229,7 +252,8 @@ def register(app, route, store, jobs, previews):
         key = q.preview_id if action else None
         # A second concurrent attempt that cannot claim the project must not
         # burn the permission being exercised by the first request.
-        with jobs.writing(pid) as project:
+        claim = jobs.reading_sites if action == 0 else jobs.writing
+        with claim(pid) as project:
             keep = False
             try:
                 if action and not q.consent:

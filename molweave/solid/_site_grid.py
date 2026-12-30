@@ -34,6 +34,8 @@ def decks(source, originals):
             raw = originals[sid]
             if (
                 not re.fullmatch(r"s[1-8]", sid)
+                or not re.fullmatch(rb"[a-zA-Z0-9_+. &\r\n\t-]+", raw)
+                or raw.count(b"RUN_TYPE ENERGY_FORCE") != 1
                 or raw.count(_BASE) != 1
                 or sha256(raw).hexdigest() != r["input_sha256"]
                 or not 0 < len(raw) <= 65536
@@ -190,7 +192,7 @@ def _controls(lines, point, dispersion):
         raise ValueError
 
 
-def inspect(point, deck, raw, source):
+def inspect(point, deck, raw, source, *, local_stderr=None):
     """Require an independent complete ENERGY_FORCE text, never a reported summary."""
     name = point["folder"]
     digest = sha256(raw).hexdigest()
@@ -208,16 +210,17 @@ def inspect(point, deck, raw, source):
         # Project jobs are run in input.inp; a transported deck can be staged
         # with another safe basename. Filenames alone never establish identity.
         basename = _grid_log._one(lines, "CP2K| Input file name ")
-        if (
-            not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}\.inp", basename)
-            or basename == "input.inp"
-        ):
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}\.inp", basename) or (
+            basename == "input.inp"
+        ) != (local_stderr is not None):
             raise ValueError
     except (UnicodeError, ValueError):
+        if local_stderr is not None:
+            raise ValueError(f"{name} 未取得本机独立运行的标准输出。") from None
         raise ValueError(
             f"{name}/run.out 请使用独立运行 deck.inp 生成的完整 UTF-8 标准输出，勿用项目原日志。"
         ) from None
-    proof, error = _grid_log.check_point(deck, raw, b"", VERSION)
+    proof, error = _grid_log.check_point(deck, raw, local_stderr or b"", VERSION)
     if not proof:
         raise ValueError(f"{name}/run.out 未通过。{error}")
     try:

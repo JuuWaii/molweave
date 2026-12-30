@@ -248,14 +248,26 @@ def inputs(data, decks):
 
 
 def review(data):
+    local = data.get("local")
+    if local:
+        origin = (
+            f"本机受控运行 {local['id']}，完成 8 点。安装摘要 {local['installation_sha256']}。\n"
+            "本机各空目录使用 cp2k -i input.inp，记录标准输出和标准错误。\n"
+            "review.json 中 local.command 为本机命令，顶层 command 仅为同一方案的外部运行示例。\n"
+            "保留原机项目及独立位点网格目录以便复核。此表不附坐标、输入、日志和本机路径。"
+        )
+    else:
+        origin = (
+            "外部回传，逐点从日志核对。请把原项目、输入包和八对原件分开留存。本包不附原子坐标和原日志。"
+        )
     guide = (
         _context(data)
         + f"""
-外部回传，逐点从日志核对。请把原项目、输入包和八对原件分开留存。本包不附原子坐标和原日志。
+{origin}
 整胞 Δ = E(B) − E(A)，按日志 FORCE_EVAL 打印十进制 Eh 相减。正值只表示 B 数值较高。
 1 Eh = {data["source"]["kj_mol_per_eh"]} kJ/mol，此处按每摩尔整胞计。未扣基底或客体。
 points.csv 含每点电子能、最大力、行号（1 基）和文件摘要。对照原文件复查，不要用截图读数相减。
-differences.csv 是四档 Δ 及各自减回传 a 的变化。changes.csv 是终点 Δ 减起点 Δ。
+differences.csv 是四档 Δ 及各自减{"本机复算" if local else "回传"} a 的变化。changes.csv 是终点 Δ 减起点 Δ。
 a→b、c→d 只改 CUTOFF，a→c、b→d 只改 REL_CUTOFF，a→d 两者都改。
 original→a 比较相同参数下两次 Δ，须先核对重现性。不要将各边变化不加区分地相加。
 表格软件可能舍入。完整十进制见 review.json 的 energy_printed 与 exact_eh。按 SHA256SUMS 校验。
@@ -315,7 +327,7 @@ forces_sha256 为每行三个按 Decimal 字符串表示的力分量，以单个
     }
     return review_zip(
         files,
-        "site-grid-review",
+        "site-grid-local" if local else "site-grid-review",
         commit=build_commit(),
         batch_sha256=data["batch_sha256"],
         receipt_sha256=data["receipt_sha256"],

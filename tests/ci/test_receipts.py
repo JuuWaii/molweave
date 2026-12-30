@@ -2,6 +2,7 @@
 
 import json
 import re
+import runpy
 import sys
 from hashlib import sha256
 from pathlib import Path
@@ -89,6 +90,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "web/tests/offline_service.py").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
+        assert (cwd / "tests/solid/site_grid_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
         assert (cwd / "tests/compute/g09_synthetic.py").is_file()
         for name in ("li_basis_packet.py", "evidence/li-basis-water.json"):
@@ -190,12 +192,28 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SITE_METHODS",
             "MW_WEB_DOI_FINDER",
             "MW_WEB_SITE_GRID",
+            "MW_WEB_SITE_GRID_RUN",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
     monkeypatch.setattr(xtb.subprocess, "run", capture)
     xtb.browser_checks(tmp_path / "临时 UI", tmp_path, "1" * 40, tmp_path / "interpreter")
     staged = tmp_path / "临时 UI/MolWeave/web/tests"
+    # All literal data paths used by delayed branches must exist before the
+    # first browser runs, even when the source checkout is not on sys.path.
+    root = staged.parents[1]
+    for name in xtb.BROWSER_FIXTURES:
+        assert not xtb.bundle.selected(name) and xtb.bundle.developer_file(name)
+        assert (root / name).read_bytes() == (xtb.HERE.parents[1] / name).read_bytes()
+    for script in staged.iterdir():
+        for name in re.findall(
+            r"""["'](tests/(?:solid|compute)/[a-zA-Z0-9_./-]+\.(?:py|txt|json))["']""",
+            script.read_text("utf-8"),
+        ):
+            assert name in xtb.BROWSER_FIXTURES, (script.name, name)
+    # Load both runpy dependencies from the staged tree, not the checkout.
+    fixture = runpy.run_path(str(root / "tests/solid/site_grid_fixture.py"))
+    assert callable(fixture["output"]) and callable(fixture["returned"])
     scripts = {p.name for p in staged.glob("*.cjs")}
     assert scripts == {p.name for p in (xtb.HERE.parents[1] / "web/tests").glob("*.cjs")}
     # Conditional imports such as journals → Crossref and torsion → point
@@ -241,6 +259,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "site-methods.cjs",
         "doi-finder.cjs",
         "site-grid.cjs",
+        "site-grid-run.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -351,6 +370,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SITE_METHODS": "1"}),
         ("workflows.cjs", {"MW_WEB_DOI_FINDER": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_GRID": "1"}),
+        ("workflows.cjs", {"MW_WEB_SITE_GRID_RUN": "1"}),
     ]
 
 
@@ -366,10 +386,7 @@ def test_ci_browser_requires_companion_source(tmp_path, monkeypatch):
     [
         *sorted("web/tests/" + p.name for p in (xtb.HERE.parents[1] / "web/tests").glob("*.cjs")),
         "web/tests/offline_service.py",
-        "tests/solid/grid_fixture.py",
-        "tests/solid/kpoint_fixture.py",
-        "tests/solid/volume_fixture.py",
-        "tests/compute/g09_synthetic.py",
+        *xtb.BROWSER_FIXTURES,
     ],
 )
 @pytest.mark.parametrize(
@@ -406,9 +423,8 @@ def test_browser_rejects_mixed_snapshots(tmp_path, monkeypatch, change, script_n
     monkeypatch.setattr(xtb.bundle, "verify", lambda path: meta)
     if change == "none":
         xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])
-        if script_name.startswith("web/tests/"):
-            with pytest.raises(ValueError, match="浏览器测试文件未备齐"):
-                xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [])
+        with pytest.raises(ValueError, match="浏览器测试文件未备齐"):
+            xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [])
     else:
         with pytest.raises(ValueError):
             xtb.check_browser_inputs(app, target, commit, "linux-x86_64", [script])

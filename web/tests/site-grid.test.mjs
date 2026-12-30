@@ -2,37 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {gridPlan,gridResult,gridFiles,validGrid,matchesFiles} from '../assets/site-grid.js'
 import {siteResult} from '../assets/site-energy.js'
-import {example,hash} from './site-report-fixture.mjs'
+import {gridExample as fixture,hash,delta} from './site-report-fixture.mjs'
 
 const check=(name,f)=>test('MW_WEB_SITE_GRID · '+name,f)
-const delta=(exact_eh='0',eh=Number(exact_eh))=>({exact_eh,eh,ev:eh*27.211386245981,kj_mol:eh*2625.49964})
-const pairs=[['a',500,60],['b',750,60],['c',500,85],['d',750,85]]
-function fixture(){
-  const original=example(true).v.result
-  const points=pairs.flatMap(([key,cutoff_ry,rel_cutoff_ry],i)=>original.records.map(({role,system_id},j)=>({
-    key,cutoff_ry,rel_cutoff_ry,role,system_id,folder:'7'+key+system_id,input_sha256:hash(String(i*2+j))
-  })))
-  const preview={source:structuredClone(original),points,batch_sha256:hash('d'),preview_id:'a'.repeat(32),expires_in:600,
-    command:'cp2k -i deck.inp -o run.out',warnings:['<img src=x>']}
-  const result=structuredClone(preview)
-  result.preview_id='b'.repeat(32)
-  result.archive_sha256=hash('b')
-  result.baseline_repeat={A:delta('-2'),B:delta('-2')}
-  result.receipt_sha256=hash('e')
-  for(const [i,p] of result.points.entries()) Object.assign(p,{
-    output_sha256:hash(String(i)),energy_printed:i%2===0?'-8.0':['-8.0','-7.99','-8.01','-7.9999999999999999'][i>>1],
-    scf_steps:3,evidence_lines:{energy:101,scf:100,forces:110,cutoff:20,rel_cutoff:21,k_mesh:22,eps_scf:25,electrons:26},
-    orbitals:{electrons:8,occupied:4,molecular:4,functions:9,independent:9},forces_sha256:hash('7'),max_force:0.001,max_atoms:[2]})
-  result.rows=pairs.map(([key,cutoff_ry,rel_cutoff_ry],i)=>{
-    const d=['0','0.01','-0.01','1E-16'][i]
-    return {key,cutoff_ry,rel_cutoff_ry,delta:delta(d),vs_base:delta(d)}
-  })
-  result.changes=['ab','ac','bd','cd','ad','originala'].map((id,i)=>({
-    from:id.slice(0,-1),to:id.at(-1),label:'参数 & 方向',
-    change:delta(['0.01','-0.01','-0.0099999999999999','0.0100000000000001','1E-16','0'][i])
-  }))
-  return {original,preview,result}
-}
 
 check('限定原项目双角色、同一运行、标准 500/60 和四档目录',()=>{
   const {original,preview}=fixture()

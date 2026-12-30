@@ -549,7 +549,7 @@ def test_invalid_structure_or_deceptive_project_does_not_produce_a_document(serv
     v = preview(c, book.path)
     for field, value in [
         ("schema_version", True),
-        ("version", "0.99.0"),
+        ("version", "0.999.0"),
         ("id", "0" * 32),
         ("direction", "file:///private/path"),
         ("direction", "水分子 \ufffe"),

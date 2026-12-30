@@ -474,7 +474,7 @@ def test_recheck_source_bytes_legacy_and_private_fields(couple, tmp_path):
         {"name": "\udfff"},
         {"name": ""},
         {"schema_version": True},
-        {"version": "0.99.0"},
+        {"version": "0.999.0"},
         {"id": a.id},
         {"curated": old["curated"] * 2},
         {"curated": []},

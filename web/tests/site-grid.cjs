@@ -33,7 +33,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             assert ("REL_CUTOFF "+str(p["rel_cutoff_ry"])+"\\n").encode() in deck
             assert b"EPS_SCF 1.0E-7" in deck and b"ENERGY_FORCE" in deck
     else:
-        assert manifest["kind"]=="site-grid-review"
+        if len(sys.argv)==4:
+            assert sys.argv[3]=="local" and manifest["kind"]=="site-grid-local"
+            assert data["local"]["status"]=="success" and data["local"]["completed"]==8
+            assert "本机受控" in z.read("README.txt").decode()
+        else:
+            assert manifest["kind"]=="site-grid-review"
         assert not any(n.endswith((".inp",".out",".xyz",".vasp")) for n in names)
         assert [r["energy_Eh"] for r in rows("points")]==[p["energy_printed"] for p in data["points"]]
         assert [r["delta_Eh_per_cell"] for r in rows("differences")]==[r["delta"]["exact_eh"] for r in data["rows"]]
@@ -356,3 +361,4 @@ with zipfile.ZipFile(sys.argv[2]) as z:
   assert.deepEqual(await current(p.id),p)
   return {id:p.id,project:p,receipt:final.receipt_sha256,request:requestData}
 }
+module.exports.proof=proof

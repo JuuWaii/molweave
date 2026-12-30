@@ -8,6 +8,7 @@ import shutil
 import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
@@ -22,6 +23,10 @@ HEADER_INDEXES = ("media_runs", "frontier_runs", "esp_runs", "li_basis_runs", "x
 BATCH_INDEXES = (*GRID_INDEXES, *HEADER_INDEXES)
 MAX_FILES = 500
 MAX_TOTAL = 256 * 1024**2
+SITE_DIRECTORY = "site-grid-local"
+SITE_LIMIT = 8
+SITE_RESERVE = 16 * 1024**2
+SITE_FILES = 25
 
 
 class Missing(Exception):
@@ -178,6 +183,27 @@ def usage(p):
     )
 
 
+def site_capacity(project, batches):
+    """Reserve the whole per-batch envelope even when only diagnostics remain."""
+    size, count = usage(project)
+    return (
+        batches <= SITE_LIMIT
+        and size + batches * SITE_RESERVE <= MAX_TOTAL
+        and count + batches * SITE_FILES <= MAX_FILES
+    )
+
+
+def _check_reservation(root, project):
+    # A later ordinary transaction cannot consume storage already committed to
+    # independent site-grid batches. Do not read their private headers or logs.
+    if os.path.lexists(root / SITE_DIRECTORY):
+        folder = safe_path(root, SITE_DIRECTORY, regular=False)
+        if not folder.is_dir() or not site_capacity(
+            project, sum(1 for _ in islice(folder.iterdir(), SITE_LIMIT + 1))
+        ):
+            raise Conflict("位点网格记录已占用项目余量，请核对本机目录或另建项目。")
+
+
 class Store:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
@@ -302,6 +328,7 @@ class Store:
             with tempfile.TemporaryDirectory(prefix=".work-", dir=root) as tmp:
                 bundle = Bundle(p, Path(tmp))
                 yield bundle
+                _check_reservation(root, p)
                 active = {check_id(f["bundle"]) for f in p["files"]}
                 for name in BATCH_INDEXES:
                     active.update(check_id(r["bundle"]) for r in p.get(name, ()))

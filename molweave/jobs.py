@@ -15,6 +15,7 @@ from . import (
     media,
     neutral_cp,
     relaxation,
+    site_grid_local,
     solvation,
     torsion,
     torsion_followup,
@@ -40,6 +41,43 @@ class Jobs:
             for batch in (*self.grids.values(), *self.batches.values()):
                 batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def site_status(self, pid, query):
+        """Only expose the job for exactly this original run and ordered pair."""
+        with self.lock:
+            for jid, batch in self.batches.items():
+                if isinstance(batch, site_grid_local.Batch) and self.items[jid]["project_id"] == pid:
+                    active = batch.progress(self.items[jid].copy()) if batch.query == query else None
+                    return True, active
+            return False, None
+
+    @contextmanager
+    def reading_sites(self, pid):
+        # A local site job owns a private subdirectory and makes no edits to the
+        # single-point originals. Allow only read-only previews to reconnect.
+        busy, _ = self.site_status(pid, None)
+        if busy:
+            project = self.store.load(pid)
+            torsion_followup.verify_project(self.store, project)
+            yield project
+        else:
+            with self.writing(pid) as project:
+                yield project
+
+    def cancel_site_grid(self, pid, query):
+        with self.lock:
+            batch = self.batches.get(query.job_id)
+            item = self.items.get(query.job_id)
+            if (
+                not isinstance(batch, site_grid_local.Batch)
+                or not item
+                or item["project_id"] != pid
+                or batch.query.plan_id != query.plan_id
+                or batch.query.run_id != query.run_id
+                or not batch.cancel()
+            ):
+                raise Conflict("本项目没有可取消的这次位点网格任务，或已进入最终保存。")
+            return batch.progress(item.copy())
 
     def cancel_grid(self, pid, query):
         with self.lock:
@@ -113,7 +151,9 @@ class Jobs:
                 or not item
                 or item["project_id"] != pid
                 or isinstance(batch, torsion.Scan) != scan
-                or isinstance(batch, (media.Batch, frontier.Task, neutral_cp.Task))
+                or isinstance(
+                    batch, (media.Batch, frontier.Task, neutral_cp.Task, site_grid_local.Batch)
+                )
                 or batch.query.plan_id != query.plan_id
                 or not batch.cancel()
             ):
@@ -164,6 +204,8 @@ class Jobs:
                 raise Missing("未找到任务，重启服务后请直接检查项目结果")
             item = self.items[key].copy()
             batch = self.batches.get(key)
+            if isinstance(batch, site_grid_local.Batch):
+                return batch.progress(item)
             if isinstance(batch, torsion.Scan) and batch.position and not batch.stopped():
                 item["message"] = f"扭转扫描 · 第 {batch.position}/12 点 · 正在计算或核验"
             if isinstance(batch, frontier.Task) and batch.position and not batch.stopped():
@@ -194,6 +236,8 @@ class Jobs:
                 request = media.authorize(self.store, p, request, previews)
             elif isinstance(request, conformer_pbe0.Run):
                 request = conformer_pbe0.authorize(self.store, p, request, previews)
+            elif isinstance(request, site_grid_local.Run):
+                request = site_grid_local.authorize(self.store, p, request, previews)
             elif isinstance(request, grid.Run):
                 request = grid.authorize(self.store, p, request, previews)
             elif isinstance(request, neutral_cp.Run):
@@ -226,7 +270,10 @@ class Jobs:
                 }
                 if isinstance(request, geometry.Drawing):
                     self.items[jid]["geometry_id"] = request.id
-                if isinstance(request, grid.Experiment):
+                if isinstance(request, site_grid_local.Batch):
+                    self.batches[jid] = request
+                    self.items[jid]["site_grid_run_id"] = request.id
+                elif isinstance(request, grid.Experiment):
                     self.grids[jid] = request
                 if isinstance(request, conformer_pbe0.Batch):
                     self.batches[jid] = request
@@ -260,6 +307,7 @@ class Jobs:
                 media.Batch: media.run,
                 frontier.Task: frontier.run,
                 grid.Experiment: grid.run,
+                site_grid_local.Batch: site_grid_local.run,
                 neutral_cp.Task: neutral_cp.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
@@ -269,6 +317,8 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
+            elif isinstance(request, site_grid_local.Batch):
+                message = request.message
             elif isinstance(request, neutral_cp.Task):
                 message = p["results"][-1]["summary"]
             elif isinstance(request, media.Batch):
@@ -298,3 +348,5 @@ class Jobs:
                 self.grids.pop(jid, None)
                 self.batches.pop(jid, None)
                 self.items[jid].update(status=status, message=message)
+                if isinstance(request, site_grid_local.Batch):
+                    request.progress(self.items[jid])

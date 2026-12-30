@@ -286,7 +286,14 @@ def check_csl():
 
 def check_site_inputs():
     """Exercise the five-cell teaching geometry without starting an engine."""
-    from molweave import __version__, site_grid, site_methods, site_receive, site_report
+    from molweave import (
+        __version__,
+        site_grid,
+        site_grid_local,
+        site_methods,
+        site_receive,
+        site_report,
+    )
     from molweave.chemistry.periodic import cp2k_text
     from molweave.examples import EXAMPLES
     from molweave.server import WEB
@@ -303,6 +310,11 @@ def check_site_inputs():
         not ACTIONS
         or site_grid.grid.LEVELS != {"a": (500, 60), "b": (750, 60), "c": (500, 85), "d": (750, 85)}
         or "/site-grid/verify" not in site_grid.ACTIONS
+        or tuple(s.split("/")[-1] for s in site_grid_local.ACTIONS)
+        != ("local", "run", "cancel", "result", "review", "local-revoke")
+        or (site_grid_local.POINT_SECONDS, site_grid_local.TOTAL_SECONDS) != (600, 4800)
+        or b"export function localGridController("
+        not in (WEB / "assets" / "site-grid-run.js").read_bytes()
         or b"export function gridController(" not in (WEB / "assets" / "site-grid.js").read_bytes()
         or site_methods.METHODS != {"cp2k-pbe": "PBE", "cp2k-pbe-d3": "PBE-D3"}
         or __version__ not in site_report.VERSIONS

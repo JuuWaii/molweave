@@ -482,3 +482,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SITE_GRID=1 node web/tests/workflows.cjs chromium webkit` 是第 95 项。用教学构造日志检查下载、错配、重新选择、核对、换向与复核包。沿用第 91 至 93 项原位点和报告入口。
 - `python -B -m pytest -q tests/core/test_site_grid.py tests/core/test_site_energy.py` 核对原件、晶胞和角色边界、逐点日志、十进制差、受限回传和重启失效。真实 CP2K 2025.1 原件须另在隔离环境验证，不随源码提供。
+
+## 0.99.0 本机位点网格
+
+- `MW_WEB_SITE_GRID_RUN=1 node web/tests/workflows.cjs chromium webkit` 为第 96 项。使用合成单点和本机队列，不执行 CP2K。另以原第 95 项回归便携输入与外部回传，两者不能共用许可。
+- `python -B -m pytest -q tests/core/test_site_grid_local.py tests/core/test_site_grid.py tests/core/test_grid.py` 检查网格、原件、状态、失败、保留范围与重启重核。真实安装需另用 CP2K 2025.1 验证，不能把离线夹具当作实算。

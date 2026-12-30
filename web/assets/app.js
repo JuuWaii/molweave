@@ -365,7 +365,7 @@ function replaceDraft(fn) {
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||modal.open&&modal.classList.contains('neutral-progress')||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||modal.open&&modal.classList.contains('neutral-progress')||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||siteUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1

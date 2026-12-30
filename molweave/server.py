@@ -81,6 +81,7 @@ from . import (
     search_summary,
     site_energy,
     site_grid,
+    site_grid_local,
     site_receive,
     solvation,
     term_helper,
@@ -351,6 +352,7 @@ def guard(req, token):
                 *forces.ACTIONS,
                 *site_energy.ACTIONS,
                 *site_grid.ACTIONS,
+                *site_grid_local.ACTIONS,
                 *reading.ACTIONS,
                 *method_reader.ACTIONS,
                 *conformer_pbe0.ACTIONS,
@@ -391,6 +393,7 @@ def guard(req, token):
                     forces,
                     site_energy,
                     site_grid,
+                    site_grid_local,
                     questions,
                     reading,
                     method_reader,
@@ -428,11 +431,11 @@ def guard(req, token):
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
                 return error(422, endpoint.INVALID)
-            if endpoint is site_grid and (
+            if endpoint in (site_grid, site_grid_local) and (
                 "content-disposition" in headers
                 or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
             ):
-                return error(422, site_grid.INVALID)
+                return error(422, endpoint.INVALID)
             if req.url.path.endswith(site_grid.UPLOADS):
                 if int(length) > site_grid.UPLOAD_LIMIT:
                     return error(413, site_grid.INVALID)
@@ -667,6 +670,7 @@ def create_app(home=None):
     forces.register(app, route, store, jobs, previews)
     site_energy.register(app, route, store, jobs, previews)
     site_grid.register(app, route, store, jobs, previews)
+    site_grid_local.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
     infrared.register(app, route, store, jobs, previews)

@@ -156,22 +156,32 @@ async function payload(selection,signal) {
   return {body:files.archive?files:{files},digests}
 }
 
+// Both the project run and local batches are timestamped in UTC by the service.
+export const siteTime=iso=>Number.isFinite(Date.parse(iso))?
+  new Date(iso).toLocaleString('zh-CN',{hour12:false})+'（本地时间）':'时间待核对'
 
-function scope(s) {
+export function gridScope(s) {
   return `<h3 tabindex="-1">${esc(s.method)} · 整胞 Δ = E(B) − E(A) <span>（${s.records[1].system_id} − ${s.records[0].system_id}）</span></h3>
     <small>CP2K 2025.1 · ${esc(s.basis)} · k 点 ${s.k_mesh.join(' × ')} · EPS_SCF 1e−7 · MAX_SCF 120</small>`
 }
 const notes=v=>v.warnings.map(s=>`<small>${esc(s)}</small>`).join('')
 const pointPair=(v,i)=>v.points.slice(2*i,2*i+2)
+export function gridStops(v) {
+  return `<div class="sg-stops">${grids.map(([key,c,r],i)=>`<div><b>${key} · ${c} / ${r} Ry</b>
+      <small>${['复算原网格','只提高 CUTOFF','只提高 REL_CUTOFF','同时提高'][i]}</small>
+      <code>${pointPair(v,i).map(p=>p.folder).join(' · ')}</code></div>`).join('')}</div>`
+}
 export function gridPlan(v) {
   const s=v.source
   return `<section class="sg-core">
-    ${scope(s)}
+    ${gridScope(s)}
     <p>4 档网格 × A、B 两个计算胞，共 8 个独立单点。固定坐标、晶胞、方法和 k 点，不另算基底与客体。</p>
-    <div class="sg-stops">${grids.map(([key,c,r],i)=>`<div><b>${key} · ${c} / ${r} Ry</b>
-      <small>${['复算原网格','只提高 CUTOFF','只提高 REL_CUTOFF','同时提高'][i]}</small>
-      <code>${pointPair(v,i).map(p=>p.folder).join(' · ')}</code></div>`).join('')}</div>
+    ${gridStops(v)}
     <small>前项 CUTOFF 控制最细密度网格，后项 REL_CUTOFF 影响高斯函数乘积在各层的分配。加密通常更费时、更占内存。</small>
+    <div class="sg-highlight">
+      <div><b>在本机跑同一组网格</b><small>查看条件或找回本机批次。另行授权才启动。</small></div>
+      ${btn('sgLocal','本机计算 8 点 / 历史','history','outline','id="sgr-open"')}
+    </div>
     <details id="sg-guide"><summary>8 个目录如何运行与回传</summary>
       <p>目录按 A、B 排列，7 代表 EPS_SCF 的指数绝对值。解压后，在安装 CP2K 2025.1 的计算机上检查 BASIS_MOLOPT、GTH_POTENTIALS${s.plan_id==='cp2k-pbe-d3'?' 和 dftd3.dat':''}。确认权限后进入每个目录，各执行一次，a 也须重算。</p>
       <code>${command}</code>
@@ -200,15 +210,15 @@ export function gridPlan(v) {
 }
 
 const measure=x=>`<b>${kj(x)}</b><small>${eh(x)}</small>`
-function evidence(v) {
+function evidence(v,local) {
   const s=v.source
   return `<details id="sg-proof"><summary>逐点核对打印能量、受力、原行与 SHA-256</summary>
     <small>原运行 ${esc(s.run_id)} · 批次 ${v.batch_sha256}</small>
     ${v.archive_sha256?`<small>回传 ZIP ${v.archive_sha256}</small>`:''}
     <small>回执 ${v.receipt_sha256}</small>
     <p>各点 ${v.points[0].orbitals.electrons} 个电子 · ${v.points[0].orbitals.occupied} 条占据轨道 · ${v.points[0].orbitals.functions} 个轨道基函数</p>
-    ${s.records.map(r=>`<p>${r.role} 原能量 ${esc(r.energy_printed)} Eh · 回传 a 减原值 ${eh(v.baseline_repeat[r.role])}</p>`).join('')}
-    <small>每个目录的输入为 deck.inp，输出为 run.out。最大力取单原子力的模，原子从 1 编号。1 Eh 对应 ${esc(s.kj_mol_per_eh)} kJ/mol。</small>
+    ${s.records.map(r=>`<p>${r.role} 原能量 ${esc(r.energy_printed)} Eh · ${local?'本机':'回传'} a 减原值 ${eh(v.baseline_repeat[r.role])}</p>`).join('')}
+    <small>${local?'各点输入 input.inp，输出 run.out。本机安装摘要 '+esc(v.local.installation_sha256)+'。':'每个目录的输入为 deck.inp，输出为 run.out。'}最大力取单原子力的模，原子从 1 编号。1 Eh 对应 ${esc(s.kj_mol_per_eh)} kJ/mol。</small>
     ${v.points.map(p=>`<div class="site-hashes" data-grid-point="${p.folder}">
       <b>${p.folder} · ${p.role} · ${p.cutoff_ry} / ${p.rel_cutoff_ry} Ry · ${p.energy_printed} Eh</b>
       <p>SCF ${p.scf_steps} 步 · 最大力 ${p.max_force} Eh/bohr · 原子 ${p.max_atoms.join('、')}</p>
@@ -220,22 +230,23 @@ function evidence(v) {
   </details>`
 }
 
-export function gridResult(v) {
+export function gridResult(v,local=false) {
+  const origin=local?'本机':'回传'
   const scale=Math.max(...v.rows.map(r=>Math.abs(r.vs_base.kj_mol)))
   const drift=v.changes[5].change
   return `<section class="sg-core" id="sg-results">
-    ${scope(v.source)}
-    <p>比回传的 500 / 60 Ry 基准，Δ 变化多少？</p>
+    ${gridScope(v.source)}
+    <p>相较${origin}的 500 / 60 Ry 基准，Δ 变化多少？</p>
     <div class="sg-top">${v.rows.slice(1).map((r,i)=>`<div>
       <span>${['只提高 CUTOFF','只提高 REL_CUTOFF','同时提高'][i]} · ${r.key} − a</span>
       <b>${kj(r.vs_base)}</b></div>`).join('')}</div>
     <small>按每摩尔计算胞计。Δ 为正表示 B 的电子能更高，变化为正表示 Δ 增大。读数来自日志打印值，不用显示值相减。</small>
     <div class="sg-deltas">
-      <div class="sg-head"><b>截断 / 相对截断</b><b>整胞 Δ</b><b>相对回传 a 的变化</b></div>
+      <div class="sg-head"><b>截断 / 相对截断</b><b>整胞 Δ</b><b>相对${origin} a 的变化</b></div>
       ${v.rows.map((r,i)=>{
         const x=r.vs_base.kj_mol,w=scale?50*(Math.abs(x)/scale):0
         return `<div data-grid-row="${r.key}">
-          <div><b>${r.key} · ${r.cutoff_ry} / ${r.rel_cutoff_ry} Ry</b><small>${['回传基准','只改 CUTOFF','只改 REL_CUTOFF','两项都改'][i]}</small></div>
+          <div><b>${r.key} · ${r.cutoff_ry} / ${r.rel_cutoff_ry} Ry</b><small>${[origin+'基准','只改 CUTOFF','只改 REL_CUTOFF','两项都改'][i]}</small></div>
           <div><span class="sg-label">整胞 Δ</span>${measure(r.delta)}</div>
           <div><span class="sg-label">相对 a</span>${measure(r.vs_base)}
             <div class="site-axis" aria-hidden="true"><span style="left:${x<0?50-w:50}%;width:${w}%"></span></div>
@@ -245,22 +256,22 @@ export function gridResult(v) {
     </div>
     <small>横条只画 Δ 的变化，中央为零，左负右正。${scale?'同一线性尺度，幅度极小时请读数值。':'本组变化均为零。'}</small>
     <div class="sg-repeat"><div>项目原网格 Δ ${measure(v.source.delta)}</div>
-      <div>回传 a 减项目原网格 Δ ${measure(drift)}</div></div>
+      <div>${origin} a 减项目原网格 Δ ${measure(drift)}</div></div>
     <small>先看同档复算偏差，再看网格变化。只反映这两个固定计算胞的敏感性，无法证明真实运行、网格已收敛、精度或位点稳定性，也不能当作吸附自由能。</small>
     <details id="sg-changes"><summary>比较每次只改一个参数</summary>
       ${v.changes.slice(0,4).map(t=>`<div class="sg-highlight" data-grid-change="${t.from}${t.to}"><div>${esc(t.label)}<small>Δ${t.to} − Δ${t.from}</small></div><div>${measure(t.change)}</div></div>`).join('')}
     </details>
-    ${evidence(v)}
-    <small>下载时本机重新核对所选原件。复核包含读数与摘要，不附原坐标和日志。</small>
+    ${evidence(v,local)}
+    ${local?'':`<small>下载时本机重新核对所选原件。复核包含读数与摘要，不附原坐标和日志。</small>
     <div class="row between wrap">
       ${btn('sgAgain','换一批结果','reset','outline')}
       ${btn('sgDownload','重核并下载复核 ZIP','download','primary','id="sg-download"')}
-    </div>
+    </div>`}
   </section>`
 }
 
 
-export function gridController({output,api,path,downloadPath,query,original,current,back}) {
+export function gridController({output,api,path,downloadPath,query,original,current,back,switchMode}) {
   output.innerHTML=`<section id="site-grid">
     <div class="row between wrap">
       <b>位点能量 · 网格对照</b>
@@ -369,7 +380,7 @@ export function gridController({output,api,path,downloadPath,query,original,curr
         // response must never restore a result or overwrite a newer pair.
         const v=await api(path+action,body)
         if(!live(task)) return revoke(v?.preview_id)
-        if(!current()||!validGrid(v,original,preview)||verify&&(!matchesFiles(v,upload.digests)||Date.now()>=until)) {
+        if(!current()||v?.local!==undefined||!validGrid(v,original,preview)||verify&&(!matchesFiles(v,upload.digests)||Date.now()>=until)) {
           revoke(v?.preview_id)
           return fail(verify&&Date.now()>=until?expired:mismatch)
         }
@@ -419,6 +430,7 @@ export function gridController({output,api,path,downloadPath,query,original,curr
     e.stopPropagation()
     const action=b.dataset.act
     if(action==='sgBack') return back()
+    if(action==='sgLocal'&&!op&&preview&&preview===lease) return switchMode(preview)
     if(action==='sgStop') return fail('已取消等待。原项目未改动，请重新预览。')
     const route={sgRetry:'preview',sgAgain:'preview',sgInputs:'inputs',sgVerify:'verify',sgDownload:'download'}[action]
     if(route) request(route)
