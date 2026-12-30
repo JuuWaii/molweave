@@ -70,7 +70,7 @@ def event(p, action, **fields):
             p["warnings"].append(gap)
 
 
-def prepare(data):
+def prepare(data, *, required_system=None):
     """Rebuild only the original inputs. No files or plan history are read or written."""
     p = data.model_dump()
     p.update(
@@ -102,6 +102,8 @@ def prepare(data):
         try:
             structure = visual.prepare_structure(s)
         except ValueError as e:
+            if required_system == s["id"]:
+                raise
             p["warnings"].append(f"{s['name']}（{s['id']}）未能解析，仅供规划。{e}")
             continue
         p["structures"].append(structure)
@@ -127,6 +129,10 @@ def save_new(store, p, *, sdf_frames=None):
         origin = {}
         if sdf_frames is not None:
             origin["sdf_group_sha256"] = sdf_origin.persist(bundle, sdf_frames)
+        if "model_origin" in p:
+            from .complete_model import binding
+
+            origin["model_origin_sha256"] = binding(p)
         if "frame_origin" in p:
             from .frame_origin import persist
 

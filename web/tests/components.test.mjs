@@ -1941,15 +1941,20 @@ test('CP2K origin pairs native archive and run versions with two distinct digest
     assert.ok(validOrigin({...o,run_version,archive_version:'0.100.0'}))
     assert.ok(validOrigin({...o,run_version,archive_version:'0.101.0'}))
     assert.ok(validOrigin({...o,run_version,archive_version:'0.102.0'}))
+    assert.ok(validOrigin({...o,run_version,archive_version:'0.103.0'}))
   }
   assert.ok(validOrigin({...o,run_version:'0.101.0',archive_version:'0.101.0'}))
   assert.ok(validOrigin({...o,run_version:'0.101.0',archive_version:'0.102.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.101.0',archive_version:'0.103.0'}))
   assert.ok(validOrigin({...o,run_version:'0.102.0',archive_version:'0.102.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.102.0',archive_version:'0.103.0'}))
+  assert.ok(validOrigin({...o,run_version:'0.103.0',archive_version:'0.103.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.26.0',archive_version:'0.25.0'}))
   assert.ok(!validOrigin({...o,run_version:'0.27.0',archive_version:'0.26.0'}))
   assert.ok(!validOrigin({...o,archive_version:'0.101.1'}))
   assert.ok(!validOrigin({...o,archive_version:'0.102.1'}))
-  assert.ok(!validOrigin({...o,archive_version:'0.103.0'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.103.1'}))
+  assert.ok(!validOrigin({...o,archive_version:'0.104.0'}))
   assert.ok(sameGridOrigin({...o},o))
   for(const k of Object.keys(o)){
     const missing={...o}

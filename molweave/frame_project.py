@@ -114,20 +114,31 @@ def _check_header(header, charge, mult):
         r"(?i)\b(?:lattice|box|cell|pbc|extxyz|aligned to frame|nearest aligned mean)\b|晶格", text
     ):
         raise _Input("请使用未对齐、无周期边界的原始三维坐标。")
+    check_header_state(text, charge, mult)
+
+
+def check_header_state(text, charge, mult, *, allow_unknown=False):
+    """Cross-check explicit XYZ state annotations without using them as defaults."""
+
+    def disagrees(value, expected):
+        return not (allow_unknown and expected is None) and value != expected
+
     # State labels may contradict an input, but a free-form comment cannot supply a
     # missing electronic state. Do not interpret bare letters in paths as assignments.
     for word in re.findall(r"[A-Za-z]+|[单双二三四五六七八九]重态", text):
         stated = _SPIN_NAMES.get(word.lower(), 2 if word == "二重态" else None)
-        if stated is not None and stated != mult:
+        if stated is not None and disagrees(stated, mult):
             raise _Input("原帧声明的多重度无法与来源核对，请先核实电子态。")
     pair = _batch._PAIR.fullmatch(text.strip())
-    if pair and (int(pair[1]), int(pair[2])) != (charge, mult):
+    if pair and (disagrees(int(pair[1]), charge) or disagrees(int(pair[2]), mult)):
         raise _Input("原帧注释中的电荷与多重度无法与项目核对。")
     for m in _batch._KEY.finditer(text):
         value = _batch._INT.match(text, m.end())
         if not value and m[0].lower() in ("m", "q") and not re.match(r"\s*[:=]", text[m.end() :]):
             continue
         expected = {"q": charge, "m": mult, "spin": 0 if mult == 1 else None}[m.lastgroup]
+        if allow_unknown and (charge if m.lastgroup == "q" else mult) is None:
+            continue
         if not value or int(value[1]) != expected:
             raise _Input("原帧含冲突或不明确的电荷、自旋信息。请先核实电子态。")
 

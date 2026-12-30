@@ -6040,3 +6040,64 @@ dialog.site-modal {width:min(880px,96vw)}
   .finder-hit th:first-child {width:23%}
   #doi-finder .row>.primary {max-width:100%}
 }
+
+/* Complete a saved text model in the plan / calculation workflow. */
+.cm-entry {padding:12px 16px;border-radius:10px;background:var(--aqua);color:var(--active);line-height:1.6;font-size:14px}
+.cm-entry>div,.cm-bottom small {flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.cm-entry>button {flex:0 0 auto}
+#cm-origin strong {margin-right:8px}
+dialog.cm-modal {width:min(810px,96vw)}
+dialog.cm-modal:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+#cm,#cm-result,#cm-plans,.cm-block,.cm-description,.cm-save {display:grid;gap:12px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#cm {line-height:1.55;font-size:14px}
+#cm [hidden] {display:none}
+#cm fieldset {min-width:0;margin:0;border:0;padding:0}
+#cm legend {font-weight:600;padding:0 0 6px}
+#cm fieldset .row {gap:7px 18px}
+#cm :is(h3,p,pre,ol) {margin:0}
+#cm ol {padding-left:28px}
+#cm>label,.cm-block label {display:block;min-width:0}
+#cm label.check {display:flex;gap:7px;align-items:flex-start}
+#cm .check input {flex:none;margin-top:4px}
+#cm input[type=file] {padding:6px;line-height:26px;max-width:100%;font-size:13px}
+#cm input::file-selector-button {background:var(--aqua);color:var(--active);border:0;border-radius:5px;padding:5px 12px;cursor:pointer}
+#cm label select {text-overflow:ellipsis}
+#cm-target,.cm-block :is(input,textarea,select) {display:block;width:100%;min-width:0;margin-top:4px}
+#cm textarea {font:14px/1.5 monospace;min-height:116px;resize:vertical}
+#cm small {display:block;line-height:1.6}
+#cm summary {font-size:14px}
+#cm details[open]>:not(summary) {margin-top:8px}
+#cm :is(.cm-intro,.cm-save,.cm-example,#cm-status) {border-radius:10px;padding:12px 15px;background:var(--bg)}
+#cm :is(.cm-intro,.cm-save,.cm-example) b {font-size:16px}
+#cm :is(.cm-example,.cm-save) {background:var(--aqua);color:var(--active)}
+#cm .cm-raw {white-space:pre-wrap;max-height:180px;overflow:auto}
+#cm pre,#cm code {font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cm-pair,.cm-input,.cm-model {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.cm-input:has(#cm-file) {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.cm-bottom {border-top:1px solid var(--line);padding-top:12px}
+#cm-status.cm-error {color:var(--warning)}
+#cm-result {scroll-margin-top:0}
+#cm-heading {font-size:18px;color:var(--active)}
+.cm-description,#cm-plans,.cm-save {align-content:start;gap:8px}
+.cm-save button {justify-self:end}
+#cm-plans {border-top:1px solid var(--line);padding-top:11px}
+#cm-plans b,.cm-plan>span {color:var(--active)}
+.cm-plan {border-left:2px solid var(--line);padding:4px 0 4px 10px}
+.cm-plan>span {display:block}
+#cm-scene .scene:not(.expanded) {height:342px;border-radius:9px;--air:10px}
+#cm-scene .scene:not(.expanded) canvas {top:42px;height:calc(100% - 114px)}
+#cm-scene .scene:not(.expanded) .scene-key {display:none}
+#cm-scene .scene:not(.expanded) .scene-tools {bottom:27px;padding:4px}
+#cm-scene .scene:not(.expanded) .scene-tools button:not(.square) {padding-inline:7px;gap:4px}
+#cm-scene .scene:not(.expanded) .scene-help {display:block;top:auto;bottom:5px;letter-spacing:0}
+@media(max-width:740px) {
+  .cm-model {grid-template-columns:minmax(0,1fr)}
+  #cm-scene .scene:not(.expanded) {height:clamp(260px,36dvh,330px)}
+}
+@media(max-width:480px) {
+  .cm-entry>button,.cm-bottom>button,.cm-save button {width:100%}
+  .cm-input,.cm-input:has(#cm-file) {grid-template-columns:minmax(0,1fr)}
+  #cm :is(.cm-intro,.cm-save,.cm-example,#cm-status) {padding:10px}
+  #cm-scene .scene-tools button:not(.square) svg {display:none}
+  #cm-scene .scene:not(.expanded) .scene-help {font-size:11px}
+}

@@ -25,6 +25,7 @@ from . import (
     chemistry,
     citing_works,
     cnjournals,
+    complete_model,
     conformer_pbe0,
     conformer_records,
     difference,
@@ -346,6 +347,7 @@ def guard(req, token):
                 *geometry.ACTIONS,
                 *frame_energies.ACTIONS,
                 *frame_project.ACTIONS,
+                *complete_model.ACTIONS,
                 *periodic_neighbors.ACTIONS,
                 *lammps_msd.ACTIONS,
                 *periodic_rdf.ACTIONS,
@@ -388,6 +390,7 @@ def guard(req, token):
                     geometry,
                     frame_energies,
                     frame_project,
+                    complete_model,
                     periodic_neighbors,
                     lammps_msd,
                     periodic_rdf,
@@ -434,7 +437,13 @@ def guard(req, token):
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
                 return error(422, endpoint.INVALID)
-            if endpoint in (site_grid, site_grid_compare, site_grid_local, doi_finder) and (
+            if endpoint in (
+                complete_model,
+                site_grid,
+                site_grid_compare,
+                site_grid_local,
+                doi_finder,
+            ) and (
                 "content-disposition" in headers
                 or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
             ):
@@ -671,6 +680,7 @@ def create_app(home=None):
     geometry.register(app, route, store, jobs, previews)
     frame_energies.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
+    complete_model.register(app, route, store, jobs, previews)
     periodic_neighbors.register(app, route, store, jobs, previews)
     xrd.register(app, route, store, jobs, previews)
     forces.register(app, route, store, jobs, previews)

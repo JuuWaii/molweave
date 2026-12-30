@@ -1059,8 +1059,33 @@ def check_text_planning():
     ):
         raise RuntimeError("纯文字规划的输入或待补条件不符，请核对安装包。")
 
+    from molweave import complete_model
     from molweave.literature import preview_search
     from molweave.server import WEB
+
+    text = workflow.prepare(NewProject(name="水分子", direction="气相基态单点能"))
+    text["updated_at"] = text["created_at"]
+    model, view = complete_model.prepare(
+        text,
+        complete_model.Query(
+            system_id="s1",
+            source="example",
+            format="xyz",
+            text="",
+            charge=0,
+            multiplicity=1,
+            plan_id=None,
+            updated_at=text["updated_at"],
+        ),
+    )
+    if (
+        text["structures"]
+        or model["selected_plan_id"] is not None
+        or view["structure"]["formula"] != "H2O"
+        or not any(p["id"] == "pbe0-svp" and p["ready"] for p in view["plans"])
+        or b"export function completeModel(" not in (WEB / "assets" / "complete-model.js").read_bytes()
+    ):
+        raise RuntimeError("补充结构预览或配套界面不完整，请核对安装包。")
 
     for name, terms in (
         ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),

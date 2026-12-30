@@ -5,6 +5,7 @@ import { siteEntry } from './site-energy.js'
 import { forceEntry } from './force-view.js'
 import { xrdEntry } from './xrd.js'
 import { periodicEntry } from './periodic-neighbors.js'
+import { completionEntry } from './complete-model.js'
 import { frameOriginPanel } from './frame-project.js'
 import { sdfBanner } from './sdf-origin.js'
 import { originPanel, pointOrigin } from './torsion-point.js'
@@ -69,12 +70,13 @@ export function plansView({project:p,focus,boot}) {
   const plans=p.plans,plan=methodDetails(plans[focus])
   const structures = btn('questionsOpen','多问题规划','layers','outline','aria-haspopup="dialog"')+
     btn('structures','检查结构','cube','outline')+periodicEntry(p)+xrdEntry(p)
-  if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${go(0,'返回编辑')}</div>`)
+  if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${completionEntry(p)}${go(0,'返回编辑')}</div>`)
   const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
   const study=surfaceStudy(plan)
   const compare=btn('compare','并列阅读方案','layers','outline')
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
   return page(p,'方案对比',structures+action,`
+    ${completionEntry(p)}
     ${originPanel(p,1,plan.id)}
     ${frameOriginPanel(p,download)}
     ${sdfBanner(p,1,false,download)}
@@ -104,7 +106,7 @@ export function plansView({project:p,focus,boot}) {
       ${plan.id===pairEngine?pairPlan(p,plan):''}
       <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
       ${study?surfaceCard(study,true)+surfaceLimits(plan):
-        warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
+        warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。'+(p.systems.some(s=>s.format==='description')?'如已有模型，点「补充结构」另建项目。':'补充条件后请从体系页另建项目。')]),...plan.warnings])}
       <div class="columns">
         <div><h3>方法与基组的取舍</h3>${study?'':`<p>${esc(plan.rationale)}</p>`}${list(plan.tradeoffs)}</div>
         <div><h3>分析步骤</h3>${list(plan.steps,'ol')}</div>
@@ -187,6 +189,7 @@ export function runView({project:p,boot,job,advice}) {
   const next=planning?go(3,'查看结果图谱')+primary('go','文献与导出','data-i="4"')
     :go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"')
   return page(p,'计算与导入',xrdEntry(p)+periodicEntry(p)+aiButton(boot.assistant,advice)+next,`
+    ${completionEntry(p)}
     ${originPanel(p,2,plan.id)}
     ${frameOriginPanel(p,download)}
     ${sdfBanner(p,2,p.sdf_group&&trajectorySystems(p).some(st=>st.id==='s1'),download)}
@@ -199,7 +202,7 @@ export function runView({project:p,boot,job,advice}) {
       ${pair?pairPlan(p,plan):''}
       ${transportPlan(plan)?rdfEntry():''}
       ${study?surfaceCard(study)+(plan.ready?'':`<p>当前仅供规划。到「文献与导出」点「检索文献」，可预览公开词或按方案选词。补充模型前请核对以下条件。</p>${warnings(plan.blockers)}`):
-        planning?'<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。</p>':
+        planning?`<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。${p.systems.some(s=>s.format==='description')?'有模型后点「补充结构」，预览新方案。':'要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。'}</p>`:
         !plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${engines.includes('cp2k')&&plan.ready&&p.systems.length>1?'<small class="site-next">同一批至少两个同计量、同晶胞单点成功后，可在「结果图谱 → 位点能量对照」核对每胞 E(B) − E(A)。可另选同批基底和两份同盒客体。已有完整记录无需重算。</small>':''}

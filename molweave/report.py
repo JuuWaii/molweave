@@ -1398,6 +1398,11 @@ def documents(
 
 def snapshot(p, refs, time):
     data = public_project(p)
+    # Parent project identity is only a local navigation hint.
+    if data.pop("model_origin", None) is not None:
+        data["events"] = [
+            {k: v for k, v in event.items() if k != "model_origin_sha256"} for event in data["events"]
+        ]
     # Only the explicitly selected ordinary rows are written under bibliography/.
     data.pop("curated", None)
     # Crystal experiments have independent verification and downloads.

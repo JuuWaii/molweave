@@ -503,3 +503,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_site_grid_compare.py` 从合成日志复核符号、微小差、角色、原始几何、网格、安装数据、双侧损坏、重启、并发、图和 CSV。没有实际执行 CP2K。
 - 第 99 项 `MW_WEB_SITE_GRID_COMPARE=1 node web/tests/workflows.cjs chromium webkit` 从已核对本机结果比较两项目批次，核对角色、图表、改选、失败恢复与离开。与 `node --test web/tests/site-grid-compare.test.mjs` 配合验证，不依赖真实项目或求解器。
+
+## 0.103.0 文字项目补充结构
+
+- `python -B -m pytest -q tests/core/test_complete_model.py` 覆盖真实回环 HTTP、重启、混合体系、仅规划与可准备、授权、陈旧与并发、回滚、原项目保留和报告隐私。检查生成的 PySCF 作业参数，不调用求解器。
+- 第 100 项 `MW_WEB_COMPLETE_MODEL=1 node web/tests/workflows.cjs chromium webkit` 和 `node --test web/tests/complete-model.test.mjs` 检查原位入口、选择目标、预览、明确另建、失效和重开。使用教学输入，无须外部服务。

@@ -241,7 +241,7 @@ class Store:
     def load(self, pid):
         # A child frame is independently verifiable even if the parent was archived.
         # Listing projects must not inspect their geometries or hide a damaged receipt.
-        from . import frame_origin
+        from . import complete_model, frame_origin
 
         p = self._manifest(pid)
         # A diagnostic from a modified local file must not be served, copied
@@ -249,6 +249,7 @@ class Store:
         for ref in p.get("literature") or []:
             check_reference(ref)
         frame_origin.verify(self, p)
+        complete_model.verify(p)
         return p
 
     def manifests(self):

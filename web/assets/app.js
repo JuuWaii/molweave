@@ -10,6 +10,7 @@ import { forceController } from './force-view.js'
 import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
+import { completeModel } from './complete-model.js'
 import { frameProjects } from './frame-project.js'
 import { gaussianInput, gaussianInputKind } from './g09-input.js'
 import { assemblyController } from './assembly.js'
@@ -111,6 +112,8 @@ const pubchemUI=pubchemController({state,api,dialog,downloadPath,editSystems,
   local:()=>molfileUI.open($('[data-act=molfileOpen]',root))})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
+const modelUI=completeModel({state,api,endpoint,dialog,busy,readFile,hasChanges:()=>hasChanges(),
+  openProject:p=>openIndependent(p,'补充结构后')})
 const siteUI=siteController({state,api,endpoint,dialog,downloadPath})
 const forceUI=forceController({state,api,endpoint,dialog,downloadPath})
 const xrdUI=xrdController({state,api,endpoint,dialog,busy,render,downloadPath})
@@ -264,7 +267,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   siteUI.destroy()
@@ -272,6 +275,7 @@ function closeModal() {
   xrdUI.destroy()
   periodicUI.destroy()
   energyUI.destroy()
+  modelUI.destroy()
   frameUI.destroy()
   mrcUI.destroy()
   reportCheckUI.destroy()
@@ -336,7 +340,7 @@ function closeModal() {
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
-  if(!locked&&!frameUI.back()&&!summaryUI.back()) closeModal()
+  if(!locked&&!modelUI.back()&&!frameUI.back()&&!summaryUI.back()) closeModal()
 }
 function dialog(title,html,type='') {
   closeModal()
@@ -562,11 +566,11 @@ function forkPlan(li=null) {
     toast('原项目已保留。请核对输入与目标方案，新项目不沿用既有记录与授权。')
   }))
 }
-async function readFile(file,limit) {
+async function readFile(file,limit,preserveBOM=false) {
   if(!file||!file.size) throw Error('请选择非空文本文件。')
   if(file.size>limit) throw Error(`文件超过 ${Math.floor(limit/1024/1024)} MiB，无法导入。`)
   try {
-    const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+    const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:preserveBOM}).decode(await file.arrayBuffer())
     if(text.includes('\0')||!text.trim()) throw Error()
     return text
   } catch {throw Error('请使用包含有效内容的 UTF-8 文本文件。')}
@@ -868,6 +872,7 @@ async function act(button) {
   if(action.startsWith('energy')) return energyUI.act(button)
   if(action==='assembly') return assemblyUI.open(button)
   if(action==='pubchem') return pubchemUI.open(button)
+  if(action==='completeModel') return modelUI.open(button)
   if(action==='g09InputOpen') return g09InputUI.open(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)
