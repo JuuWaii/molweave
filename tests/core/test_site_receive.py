@@ -140,13 +140,16 @@ def test_old_contract_current_export_and_unrelated_edits(calculate, tmp_path):
     original_data.pop("registration_sha256")
     legacy.update(site_energy_export.files(original_data, "0.94.0"))
     old = _stamp(legacy, "0.94.0")
-    for version in ("0.91.0", "0.92.0", "0.93.0", "0.94.0", __version__):
+    for version in ("0.91.0", "0.92.0", "0.93.0", "0.94.0", "0.95.0", __version__):
         result = _check(c, _stamp(unpack(full), version), old)
         assert (
             result["report"]["version"] == version and result["result"]["project_version"] == "0.91.0"
         )
         assert "不能单独证明项目身份" in result["receipt"]
     assert _check(c, _stamp(unpack(full), "0.94.0"), second)["result"]["project_version"] == "0.91.0"
+    previous = unpack(second)
+    previous.update(site_energy_export.files(json.loads(previous[DATA]), "0.95.0"))
+    assert _check(c, full, _stamp(previous, "0.95.0"))["site"]["version"] == "0.95.0"
     # A valid older general report remains readable outside this newer, narrower check.
     earlier = _stamp(unpack(full), "0.90.0")
     assert inspect(c, earlier)["site_runs"] == []

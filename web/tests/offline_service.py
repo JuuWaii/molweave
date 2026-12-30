@@ -709,7 +709,12 @@ def sample_dates(params):
 @contextmanager
 def synthetic_site():
     """Replace the CP2K process only. The deck, saved files and comparison are real."""
-    if os.getenv("MW_WEB_SITE_ENERGY") != "1" and os.getenv("MW_WEB_SITE_RECEIVE") != "1":
+    methods = os.getenv("MW_WEB_SITE_METHODS") == "1"
+    if (
+        not methods
+        and os.getenv("MW_WEB_SITE_ENERGY") != "1"
+        and os.getenv("MW_WEB_SITE_RECEIVE") != "1"
+    ):
         yield
         return
     from molweave import solid
@@ -730,6 +735,17 @@ def synthetic_site():
         payload = (work / "input.inp").read_bytes()
         name, sid = re.search(rb"PROJECT (mw_(s[1-5])_(?:d3|pbe))\b", payload).groups()
         raw = output(payload.replace(name, name + b"a")).replace(name + b"a", name)
+        # Method-specific synthetic values. Absolute shifts are intentionally
+        # much larger than the changes to the B-minus-A differences.
+        if methods and name.endswith(b"_pbe"):
+            base = {
+                b"s1": b"-7.901234567890",
+                b"s2": b"-7.900534567890",
+                b"s3": b"-5.920000000000",
+                b"s4": b"-1.979200000000",
+                b"s5": b"-1.978100000000",
+            }
+            return raw.replace(b"-8.000001", base[sid]), b"", None
         return raw.replace(b"-8.000001", energies[sid]), b"", None
 
     cap = {"cp2k": {"available": True, "detail": "合成输出测试，未调用 CP2K。"}}

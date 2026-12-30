@@ -5,15 +5,15 @@ import {forceQuery} from './force-view.js'
 import {digest,sha} from './precision.js'
 
 export const siteExample='MgO(001) 与水的双面位点对照'
-const roles=['A','B','S','GA','GB']
+export const roles=['A','B','S','GA','GB']
 const labels={A:'A',B:'B',S:'S',GA:'A′',GB:'B′'}
-const fields=['A · 参照计算胞','B · 对照计算胞','S · 共有基底','A′ · A 中的客体','B′ · B 中的客体']
+export const fields=['A · 参照计算胞','B · 对照计算胞','S · 共有基底','A′ · A 中的客体','B′ · B 中的客体']
 const file='MolWeave-site-energy.zip'
 const stale='本次选择与项目原件不再一致。请核对体系，必要时重新打开项目。'
 const expired='核对已过期。请按当前选择重新核对，再下载。'
 const validID=id=>typeof id==='string'&&/^[\w-]{32}$/.test(id)
 const decimal=(text,value)=>typeof text==='string'&&/^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text)&&Number(text)===value
-const triple=x=>x&&[x.eh,x.ev,x.kj_mol].every(Number.isFinite)&&decimal(x.exact_eh,x.eh)
+export const triple=x=>x&&[x.eh,x.ev,x.kj_mol].every(Number.isFinite)&&decimal(x.exact_eh,x.eh)
 // CP2K input lattice vectors are written to 12 places.
 const cellMatches=(cell,st)=>cell.every((row,i)=>row.every((x,j)=>Math.abs(x-st.cell[i][j])<=5.01e-13+Number.EPSILON*Math.abs(x)))
 const name=(p,id)=>p.systems.find(s=>s.id===id)?.name||id
@@ -138,7 +138,7 @@ function short(x) {
   if(x===0) return '0'
   return (x>0?'+':'')+(Math.abs(x)<.0001?x.toExponential(5):Number(x.toPrecision(7)))
 }
-function measures(t) {
+export function measures(t) {
   return `<strong>${short(t.kj_mol)} kJ/mol</strong><small>${t.eh>0?'+':''}${esc(t.exact_eh)} Eh · ${number(t.ev)} eV</small>`
 }
 function difference(v) {
@@ -168,7 +168,13 @@ export function siteResult(p,v,locations=null) {
     ${difference(v)}
     <p>${proof}</p>
     ${v.warnings.length>3?warnings(v.warnings.slice(0,-3)):''}
-    <div class="site-records">${v.records.map(item=>{
+    ${siteEvidence(p,v,locations)}
+  </section>`
+}
+
+export function siteEvidence(p,v,locations) {
+  const s=v.substrate,f=v.frozen
+  return `<div class="site-records">${v.records.map(item=>{
       const id=item.system_id,atoms=p?.structures.find(x=>x.id===id).atoms
       return `<div data-site-row="${item.role}">
         <span><b>${labels[item.role]} · ${id}</b>${p?`「${esc(name(p,id))}」`:` · ${item.atom_count} 原子`}</span>
@@ -195,8 +201,7 @@ export function siteResult(p,v,locations=null) {
           return `<small>${title}　${locations?`<bdi>${esc(locations[i][key])}</bdi><br>`:''}${t[key+'_sha256']}</small>`
         }).join('')}</div>`).join('')}
       ${warnings(v.warnings.slice(-3))}
-    </details>
-  </section>`
+    </details>`
 }
 
 const siteField=(root,i)=>$('#site-'+roles[i],root)

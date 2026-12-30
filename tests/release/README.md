@@ -467,3 +467,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SITE_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 为第 92 项。用教学合成输出形成常规报告与位点附件，经过本机确认、重核和另存，另查单报告、撤销、错包和恢复。没有启动 CP2K。
 - `python -B -m pytest -q tests/core/test_site_receive.py tests/core/test_site_energy.py tests/core/test_report_check.py` 检查二、三、五体系、换序、伪造并重写清单、不同运行和方法、一次授权、并发、重启与旧合同。版本化合成夹具只验证读写分支，历史实算原包另在隔离环境验收。
+
+## 0.96.0 比较两种方法
+
+- `MW_WEB_SITE_METHODS=1 node web/tests/workflows.cjs chromium webkit` 是第 93 项。使用受控教学输出，不启动求解器。旧单报告与双包复核仍用 `MW_WEB_SITE_RECEIVE=1` 单独检查。
+- `python -B -m pytest -q tests/core/test_site_methods.py tests/core/test_site_receive.py` 检查角色与跨项目对应、十进制微小差、反向、授权、伪造重打包、回执和重启。正式历史实算另以获准原报告在隔离环境核对，不将原始材料收入测试包。

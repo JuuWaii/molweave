@@ -9,12 +9,12 @@ const reports=supportedFrom('0.91.0'),packages=supportedFrom('0.94.0')
 const supported=['cp2k-pbe','cp2k-pbe-d3']
 const invalid='未能将本次复核与所选原件、体系或顺序对应。请核对两份附件，重新确认。'
 const expired='本次复核已过期。请重新确认，按原件再核对一次。'
-const plain=s=>typeof s==='string'&&s.length<=2048&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(s)
+export const plain=s=>typeof s==='string'&&s.length<=2048&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(s)
 const validRun=s=>typeof s==='string'&&/^[0-9a-f]{12}$/.test(s)
-const validTime=n=>Number.isSafeInteger(n)&&n>0&&n<=600
+export const validTime=n=>Number.isSafeInteger(n)&&n>0&&n<=600
 const matched=(v,item)=>v&&v.bytes===item.bytes&&sha(v.sha256)&&v.sha256===item.sha256&&
   v.compared===Boolean(item.expected)&&(!item.expected||v.sha256===item.expected)
-class CheckError extends Error {}
+export class CheckError extends Error {}
 const assert=ok=>{if(!ok) throw new CheckError(invalid)}
 const fields=['source','structure','input','output','result']
 const suffix={poscar:'vasp',cif:'cif',xyz:'xyz'}
@@ -37,8 +37,9 @@ export function receiveEntry(report) {
   if(!candidates(report).length) return supported.includes(report.plan.id)?
     '<small class="site-next">没有可选的同批位点记录。请索取 0.91.0 起包含至少两份同批本机 CP2K 成功单点和完整原件的报告。</small>':''
   return `<div class="row between wrap" id="sr-launch">
-    <div><b>还收到位点对照 ZIP？</b><small>报告含同批 CP2K 单点。可核对第二份附件，也可只用报告自选体系。尚未复核能量。</small></div>
+    <div><b>已找到同批 CP2K 单点</b><small>复核位点可用本报告或另附的位点包。比较 PBE 与 PBE-D3 需要两份完整报告。</small></div>
     <button class="outline" type="button" id="sr-open">${icon('layers',16)}复核位点能量</button>
+    <button class="outline" type="button" id="sm-open">${icon('swap',16)}比较两种方法</button>
   </div>`
 }
 
@@ -53,21 +54,33 @@ export function packageError(files) {
 export function validateReceived(v,report,q) {
   const paired=q.site!==null
   assert(v&&v.version===report.version&&v.mode===(paired?'paired':'manual')&&validTime(v.expires_in)&&
-    q.consent===true&&q.report.sha256===report.sha256&&q.report.bytes===report.bytes&&
-    matched(v.report,q.report)&&v.report.version===report.report_version&&v.report.compared===report.compared)
+    q.consent===true)
   if(paired) assert(q.selection===null&&matched(v.site,q.site)&&packages.includes(v.site.version)&&
     (v.site.commit===null||typeof v.site.commit==='string'&&/^[a-f0-9]{40}$/.test(v.site.commit)))
   else assert(v.site===null&&q.selection?.run_id===v.result?.run_id&&Array.isArray(q.selection?.systems))
+  assert(Array.isArray(v.notes)&&v.notes.every(plain))
+  validateReplay(v,report,q.report,q.selection)
+  assert(typeof v.receipt==='string'&&v.receipt.length<=65536&&v.receipt.includes(report.sha256)&&
+    (!paired||v.receipt.includes(v.site.sha256)))
+  return v
+}
+
+// Cross-check the role sequence and all original parts against exactly one
+// independently inspected report, also when comparing different methods.
+export function validateReplay(v,report,scope,selection) {
+  assert(matched(v.report,scope)&&v.report.version===report.report_version&&
+    v.report.compared===report.compared&&scope.sha256===report.sha256&&scope.bytes===report.bytes&&
+    (!selection||selection.run_id===v.result?.run_id))
   const d=v.result,run=candidates(report).find(r=>r.run_id===d?.run_id)
   assert(run&&run.plan_id===d.plan_id&&validSiteData(d)&&sha(d.registration_sha256)&&Array.isArray(v.locations)&&
     v.locations.length===d.records.length&&new Set(d.records.map(r=>r.system_id)).size===d.records.length&&
     [d.version,d.project_version,d.method,d.basis,d.controls.algorithm,d.controls.qs].every(s=>plain(s)&&s)&&
-    d.warnings.every(plain)&&Array.isArray(v.notes)&&v.notes.every(plain))
-  if(!paired) assert(q.selection.systems.length===d.records.length)
+    d.warnings.every(plain))
+  if(selection) assert(selection.systems.length===d.records.length)
   const inventory=new Map(report.files.map(f=>[f.path,f.sha256]))
   for(const [i,r] of d.records.entries()) {
     const id=r.system_id,item=v.locations[i],stem=`${id}-${run.plan_id}`,output=`results/${run.run_id}/output/${stem}`
-    assert(item?.system_id===id&&(paired||id===q.selection.systems[i])&&
+    assert(item?.system_id===id&&(!selection||id===selection.systems[i])&&
       run.systems.some(s=>s.system_id===id&&s.atom_count===r.atom_count)&&
       report.systems.some(s=>s.id===id&&s.format===r.source_format)&&Object.hasOwn(suffix,r.source_format)&&
       r.elements&&Object.entries(r.elements).every(([e,n])=>/^[A-Z][a-z]?$/.test(e)&&Number.isSafeInteger(n)&&n>0)&&
@@ -76,12 +89,9 @@ export function validateReceived(v,report,q) {
       item.source===`source/${id}.${suffix[r.source_format]}`&&item.structure===`structures/${id}/${id}.xyz`&&
       fields.every(key=>inventory.get(item[key])===r[key+'_sha256']))
   }
-  assert(typeof v.receipt==='string'&&v.receipt.length<=65536&&v.receipt.includes(report.sha256)&&
-    (!paired||v.receipt.includes(v.site.sha256)))
-  return v
 }
 
-const stamp=item=>item.compared?'独立摘要一致':'未提供独立摘要'
+export const stamp=item=>item.compared?'独立摘要一致':'未提供独立摘要'
 function reading(v) {
   return `<div class="report-verdict">
     <h3 id="sr-verdict" tabindex="-1">${v.site?'位点包与报告原件重算一致':'已按报告原件重算 · 自选体系'}</h3>
@@ -113,7 +123,7 @@ function layout(report,runs) {
       <button type="button" class="outline" id="sr-manual" aria-pressed="false">只用报告自选</button>
     </div>
     <div id="sr-files">
-      <p id="sr-hint">再选发件人从「位点能量对照」下载的 ZIP（0.94.0 或 0.95.0）。系统会从完整报告的计算原件重新核数。</p>
+      <p id="sr-hint">再选发件人从「位点能量对照」下载的 ZIP（0.94.0 至 0.96.0）。系统会从完整报告的计算原件重新核数。</p>
       <div class="row wrap report-pick">
         <label class="outline">${icon('archive',16)}<span id="sr-label">选择位点包</span>
           <input type="file" id="sr-zip" accept=".zip,application/zip" autocomplete="off" aria-describedby="sr-file"></label>
@@ -146,11 +156,11 @@ function layout(report,runs) {
     <div id="sr-output"></div>`
 }
 
-async function post(token,action,body,preview,signal) {
+async function post(token,action,body,preview,signal,kind) {
   const binary=action==='check'
   const headers={'X-MolWeave-Token':token,'Content-Type':binary?'application/octet-stream':'application/json'}
   if(binary) {
-    headers['X-MolWeave-Check']='site'
+    headers['X-MolWeave-Check']=kind
     headers['X-MolWeave-Preview']=preview
   }
   const response=await fetch('/api/report/site/'+action,{method:'POST',signal,headers,body:binary?body:JSON.stringify(body),
@@ -162,6 +172,30 @@ async function post(token,action,body,preview,signal) {
       error:`本机未能完成复核（HTTP ${response.status}）。请核对原件与服务状态后再试。`)
   }
   return value
+}
+
+// Same one-use gate for a site packet, one report or two complete reports.
+// Let a late prepare resolve so we can revoke it without sending any bytes.
+export async function replaySites(token,scope,files,signal,current,status,validate) {
+  let ticket
+  const start=Date.now()
+  try {
+    const prepared=await post(token,'prepare',scope)
+    assert(typeof prepared?.preview_id==='string'&&/^[\w-]{32}$/.test(prepared.preview_id))
+    ticket=prepared.preview_id
+    if(!current()) return
+    if(!validTime(prepared.expires_in)||Date.now()>=start+prepared.expires_in*1000) throw new CheckError(expired)
+    status.textContent='正在重读原始输入、能量与力表，核对同批次和参照…'
+    const v=await post(token,'check',new Blob(files),ticket,signal,scope.reports?'methods':'site')
+    ticket=null
+    if(!current()) return
+    validate(v)
+    const until=start+Math.min(prepared.expires_in,v.expires_in)*1000
+    if(Date.now()>=until) throw new CheckError(expired)
+    return {v,until}
+  } finally {
+    if(ticket) post(token,'revoke',{preview_id:ticket}).catch(()=>{})
+  }
 }
 
 export function siteReceiver({root,report,file,token,hashFile,downloadPath,back}) {
@@ -176,7 +210,6 @@ export function siteReceiver({root,report,file,token,hashFile,downloadPath,back}
   const same=s=>JSON.stringify(s)===JSON.stringify(selection())
   const selected=()=>runs.find(r=>r.run_id===run.value).systems
   const focus=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'nearest'})}
-  const release=id=>post(token,'revoke',{preview_id:id}).catch(()=>{})
   function controls() {
     const bad=independent()&&!sha(independent()),busy=!!op
     get('paired').setAttribute('aria-pressed',String(paired))
@@ -254,27 +287,17 @@ export function siteReceiver({root,report,file,token,hashFile,downloadPath,back}
     error.textContent=''
     status.textContent=paired?'正在核对位点包摘要…':'正在准备本次复核…'
     get('cancel').focus({preventScroll:true})
-    let ticket
     try {
       // Archive bytes follow only after the service has accepted this exact scope.
       const hash=second?await hashFile(second,operation.signal):null
       if(!current()) return
       const q={consent:true,report:{bytes:file.size,sha256:report.sha256,expected:report.compared?report.sha256:null},
         site:second?{bytes:second.size,sha256:hash,expected:provided||null}:null,selection:s}
-      const start=Date.now()
-      const prepared=await post(token,'prepare',q)
-      if(typeof prepared?.preview_id!=='string'||!/^[\w-]{32}$/.test(prepared.preview_id)) throw new CheckError(invalid)
-      ticket=prepared.preview_id
+      const reply=await replaySites(token,q,second?[file,second]:[file],operation.signal,current,status,
+        v=>validateReceived(v,report,q))
       if(!current()) return
-      if(!validTime(prepared.expires_in)||Date.now()>=start+prepared.expires_in*1000) throw new CheckError(expired)
-      status.textContent='正在重读原始输入、能量与力表，核对同批次和参照…'
-      const payload=new Blob(second?[file,second]:[file])
-      const v=await post(token,'check',payload,ticket,operation.signal)
-      ticket=null
-      if(!current()) return
-      validateReceived(v,report,q)
-      until=start+Math.min(prepared.expires_in,v.expires_in)*1000
-      if(Date.now()>=until) throw new CheckError(expired)
+      const {v}=reply
+      until=reply.until
       output.innerHTML=reading(v)
       binding={second,s,provided}
       view=v
@@ -288,7 +311,6 @@ export function siteReceiver({root,report,file,token,hashFile,downloadPath,back}
     } catch(e) {
       if(live()) fail(!(e instanceof CheckError)?'未能读取原件或连接本机服务。请重新选择文件并核对。':e.message)
     } finally {
-      if(ticket) release(ticket)
       if(live()) fail(invalid)
     }
   }

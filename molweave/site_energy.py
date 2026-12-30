@@ -27,6 +27,8 @@ INVALID = "请从同一运行依次选择 A、B，可再选 S 或 S、A′、B�
 _SCOPE = "site-energy"
 _ROLES = ("A", "B", "S", "GA", "GB")
 _KJ_PER_EH = Decimal("2625.49964")
+# CP2K tokens have magnitude ≤ 1e10 and exponent ≥ −350. Include guard digits for unit conversions.
+ENERGY_PRECISION = 400
 _BAD = (
     KeyError,
     TypeError,
@@ -142,7 +144,7 @@ def _point(store, p, q, role, selection):
         ) from None
 
 
-def _units(value):
+def energy_units(value):
     # No epsilon, clamping or arithmetic with rounded energy_eh values.
     values = {"eh": float(value), "ev": float(value * EV_PER_EH), "kj_mol": float(value * _KJ_PER_EH)}
     if not all(math.isfinite(v) and (v or not value) for v in values.values()):
@@ -204,10 +206,10 @@ def _compare(points):
             left = a.energy - s.energy - ga.energy
             right = b.energy - s.energy - gb.energy
             frozen = {
-                "a": _units(left),
-                "b": _units(right),
-                "guest_delta": _units(gb.energy - ga.energy),
-                "delta": _units(right - left),
+                "a": energy_units(left),
+                "b": energy_units(right),
+                "guest_delta": energy_units(gb.energy - ga.energy),
+                "delta": energy_units(right - left),
             }
             warnings.append(
                 "S、A′、B′ 均为同盒冻结参照。客体自身的周期能量差可能非零，不能当作孤立气相或单分子吸附能。"
@@ -215,7 +217,7 @@ def _compare(points):
     return {
         **a.common,
         "records": [point.record for point in points],
-        "delta": _units(b.energy - a.energy),
+        "delta": energy_units(b.energy - a.energy),
         "substrate": substrate,
         "frozen": frozen,
         "units": {"cell": "Å", "energy": "Eh", "force": "Eh/bohr", "delta": ["Eh", "eV", "kJ/mol"]},
@@ -294,11 +296,10 @@ def inspect_points(store, p, q):
     _batch(p, q, from_report=isinstance(store, Archive))
     points = [_point(store, p, q, role, selection) for role, selection in zip(_ROLES, q.records)]
     with localcontext() as ctx:
-        # Accepted CP2K decimals have magnitude ≤ 1e10 and exponent ≥ −350.
-        ctx.prec = 400
+        ctx.prec = ENERGY_PRECISION
         data = _compare(points)
     data["registration_sha256"] = _registration(p, q, points)
-    return data, {"binding": fingerprint([[point.binding for point in points], data])}
+    return data, {"binding": fingerprint([[point.binding for point in points], data])}, points
 
 
 def register(app, route, store, jobs, previews):
@@ -312,7 +313,7 @@ def register(app, route, store, jobs, previews):
             if not download:
                 previews.discard_scope(scope)
             try:
-                data, proof = inspect_points(store, p, q)
+                data, proof, _ = inspect_points(store, p, q)
                 if download:
                     previews.consume(_SCOPE, p, proof, q.preview_id)
                 else:

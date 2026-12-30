@@ -4,6 +4,7 @@ import {$,esc,icon} from './ui.js'
 import {sha} from './precision.js'
 import {formats} from './model.js'
 import {supportedFrom} from './releases.js'
+import {siteMethods} from './site-methods.js'
 import {receiveEntry,siteReceiver} from './site-receive.js'
 
 const mib=1024*1024,maxBytes=256*mib,perPage=15
@@ -61,8 +62,8 @@ export function validateReport(v,{bytes,hash,expected,version}) {
 function picker() {
   return `<div id="report-check">
     <div id="report-intro">
-      <p>先选机理谱完整报告，核对结果和题录。另有位点对照 ZIP？先核含同批 CP2K 单点的完整报告，再点「复核位点能量」。</p>
-      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0 和 0.95.0「文献与导出 → 导出 ZIP」的原包。仅有单项结果、练习册或 Word 方案包时，请索取完整报告。</small>
+      <p>先选机理谱完整报告，核对结果和题录。要复核位点或比较 PBE 与 PBE-D3？先核对其中一份含同批 CP2K 单点的完整报告。</p>
+      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0 和 0.96.0「文献与导出 → 导出 ZIP」的原包。仅有单项结果、练习册或 Word 方案包时，请索取完整报告。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="report-label">选择报告 ZIP</span>
@@ -242,7 +243,7 @@ export function reportChecker({state,dialog,downloadPath}) {
     c.modal.classList.toggle('report-wide',!!c.view)
     get(c,'clear').textContent=c.site?'清除全部':'清除'
     get(c,'edit').textContent=c.site?'改报告摘要':'修改摘要并重核'
-    get(c,'label').textContent=c.site?'换完整报告':file?'换一份 ZIP':'选择报告 ZIP'
+    get(c,'label').textContent=c.site?(c.panel.querySelector('#sm-zip')?'换第一份报告':'换完整报告'):file?'换一份 ZIP':'选择报告 ZIP'
     get(c,'source').textContent=file?'已选 1 份 · '+size(c.file.size):'每次 1 份，最多 256 MiB'
   }
   function reset(c,{remove=false,message='',error=''}={}) {
@@ -356,8 +357,9 @@ export function reportChecker({state,dialog,downloadPath}) {
     } catch {get(c,'saved').textContent='无法创建回执，请检查浏览器下载设置后重试。'}
     finally {if(url) setTimeout(()=>URL.revokeObjectURL(url),30000)}
   }
-  function inspectSite(c) {
+  function inspectSite(c,trigger) {
     if(c.site) return
+    const methods=trigger.id==='sm-open'
     const root=$('#sr-work',c.panel),summary=get(c,'overview')
     summary.hidden=true
     root.hidden=false
@@ -368,9 +370,10 @@ export function reportChecker({state,dialog,downloadPath}) {
       root.hidden=true
       summary.hidden=false
       controls(c)
-      $('#sr-open',summary).focus()
+      trigger.focus()
     }
-    c.site=siteReceiver({root,report:c.view,file:c.file,token:c.boot.token,hashFile:fileHash,downloadPath,back})
+    const ctx={root,report:c.view,file:c.file,token:c.boot.token,hashFile:fileHash,downloadPath,back}
+    c.site=methods?siteMethods({...ctx,request,reportFileError,validateReport}):siteReceiver(ctx)
     controls(c)
   }
   function listen(c) {
@@ -406,7 +409,7 @@ export function reportChecker({state,dialog,downloadPath}) {
         return c.input.focus()
       }
       if(!c.view) return
-      if(b.id==='sr-open') return inspectSite(c)
+      if(b.id==='sr-open'||b.id==='sm-open') return inspectSite(c,b)
       if(b.id==='report-edit') {
         reset(c)
         return c.expected.focus()

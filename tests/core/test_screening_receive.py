@@ -290,6 +290,7 @@ def test_exact_version_ranges_and_cross_version_comparison(desk, packages):
         "0.92.0",
         "0.93.0",
         "0.94.0",
+        "0.95.0",
         __version__,
     )
     assert reader.PRIVATE == reader.PUBLIC[1:]
@@ -309,6 +310,7 @@ def test_exact_version_ranges_and_cross_version_comparison(desk, packages):
         "0.93.1",
         "0.94.1",
         "0.95.1",
+        "0.96.1",
         "1.0.0",
     ):
         for package, supported in ((public_zip, reader.PUBLIC), (private_zip, reader.PRIVATE)):

@@ -5842,3 +5842,56 @@ dialog.site-modal {width:min(880px,96vw)}
   #sr-switch button {padding:7px 3px;white-space:normal}
   #sr-work .site-records>div {gap:3px}
 }
+
+/* One comparison inside the report checker. Method columns stay in a fixed
+   order even if the user opens the dispersion-corrected report first. */
+#sm-setup,#sm-pick,#sm-output:not(:empty) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#sm-setup {gap:7px}
+#sm-zip {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+#sm-file {font-size:13px;color:var(--body);flex:1 1 260px}
+#sm-expected {font:14px ui-monospace,monospace}
+#sm-expected[aria-invalid=true]+small,#sm-error {color:var(--warning)}
+#sm-status,#sm-error {background:var(--bg);border-radius:8px;padding:9px 12px}
+#sm-cancel {justify-self:end}
+#sm-grid,.sm-table {border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sm-line {display:grid;grid-template-columns:minmax(120px,1fr) repeat(2,minmax(0,1.6fr));align-items:center;gap:6px 12px;padding:6px 12px}
+.sm-line:first-child,.sm-head {background:var(--bg)}
+.sm-line label {min-width:0}
+.sm-line label small {margin-top:3px;font-weight:400}
+.sm-line select {min-width:0;width:100%;height:37px;text-overflow:ellipsis}
+.sm-line+.sm-line,.sm-table>[role=row]+[role=row] {border-top:1px solid var(--line)}
+#sm-mode {grid-column:2/-1}
+#sm-output:empty {display:none}
+#sm-output .report-verdict small,#sm-output details[open]>small {margin-top:5px}
+#sm-output summary,#sm-verdict {color:var(--active)}
+#sm-output summary {font-weight:600}
+#sm-output code {display:block;font-size:13px}
+#sm-title,#sm-verdict {outline:none}
+.sm-table>[role=row] {display:grid;grid-template-columns:minmax(112px,0.72fr) repeat(3,minmax(0,1.4fr));align-items:stretch}
+.sm-table>[role=row]>div {padding:10px}
+.sm-table>[role=row]>div:not(:first-child) {text-align:right}
+.sm-table [role=cell]:last-child {background:var(--aqua);color:var(--active)}
+.sm-table :is(b,strong) {font-size:16px}
+.sm-table small {font-size:13px}
+.sm-head {font-weight:600}
+.sm-mini {display:none}
+#sm-saved {grid-column:1/-1}
+@media(max-width:810px) {
+  .sm-table>[role=row] {grid-template-columns:minmax(0,1fr)}
+  .sm-table>[role=row]>div {padding:8px 10px}
+  .sm-table [role=rowheader] {background:var(--bg)}
+  .sm-table>.sm-head {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .sm-mini {display:block;float:left;font-weight:600}
+  .sm-table [role=cell] strong {display:inline-block}
+  .sm-table small {clear:both}
+  .sm-table [role=rowheader] small {display:inline!important;margin-left:8px}
+}
+@media(max-width:620px) {
+  #sm-expected {font-size:16px}
+  .sm-line {grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:8px}
+  .sm-line>b,.sm-line>label[for=sm-mode],#sm-mode {grid-column:1/-1}
+  .sm-line select {padding:0 3px}
+  #sm-output .report-verdict,#sm-pick {scroll-margin-top:-20px}
+  #sm-output .report-receipt button {flex:1 1 auto}
+  #sm-output .report-receipt .row {margin-top:6px}
+}

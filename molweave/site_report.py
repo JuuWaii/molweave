@@ -18,7 +18,7 @@ from ._report_zip import MIB, Archive, Invalid, Limit, require
 from .attribution import ATTRIBUTION, CREDIT, TERMS
 
 MAX_SITE = 2 * MIB
-VERSIONS = ("0.94.0", "0.95.0")
+VERSIONS = ("0.94.0", "0.95.0", "0.96.0")
 _DETAIL = "请取得“结果图谱 → 位点能量对照”下载的独立 ZIP，另附同一次计算的完整报告。"
 _FILES = {
     "site-energy.json": MIB,
@@ -64,7 +64,8 @@ class Packet(Archive):
 def _selection(z):
     m = z.json("manifest.json", 4096)
     require(
-        type(m) is dict and m.get("version") in VERSIONS, "仅支持 0.94.0 和 0.95.0 导出的位点对照 ZIP。"
+        type(m) is dict and m.get("version") in VERSIONS,
+        "仅支持 0.94.0、0.95.0 和 0.96.0 导出的位点对照 ZIP。",
     )
     require(
         m.keys() == {"kind", "version", "software", "commit", "plan_id", "run_id", "files"}
@@ -185,7 +186,7 @@ def replay(z, view, p, site, selection):
         rid, ids = selection.run_id, selection.systems
         meta = None
     if view["report_version"] not in schema_versions(91):
-        raise Invalid("位点复核需要 0.91.0 至 0.95.0 导出的完整报告。请用保留原件的项目重新导出。")
+        raise Invalid("位点复核需要 0.91.0 至 0.96.0 导出的完整报告。请用保留原件的项目重新导出。")
     try:
         query = _evidence(p, view, rid, ids)
         if site is not None:
@@ -193,7 +194,7 @@ def replay(z, view, p, site, selection):
                 int(p["version"].split(".")[1]) <= int(m["version"].split(".")[1]),
                 "原项目版本晚于位点包所声明的导出版本，请核对发件人提供的原件。",
             )
-        data, _ = site_energy.inspect_points(z, p, query)
+        data, _, points = site_energy.inspect_points(z, p, query)
         locations = [_paths(z, p, r, rid) for r in data["records"]]
     except Invalid:
         raise
@@ -213,10 +214,10 @@ def replay(z, view, p, site, selection):
         raise Invalid(_UNVERIFIED) from None
     if site is not None:
         _compare_files(site, m["version"], data)
-    return data, locations, meta
+    return data, locations, meta, points
 
 
-def _number(value):
+def format_energy(value):
     return f"{value['exact_eh']} Eh　{value['ev']} eV　{value['kj_mol']} kJ/mol"
 
 
@@ -252,11 +253,11 @@ def review(report, site, result, locations):
     lines += [
         f"原项目版本 {result['project_version']}　运行 {result['run_id']}　CP2K {result['version']}　{result['method']}　{result['basis']}",
         f"三维周期，k 点 {result['k_mesh']}，网格 {result['cutoff_ry']} / {result['rel_cutoff_ry']} Ry。原子和日志行从 1 编号。",
-        "B − A　" + _number(result["delta"]),
+        "B − A　" + format_energy(result["delta"]),
     ]
     if f := result["frozen"]:
         lines += [
-            label + "　" + _number(f[key])
+            label + "　" + format_energy(f[key])
             for key, label in (
                 ("a", "A − S − A′"),
                 ("b", "B − S − B′"),
