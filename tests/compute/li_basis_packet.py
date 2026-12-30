@@ -39,6 +39,10 @@ def replay(data, rid=RID, *, cancelled=None, deadline=None, progress=None, chang
     if change:
         change(rows, logs)
     # Re-pack modified data even in negative tests. Consistent hashes alone are insufficient.
+    return _originals(data, rid, points, rows, logs)
+
+
+def _originals(data, rid, points, rows, logs):
     done = encode({"schema": data["schema"], "points": rows})
     log = b"".join(
         worker.heading(p) + body + b"result_sha256=" + digest(encode(r)).encode() + b"\n"
@@ -56,12 +60,55 @@ def replay(data, rid=RID, *, cancelled=None, deadline=None, progress=None, chang
 def packet(rid=RID):
     data = job()
     raw = replay(data, rid)
+    return _archive(data, rid, raw)
+
+
+def _archive(data, rid, raw):
     values = calc.verify(data, rid, raw)
     field = records.LI_BASIS
     header = records._header(data, rid, "2026-12-30T02:10:00.000+00:00", values, field)
     raw["receipt.json"] = records._receipt(header, __version__, raw)
     view = {**records.describe(data, field), **header, **values, "producer_version": __version__}
     return li_basis_export.archive(view, raw).body
+
+
+def synthetic(atoms, *, rid="feed00000001", offsets=(0.0, 0.0), versions=None, change=None):
+    """Algorithm test ONLY. All point energies and iteration records below are invented.
+
+    Never run this as a calculation or distribute the generated packets as evidence.
+    Use intentionally simple one-cycle numbers independent of the water measurements.
+    """
+    data = worker.job(atoms, digest(b"synthetic unit test"), digest(b"synthetic pair"))
+    versions = versions or json.loads(FIXTURE.read_bytes())["points"][0]["versions"]
+    points = list(worker.points(data, rid))
+    rows, logs = [], []
+    for i, p in enumerate(points):
+        j = i // 5
+        energy = (-83.05 + offsets[j], -7.0, -76.0, -7.001, -76.005)[i % 5] - (0.002 * j)
+        final = format(energy, ".15g")
+        log = (
+            "method = RKS\nSCF conv_tol = 1e-10\nSCF max_cycles = 80\ndirect_scf = True\n"
+            f"XC library pyscf.dft.libxc version {versions['libxc']}\nXC functionals = PBE0\n"
+            f"init E= {final}\ncycle= 1 E= {final}  delta_E= 0  |g|= 0  |ddm|= 0\n"
+            f"Extra cycle  E= {final}  delta_E= 0  |g|= 0  |ddm|= 0\nconverged SCF energy = {final}\n"
+        ).encode()
+        logs.append(log)
+        rows.append(
+            dict(
+                p,
+                converged=True,
+                versions=versions,
+                energy_eh=energy,
+                scf_history_eh=[energy],
+                cycles=1,
+                trace_ds=float(p["electrons"]),
+                grid_points=100 + i,
+                scf_log_sha256=digest(log),
+            )
+        )
+    if change:
+        change(rows)
+    return _archive(data, rid, _originals(data, rid, points, rows, logs))
 
 
 def repack(files):
@@ -80,9 +127,14 @@ def samples(directory):
     summary = json.loads(files["summary.json"])
     summary["delta_cp_kj_mol"] += 1
     files["summary.json"] = json.dumps(summary, sort_keys=True, ensure_ascii=False, indent=2).encode()
+    moved = job()["atoms"]
+    moved[1][1][1] = -2.35
+    reordered = [moved[1], moved[0], *moved[2:]]
     directory.mkdir(exist_ok=True)
     for name, raw in (
         ("water", water),
+        ("shifted", synthetic(moved, offsets=(0.002, 0.001))),
+        ("mismatch", synthetic(reordered, rid="feed00000002")),
         ("other", packet("abcdef012345")),
         ("inputs", li_basis_export.inputs(job()).body),
         ("bad", repack(files)),

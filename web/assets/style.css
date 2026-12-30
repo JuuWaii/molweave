@@ -5422,11 +5422,11 @@ dialog.lb-modal.lr-wide {width:min(1130px,95vw)}
 #lr-oxygen label,.lr-planes label {display:flex;align-items:center;gap:6px;color:var(--body);padding:6px 9px;min-height:36px;
   font-size:13px;font-weight:500;border-radius:8px;border:1px solid var(--edge);cursor:pointer}
 #lr-oxygen label:has(:checked),.lr-planes label:has(:checked) {background:var(--aqua);color:var(--active);border-color:var(--teal)}
-#lr-map {border:1px solid var(--line);border-radius:11px;width:100%;background:var(--bg);display:block}
-#lr-map text {fill:currentColor;font-size:19px;font-weight:650}
-#lr-map text.lr-axes {font-size:16px;font-weight:500;color:var(--body)}
-#lr-map [data-lr-o] {cursor:pointer}
-#lr-map [data-lr-o]:hover circle:last-child {stroke:var(--ink);stroke-width:2}
+.lr-map {border:1px solid var(--line);border-radius:11px;width:100%;background:var(--bg);display:block}
+.lr-map text {fill:currentColor;font-size:19px;font-weight:650}
+.lr-map text.lr-axes {font-size:16px;font-weight:500;color:var(--body)}
+.lr-map [data-lr-o] {cursor:pointer}
+.lr-map [data-lr-o]:hover circle:last-child {stroke:var(--ink);stroke-width:2}
 .lr-legend {display:flex;gap:9px;font-weight:600;font-size:13px}
 .lr-legend .lr-H {color:var(--body)}
 .lr-Li {color:#075c9e}
@@ -5458,4 +5458,80 @@ dialog.lb-modal.lr-wide {width:min(1130px,95vw)}
   .lr-grid {margin-block:10px}
   #lr-oxygen label,.lr-planes label {padding:6px}
   #lr .lb-footer button {width:100%}
+}
+
+/* Two slots in the existing Li⁺ ZIP receiver. Keep the B−A row and
+   TZVP−SVP column visible together, including on narrow screens. */
+#lp[hidden],#lp [hidden],#lp-alert:empty,#lp-notice:not(:has(#lp-progress:not(:empty))) {display:none}
+#lp-tools {margin-bottom:8px}
+#lp-alert,#lp-notice {margin-block:8px}
+#lp-alert {color:var(--warning);background:var(--bg);border-radius:8px;padding:8px;font-weight:500}
+#lp-progress {flex:1 1 180px}
+.lp-sides,.lp-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#lp-identities>section {border:1px solid var(--line);padding:9px 13px;border-radius:10px;font-size:14px}
+#lp-identities strong {margin-right:12px}
+#lp-identities strong,#lp-verdict h3,#lp-contrast,#lp-measure {color:var(--active)}
+#lp-inspect {margin-block:10px}
+#lp-inspect summary {min-height:26px}
+#lp-inspect .lp-sides {padding-block:8px}
+dialog.lb-modal.lr-wide:has(#lp:not([hidden]) #lp-result:empty) {width:min(760px,95vw)}
+#lp-pick,#lp-authorize {margin-top:14px}
+#lp-authorize .check {margin-block:12px}
+#lp-zip {position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+#lp-expected {margin-block:6px 3px;font:14px ui-monospace,monospace}
+#lp-expected[aria-invalid=true]+small {color:var(--warning)}
+#lp-verdict {border-block:1px solid var(--line);padding-block:10px 5px;outline:none}
+#lp h3 {font-size:16px;margin:0}
+.lp-grid {align-items:start;gap:22px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);margin-block:14px}
+.lp-grid .stack {gap:10px}
+.lp-grid select {width:auto;padding-block:5px;font-size:14px}
+.lp-grid .lb-brief {padding-block:10px}
+.lp-grid .lb-brief p {font-size:15px}
+#lp .lp-data {margin:0;table-layout:fixed;font-variant-numeric:tabular-nums}
+#lp .lp-data :is(td,th) {padding:8px 4px}
+#lp .lp-data :is(td,th):first-child {width:19%}
+#lp .lp-data tr:has(input:checked),#lp-energy tbody tr:last-child,#lp-energy tbody td:last-child {background:var(--aqua)}
+#lp-energy tbody tr:last-child td:last-child {font-weight:700;color:var(--active)}
+#lp-distance tr {scroll-margin-block:70px 12px}\n#lp-distance label {display:flex;align-items:center;gap:5px;cursor:pointer;min-height:32px}
+#lp-distance input {flex:none}
+#lp-distance th {padding-block:2px}
+#lp-drawing {gap:8px;text-align:center}
+#lp-drawing strong {display:block;font-size:14px;margin-bottom:5px}
+@media(max-width:1020px) {
+  .lp-grid {grid-template-columns:minmax(0,1fr);gap:14px}
+  .lp-grid section+section {border-top:1px solid var(--line);padding-top:10px}
+}
+@media(max-width:650px) {
+  #lp .lp-data {display:table}
+  #lp .lp-data caption {display:table-caption}
+  #lp .lp-data thead {display:table-header-group;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+  #lp .lp-data tbody {display:table-row-group}
+  #lp .lp-data tbody tr {display:table-row}
+  #lp .lp-data tbody tr>* {display:table-cell;vertical-align:middle}
+  #lp .lp-data :is(th,td) {font-size:13px;padding:6px 2px}
+  #lp .lp-data td::before {content:none}
+  #lp .lr-planes label {padding:6px}
+  #lp .lp-sides {gap:7px}
+  #lp-identities>section {padding:7px;font-size:13px}
+  #lp-identities :is(strong,span) {display:block;margin:0}
+  #lp-inspect .lp-sides {grid-template-columns:minmax(0,1fr)}
+  #lp-tools button {padding:5px;font-size:13px}
+}
+@media(max-width:475px) {
+  #lp-drawing {grid-template-columns:minmax(0,1fr)}
+  #lp-drawing svg {max-height:170px}
+  #lp .lp-data :is(th,td) {font-size:12px;padding-inline:1px}
+  #lp-distance label {gap:2px}
+  #lp-tools .row {gap:7px}
+  #lp #lp-download {width:100%}
+}
+
+#lp-energy .lp-full {font-size:13px}
+#lp-energy .lp-full :is(td,th) {padding-inline:3px}
+@media(min-width:651px) {
+  #lp-energy .lp-full td {overflow-wrap:anywhere;font-size:12px}
+}
+@media(max-width:650px) {
+  #lp-energy .lp-full tbody td {padding:5px 4px}
+  #lp-energy .lp-full th {font-weight:700}
 }

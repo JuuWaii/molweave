@@ -507,6 +507,7 @@ def check_li_basis():
     script = (WEB / "assets" / "li-basis.js").read_bytes()
     received = geometry(atoms)
     receiver = (WEB / "assets" / "li-receive.js").read_bytes()
+    pair = (WEB / "assets" / "li-pair.js").read_bytes()
     if (
         view["electrons"] != 12
         or view["scf_count"] != 10
@@ -517,6 +518,8 @@ def check_li_basis():
         or received["distances"] != [{"oxygen": 1, "distance_angstrom": 1.95}]
         or b"/api/li-basis/" not in receiver
         or b"liReceiver" not in receiver
+        or b"li-pair.js" not in receiver
+        or b"validateLiPair" not in pair
     ):
         raise RuntimeError("单锂换基组复算输入或前端模块自检失败，请核对便携包。")
 

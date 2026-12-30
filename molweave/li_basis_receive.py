@@ -1,5 +1,6 @@
 """Recheck an independent two-basis Li⁺ result entirely in memory. Never run its contents."""
 
+import io
 import math
 import re
 
@@ -10,7 +11,9 @@ from . import (
     attribution,
     frontier_records,
     li_basis_export,
+    li_basis_pair,
     li_basis_review,
+    li_pair_review,
     report_check,
     storage,
 )
@@ -21,9 +24,12 @@ from .consent import Previews
 CHECK = "/api/li-basis/check"
 DOWNLOAD = "/api/li-basis/download"
 DISCARD = "/api/li-basis/discard"
-ROUTES = (CHECK, DOWNLOAD, DISCARD)
+PAIR = "/api/li-basis/pair"
+PAIR_DOWNLOAD = "/api/li-basis/pair-download"
+EXPORTS = (DOWNLOAD, PAIR_DOWNLOAD)
+ROUTES = (CHECK, DOWNLOAD, DISCARD, PAIR, PAIR_DOWNLOAD)
 MAX_UPLOAD = 2 * MIB
-_VERSIONS = ("0.84.0", "0.85.0")
+_VERSIONS = ("0.84.0", "0.85.0", "0.86.0")
 _FIELD = frontier_records.LI_BASIS
 _ORIGINALS = _FIELD.calc.limits(None)
 _LIMITS = {
@@ -48,7 +54,7 @@ _LOCAL = {"id": _KIND, "selected_plan_id": None, "updated_at": __version__}
 _KEY = re.compile(r"[A-Za-z0-9_-]{32}")
 _BAD = "无法复核这份单锂换基组结果。请重新取得工作台导出的独立结果 ZIP。"
 _LAYOUT = "只接受原始 MolWeave-li_basis.zip。请在换基组复算的成功记录中下载两档结果。"
-_VERSION = "仅支持 0.84.0 和 0.85.0 的换基组结果，计算版本不能晚于打包版本。"
+_VERSION = "仅支持 0.84.0、0.85.0 和 0.86.0 的换基组结果，计算版本不能晚于打包版本。"
 _FAILED = "输入、固定几何、分片、十个 SCF 的设置、能量、收敛记录或原始回执不一致。请核对原包。"
 _STALE = "原包、独立摘要或预览已变化或失效。请重新选择并核对。"
 _WARNINGS = [
@@ -190,6 +196,20 @@ def _proof(raw, expected):
 
 _SIZE = "单锂独立结果 ZIP 限 2 MiB。完整报告请用「核对报告 ZIP」。"
 _CONFIRM = "请在本机单独确认复核原包。导出须再次确认包含坐标、所选氧和视角。"
+_PAIR_KIND = "li-basis-pair"
+_PAIR_SIZE = "A、B 须分别提供原始结果 ZIP，每份不超过 2 MiB。"
+_PAIR_CONFIRM = "请分别核对 A、B，再确认配体相同、原编号逐一对应。"
+_PAIR_STALE = "A、B 原包、顺序、摘要或核对已变化或过期。请重新核对再对照。"
+_PAIR_HEADERS = {
+    "x-molweave-token",
+    "x-molweave-check",
+    "x-molweave-mapping",
+    "x-molweave-a-bytes",
+    "x-molweave-a-preview",
+    "x-molweave-b-preview",
+    "x-molweave-a-sha256",
+    "x-molweave-b-sha256",
+}
 _BASE = {"x-molweave-token", "x-molweave-check", "x-molweave-sha256"}
 _EXPORT = {"x-molweave-preview", "x-molweave-view", "x-molweave-oxygen", "x-molweave-export"}
 
@@ -197,8 +217,13 @@ _EXPORT = {"x-molweave-preview", "x-molweave-view", "x-molweave-oxygen", "x-molw
 def headers(req, error):
     h = req.headers
     discard = req.url.path == DISCARD
-    export = req.url.path == DOWNLOAD
-    allowed = {"x-molweave-token"} if discard else _BASE | (_EXPORT if export else set())
+    pair = req.url.path in (PAIR, PAIR_DOWNLOAD)
+    export = req.url.path in EXPORTS
+    allowed = _PAIR_HEADERS if pair else _BASE
+    if discard:
+        allowed = {"x-molweave-token"}
+    elif export:
+        allowed = allowed | _EXPORT
     if (
         req.scope["query_string"]
         or any(k in h for k in ("authorization", "x-api-key", "content-disposition"))
@@ -213,12 +238,25 @@ def headers(req, error):
         ):
             return error(415, "清除预览只接受 JSON。")
         return None
-    if h.getlist("content-type") != ["application/zip"]:
+    if pair:
+        if h.getlist("content-type") != ["application/octet-stream"]:
+            return error(415, _PAIR_SIZE)
+        if (
+            h.get("x-molweave-mapping") != "confirm"
+            or not _KEY.fullmatch(h.get("x-molweave-a-preview", ""))
+            or not _KEY.fullmatch(h.get("x-molweave-b-preview", ""))
+            or h["x-molweave-a-preview"] == h["x-molweave-b-preview"]
+        ):
+            return error(422, _PAIR_CONFIRM)
+        if not re.fullmatch("[1-9][0-9]{0,6}", h.get("x-molweave-a-bytes", "")):
+            return error(422, _PAIR_SIZE)
+    elif h.getlist("content-type") != ["application/zip"]:
         return error(415, _LAYOUT)
     if h.get("x-molweave-check") != "confirm":
         return error(422, _CONFIRM)
-    if "x-molweave-sha256" in h and not re.fullmatch("[0-9a-fA-F]{64}", h["x-molweave-sha256"]):
-        return error(422, "独立 SHA-256 应为 64 位十六进制。")
+    for name in allowed:
+        if name.endswith("-sha256") and name in h and not re.fullmatch("[0-9a-fA-F]{64}", h[name]):
+            return error(422, "独立 SHA-256 应为 64 位十六进制。")
     if export and (
         h.get("x-molweave-export") != "confirm"
         or not _KEY.fullmatch(h.get("x-molweave-preview", ""))
@@ -229,10 +267,52 @@ def headers(req, error):
     return None
 
 
-def check_size(path, length, error):
+def check_size(path, length, error, headers):
+    if path in (PAIR, PAIR_DOWNLOAD):
+        n = int(headers["x-molweave-a-bytes"])
+        if n > MAX_UPLOAD or length - n > MAX_UPLOAD:
+            return error(413, _PAIR_SIZE)
+        return error(422, _PAIR_SIZE) if length <= n else None
     if path == DISCARD:
         return error(413, "清除请求过长。") if length > 128 else None
     return error(413, _SIZE) if length > MAX_UPLOAD else None
+
+
+def _paired(previews, source, headers, export):
+    """Parse the exact two ZIP streams again. Bind even two identical copies by slot."""
+    n = int(headers["x-molweave-a-bytes"])
+    key = headers.get("x-molweave-preview")
+    checks = []
+    with source.getbuffer() as body, body[:n] as left, body[n:] as right:
+        parts = (left, right)
+        for label, part in zip(("a", "b"), parts, strict=True):
+            proof = _proof(part, headers.get(f"x-molweave-{label}-sha256"))
+            checks.append((_KIND, _LOCAL, proof, headers[f"x-molweave-{label}-preview"]))
+        binding = {"sources": [(p, ticket) for _, _, p, ticket in checks], "mapping_confirmed": True}
+        if export:
+            checks.append((_PAIR_KIND, _LOCAL, binding, key))
+        previews.verify_all(checks)
+        verified = []
+        for part, (_, _, proof, _) in zip(parts, checks[:2], strict=True):
+            with io.BytesIO(part) as original:
+                value, files = _inspect(_Packet(original, part))
+            verified.append((dict(value, **proof), files))
+    (a, fa), (b, fb) = verified
+    pair = li_basis_pair.compare(a, b)
+    if export:
+        response = li_pair_review.archive(
+            pair, a, b, fa, fb, int(headers["x-molweave-oxygen"]), headers["x-molweave-view"]
+        )
+    else:
+        key = previews.issue(_PAIR_KIND, _LOCAL, binding, scope=_PAIR_KIND)["preview_id"]
+        checks.append((_PAIR_KIND, _LOCAL, binding, key))
+        response = dict(pair, preview_id=key, expires_in=previews.TTL)
+    try:
+        previews.verify_all(checks)
+    except storage.Conflict:
+        previews.discard(key, scope=_PAIR_KIND)
+        raise
+    return response
 
 
 def register(app, error):
@@ -243,7 +323,7 @@ def register(app, error):
         with source.getbuffer() as raw:
             proof = _proof(raw, h.get("x-molweave-sha256"))
             value, _ = _inspect(_Packet(source, raw))
-        ticket = previews.issue(_KIND, _LOCAL, proof)
+        ticket = previews.issue(_KIND, _LOCAL, proof, scope=_KIND)
         return dict(value, **ticket, expires_in=previews.TTL)
 
     def download(source, h):
@@ -259,9 +339,22 @@ def register(app, error):
             previews.verify(_KIND, _LOCAL, proof, key)
             return response
         except (storage.Conflict, report_check.Mismatch) as exc:
-            previews.discard(key)
+            previews.discard(key, scope=_KIND)
             raise report_check.Mismatch(_STALE) from exc
 
+    def pair_reader(export):
+        def receive(source, h):
+            try:
+                return _paired(previews, source, h, export)
+            except (storage.Conflict, report_check.Mismatch) as exc:
+                if export:
+                    previews.discard(h["x-molweave-preview"], scope=_PAIR_KIND)
+                raise report_check.Mismatch(_PAIR_STALE) from exc
+
+        return receive
+
+    report_check.register_reader(app, error, PAIR, pair_reader(False), _BAD)
+    report_check.register_reader(app, error, PAIR_DOWNLOAD, pair_reader(True), _BAD)
     report_check.register_reader(app, error, CHECK, inspect, _BAD)
     report_check.register_reader(app, error, DOWNLOAD, download, _BAD)
 
@@ -285,6 +378,7 @@ def register(app, error):
         if status in (400, 411, 413, 415, 422, 500):
             key = req.headers.get("x-molweave-preview", "")
             if _KEY.fullmatch(key):
-                previews.discard(key)
+                scope = _PAIR_KIND if req.url.path == PAIR_DOWNLOAD else _KIND
+                previews.discard(key, scope=scope)
 
     return failed_export

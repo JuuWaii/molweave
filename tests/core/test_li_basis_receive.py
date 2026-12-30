@@ -63,7 +63,7 @@ def download(c, raw, view, code=200, **extra):
     return files
 
 
-def _historical(raw, *, reexport=False):
+def _historical(raw, *, reexport=False, version="0.84.0"):
     files = unpack(raw)
     for k in files:
         if k in {"summary.json", "receipt.json"} or (
@@ -71,8 +71,8 @@ def _historical(raw, *, reexport=False):
         ):
             files[k] = (
                 files[k]
-                .replace(__version__.encode(), b"0.84.0")
-                .replace(__version__.replace(".", "_").encode(), b"0_84_0")
+                .replace(__version__.encode(), version.encode())
+                .replace(__version__.replace(".", "_").encode(), version.replace(".", "_").encode())
             )
     return pack(files)
 
@@ -97,6 +97,7 @@ def test_receiver_rebuilds_signed_differences_and_handoff(service, tmp_path, mon
     for raw, producer, version in (
         (current, __version__, __version__),
         (_historical(current), "0.84.0", "0.84.0"),
+        (_historical(current, version="0.85.0"), "0.85.0", "0.85.0"),
         (_historical(current, reexport=True), "0.84.0", __version__),
     ):
         source = unpack(raw)

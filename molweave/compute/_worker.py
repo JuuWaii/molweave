@@ -153,9 +153,8 @@ def validate_li_cp(job):
         raise ValueError("INVALID_LI_CP_JOB")
 
 
-def _ligands(atoms):
-    """Check complete waters or saturated C/H/O ethers, without adding missing atoms."""
-    adjacency = [[] for _ in atoms]
+def li_ligand_edges(atoms):
+    """Numbered distance contacts used by the Li⁺ ligand screen. Excludes Li."""
     for i, (element, xyz) in enumerate(atoms):
         for j, (other, pos) in enumerate(atoms[:i]):
             if "Li" in (element, other):
@@ -163,8 +162,15 @@ def _ligands(atoms):
             pair = tuple(sorted((element, other)))
             cutoff = _DISTANCES[pair][1]
             if cutoff and math.dist(xyz, pos) <= cutoff:
-                adjacency[i].append(other)
-                adjacency[j].append(element)
+                yield j, i
+
+
+def _ligands(atoms):
+    """Check complete waters or saturated C/H/O ethers, without adding missing atoms."""
+    adjacency = [[] for _ in atoms]
+    for j, i in li_ligand_edges(atoms):
+        adjacency[i].append(atoms[j][0])
+        adjacency[j].append(atoms[i][0])
     for (element, _), bonds in zip(atoms, adjacency, strict=True):
         if element == "Li":
             continue

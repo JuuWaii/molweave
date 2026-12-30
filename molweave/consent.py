@@ -62,16 +62,24 @@ class Previews:
             for key in [k for k, entry in self._tickets.items() if entry[2] == scope]:
                 del self._tickets[key]
 
+    @staticmethod
+    def _verified(entry, expected, now):
+        if not entry or entry[0] <= now or not secrets.compare_digest(entry[1], expected):
+            raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
+
+    def verify_all(self, bindings):
+        """One final read under the same lock as revocation, without extending any grant."""
+        checks = [(key, self._digest(kind, project, data)) for kind, project, data, key in bindings]
+        with self._lock:
+            now = time.monotonic()
+            for key, expected in checks:
+                self._verified(self._tickets.get(key), expected, now)
+
     def _check(self, kind, project, data, key, *, consume, view=False):
         expected = self._digest(kind, project, data)
         with self._lock:
             entry = self._tickets.pop(key, None) if consume else self._tickets.get(key)
-            if (
-                not entry
-                or entry[0] <= time.monotonic()
-                or not secrets.compare_digest(entry[1], expected)
-            ):
-                raise Conflict("预览已失效、已使用或内容发生变化，请重新预览并确认")
+            self._verified(entry, expected, time.monotonic())
             if view:
                 deadline, digest, scope, used = entry
                 if used:

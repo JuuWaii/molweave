@@ -1,10 +1,11 @@
-// One transient, consented package. No project, engine or archive content is opened.
+// Single package review. Hand off this verified original only on explicit A/B request. No project, engine or archive content is opened.
 import {$,esc,icon} from './ui.js'
 import {checksum,fileHash} from './report-check.js'
 import {sha} from './precision.js'
 import {supportedFrom} from './releases.js'
 import {liCpId,sameReferences} from './li-cp.js'
 import {basisComparison,basisRows,verifyBasisNumbers,verifyBasisSettings} from './li-basis.js'
+import {liPair} from './li-pair.js'
 
 const url='/api/li-basis/',attachment='MolWeave-li-basis-review.zip'
 const versions=supportedFrom('0.84.0')
@@ -73,14 +74,16 @@ export function bestPlane(v,oxygen) {
 
 // An equal scale on both axes. Two reserved outer gutters keep number
 // labels off the projection even in a crowded cluster or a collapsed view.
-export function liProjection(v,oxygen,plane) {
+export function liProjection(v,oxygen,plane,peer=null,side='') {
   check(planes.includes(plane)&&v.distances.some(d=>d.oxygen===oxygen))
   const [u,w]=plane,li=v.lithium
-  const span=k=>{
-    const values=v.atoms.map(a=>a[k]),min=Math.min(...values),max=Math.max(...values)
+  const span=(k,source=v)=>{
+    const values=source.atoms.map(a=>a[k]),min=Math.min(...values),max=Math.max(...values)
     return {mid:(min+max)/2,range:max-min}
   }
-  const x=span(u),y=span(w),scale=Math.min(254/(x.range||1),178/(y.range||1))
+  const x=span(u),y=span(w)
+  const scale=Math.min(254/(Math.max(x.range,peer?span(u,peer).range:0)||1),
+    178/(Math.max(y.range,peer?span(w,peer).range:0)||1))
   const atoms=v.atoms.map(a=>({...a,u:210+(a[u]-x.mid)*scale,w:118-(a[w]-y.mid)*scale}))
   const l=atoms[li-1],o=atoms[oxygen-1]
   const crowded=Math.hypot(l.u-o.u,l.w-o.w)<33
@@ -101,8 +104,8 @@ export function liProjection(v,oxygen,plane) {
       <circle cx="${a.u}" cy="${a.w}" r="${r}" fill="currentColor" stroke="var(--bg)" stroke-width="1.5"/>
     </g>`
   }
-  const caption=`Li${li} 与 O${oxygen} · ${plane.toUpperCase()} 正交投影`
-  return `<svg viewBox="0 0 420 246" role="img" aria-label="${caption}" id="lr-map">
+  const caption=(side?side+' · ':'')+`Li${li} 与 O${oxygen} · ${plane.toUpperCase()} 正交投影`
+  return `<svg viewBox="0 0 420 246" role="img" aria-label="${caption}" class="lr-map" id="${side?(side==='A'?'lp-map-a':'lp-map-b'):'lr-map'}">
     ${label(l,l.u<=o.u)}${label(o,l.u>o.u)}
     <path d="M${l.u} ${l.w} L${o.u} ${o.w}" stroke="var(--body)" stroke-dasharray="5 5" stroke-width="2"/>
     ${atoms.filter(a=>!['Li','O'].includes(a.element)).map(spot).join('')}
@@ -116,12 +119,14 @@ function picker() {
   return `<div id="lr">
     <div id="lr-intro">
       <p>收到 Li⁺ 换基组复算的独立结果包？核对 10 次 SCF、两档反平衡能量和 Li–O 距离。无需项目或 PySCF。</p>
-      <small>支持 0.84.0 和 0.85.0「核对两档结果 → 下载结果 ZIP」的原包 MolWeave-li_basis.zip。输入包没有结果。完整报告请用「核对报告 ZIP」。</small>
+      <p><strong>想对照两个构型？</strong> 先核对参考包 A，再点「加入 B 对照」。</p>
+      <small>支持 0.84.0、0.85.0 和 0.86.0「核对两档结果 → 下载结果 ZIP」的原包 MolWeave-li_basis.zip。输入包没有结果。完整报告请用「核对报告 ZIP」。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="lr-label">选择结果 ZIP</span>
         <input id="lr-zip" type="file" accept=".zip,application/zip" autocomplete="off" aria-describedby="lr-source"></label>
       <span id="lr-source">单份最多 2 MiB</span>
+      <button type="button" id="lr-add" class="outline" hidden>${icon('swap')}加入 B 对照</button>
       <button id="lr-edit" type="button" class="text" hidden>修改摘要并重核</button>
       <button id="lr-clear" type="button" class="text" hidden>清除</button>
     </div>
@@ -140,7 +145,7 @@ function picker() {
     <div id="lr-result"></div>
     <div class="row wrap between" id="lr-notice"><span role="status" id="lr-progress"></span>
       <button type="button" class="outline" id="lr-cancel" hidden>取消等待</button></div>
-  </div>`
+  </div><div id="lp" hidden></div>`
 }
 
 function provenance(v) {
@@ -242,9 +247,13 @@ async function request(file,expected,token,signal,selection) {
   if(expected) headers['X-MolWeave-SHA256']=expected
   if(selection) Object.assign(headers,{'X-MolWeave-Preview':selection.id,'X-MolWeave-Export':'confirm',
     'X-MolWeave-Oxygen':String(selection.oxygen),'X-MolWeave-View':selection.plane})
+  return send(file,selection?'download':'check',signal,headers,selection?attachment:null)
+}
+
+async function send(body,action,signal,headers,name) {
   let response
   try {
-    response=await fetch(url+(selection?'download':'check'),{method:'POST',signal,body:file,headers,
+    response=await fetch(url+action,{method:'POST',signal,body,headers,
       mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'same-origin'})
   } catch {throw Error('无法读取原包或连接本机服务。请确认文件没有移动或改变，再重新核对。')}
   if(!response.ok) {
@@ -252,9 +261,9 @@ async function request(file,expected,token,signal,selection) {
     if([400,401,403,409,411,413,415,422].includes(response.status)&&message&&plain(message)) throw Error(message)
     throw Error(`本机服务未能完成核对（HTTP ${response.status}）。请重新核对。`)
   }
-  if(!selection) return response.json().catch(()=>null)
+  if(!name) return response.json().catch(()=>null)
   if(response.headers.get('content-type')!=='application/zip'||
-    response.headers.get('content-disposition')!==`attachment; filename="${attachment}"`)
+    response.headers.get('content-disposition')!==`attachment; filename="${name}"`)
     throw Error('未收到预期的复核 ZIP，请重新核对。')
   const blob=await response.blob().catch(()=>null)
   if(!blob?.size) throw Error('未收到完整的复核 ZIP，请重新核对。')
@@ -281,6 +290,7 @@ export function liReceiver({state,dialog,api,downloadPath}) {
     if(!active) return
     const c=active
     active=null
+    c.pair?.destroy()
     release(c)
     c.file=null
     c.input.value=c.expected.value=''
@@ -297,7 +307,7 @@ export function liReceiver({state,dialog,api,downloadPath}) {
     c.run.hidden=busy
     c.cancel.hidden=!busy
     get(c,'clear').hidden=!file&&!c.error.textContent&&!c.expected.value
-    get(c,'edit').hidden=!ready
+    get(c,'add').hidden=get(c,'edit').hidden=!ready
     get(c,'options').hidden=get(c,'intro').hidden=ready
     c.modal.classList.toggle('lr-wide',ready)
     get(c,'label').textContent=file?'换一份 ZIP':'选择结果 ZIP'
@@ -382,23 +392,61 @@ export function liReceiver({state,dialog,api,downloadPath}) {
       c.view=validateLiReceipt(data,{hash,bytes:file.size,expected,version:c.boot.version})
       c.until=start+1000*c.view.expires_in
       if(Date.now()>=c.until) return reset(c,{error:expired})
-      c.timer=setTimeout(()=>{if(live(c)&&c.view===data) reset(c,{error:expired})},c.until-Date.now())
-      c.panel.innerHTML=liReading(data)
-      measureLi(get(c,'geometry'),data,(oxygen,plane)=>{
-        if(!live(c)||c.view!==data||c.op) return
-        c.oxygen=oxygen
-        c.plane=plane
-        get(c,'permit').textContent=`确认导出整簇坐标与 Li${data.lithium}–O${oxygen} 的 ${plane.toUpperCase()} 投影图`
-        get(c,'export-consent').checked=false
-        c.progress.textContent=''
-        controls(c)
-      })
-      c.modal.scrollTop=0
-      get(c,'verdict').focus({preventScroll:true})
+      display(c,data)
     } catch {
       if(!c.view&&data?.sha256===hash) discard(c,data.preview_id)
       reset(c,{error:invalid})
     }
+  }
+  function display(c,data) {
+    c.timer=setTimeout(()=>{if(live(c)&&c.view===data) reset(c,{error:expired})},c.until-Date.now())
+    c.panel.innerHTML=liReading(data)
+    measureLi(get(c,'geometry'),data,(oxygen,plane)=>{
+      if(!live(c)||c.view!==data||c.op) return
+      c.oxygen=oxygen
+      c.plane=plane
+      get(c,'permit').textContent=`确认导出整簇坐标与 Li${data.lithium}–O${oxygen} 的 ${plane.toUpperCase()} 投影图`
+      get(c,'export-consent').checked=false
+      c.progress.textContent=''
+      controls(c)
+    })
+    c.modal.scrollTop=0
+    get(c,'verdict').focus({preventScroll:true})
+  }
+  function enterPair(c) {
+    if(c.pair||c.op||!c.view||!c.file) return
+    if(Date.now()>=c.until) return reset(c,{error:expired})
+    // Transfer ownership of A to this dialog's pair view, including its
+    // original deadline. The hidden single view holds no file or consent.
+    const first={file:c.file,expected:checksum(c.expected.value),view:c.view,until:c.until}
+    const root=$('#lp',c.modal),title=$('#modal-title',c.modal)
+    clearTimeout(c.timer)
+    c.view=c.file=c.until=null
+    c.input.value=c.expected.value=''
+    c.panel.replaceChildren()
+    c.root.hidden=true
+    root.hidden=false
+    title.textContent='两份换基组结果对照'
+    c.pair=liPair({root,first,boot:c.boot,request,send,downloadPath,validateLiReceipt,liFileError,liProjection,
+      discard:id=>discard(c,id),alive:()=>live(c)&&!root.hidden,
+      exit(a,error){
+        c.pair=null
+        root.hidden=true
+        c.root.hidden=false
+        title.textContent='复核换基组结果'
+        if(!a) {
+          reset(c,{remove:true,error})
+          if(!error) c.input.focus({preventScroll:true})
+          return
+        }
+        c.file=a.file
+        c.expected.value=a.expected
+        c.view=a.view
+        c.until=a.until
+        if(Date.now()>=c.until) return reset(c,{error:expired})
+        display(c,c.view)
+        get(c,'add').focus({preventScroll:true})
+      }})
   }
   function listen(c) {
     c.input.addEventListener('cancel',()=>{
@@ -406,11 +454,11 @@ export function liReceiver({state,dialog,api,downloadPath}) {
     })
     c.root.oninput=e=>{
       e.stopPropagation()
-      if(live(c)&&e.target===c.expected) reset(c)
+      if(live(c)&&!c.pair&&e.target===c.expected) reset(c)
     }
     c.root.onchange=e=>{
       e.stopPropagation()
-      if(!live(c)) return
+      if(!live(c)||c.pair) return
       const el=e.target
       if(el===c.input) return choose(c)
       if(el===c.expected) return reset(c)
@@ -419,9 +467,10 @@ export function liReceiver({state,dialog,api,downloadPath}) {
       else controls(c)
     }
     c.root.onclick=e=>{
-      if(!live(c)) return
+      if(!live(c)||c.pair) return
       switch(e.target.closest('button')?.id) {
         case 'lr-clear': reset(c,{remove:true});c.input.focus();break
+        case 'lr-add': return enterPair(c)
         case 'lr-edit': reset(c);c.expected.focus();break
         case 'lr-cancel': reset(c,{message:'已取消等待，请重新确认。'});c.consent.focus();break
         case 'lr-run': return submit(c,false)

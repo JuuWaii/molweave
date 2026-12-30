@@ -67,49 +67,45 @@ def _rows(value, selected):
         yield row
 
 
-def _projection(value, pair, plane):
-    """Orthographic Å scale. Selected sites are painted last with different ring radii."""
+_COLORS = {"Li": "#075c9e", "O": "#ad3826", "H": "#e6edf4", "C": "#465768"}
+
+
+def projection_scale(atoms, plane):
+    return min(
+        limit / max(max(p[k] for p in atoms) - min(p[k] for p in atoms), 1)
+        for k, limit in zip(plane, (516, 416), strict=True)
+    )
+
+
+def legend(atoms, x, y):
+    for element, color in _COLORS.items():
+        count = sum(p["element"] == element for p in atoms)
+        if count:
+            yield f'<circle cx="{x}" cy="{y}" r="8" fill="{color}" stroke="#5c7286"/>'
+            yield f'<text x="{x + 15}" y="{y + 6}" font-size="16">{element} × {count}</text>'
+            x += 98
+
+
+def draw_sites(atoms, plane, li, oxygen, scale):
+    """Orthographic projection, centered without changing the supplied scale or orientation."""
     a, b = plane
-    atoms = value["atoms"]
-    li, oxygen = pair["lithium"], pair["oxygen"]
+    blue, red = _COLORS["Li"], _COLORS["O"]
     x0, x1 = min(p[a] for p in atoms), max(p[a] for p in atoms)
     y0, y1 = min(p[b] for p in atoms), max(p[b] for p in atoms)
-    scale = min(516 / max(x1 - x0, 1), 416 / max(y1 - y0, 1))
     xy = {
         p["index"]: (348 + scale * (p[a] - (x0 + x1) * 0.5), 344 - scale * (p[b] - (y0 + y1) * 0.5))
         for p in atoms
     }
     x, y = xy[li]
     u, v = xy[oxygen]
-    distance = pair["distance_angstrom"]
-    blue, red = "#075c9e", "#ad3826"
     parts = [
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="702" viewBox="0 0 1120 702" role="img" aria-labelledby="title desc">',
-        f'<title id="title">Li{li} 到 O{oxygen} · {plane.upper()} 正交投影</title>',
-        f'<desc id="desc">三维距离 {distance} Å。蓝色外圈为锂，红色内圈为氧。虚线仅标测距，不表示成键。</desc>',
-        '<rect width="1120" height="702" fill="white"/><g font-family="sans-serif" fill="#172e43">',
-        f'<text x="38" y="48" font-size="27" font-weight="bold">单锂换基组复核　·　Li{li} 与 O{oxygen}</text>',
-        f'<text x="38" y="81" font-size="17">{plane.upper()} 正交投影　横向 +{a.upper()} →　纵向 +{b.upper()} ↑　标记按原子行号（从 1 起）</text>',
-        '<rect x="30" y="100" width="640" height="492" rx="14" fill="#f2f6fa"/>',
         f'<line x1="{x:.4f}" y1="{y:.4f}" x2="{u:.4f}" y2="{v:.4f}" stroke="#37506c" stroke-width="2" stroke-dasharray="7 5"/>',
     ]
-    colors = {"Li": blue, "O": red, "H": "#e6edf4", "C": "#465768"}
-    legend_x = 705
-    for element, color in colors.items():
-        count = sum(p["element"] == element for p in atoms)
-        if count:
-            parts.extend(
-                [
-                    f'<circle cx="{legend_x}" cy="44" r="8" fill="{color}" stroke="#5c7286"/>',
-                    f'<text x="{legend_x + 15}" y="50" font-size="16">{element} × {count}</text>',
-                ]
-            )
-            legend_x += 98
     for p in atoms:
         i = p["index"]
         px, py = xy[i]
         e = p["element"]
-        color = colors[e]
+        color = _COLORS[e]
         parts.append(
             f'<circle cx="{px:.4f}" cy="{py:.4f}" r="8" fill="{color}" stroke="#5c7286"><title>{e}{i}</title></circle>'
         )
@@ -124,6 +120,27 @@ def _projection(value, pair, plane):
                 f'<text x="{px + dx:.3f}" y="{py + 6:.3f}" font-size="17" font-weight="bold" text-anchor="{align}" fill="{colour}" stroke="white" stroke-width="4" paint-order="stroke">{label}</text>',
             ]
         )
+    return parts
+
+
+def _projection(value, pair, plane):
+    """Orthographic Å scale. Selected sites are painted last with different ring radii."""
+    a, b = plane
+    atoms = value["atoms"]
+    li, oxygen = pair["lithium"], pair["oxygen"]
+    distance = pair["distance_angstrom"]
+    blue, red = _COLORS["Li"], _COLORS["O"]
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="702" viewBox="0 0 1120 702" role="img" aria-labelledby="title desc">',
+        f'<title id="title">Li{li} 到 O{oxygen} · {plane.upper()} 正交投影</title>',
+        f'<desc id="desc">三维距离 {distance} Å。蓝色外圈为锂，红色内圈为氧。虚线仅标测距，不表示成键。</desc>',
+        '<rect width="1120" height="702" fill="white"/><g font-family="sans-serif" fill="#172e43">',
+        f'<text x="38" y="48" font-size="27" font-weight="bold">单锂换基组复核　·　Li{li} 与 O{oxygen}</text>',
+        f'<text x="38" y="81" font-size="17">{plane.upper()} 正交投影　横向 +{a.upper()} →　纵向 +{b.upper()} ↑　标记按原子行号（从 1 起）</text>',
+        '<rect x="30" y="100" width="640" height="492" rx="14" fill="#f2f6fa"/>',
+    ]
+    parts.extend(legend(atoms, 705, 44))
+    parts.extend(draw_sites(atoms, plane, li, oxygen, projection_scale(atoms, plane)))
     parts.extend(
         [
             '<text x="703" y="130" font-size="18">三维直线距离</text>',

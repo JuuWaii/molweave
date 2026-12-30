@@ -234,7 +234,7 @@ def guard(req, token):
                 return error(413, "请选择不超过 32 MiB 的原始汇总或筛读 ZIP。")
             return None
         if req.url.path in li_basis_receive.ROUTES:
-            return li_basis_receive.check_size(req.url.path, int(length), error)
+            return li_basis_receive.check_size(req.url.path, int(length), error, headers)
         if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
                 req.scope["query_string"]
@@ -446,7 +446,7 @@ def create_app(home=None):
             except Exception:  # noqa: BLE001
                 # No traceback, file locations, request content or environment in browser responses.
                 response = error(500, "本地处理失败，请检查输入、依赖和数据目录权限")
-        if req.url.path == li_basis_receive.DOWNLOAD and response.status_code >= 400:
+        if req.url.path in li_basis_receive.EXPORTS and response.status_code >= 400:
             retire_li_export(req, response.status_code)
         response.headers.update(
             {

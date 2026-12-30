@@ -414,3 +414,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_li_basis_receive.py tests/core/test_li_basis.py tests/compute/test_li_basis.py` 核对两版原包及旧记录重导、独立摘要、重打清单、错分片、混用坐标、未收敛、并发撤销、失效和重启。默认仅回放既有单水合锂教学读数。
 - `MW_WEB_LI_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 覆盖入口、授权、切换与导出。CI 保留此前 81 组，Chromium 新增第 82 项。使用获准的 0.84.0 独立结果原件时，可另设 `MW_WEB_LI_RECEIVE_ZIP`。核对导出 XYZ 和原件一致，Li2 与 O1 在 VMD 分别为 index 1 和 0。无 VMD 时注明仅检查脚本。
+
+## 0.86.0 单锂换基组结果 A/B 对照
+
+- `python -B -m pytest -q tests/core/test_li_basis_pair.py tests/core/test_li_basis_receive.py` 检验原件、配体和环境、编号、跨版、符号、极小差、交接包、过期、撤销和并发隔离。用原单点的精确二进制有理数独立复核差值。不能从测试包推断实算。
+- `MW_WEB_LI_PAIR=1 node web/tests/workflows.cjs chromium webkit` 为第 83 个 Chromium 入口及本地双浏览器复验。旧 82 组仍保留。`tests/compute/li_basis_packet.py` 中 `shifted.zip`、`mismatch.zip` 均为构造的测试数据，专供离线交互和数值分支，未进行 SCF。原有四原子回放和经授权的实算原件另行区分。
+- 手动从“体系与机理 → 复核换基组结果”分别核对两份获准的同配体 ZIP。先交换方向、确认同号，再查两档 B−A、CP 差值的变化与距离，导出时检查原序双图、XYZ、CSV、JSON 和摘要。重复一份只能说明重复核对，单水合锂和醚配体不能作定量对照。

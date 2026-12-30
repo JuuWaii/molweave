@@ -293,9 +293,15 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
+
+### 分别看构型差和基组差
+
+`li_basis_pair.compare` 只接收两个已复核记录。要求同一元素和原子序、同号非锂配体邻接、分片与逐点基组和电子态相同，固定原方法、收敛参数、网格级别和四项数值库版本。沿用 `_worker.li_ligand_edges` 的 C/H/O 距离规则做保守筛查，排除 Li 接触，允许 Li–O 改变。该规则不证明化学身份，需另行确认同配体与同号对应。原子顺序不变，按氧号报告三维距离 B−A，无最近邻重配。所有同编号原子对的最大距离差 ≤10⁻¹⁰ Å 只作一致性提示，不作为结构认证或手性判据。
+
+各档比较 B−A，各包比较 TZVP−SVP，最后求 (B−A)TZVP − (B−A)SVP。逐个展开 raw、CP 和 BSSE 校正量的有符号 SCF 项，用 `math.fsum` 一次求和后换算 kJ/mol。`li_pair_review` 导出同平面等比例双图和原序坐标，各图独立居中。结果复核不执行求解器，也不复用一次单包确认作为双包导出许可。
 
 ### 水簇差分电子密度
 

@@ -40,8 +40,10 @@ async function check(type,base,boot,reopen) {
   page.on('pageerror',e=>failures.push(e.message))
   page.on('request',req=>{
     if(req.method()!=='POST') return
-    const body=req.headers()['content-type']==='application/zip'?{binary:true}:req.postDataJSON()
-    writes.push({path:new URL(req.url()).pathname,body})
+    const uri=new URL(req.url()).pathname,content=req.headers()['content-type']
+    const binary=content==='application/zip'||content==='application/octet-stream'&&
+      ['/api/li-basis/pair','/api/li-basis/pair-download'].includes(uri)
+    writes.push({path:uri,body:binary?{binary:true}:req.postDataJSON()})
   })
   await page.route('**/*',route=>{
     if(new URL(route.request().url()).origin===base) return route.continue()
@@ -339,6 +341,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_LI_PAIR==='1') {
+      await require('./li-pair.cjs')({page,el,click,wait,shot,resize,post,latest,writes,act,base,boot,type,env,work,python})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_LI_RECEIVE==='1') {
       await require('./li-receive.cjs')({page,el,click,wait,shot,resize,post,latest,writes,act,base,boot,type,env,work,python})
       assert.deepEqual(failures,[])
