@@ -1,6 +1,7 @@
 // Read-only comparison of one CP2K batch. Only the service rereads the
 // outputs, checks the partition and computes differences at full precision.
 import {$,btn,esc,option,warnings} from './ui.js'
+import {gridController,gridEligible} from './site-grid.js'
 import {forceQuery} from './force-view.js'
 import {digest,sha} from './precision.js'
 
@@ -56,7 +57,7 @@ export function siteRuns(p) {
 export function siteEntry(p) {
   if(!target(p)||p.systems.length<2) return ''
   return siteRuns(p).size?`<div class="cg-shortcut row between wrap">
-    <span>固定晶胞 · 同批 CP2K 单点，核对每胞 E(B) − E(A) 与可选冻结片段参照。</span>
+    <span>同批 CP2K 固定晶胞单点 · 核对每胞 E(B) − E(A)，可继续对照网格或冻结片段。</span>
     ${btn('siteOpen','位点能量对照','layers','outline','aria-haspopup="dialog"')}</div>`:
     '<small class="site-next">位点对照需要同一批至少两份成功的本机 CP2K 单点。请到「计算与导入」核对方案与运行记录，导入日志不能参加。</small>'
 }
@@ -168,6 +169,10 @@ export function siteResult(p,v,locations=null) {
     ${difference(v)}
     <p>${proof}</p>
     ${v.warnings.length>3?warnings(v.warnings.slice(0,-3)):''}
+    ${!p?'':gridEligible(v)?`<div class="sg-entry row between wrap">
+      <span>网格加密后，整胞差值会变多少？</span>
+      ${btn('siteGrid','预览网格对照','layers','outline')}</div>`:
+      '<small>网格对照需原项目的 CP2K 2025.1 标准单点，500 / 60 Ry，EPS_SCF 1e−7，MAX_SCF 120。</small>'}
     ${siteEvidence(p,v,locations)}
   </section>`
 }
@@ -270,6 +275,8 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
   }
   function clear(c) {
     clearTimeout(c.timer)
+    c.grid?.destroy()
+    c.grid=c.original=null
     c.op?.abort()
     revoke(c,c.v)
     c.v=c.op=c.q=null
@@ -345,6 +352,7 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
         if(Date.now()>=c.until) return fail(c,expired)
         c.timer=setTimeout(()=>{if(live(c)&&c.v===v) fail(c,expired)},c.until-Date.now())
         note(c,'')
+        c.original=v
         c.output.innerHTML=siteResult(c.p,v)
         const top=$('.site-summary',c.output)
         top.focus({preventScroll:true})
@@ -362,6 +370,19 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
         c.output.removeAttribute('aria-busy')
       }
     }
+  }
+  function openGrid(c) {
+    if(c.op||c.grid||!c.original) return
+    const q=c.q,original=c.original
+    if(!same(q,query(c))||!validSite(c.p,q,original)||Date.now()>=c.until) return fail(c,expired)
+    clear(c)
+    note(c,'')
+    c.check.hidden=true
+    c.grid=gridController({output:c.output,api,path:endpoint('/site-grid/'),downloadPath,
+      query:{...q,records:q.records.slice(0,2)},original,
+      current:()=>live(c)&&same(q,query(c)),
+      back:()=>{changed(c);c.check.focus()}})
+    c.grid.start()
   }
   function open(trigger) {
     const p=state.project
@@ -386,6 +407,7 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
       note(c,'已取消等待，未更改项目。')
       c.check.focus()
     }
+    if(action==='siteGrid') return openGrid(c)
     if(action==='siteSwap') {swapSites(c.root);changed(c)}
     if(action==='siteCheck'||action==='siteDownload') return request(c,action==='siteDownload')
   }

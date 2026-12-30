@@ -286,9 +286,10 @@ def check_csl():
 
 def check_site_inputs():
     """Exercise the five-cell teaching geometry without starting an engine."""
-    from molweave import __version__, site_methods, site_receive, site_report
+    from molweave import __version__, site_grid, site_methods, site_receive, site_report
     from molweave.chemistry.periodic import cp2k_text
     from molweave.examples import EXAMPLES
+    from molweave.server import WEB
     from molweave.site_energy import ACTIONS
     from molweave.visual.formats import read_poscar
 
@@ -300,6 +301,9 @@ def check_site_inputs():
             raise RuntimeError("位点示例的单点输入不一致，请检查发行包。")
     if (
         not ACTIONS
+        or site_grid.grid.LEVELS != {"a": (500, 60), "b": (750, 60), "c": (500, 85), "d": (750, 85)}
+        or "/site-grid/verify" not in site_grid.ACTIONS
+        or b"export function gridController(" not in (WEB / "assets" / "site-grid.js").read_bytes()
         or site_methods.METHODS != {"cp2k-pbe": "PBE", "cp2k-pbe-d3": "PBE-D3"}
         or __version__ not in site_report.VERSIONS
         or "/api/report/site/check" not in site_receive.ROUTES

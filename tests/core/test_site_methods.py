@@ -138,7 +138,7 @@ def test_legacy_new_export_and_different_system_ids_not_name_matching(calculate,
     old["version"] = "0.91.0"
     site._bind(doc, old)
     a, b = original(c, url(p)), original(c, url(q))
-    for version in ("0.91.0", "0.92.0", "0.93.0", "0.94.0", "0.95.0", "0.96.0", __version__):
+    for version in ("0.91.0", "0.92.0", "0.93.0", "0.94.0", "0.95.0", "0.96.0", "0.97.0", __version__):
         received = reader._stamp(unpack(a), version)
         v = _compare(c, (p, q), (received, b), "12345", "21354")
         first, second = v["reports"]

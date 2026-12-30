@@ -86,7 +86,7 @@ class Previews:
             for key, expected in checks:
                 self._verified(self._tickets.get(key), expected, now)
 
-    def _check(self, kind, project, data, key, *, consume, view=False):
+    def _check(self, kind, project, data, key, *, consume, view=False, used_message=None):
         expected = self._digest(kind, project, data)
         with self._lock:
             entry = self._tickets.pop(key, None) if consume else self._tickets.get(key)
@@ -94,12 +94,12 @@ class Previews:
             if view:
                 deadline, digest, scope, used = entry
                 if used:
-                    raise Conflict("此预览已打开过体数据，请重新核对网格。")
+                    raise Conflict(used_message or "此预览已打开过体数据，请重新核对网格。")
                 self._tickets[key] = (deadline, digest, scope, True)
 
-    def use_view(self, kind, project, data, key):
-        """Allow one read-only view without renewing or spending the download consent."""
-        self._check(kind, project, data, key, consume=False, view=True)
+    def use_view(self, kind, project, data, key, *, used_message=None):
+        """Gate a one-time read without renewing or consuming the final confirmation."""
+        self._check(kind, project, data, key, consume=False, view=True, used_message=used_message)
 
     def revoke(self, key, *, scope):
         """Retire exactly one active preview in this editor, even after a newer preview."""

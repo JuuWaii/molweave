@@ -763,6 +763,7 @@ def synthetic_site():
     if (
         not methods
         and os.getenv("MW_WEB_SITE_ENERGY") != "1"
+        and os.getenv("MW_WEB_SITE_GRID") != "1"
         and os.getenv("MW_WEB_SITE_RECEIVE") != "1"
     ):
         yield

@@ -477,3 +477,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_DOI_FINDER=1 node web/tests/workflows.cjs chromium webkit` 是第 94 项。使用自造中文题录与 Crossref 离线替身，逐步授权查找，校补后单独勾选、下载、重启再读。未调用商业软件。
 - `python -B -m pytest -q tests/core/test_doi_finder.py tests/core/test_library.py` 另核对外发字段、ISSN、首页、同题和重复 DOI、项目隔离、失效与三种书目格式。
+
+## 0.98.0 位点网格对照
+
+- `MW_WEB_SITE_GRID=1 node web/tests/workflows.cjs chromium webkit` 是第 95 项。用教学构造日志检查下载、错配、重新选择、核对、换向与复核包。沿用第 91 至 93 项原位点和报告入口。
+- `python -B -m pytest -q tests/core/test_site_grid.py tests/core/test_site_energy.py` 核对原件、晶胞和角色边界、逐点日志、十进制差、受限回传和重启失效。真实 CP2K 2025.1 原件须另在隔离环境验证，不随源码提供。

@@ -5767,6 +5767,55 @@ dialog.pc-modal:not(.gm-wide) {width:min(650px,96vw)}
 }
 
 /* Same-run CP2K comparison. Keep signs, roles and precise readings together. */
+/* While working with the A/B pair, keep the original 3/5 choices for Back.
+   Inactive roles must not appear to be part of the eight-point task. */
+#site-root:has(#site-grid) :is(#site-help,label:has(#site-mode,#site-S,#site-GA,#site-GB)),
+#site-root:has(#site-grid)>p {display:none}
+#site-root:has(#site-grid) .site-fields label:has(#site-run) {grid-column:1/-1}
+.sg-entry {padding:10px 12px;background:var(--bg);border-radius:9px;font-size:14px}
+#site-grid,.sg-core,#site-grid details[open],.sg-steps section {display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+#site-grid {scroll-margin:10px}
+#site-grid [hidden] {display:none}
+#site-grid summary {color:var(--active);font-weight:600}
+#site-grid code {display:block;white-space:normal;overflow-wrap:anywhere;user-select:text}
+#site-grid h3 span {white-space:nowrap}
+.sg-top {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--edge);border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+.sg-top>div {padding:9px 12px;background:var(--aqua);font-size:13px}
+.sg-top b {display:block;color:var(--active);font-size:16px}
+#site-grid h3:focus {outline:none}
+#site-grid .site-error {color:var(--warning)}
+#sg-status {padding:10px;background:var(--bg);border-radius:8px}
+#sg-chosen:empty {display:none}
+.sg-steps,.sg-stops,.sg-repeat {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sg-steps {grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+.sg-steps section {padding:14px;border:1px solid var(--line);border-radius:10px;align-content:start}
+.sg-steps input[type=file] {max-width:100%;min-width:0;width:100%}
+.sg-steps label {min-width:0}
+.sg-steps .check {display:flex;align-items:flex-start;gap:8px;font-size:14px}
+.sg-steps .check input {flex:none;margin:3px 0 0}
+.sg-stops {grid-template-columns:repeat(4,minmax(0,1fr));font-size:14px}
+.sg-stops>div,.sg-repeat>div {padding:10px 12px;background:var(--bg);border-radius:9px}
+.sg-stops code {margin-top:5px;font-size:13px}
+.sg-highlight {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--aqua);border-radius:9px;padding:10px 14px}
+.sg-highlight b,.sg-deltas b,.sg-repeat b {color:var(--active)}
+.sg-highlight>div:last-child b {font-size:18px}
+.sg-deltas>div {display:grid;grid-template-columns:minmax(0,.9fr) repeat(2,minmax(0,1.05fr));gap:10px;align-items:center;padding:9px 12px;font-size:15px;border-bottom:1px solid var(--line)}
+.sg-deltas>.sg-head {font-size:14px;background:var(--bg)}
+.sg-label {display:none}
+#site-grid .site-axis {margin:7px 0 2px;height:6px}
+#site-grid .site-axis:before {height:12px;top:-3px}
+.sg-repeat {font-size:14px}
+.sg-repeat b {display:block}
+@media(max-width:740px) {
+  .sg-stops {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sg-steps,.sg-repeat,.sg-top {grid-template-columns:minmax(0,1fr)}
+  .sg-deltas>.sg-head {display:none}
+  .sg-deltas>div {grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0}
+  .sg-deltas>div>div:first-child {padding:7px 10px;background:var(--bg)}
+  .sg-label {display:block;font-size:13px;color:var(--body)}
+  .sg-stops>div,.sg-steps section {padding:10px}
+  .sg-entry button,#sg-results .row button {flex:1 1 auto}
+}
 dialog.site-modal {width:min(880px,96vw)}
 .site-next {display:block;margin:8px 0;color:var(--active)}
 #site-root,.site-summary {display:grid;grid-template-columns:minmax(0,1fr);gap:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

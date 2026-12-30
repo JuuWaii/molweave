@@ -80,6 +80,7 @@ from . import (
     search_returns,
     search_summary,
     site_energy,
+    site_grid,
     site_receive,
     solvation,
     term_helper,
@@ -349,6 +350,7 @@ def guard(req, token):
                 *xrd.ACTIONS,
                 *forces.ACTIONS,
                 *site_energy.ACTIONS,
+                *site_grid.ACTIONS,
                 *reading.ACTIONS,
                 *method_reader.ACTIONS,
                 *conformer_pbe0.ACTIONS,
@@ -388,6 +390,7 @@ def guard(req, token):
                     xrd,
                     forces,
                     site_energy,
+                    site_grid,
                     questions,
                     reading,
                     method_reader,
@@ -425,7 +428,15 @@ def guard(req, token):
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
                 return error(422, endpoint.INVALID)
-            if req.url.path.endswith(gaussian_exchange.UPLOADS):
+            if endpoint is site_grid and (
+                "content-disposition" in headers
+                or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
+            ):
+                return error(422, site_grid.INVALID)
+            if req.url.path.endswith(site_grid.UPLOADS):
+                if int(length) > site_grid.UPLOAD_LIMIT:
+                    return error(413, site_grid.INVALID)
+            elif req.url.path.endswith(gaussian_exchange.UPLOADS):
                 if int(length) > gaussian_exchange.UPLOAD_LIMIT:
                     return error(413, gaussian_exchange.INVALID)
             elif int(length) > endpoint.MAX_BYTES:
@@ -655,6 +666,7 @@ def create_app(home=None):
     xrd.register(app, route, store, jobs, previews)
     forces.register(app, route, store, jobs, previews)
     site_energy.register(app, route, store, jobs, previews)
+    site_grid.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
     infrared.register(app, route, store, jobs, previews)
