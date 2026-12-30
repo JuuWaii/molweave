@@ -52,10 +52,13 @@ def _real(token):
     return value
 
 
+_DEPTH = "报告中的 JSON 层级过深，无法安全核对。请重新导出。"
+
+
 def _validate_tree(value, depth=0):
     # Keep hostile nesting out of later pretty-printing, string joins and comparisons.
     if depth > 64:
-        raise Limit("报告中的 JSON 层级过深，无法安全核对。请重新导出。")
+        raise Limit(_DEPTH)
     if isinstance(value, dict):
         for k, item in value.items():
             require(len(k) <= 1024, _DATA)
@@ -205,8 +208,16 @@ class Archive:
         self.json_budget -= sum(data.count(c) for c in (b",", b"[", b"{", b":"))
         if self.json_budget < 0:
             raise Limit("报告中的索引过于复杂，无法安全核对。请减少记录后重新导出。")
-        value = json.loads(
-            data.decode("utf-8"), object_pairs_hook=_unique, parse_float=_real, parse_constant=_real
-        )
+        try:
+            value = json.loads(
+                data.decode("utf-8"),
+                object_pairs_hook=_unique,
+                parse_float=_real,
+                parse_constant=_real,
+            )
+        except RecursionError:
+            # Decoder recursion limits vary by interpreter. Classify deep inputs
+            # the same way as a tree rejected by the explicit depth check below.
+            raise Limit(_DEPTH) from None
         _validate_tree(value)
         return value
