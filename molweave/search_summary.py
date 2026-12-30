@@ -38,7 +38,7 @@ _FIELDS = (
     "metadata_incomplete",
     "metadata_conflict",
 )
-_TICKET = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{32}$")]
+Ticket = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{32}$")]
 _WARNINGS = (
     "范围仅限所选页在本机保留的位置。首次与独有按所选历史轮次计算，同轮重复或多个入口命中只计一轮。",
     "国内与通用入口可能使用同一上游。不同入口的命中数不能相加当作独立论文数。",
@@ -54,13 +54,13 @@ class Selection(PlanChoice):
 
 
 class Download(Selection):
-    preview_id: _TICKET
+    preview_id: Ticket
     summary_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     confirm_public: bool
 
 
 class Revoke(Payload):
-    preview_id: _TICKET
+    preview_id: Ticket
 
 
 def _public(value):
@@ -300,7 +300,8 @@ def _navigation(project, data, originals, ordered):
     return {**data, "rows": rows, "rounds": rounds}
 
 
-def _snapshot(raw, key, selection):
+def read_selection(raw, key, selection, *, navigation=False):
+    """Check original receipts once. Public data never contains local navigation or receipt IDs."""
     try:
         project = decode(raw.decode("utf-8"))
         if (
@@ -315,9 +316,9 @@ def _snapshot(raw, key, selection):
         (plan,) = (p for p in project["plans"] if p["id"] == key.plan_id)
         data, ordered, originals = summarize(project, plan, selection.return_ids)
         public = search_summary_export.document(data)
-        if not isinstance(selection, Download):
+        if navigation:
             data = _navigation(project, data, originals, ordered)
-        return public, ordered, data
+        return public, ordered, data, [project["search_returns"][k]["sha256"] for k in ordered]
     except (ValueError, TypeError, IndexError, AttributeError, KeyError, OverflowError, RecursionError):
         raise Conflict(_STALE) from None
 
@@ -338,7 +339,9 @@ def register(app, route, store, jobs, previews):
                 "summary_sha256": query.summary_sha256,
             }
             previews.verify(KIND, project, expected, query.preview_id)
-        document, ordered, data = _snapshot(raw, key, query)
+        document, ordered, data, _ = read_selection(
+            raw, key, query, navigation=not isinstance(query, Download)
+        )
         checksum = sha256(document).hexdigest()
         binding = {"snapshot": digest.hex(), "return_ids": ordered, "summary_sha256": checksum}
         if isinstance(query, Download):

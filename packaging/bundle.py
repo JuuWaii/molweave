@@ -59,6 +59,7 @@ REQUIRED = {
     "web/assets/mrc-handoff.js",
     "web/assets/mrc-view.js",
     "web/assets/search-summary.js",
+    "web/assets/screening-decisions.js",
     "web/assets/mrc-field.js",
     "web/assets/mrc-plots.js",
     "web/assets/mrc-mesh.js",

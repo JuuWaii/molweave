@@ -133,7 +133,7 @@ const catalog = [
   ['returns', books, '核对两次检索的返回', '本方案有逐次返回证据的查询', '对照只在一边和共同返回的题录',
     '检索历史 历史检索 比较检索 比对检索 两次对照 两次检索 共同doi 重复命中 返回集 补查'],
   ['search-summary', books, '多轮汇总', '当前方案有 2–12 轮带清单的主题检索', '核对各轮新增、独有和共同出现的 DOI，带走检索记录',
-    '多轮汇总 多轮检索 多轮对照 检索汇总 汇总检索 多次查询 多次检索 检索去重 首次doi 独有doi 补查新增 多轮共有 searchsummary'],
+    '多轮汇总 多轮检索 多轮对照 检索汇总 汇总检索 多次查询 多次检索 检索去重 首次doi 独有doi 补查新增 多轮共有 本机筛读 继续筛读 筛读决定 人工筛读 screening searchsummary'],
   ['reading', books, '题名初筛', '一般文库中的题录', '按中英文术语找值得先读的题名',
     '初筛 题名 标题 阅读顺序 先读哪篇 相关性 文章筛选'],
   ['method', books, '读方法段', '已选方案，有权阅读的方法片段', '按步骤定位方法和基组线索，回原文核查',
@@ -423,7 +423,7 @@ function navigator(s, options) {
       case 'trace': return direct(button(4,'traceOpen','追溯参考文献'),'只查它引用了谁。已有追溯清单也可在同页离线比对。')
       case 'citing': return direct(button(4,'citingOpen','谁引用了它'),'用 OpenAlex 找到后续线索。引用关系不代表采用同一方法。')
       case 'search-summary': return array(p.search_history).length
-        ? direct(button(4,'summaryOpen','多轮汇总'),'核对原编号和各入口状态。只选有逐次清单的主题检索，至少两轮。')
+        ? direct(button(4,'summaryOpen','多轮汇总'),'选至少两轮带清单的主题检索。汇总后可打开「本机筛读」，继续同一批记录。')
         : prepare(lookup,'尚无检索记录。分别核对、授权并检索后，再从记录选择 2–12 轮。')
       case 'returns': return (array(p.search_history).some(r=>r?.kind==='online'&&r.plan_id===id&&r.return_id)&&
         direct(button(4,'returnsOpen','查看返回'),'先看一页的返回，选另一条有返回证据的记录再比较。')) ||

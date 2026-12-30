@@ -5,19 +5,9 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {execFileSync}=require('node:child_process')
 
-module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,env,python,work,reopen})=>{
-  const query='/literature/preview',search='/literature',preview='/literature/summary/preview',archive='/literature/summary/download'
-  const open=act('summaryOpen'),run=act('ssPreview'),choice=i=>`[data-ss-round="${i}"]`,zip=act('ssDownload')
-  const group=k=>act('ssGroup')+`[data-group="${k}"]`,pick='[data-ss-book]'
-  const count=s=>page.locator(s).count()
-  const press=(s,key='Enter')=>el(s).press(key)
-  const calls=s=>writes.filter(w=>w.path.endsWith(s)).length
-  const close=async()=>{
-    await page.keyboard.press('Escape')
-    await page.waitForSelector('dialog',{state:'hidden'})
-  }
-  const read=async p=>(await fetch(base+'/api/projects/'+p.id)).json()
-  async function send(words,sources,number=1) {
+const query='/literature/preview',search='/literature'
+function searchRounds({page,post,act,calls,latest}) {
+  return async function send(words,sources,number=1) {
     if(sources) {
       await post(act('lookup'),query)
       await page.fill('#terms',words.join('\n'))
@@ -40,6 +30,21 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     assert.equal(latest(search).preview_id,planned.preview_id)
     return p
   }
+}
+
+module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,type,env,python,work,reopen})=>{
+  const preview='/literature/summary/preview',archive='/literature/summary/download'
+  const open=act('summaryOpen'),run=act('ssPreview'),choice=i=>`[data-ss-round="${i}"]`,zip=act('ssDownload')
+  const group=k=>act('ssGroup')+`[data-group="${k}"]`,pick='[data-ss-book]'
+  const count=s=>page.locator(s).count()
+  const press=(s,key='Enter')=>el(s).press(key)
+  const calls=s=>writes.filter(w=>w.path.endsWith(s)).length
+  const close=async()=>{
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog',{state:'hidden'})
+  }
+  const read=async p=>(await fetch(base+'/api/projects/'+p.id)).json()
+  const send=searchRounds({page,post,act,calls,latest})
   async function inspect(p,indexes=[0,1,2,3,4,5]) {
     const data=await post(run,preview)
     await page.waitForSelector('#ss-head,#ss-root [role=alert]')
@@ -353,3 +358,5 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   console.log('PASS',type,'wrong receipt order rejected, delayed preview cancelled, new selection, revocation and simulated expiry invalidate old consent')
   return saved
 }
+
+module.exports.searchRounds=searchRounds

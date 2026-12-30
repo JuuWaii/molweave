@@ -311,7 +311,7 @@ window.addEventListener('pagehide',()=>{if($('#openalex-key')||mrcUI.trigger||co
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
-  if(!locked&&!frameUI.back()) closeModal()
+  if(!locked&&!frameUI.back()&&!summaryUI.back()) closeModal()
 }
 function dialog(title,html,type='') {
   closeModal()
@@ -843,7 +843,7 @@ async function act(button) {
       $('.fragments').open=true
       $('[data-system=fragments]').focus()
       return
-    case 'close': if(!frameUI.back()) closeModal();return
+    case 'close': if(!frameUI.back()&&!summaryUI.back()) closeModal();return
     case 'confirm': {
       if($('#trajectory-confirm',modal)) return trajectoryUI.submit()
       if(modal.classList.contains('li-cp-modal')&&!cpConfirmed()) return

@@ -89,7 +89,7 @@ export function resultHistory(p,providers) {
 }
 
 export function returnControls(list,last) {
-  const summary=btn('summaryOpen','多轮汇总','history','outline','aria-haspopup="dialog"')
+  const summary=btn('summaryOpen','多轮汇总','history','outline','aria-haspopup="dialog" title="查看新增与重合，逐条筛读或继续上次的决定"')
   if(!list.length) return last?`<div class="row wrap sr-launch">${summary}</div>`:''
   const top=list[0],attrs=`data-i="${top.index}" aria-haspopup="dialog"`
   return `<div class="row wrap sr-launch">

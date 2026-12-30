@@ -6,6 +6,7 @@ import { providers, sourceName } from './discovery.js'
 import { referenceLocation } from './evidence.js'
 import { outcomes, returnLinks, states } from './search-returns.js'
 import { resultHistory } from './search-pages.js'
+import { decisionRow, screeningController, screeningFilter } from './screening-decisions.js'
 
 const pageSize=8, maxRounds=12, filename='MolWeave-Search-Summary.zip'
 const upstream=s=>({cn_crossref:'crossref',cnjournals:'openalex',cn_doaj:'doaj'})[s]||s
@@ -167,7 +168,7 @@ function pick(c,message='') {
     r.kind!=='online'?'导入、补录或其他非主题记录':r.plan_id&&r.plan_id!==c.plan?'其他方案':'旧版或没有唯一可核的返回清单'}`])
   c.root.innerHTML=`${message?`<p role="alert" class="sr-issue" tabindex="-1">${esc(message)}</p>`:''}
     <div><strong>哪轮检索带来了新线索？</strong>
-    <p>选 2–12 轮。本机按原记录编号从早到晚核对所选页，不联网、不改书目。</p>
+    <p>选 2–12 轮。本机按原记录编号从早到晚核对所选页，不联网、不改书目。重选同一组轮次可继续本机筛读。</p>
     ${n<2?`<p class="sr-issue">当前只有 ${n} 轮可核。请返回检索文章，核对公开词后另行授权。不同词序、下一页或单路补查都可单独成轮。</p>`:''}</div>
     <div class="row between wrap ss-select"><input type="search" id="ss-history" autocomplete="off" maxlength="200" aria-label="筛选检索记录" placeholder="原编号、检索词、入口或 ISSN">
       ${n>=2?btn('ssLatest',n>maxRounds?'改选最近 12 轮（不限筛选）':'全选 '+n+' 轮（不限筛选）','','outline','title="按全部可核记录选择，不限当前筛选"'):''}
@@ -208,7 +209,7 @@ function resultHeader(d) {
   const m=d.counts,issues=d.rounds.filter(r=>r.providers.some(v=>!['ok','empty'].includes(v.status))).map(r=>r.history_number)
   return `<div class="row between wrap">
     <strong tabindex="-1" id="ss-head">${m.round_count} 轮 · 保留 ${m.occurrences} 个位置</strong>
-    <div class="row wrap">${d.rows.length?btn('ssJump','查看 '+d.rows.length+' 行','down','text'):''}${btn('ssBack','重新选轮次','back','outline')}</div></div>
+    <div class="row wrap">${d.rows.length?btn('sdOpen','本机筛读','book','primary','aria-expanded="false" aria-controls="sd-panel"')+btn('ssJump','查看 '+d.rows.length+' 行','down','text'):''}${btn('ssBack','重新选轮次','back','outline')}</div></div>
     <div class="ss-metrics">${[[m.doi_count,'不同 DOI'],[m.unique_dois,'单轮独有'],[m.shared_dois,'多轮出现'],[m.all_dois,'每轮都有'],[m.uncertain,'无 DOI 待核']].map(([n,label])=>`<span><b>${n}</b> ${label}</span>`).join('')}</div>
     ${issues.length?`<small class="sr-issue">${numbers(issues)} 有入口需要复查。请展开原编号查看，超时、失败或未请求均不能当作未命中。</small>`:''}
     <div><small>按原编号阅读。首见相对所选较早轮次，不代表新入库。独有只在该轮出现。点首见的 + 数字可看新增线索。</small></div>
@@ -219,7 +220,7 @@ function resultHeader(d) {
       <p>只统计所选检索页的保留位置，不能说明全库覆盖。仅按规范 DOI 汇合同一论文，无 DOI 每次独列。题名差异需回原刊核实。</p>
       ${d.warnings.map(t=>`<small>${esc(t)}</small>`).join('')}</details>
     <details id="ss-export"><summary>下载汇总 ZIP · 全部 ${m.round_count} 轮</summary>
-      <p>CSV、JSON、说明与校验清单。包含所选 ${m.round_count} 轮的公开查询条件及 ${m.occurrences} 个保留位置，不受列表筛选或书目勾选影响。无项目身份、私注或凭据。分享前请检查检索词。</p>
+      <p>CSV、JSON、说明与校验清单。包含所选 ${m.round_count} 轮的公开查询条件及 ${m.occurrences} 个保留位置，不受列表筛选或书目勾选影响。不含本机筛读决定、项目身份、私注或凭据。分享前请检查检索词。</p>
       <small>这是检索记录。需要 EndNote 请到一般文库保存所选普通书目，再下载 ENW 或 RIS。</small>
       <div class="row between wrap"><label class="check"><input id="ss-consent" type="checkbox">确认导出这些轮次的全部公开词与题录</label>
         ${btn('ssDownload','下载汇总 ZIP','download','primary','disabled')}</div>
@@ -229,7 +230,8 @@ function resultHeader(d) {
 function filters(d) {
   const m=d.counts,groups={all:'全部 '+d.rows.length,unique:'单轮独有 '+m.unique_dois,shared:'多轮出现 '+m.shared_dois,
     every:'每轮都有 '+m.all_dois,uncertain:'无 DOI '+m.uncertain,variant:'题名有别 '+m.title_conflicts}
-  return `<div id="ss-controls" class="sr-controls">
+  return `<section id="sd-panel" aria-label="本机筛读" hidden></section>
+    <div id="ss-controls" class="sr-controls">
     <div class="row wrap" role="group" aria-label="按完整选集分类">
       ${Object.entries(groups).map(([key,label])=>btn('ssGroup',label,'','outline',`data-group="${key}" aria-pressed="${key==='all'}"`)).join('')}</div>
     <div class="row wrap">
@@ -253,7 +255,7 @@ function historyItem(o) {
     <small>${esc(o.journal||'刊名待核')} · ${esc(o.date||'日期待核')}</small>
     ${warning.length?`<small class="sr-issue">${warning.join(' · ')}</small>`:''}</div>`
 }
-export function summaryRow(r,checked,filter) {
+export function summaryRow(r,checked,filter,screen) {
   const {ref,book,i,occurrences:list}=r
   const q=fold(filter.query.trim())
   const sample=list.find(o=>(!filter.round||o.history_number===filter.round)&&(!filter.source||o.source===filter.source)&&
@@ -269,6 +271,7 @@ export function summaryRow(r,checked,filter) {
     <small><b>${numbers(r.history_numbers)}</b>　${[...new Set(list.map(o=>sourceName(o.source)))].map(esc).join('、')}
       ${warning.length?`<span class="sr-issue"> · ${warning.join(' · ')}</span>`:''}</small>
     ${bookText?`<small class="sr-current">${r.curated?'普通书目采用校补副本':'当前文库题名'}　${esc(book.title)} · ${esc(book.doi||'无 DOI')}</small>`:''}
+    ${decisionRow(screen,i)}
     <div class="sr-line">
       <details><summary>命中历史（${list.length} 个位置）</summary>${list.map(historyItem).join('')}
        ${book?`<div><b>当前一般文库${r.curated?' · 校补副本':''}</b><p>${esc(book.title)}</p>
@@ -294,15 +297,22 @@ function dock(c) {
     el.nextElementSibling.textContent=el.disabled?'同一书目已从汇总行 '+(index+1)+' 暂选':'选入普通书目'
   }
 }
+const filtersInUse=c=>({group:c.group,source:$('#ss-source').value,round:Number($('#ss-round').value),query:$('#ss-find').value})
+function visible(c,f=filtersInUse(c)) {
+  return screeningFilter(summaryFilter(c.rows,c.data.rounds.length,f),c.screen)
+}
 function draw(c,jump=false) {
-  const f={group:c.group,source:$('#ss-source').value,round:Number($('#ss-round').value),query:$('#ss-find').value}
-  const rows=summaryFilter(c.rows,c.data.rounds.length,f),start=c.page*pageSize
+  const f=filtersInUse(c),rows=visible(c,f)
+  c.page=Math.max(0,Math.min(c.page,Math.ceil(rows.length/pageSize)-1))
+  const start=c.page*pageSize
   const buttons=pager(rows.length,c.page)
   for(const b of $$('[data-act=ssGroup]',c.root)) b.setAttribute('aria-pressed',String(b.dataset.group===f.group))
   $('#ss-range').innerHTML=`<small role="status">${f.group==='first'?'#'+f.round+' 首见 · ':''}当前筛选 ${rows.length} 行 / 全部 ${c.rows.length} 行 · 命中历史含所选各轮</small>${buttons}`
   $('#ss-next').innerHTML=buttons
-  $('#ss-list').innerHTML=rows.slice(start,start+pageSize).map(r=>summaryRow(r,c.checked,f)).join('')||
+  const expanded=c.screen?.view&&new Set($$('#ss-list .sr-item details[open]').map(el=>el.closest('.sr-item').dataset.ssI))
+  $('#ss-list').innerHTML=rows.slice(start,start+pageSize).map(r=>summaryRow(r,c.checked,f,c.screen)).join('')||
     '<p>没有同时满足条件的位置。请调整或重置筛选。</p>'
+  if(expanded?.size) for(const el of $$('#ss-list .sr-item',c.root)) if(expanded.has(el.dataset.ssI)) $('details',el).open=true
   dock(c)
   if(jump) focus($('#ss-find'))
 }
@@ -325,9 +335,11 @@ function failure(error) {
 
 export function summaryController({state,api,endpoint,dialog,downloadPath,render,review,correct}) {
   let active
+  const screening=screeningController({current:()=>active,valid,api,endpoint,downloadPath,draw,visible,pageSize})
   const current=c=>c===active&&c?.root.isConnected&&state.step===4&&state.project===c.project&&
     c.project.id===c.pid&&c.project.updated_at===c.revision&&c.project.selected_plan_id===c.plan
   function reset(c) {
+    screening.reset(c)
     clearTimeout(c.timer)
     c.op?.abort()
     c.op=null
@@ -341,8 +353,10 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
   }
   function back(c,msg) {
     const note=c.pending.size?' 暂选已取消，原书目草稿未变。':''
+    const save=c.screen?.op&&c.screen.write?' 本次保存未确认，请重新汇总并打开筛读核对。':
+      c.screen?.edit?' 本次编辑未保存，重选同一批轮次可查看已保存的决定。':''
     reset(c)
-    pick(c,(msg||'')+note)
+    pick(c,(msg||'')+note+save)
   }
   function valid(c) {
     if(!current(c)) {
@@ -384,7 +398,8 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     const consent=$('#ss-consent')
     if(!consent.checked||c.used) return
     const data=c.data,op=c.op=new AbortController()
-    for(const el of $$('button,input,select',c.root)) el.disabled=true
+    const held=$$('button:enabled,input:enabled,select:enabled',c.root)
+    for(const el of held) el.disabled=true
     $('#ss-progress').innerHTML=`正在复核完整选集… ${btn('ssCancel','取消等待','','text')}`
     focus($('[data-act=ssCancel]'))
     try {
@@ -399,7 +414,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
       downloadPath(url,filename)
       c.used=true
       c.op=null
-      for(const el of $$('input,select,button',c.root)) el.disabled=false
+      for(const el of held) el.disabled=false
       if(c.rows.length) draw(c)
       $('#ss-export').innerHTML='<summary>已请求下载完整汇总 · 如需再次下载，请重新选轮次并汇总</summary>'
       focus($('#ss-export summary'))
@@ -408,7 +423,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     }
   }
   function input(c,el) {
-    if(!valid(c)||c.op||!el.isConnected) return
+    if(!valid(c)||c.op||!el.isConnected||screening.input(c,el)) return
     if(!c.data) {
       if(el.id==='ss-history') {
         c.historyQuery=el.value
@@ -431,6 +446,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
       else c.pending.delete(r.book.id)
       dock(c)
     } else if(['ss-source','ss-round','ss-find'].includes(el.id)) {
+      screening.setFilter(c)
       if(el.id==='ss-round'&&c.group==='first') c.group='all'
       c.page=0
       draw(c)
@@ -450,7 +466,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
   }
   const action=(when,fn)=>b=>{
     const c=active
-    if(!c?.root.contains(b)||!valid(c)) return
+    if(!c?.root.contains(b)||!valid(c)||screening.blocked(c)) return
     if((c.op?'busy':c.data?'rows':'pick')!==when&&!(when==='page'&&!c.op)) return
     return fn(c,b)
   }
@@ -461,6 +477,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     showChoices(c)
   }
   const actions={
+    ...screening.actions,
     summaryOpen:open,
     ssLatest:action('pick',c=>select(c,maxRounds)),
     ssClearRounds:action('pick',c=>select(c,0)),
@@ -469,12 +486,13 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     ssBack:action('rows',c=>{if(!c.pending.size) back(c)}),
     ssPage:action('page',(c,b)=>{
       c.page+=Number(b.dataset.step)
-      if(c.data) draw(c,true)
+      if(c.data) {screening.setFilter(c);draw(c,true)}
       else {showChoices(c);focus($('#ss-history'))}
     }),
     ssDownload:action('rows',download),
-    ssGroup:action('rows',(c,b)=>{c.group=b.dataset.group;c.page=0;draw(c)}),
+    ssGroup:action('rows',(c,b)=>{screening.setFilter(c);c.group=b.dataset.group;c.page=0;draw(c)}),
     ssReset:action('rows',c=>{
+      screening.setFilter(c,'all')
       c.group='all'
       c.page=0
       $('#ss-find').value=$('#ss-source').value=$('#ss-round').value=''
@@ -482,6 +500,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     }),
     ssJump:action('rows',()=>focus($('#ss-find'))),
     ssFirst:action('rows',(c,b)=>{
+      screening.setFilter(c,'all')
       c.group='first'
       c.page=0
       $('#ss-find').value=$('#ss-source').value=''
@@ -514,5 +533,5 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
       }
     })
   }
-  return {actions,destroy,get trigger(){return active?.trigger}}
+  return {actions,destroy,back:()=>screening.back(active),get trigger(){return active?.trigger}}
 }

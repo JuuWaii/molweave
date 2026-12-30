@@ -61,7 +61,7 @@ def _cell(value):
     return "是" if value is True else "否" if value is False else value
 
 
-def _csv(header, rows):
+def csv_table(header, rows):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(header.split())
@@ -69,7 +69,7 @@ def _csv(header, rows):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def download(summary, document_bytes):
+def files_for_review(summary, document_bytes):
     pages = summary["rounds"]
     files = {
         "summary.json": document_bytes,
@@ -85,7 +85,7 @@ def download(summary, document_bytes):
             + attribution.TERMS
             + "\n"
         ).encode(),
-        "rounds.csv": _csv(
+        "rounds.csv": csv_table(
             "检索原编号 记录时间 公开词 起日 止日 页码 每路上限 ISSN 仅OpenAlex期刊论文和综述 纳入日期不确定 本机等待秒 保留位置 DOI数 首次DOI 累计DOI 本轮独有DOI 无DOI位置",
             (
                 (
@@ -110,7 +110,7 @@ def download(summary, document_bytes):
                 for r in pages
             ),
         ),
-        "sources.csv": _csv(
+        "sources.csv": csv_table(
             "检索原编号 页码 入口 上游 该路主题词 状态 保留位置 DOI数 无DOI位置",
             (
                 (
@@ -128,7 +128,7 @@ def download(summary, document_bytes):
                 for p in r["providers"]
             ),
         ),
-        "occurrences.csv": _csv(
+        "occurrences.csv": csv_table(
             "汇总序号 DOI 出现轮数 题名有别 检索原编号 入口 上游 页内位置 原题名 刊名 发表日期 日期不确定 题录不完整 当次字段冲突",
             (
                 (
@@ -152,6 +152,11 @@ def download(summary, document_bytes):
             ),
         ),
     }
+    return files
+
+
+def download(summary, document_bytes):
+    files = files_for_review(summary, document_bytes)
     return review_archive.review_zip(
         files, _FORMAT, summary_sha256=sha256(document_bytes).hexdigest(), counts=summary["counts"]
     )

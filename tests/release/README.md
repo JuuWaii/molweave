@@ -389,3 +389,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SEARCH_SUMMARY=1 node web/tests/workflows.cjs chromium webkit` 通过隔离本机服务和合成上游核对多轮返回、按轮及来源筛选、完整 ZIP 校验、暂选与普通书目导出。Linux x64 Chrome 追加第 77 个独立场景，保留原 76 个。
 - 服务定向回归 `python -B -m pytest -q tests/core/test_search_summary.py tests/core/test_search_returns.py tests/core/test_report_check.py`。覆盖旧记录、同秒请求、跨入口重合、过期与并发。结果不代表在线数据库覆盖率或真实 EndNote 客户端验收。
+
+## 0.81.0 本机筛读
+
+- `MW_WEB_SCREENING_DECISIONS=1 node web/tests/workflows.cjs chromium webkit` 用隔离本机项目和合成题录，在多轮汇总中显式打开筛读。核对同一 DOI 的不同题名、无 DOI 同名位置、明确保存和恢复、筛选后导出范围、重新打开及书目暂选。Linux x64 Chrome 保留原 77 项并独立执行第 78 项。
+- `python -B -m pytest -q tests/core/test_screening.py tests/core/test_search_summary.py tests/core/test_search_returns.py` 覆盖离线检索替身、原清单与独立文件校验、并发失效、旧项目、导出隔离、撤回和条件确认。无线上平台、外部引擎或 EndNote 客户端验收含义。

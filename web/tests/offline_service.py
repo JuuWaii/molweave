@@ -523,6 +523,10 @@ def article_page(args):
     }
 
 
+def _summary_enabled():
+    return any(os.getenv(key) == "1" for key in ("MW_WEB_SEARCH_SUMMARY", "MW_WEB_SCREENING_DECISIONS"))
+
+
 def return_articles(params):
     """Synthetic source positions only. Real service handles every page, DOI, and title."""
     primary = params.get("query.title")
@@ -545,7 +549,7 @@ def return_articles(params):
         }
 
     shared = entry("shared", "Water dimer model with PBE0 and BSSE")
-    if primary == "水二聚体" and os.getenv("MW_WEB_SEARCH_SUMMARY") == "1":
+    if primary == "水二聚体" and _summary_enabled():
         return [shared, entry("supplement", "水二聚体与氢键（合成题录）" + "A" * 200)]
     if primary == "PBE0":
         incomplete = entry("incomplete", "PBE0 partial authors")
@@ -741,7 +745,7 @@ def serve():
 
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
-        summary_test = os.getenv("MW_WEB_SEARCH_SUMMARY") == "1"
+        summary_test = _summary_enabled()
         returns_test = os.getenv("MW_WEB_SEARCH_RETURNS") == "1" or summary_test
         if returns_test:
             sample.update(title="水二聚体的氢键（合成题录）", year=2025, date="2025-04-01")
