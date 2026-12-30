@@ -571,6 +571,59 @@ def return_articles(params):
     return []
 
 
+def byline_articles(params, *, domestic=False):
+    """Original test-only deposits, passed through the real provider parsers."""
+    if params.get("offset"):
+        return []
+    common = {
+        "type": "journal-article",
+        "published": {"date-parts": [[2025, 3]]},
+        "volume": "9",
+        "issue": "2",
+        "page": "007123",
+        "container-title": ["Chinese Journal of Organic Chemistry" if domestic else "Synthetic test"],
+        "ISSN": ["0253-2786" if domestic else "1234-5679"],
+    }
+    if domestic:
+        names = [{"family": "测试" + k} for k in "甲乙丙丁戊己"]
+        return [
+            {
+                **common,
+                "title": ["Silicon · 六条结构化署名（合成题录）"],
+                "DOI": "10.5555/mw-byline-six",
+                "author": [*names, {"name": "<img src=x>OMITTED-ONLY-DO-NOT-STORE"}],
+            },
+            {
+                **common,
+                "title": ["Silicon · 两项并存（合成题录）"],
+                "DOI": "10.5555/mw-byline-complete",
+                "author": names[:2],
+                "article-number": "A07",
+                "page": "20-25",
+            },
+        ]
+    return [
+        {
+            **common,
+            "title": ["Silicon · 待核署名（合成题录）"],
+            "DOI": "10.5555/mw-byline-missing",
+            "author": [],
+            "page": "",
+        },
+        {
+            **common,
+            "title": ["Silicon · 逐项核对（合成题录）"],
+            "DOI": "10.5555/mw-byline-mixed",
+            "author": [
+                {"given": "OMITTED-GIVEN-DO-NOT-STORE"},
+                {"family": "测试乙"},
+                {},
+                {"name": "OMITTED-ONLY-DO-NOT-STORE"},
+            ],
+        },
+    ]
+
+
 def sample_dates(params):
     """Replace only the upstream page, leaving domestic date and title checks intact."""
     topic = params.get("query.title", "")
@@ -821,6 +874,7 @@ def serve():
                 return [doaj, shared]
             return [doaj]  # The second page deliberately repeats one test record.
 
+        byline_test = os.getenv("MW_WEB_BYLINE_REVIEW") == "1"
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
         summary_test = _summary_enabled()
@@ -852,6 +906,8 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)
             if source_test
+            else patch.object(online, "_request", side_effect=byline_articles)
+            if byline_test
             else patch.object(
                 online, "_request", side_effect=return_articles if returns_test else TimeoutError
             ),
@@ -862,7 +918,11 @@ def serve():
             patch.object(journals, "_request_sources", side_effect=sample_sources),
             patch.object(online, "_request_openalex", side_effect=sample_search),
             patch.object(cnjournals, "search", side_effect=sample_domestic),
-            patch.object(domestic, "_request_crossref", side_effect=sample_dates)
+            patch.object(
+                domestic, "_request_crossref", side_effect=partial(byline_articles, domestic=True)
+            )
+            if byline_test
+            else patch.object(domestic, "_request_crossref", side_effect=sample_dates)
             if date_test
             else patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),

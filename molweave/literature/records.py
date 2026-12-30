@@ -10,6 +10,8 @@ from datetime import date
 from hashlib import sha256
 from urllib.parse import unquote, urlsplit
 
+from .byline import SOURCES as BYLINE_SOURCES
+from .byline import valid_review
 from .online import UPSTREAMS, doi_key
 
 LABELS = {
@@ -111,6 +113,12 @@ def source_snapshot(ref):
         metadata_incomplete=bool(ref.get("metadata_incomplete") or not ref.get("authors")),
         author_note=ref.get("author_note", ""),
     )
+    if (
+        ref.get("metadata_incomplete") is True
+        and any(ref.get("sources") == [provider] for provider in BYLINE_SOURCES)
+        and valid_review(ref.get("byline_review"), ref.get("authors"))
+    ):
+        snapshot["byline_review"] = deepcopy(ref["byline_review"])
     if "journal_languages" in ref:
         snapshot["journal_languages"] = ref["journal_languages"][:]
     if ref.get("import_format") == "wos":
@@ -582,6 +590,9 @@ def _merge_group(group):
             row.get("country"),
             row.get("domestic"),
             row.get("metadata_incomplete"),
+            # Distinct omission positions describe distinct source snapshots,
+            # not a change to the DOI, search-return digest or citation fields.
+            json.dumps(row["byline_review"], sort_keys=True) if "byline_review" in row else "",
             # Already grouped by DOI. An otherwise identical copy from the
             # same upstream work ID can also arrive without a DOI.
             *(

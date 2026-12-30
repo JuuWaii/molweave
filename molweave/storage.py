@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .literature import reference_view
+from .literature.byline import check_reference
 
 ID = re.compile("[a-f0-9]{32}")
 INVALID_PART = re.compile(r'[<>:"\\|?*\x00-\x1f\x7f]|[ .]$')
@@ -217,6 +218,10 @@ class Store:
         from . import frame_origin
 
         p = self._manifest(pid)
+        # A diagnostic from a modified local file must not be served, copied
+        # into reports or applied to an unrelated byline. Older files lack it.
+        for ref in p.get("literature") or []:
+            check_reference(ref)
         frame_origin.verify(self, p)
         return p
 

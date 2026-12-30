@@ -1,3 +1,4 @@
+import { bylineNote } from './byline-review.js'
 import { dateOverlap, hasOverlap } from './domestic-dates.js'
 import { cslArchive } from './csl.js'
 import { citationEntry } from './citation.js'
@@ -125,8 +126,8 @@ function reference(ref,s,i,bookIndex,reader) {
   const general=s.view==='library'
   const recent=s.library.recent?.has(ref.id),hasNewSource=s.library.newSources?.has(ref.id)
   const hasStored=doiURL(ref.doi)&&ref.source_records?.length&&!ref.metadata_verified
-  const correct=general||s.view==='pending'&&bookIndex>=0&&hasStored
-  const editLabel=general?'校补题录'+(hasStored?' · 查看已存来源':doiURL(ref.doi)?' · 双源对照':''):'查看已存来源 · 校补普通书目'
+  const correct=general||s.view==='pending'&&bookIndex>=0&&(hasStored||ref.metadata_incomplete)
+  const editLabel=general?'校补题录'+(hasStored?' · 查看已存来源':doiURL(ref.doi)?' · 双源对照':''):hasStored?'查看已存来源 · 校补普通书目':'校补普通书目'
   const enabled=ref.bibliography_exportable===true&&ref.plan_id===s.planId
   const bookCheck=enabled?`<input type="checkbox" data-book="${bookIndex}" ${s.library.ids.has(ref.id)?'checked':''}>`:''
   const badge=general?(ref.curation?'普通副本':ref.verified?'有核验记录':'待核实'):matches(ref,s)?'符合筛选':ref.verified?'不符本筛选':'待核查'
@@ -151,7 +152,9 @@ function reference(ref,s,i,bookIndex,reader) {
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled||ref.metadata_incomplete?'':' · 缺少可导出信息'}</small>`:''}
-    ${ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
+    ${bylineNote(ref)}
+    ${!general&&bookIndex<0?'<small>原候选仍保留。校补副本只用于普通书目，可在一般文库核对或撤回。</small>':
+      ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
     ${dateOverlap(ref,sourceName)}
     ${citationLinks(ref,true,reader&&ref.plan_id===s.planId?bookIndex:-1)}
     ${doajInfo(ref)}
@@ -171,7 +174,7 @@ function reference(ref,s,i,bookIndex,reader) {
     <details class="sources"><summary>展开题录、方法与分区依据</summary>
       <p>${esc(ref.journal)} · ${esc(ref.date||ref.year)}　卷 ${esc(ref.volume||'待核')}　期 ${esc(ref.issue||'待核')}　页码 ${esc(ref.pages||'待核')}　文章号 ${esc(ref.article_number||'待核')}</p>
       ${(ref.source_records||[]).map(x=>`<p>${esc(sourceName(x.source))}${x.import_format==='wos'?' · '+esc(['WoS 纯文本',...wosSerials(x)].join(' · ')):''}${x.journal_issn?' · 限定 ISSN '+esc(x.journal_issn):''}${x.source==='openalex'&&(x.openalex_journals_only===true||x.journal_issn)?' · 主来源期刊论文或综述':''}${Number.isInteger(x.page)?
-        ` · 检索第 ${x.page} 页${Number.isInteger(x.position)&&x.position>0?' · 第 '+x.position+' 条':''}${Number.isInteger(x.limit)?' · 每页上限 '+x.limit:''}`:''}　${esc(x.date)}　${esc(x.metadata_url)}</p>`).join('')}
+        ` · 检索第 ${x.page} 页${Number.isInteger(x.position)&&x.position>0?' · 第 '+x.position+' 条':''}${Number.isInteger(x.limit)?' · 每页上限 '+x.limit:''}`:''}　${esc(x.date)}　${esc(x.metadata_url)}</p>${bylineNote(x)}`).join('')}
       ${ref.search_terms?.length?`<p>检索词　${esc(ref.search_terms.join(' · '))}</p>`:''}
       <p>${esc(ref.article_evidence||ref.evidence||'尚缺完整证据。')}</p>
       ${ref.date_status?`<p>${esc(ref.date_status)}</p>`:''}

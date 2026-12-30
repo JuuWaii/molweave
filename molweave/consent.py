@@ -43,6 +43,13 @@ class Previews:
                     "openalex_sources",
                 )
             }
+        if kind == "curate":
+            # The ordinary copy deliberately omits diagnostic fields. Bind its
+            # confirmation to the actual source, even on a same-revision edit.
+            original_id = data["record"]["curation"]["reference_id"]
+            if original_id:
+                original = next(r for r in project["literature"] if r["id"] == original_id)
+                data = (data, original)
         binding = (kind, project["id"], project["selected_plan_id"], project["updated_at"], data)
         message = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)
         return hashlib.sha256(message.encode()).digest()

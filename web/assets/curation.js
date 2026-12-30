@@ -1,3 +1,4 @@
+import { bindByline, bylineNote } from './byline-review.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, compareIssue } from './openalex.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
 import { sourceName, matchesDoiQuery } from './discovery.js'
@@ -35,9 +36,17 @@ function brief(r) {
   return `<strong>${esc(r.title||'题名待补')}</strong>
     <small>${esc([r.authors?.join('、'),r.journal,r.date||r.year,r.doi].filter(Boolean).join(' · '))}</small>`
 }
-function details(data) {
-  return `<dl class="book-fields">${Object.entries(fields).map(([k,title])=>itemText(k,data[k])?
-    `<div><dt>${title}</dt><dd>${shown(k,data[k])}</dd></div>`:'').join('')}</dl>`
+function details(data,original) {
+  const rows=Object.entries(fields).map(([k,title])=>{
+    const value=itemText(k,data[k])
+    const old=original&&itemText(k,original[k])
+    const changed=original&&old!==value
+    if(!value&&!changed) return ''
+    const from=changed?`<small>原题录　${esc(old||'未提供')}</small>`:''
+    const count=k==='authors'&&original?`<small>${data.authors.length} 条 · ${changed?'有改动':'顺序及姓名未改'}</small>`:''
+    return `<div${changed?' class="book-change"':''}><dt>${title}${count}</dt><dd>${from}${changed?'<b>副本　</b>':''}${esc(value||'已清空')}</dd></div>`
+  })
+  return `<dl class="book-fields">${rows.join('')}</dl>`
 }
 export function curatedCard(r,i) {
   const c=r.curation
@@ -86,7 +95,7 @@ function editor(r,d,online) {
     const attr=`name="${k}" ${required.has(k)?'required':''}`
     if(choices[k]) return `<label>${label}<select ${attr}>${Object.entries(choices[k]).filter(([id])=>k!=='document_type'||id!=='unknown')
       .map(([id,text])=>option(id,text,value[k])).join('')}</select></label>`
-    if(lists.has(k)) return `<label>${label}<textarea ${attr} rows="${k==='authors'?3:2}">${esc(value[k])}</textarea></label>`
+    if(lists.has(k)) return `<label>${label}<textarea ${attr} rows="${k==='authors'?Math.min(7,Math.max(3,value[k].split('\n').length)):2}">${esc(value[k])}</textarea></label>`
     return `<label>${label}<input ${attr} value="${esc(value[k])}" ${k==='doi'&&r?.doi?'readonly':''}
       ${k==='date'?'placeholder="YYYY、YYYY-MM 或 YYYY-MM-DD"':''}></label>`
   }
@@ -94,6 +103,7 @@ function editor(r,d,online) {
     <div><strong>仅用于一般文库</strong>
       <small>${r?'另存普通书目副本，原候选和核验信息保留。':'录入你有权使用的公开书目信息。'}关闭后在当前页面保留编辑，预览后需另行确认。</small>
     </div>
+    ${bylineNote(r)}
     ${r?`<details><summary>查看校补前的原题录</summary>${details(bookFields(r))}</details>`:''}
     ${online&&!r.metadata_verified?'<div id="stored-root" class="demo"></div>':''}
     ${online?`<details id="dual-source" class="demo">
@@ -101,13 +111,24 @@ function editor(r,d,online) {
     </details>`:''}
     <div id="book-undo" role="status"></div>
     <form id="book-editor" class="stack" autocomplete="off" spellcheck="false">
-      ${input('title')}${input('authors','每行一位，按原文顺序填写，保留姓名原样')}
+      <small id="book-missing" role="status"></small>
+      ${input('title')}
+      <div>
+        ${input('authors','每行一位，按原刊顺序填写，勿将地址当作署名')}
+        <details id="author-index"><summary>逐行核对署名</summary><small></small><ol></ol></details>
+      </div>
       <div class="line">${input('journal')}${input('date','按已知精度填写')}</div>
       ${input('doi',r?.doi?'原 DOI 固定':'选填，仅填编号')}
-      <details id="other-fields"><summary>卷期、页码、ISSN、语种与分类</summary>
+      <div class="book-location">
+        <div class="line">${input('pages')}${input('article_number')}</div>
+        <small>单个数字可能是单页，也可能是文章号。请按原刊分栏填写，原刊同时列出时可都保留。</small>
+        <span id="page-feedback" role="status"></span>
+        ${btn('bookMovePage','把页码移到文章号并清空页码','next','text','hidden')}
+        ${btn('bookUndoPage','撤销移动','reset','text','hidden')}
+      </div>
+      <details id="other-fields"><summary>卷期、ISSN、语种与分类</summary>
         <div class="stack">
           <div class="line">${input('volume')}${input('issue')}</div>
-          <div class="line">${input('pages')}${input('article_number')}</div>
           ${input('issn','仅填一项')}<div class="line">${input('document_type')}${input('language')}</div>
           <div class="line">${input('keywords','每行一项')}${input('classifications','每行一项')}</div>
         </div>
@@ -119,6 +140,18 @@ function editor(r,d,online) {
     </form>
     <div id="book-preview" class="stack"></div>
   </div>`
+}
+// The service collapses whitespace in these fields, keeping the exact name
+// order and both locators. Refuse a swapped or stale response before approval.
+function matchesEdit(row,body,planId) {
+  const text=s=>s.replace(/\s+/gu,' ').trim()
+  const draft=body.fields
+  return row?.plan_id===planId&&row.verified===false&&row.method_verified===false&&
+    row.curation?.kind===(body.reference_id?'corrected':'manual')&&
+    row.curation.reference_id===(body.reference_id||null)&&row.curation.basis===text(body.basis)&&
+    Array.isArray(row.authors)&&row.authors.length===draft.authors.length&&
+    draft.authors.every((name,i)=>text(name)===row.authors[i])&&
+    row.pages===text(draft.pages)&&row.article_number===text(draft.article_number)
 }
 const editKey=ref=>ref?.id||'__new__'
 const raw=()=>Object.fromEntries(new FormData($('#book-editor')))
@@ -146,10 +179,10 @@ function reuseRows(rows) {
 }
 const confirmations={'book-confirmed':'bookSave','reuse-confirmed':'reuseSave','remove-confirmed':'removeSave'}
 export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
-  let ref,comparison,ticket,undo,projects,rows,source,stored,trigger
+  let ref,comparison,ticket,undo,projects,rows,source,stored,trigger,byline
   function destroy() {
     stored?.destroy()
-    ref=comparison=ticket=undo=projects=rows=source=stored=trigger=null
+    ref=comparison=ticket=undo=projects=rows=source=stored=trigger=byline=null
   }
   const plan=()=>({plan_id:state.project.selected_plan_id})
   const call=(path,body)=>api(endpoint('/curation/'+path),{...plan(),...body})
@@ -172,11 +205,12 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       throw Error('这条草稿与原题录已不匹配。请重新打开项目再核对。')
     dialog(r?'校补题录':'手工录入书目',editor(r,d,online),'discovery curation-modal')
     ref=r
+    byline=bindByline($('#book-editor'),fields,required)
     trigger=origin?.isConnected?origin:r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]')
     comparison=d.comparison||null
     if($('#stored-root')) stored=storedEditor({
       state,ref,initial:d.stored,raw,remember,hasComparison:()=>!!comparison,busy,call,
-      resetUndo:()=>{undo=null;$('#book-undo').replaceChildren()}
+      resetUndo:()=>{byline.forgetMove();undo=null;$('#book-undo').replaceChildren()}
     })
     if(online) {
       $('#compare-panel').innerHTML=comparison?comparisonTable(comparison):compareStart()
@@ -188,8 +222,12 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     if(!r) $('#book-editor [name=title]').focus({preventScroll:true})
   }
   function remember() {
+    byline.refresh()
     const {basis,...values}=raw()
-    const pristine=ref&&!basis&&!comparison&&!stored?.draft&&JSON.stringify(values)===JSON.stringify(bookFields(ref))
+    // Form layout may group the two locators before optional volume/issue.
+    // Merely viewing a record must never create a draft.
+    const original=ref&&bookFields(ref)
+    const pristine=original&&!basis&&!comparison&&!stored?.draft&&Object.keys(fields).every(k=>values[k]===original[k])
     if(pristine) state.bookDrafts.delete(editKey(ref))
     else state.bookDrafts.set(editKey(ref),{basis,values,comparison,stored:stored?.draft})
     if(ticket?.kind==='compare') {
@@ -240,6 +278,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     const row=i?comparison?.options[i-1]?.record:comparison?.original
     if(!row||!Object.hasOwn(fields,key)||key==='doi'||!itemText(key,row[key])) return
     const field=$('#book-editor').elements.namedItem(key)
+    byline.forgetMove()
     undo={field,value:field.value}
     field.value=Array.isArray(row[key])?row[key].join('\n'):row[key]
     if(field.closest('details')) $('#other-fields').open=true
@@ -261,8 +300,11 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     return warnings([`${removing?'撤回后这份副本':'保存后原题录'}将从${saved?'已保存的':'当前未保存的'}一般文库选集中移除。${removing?'原题录恢复后不会自动勾选。':'请另行勾选所需副本。'}`])
   }
   async function checkedCall(path,body) {
+    const form=$('#book-editor')
     try {return await call(path,body)} catch(error) {
+      if(!form?.isConnected) throw error
       if(body.snapshot_id&&stored?.draft?.snapshot_id===body.snapshot_id&&[404,409,410].includes(error.httpStatus)) stored.conflict()
+      $('#book-preview').innerHTML=`<small role="status">已保留编辑内容。${path==='save'?'保存未确认，请先核对项目状态，再决定是否重新预览。':'请检查字段和核对依据后重新预览。'}</small>`
       throw error
     }
   }
@@ -273,18 +315,21 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     await busy('正在本机校验书目…',async()=>{
       const v=await checkedCall('preview',body)
       if(!form.isConnected||project!==state.project) return
-      if(!v.preview_id||!v.record?.curation||v.record.verified||v.record.curation.reference_id!==(ref?.id||null)||
+      if(!v.preview_id||!v.record?.id||!matchesEdit(v.record,body,project.selected_plan_id)||
         !matchesSource(v.record,stored?.draft)||JSON.stringify(body)!==JSON.stringify(request()))
         throw Error('书目或来源无法对应，请核对后重新预览。')
-      ticket={kind:'book',id:v.preview_id,body}
-      $('#book-preview').innerHTML=`<div class="demo"><strong>将另存为普通书目</strong>
-        ${details(v.record)}<p>核对依据　${esc(v.record.curation.basis)}</p>
+      ticket={kind:'book',id:v.preview_id,body,record:v.record}
+      $('#book-preview').innerHTML=`<div class="demo"><strong tabindex="-1">将另存为普通书目</strong>
+        ${ref?'<small>请核对下列字段，改动处标有原题录和副本。即使姓名未改，也要逐一对照原刊。</small>':''}
+        ${details(v.record,v.record.curation.original)}<p>核对依据　${esc(v.record.curation.basis)}</p>
         ${storedOrigin(v.record.curation,details)}${selectionNote(ref?.id)}
-        <small>${ref?'一般文库将显示校补副本，保留原记录，可随时撤回。':''}另行勾选后才加入导出书目，ZIP 与报告会保留核对依据和对照字段。</small>
+        <small>${ref?'一般文库将显示校补副本，保留原记录，可随时撤回。校补不核实方法、SCIE 或分区。':''}另行勾选后才加入导出书目，ZIP 与报告会保留核对依据和对照字段。</small>
       </div>${warnings(v.warnings)}${confirmPanel('book-confirmed','bookSave','保存书目副本','我已核对题名、作者姓名、署名顺序及出版信息，了解此记录不获得严格引用资格。')}`
-      toPreview()
     })
-    if(form.isConnected&&ticket?.kind==='book') $('#book-confirmed')?.focus({preventScroll:true})
+    if(form.isConnected&&ticket?.kind==='book') {
+      $('#book-preview').scrollIntoView({block:'start'})
+      $('#book-preview strong').focus({preventScroll:true})
+    }
   }
   function save() {
     if(ticket?.kind!=='book'||!$('#book-confirmed')?.checked) return
@@ -295,11 +340,12 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     return busy('正在保存普通书目…',async()=>{
       const p=await checkedCall('save',{...data.body,preview_id:data.id,confirmed:true})
       if(!form.isConnected||project!==state.project) return
-      if(data.body.snapshot_id&&(p.id!==project.id||p.selected_plan_id!==project.selected_plan_id||
-        !p.curated?.some(r=>r.curation?.reference_id===ref.id&&matchesSource(r,stored?.draft))))
+      if(p.id!==project.id||p.selected_plan_id!==project.selected_plan_id||
+        !p.curated?.some(r=>r.id===data.record.id&&matchesEdit(r,data.body,project.selected_plan_id)&&
+          Object.keys(fields).every(k=>itemText(k,r[k])===itemText(k,data.record[k]))&&matchesSource(r,stored?.draft)))
         throw Error('保存响应无法对应当前来源，请重新打开项目查看。')
       state.bookDrafts.delete(editKey(ref))
-      updated(p,'已保存普通书目。需要导出时请勾选副本。')
+      updated(p,ref?'已保留原候选，校补副本仅供普通书目。请另行勾选保存后导出。':'已保存普通书目。需要导出时请勾选副本。')
     })
   }
   function remove(index) {
@@ -407,6 +453,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
   const actions={bookManual:()=>edit(),bookCorrect:edit,comparePreview:()=>comparePreview(),compareRun,
     compareAlexMode:()=>switchAlex(ticket?.mode,comparePreview),bookTake:take,bookSave:save,
     bookRemove:remove,removeSave,bookReuse:reuse,reuseList,reusePreview,reuseSave,bookDiscard:discard,
+    bookName:i=>byline?.locate(i),bookMovePage:()=>byline?.transfer(false),bookUndoPage:()=>byline?.transfer(true),
     bookKeep:()=>$('#book-preview').replaceChildren(),
     bookDrop:()=>{state.bookDrafts.delete(editKey(ref));closeModal();toast('已放弃本条草稿。')},
     compareClose:()=>{$('#dual-source').open=false;$('#book-editor [name=title]').focus()},

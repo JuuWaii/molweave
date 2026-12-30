@@ -447,3 +447,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SURFACE_PLAN=1 node web/tests/workflows.cjs chromium webkit` 为第 88 项。用两组纯文字材料检查三份参照、缺项、手选、中文与英文检索预览、下载和重启，全程不发真实查询。
 - `python -B -m pytest -q tests/chemistry/test_surface_planning.py tests/core/test_surface_plan.py` 检查模型边界、旧版复现、HTTP、分问及导出。安装包内用 `start.py --check` 核对入口和规划。
+
+## 0.92.0 署名核对与文章号
+
+- `MW_WEB_BYLINE_REVIEW=1 node web/tests/workflows.cjs chromium webkit` 为第 89 项。用合成硅材料题录检查通用和国内 Crossref，逐行核对作者、移动和撤销单个数字页码，确认前检查原件与副本。核对重启后 ENW、RIS 和 CSL-JSON 的次序、文章号、空页码与原件。
+- `python -B -m pytest -q tests/literature/test_byline.py tests/core/test_byline_review.py` 脱网验证计数、恶意输入、同 DOI 多来源、旧记录、校补授权、真实本机 HTTP 重开和导出读回。无需 EndNote 或真实期刊服务。

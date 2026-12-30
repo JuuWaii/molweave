@@ -18,7 +18,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.91.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.92.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -44,7 +44,7 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 
 在“文献与导出”选择[本机导入](MANUAL.md#逐条导入题录)，或[按方案选公开词](MANUAL.md#按方案选词)，核对文章来源、日期和实际请求后再确认联网。[按刊名找 ISSN](MANUAL.md#按刊名找-issn)只核对期刊，查文章需另行确认。国内入口不提供付费数据库全库访问。
 
-- **整理普通书目**可不限近两年或分区。核对题名、作者、日期和 DOI，补齐必要字段，勾选并保存。下载 ENW 或 RIS，在 EndNote 选 EndNote Import 或 Reference Manager (RIS)，同一组选一种导入，复查中文与条数。
+- **整理普通书目**可不限近两年或分区。已有作者仍显示不完整时，按原刊[核对署名和文章号](MANUAL.md#核对署名和文章号)，再勾选并保存普通书目。下载 ENW 或 RIS，在 EndNote 选 EndNote Import 或 Reference Manager (RIS)，同一组选一种导入，复查中文与条数。
 - **支持方法选择**要回到论文原文核对哪一步用了哪些方法、基组和参数。严格引用另查时间、SCIE 和所选分区。JCR JIF 与中科院大类分开核验。普通书目和待核候选单列，详见[三种用途](MANUAL.md#三种用途分开保存)。
 
 ## 手册与使用边界

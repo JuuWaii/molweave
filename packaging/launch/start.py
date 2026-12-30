@@ -270,6 +270,20 @@ def check_csl():
         raise RuntimeError("跨项目证据对照未按原位置分列无 DOI 题录，请核对发行包。")
 
 
+def check_byline():
+    """A partial byline must carry positions without copying a free-form name."""
+    from molweave.literature.byline import crossref_byline, valid_review
+
+    parsed = crossref_byline([{"name": "OMITTED"}, {"family": "示例甲"}])
+    hint = parsed.get("byline_review")
+    if (
+        parsed.get("authors") != ["示例甲"]
+        or not valid_review(hint, parsed["authors"])
+        or hint["issues"] != [{"position": 1, "reason": "name_only"}]
+    ):
+        raise RuntimeError("署名核对自检失败，请检查发行包。")
+
+
 def check_domestic_dates():
     """The optional local filter must leave every outbound request unchanged."""
     from molweave import literature
@@ -1132,6 +1146,7 @@ def check():
     check_solvent_preview()
     check_software_citation()
     check_csl()
+    check_byline()
     check_domestic_dates()
     check_terms()
     check_neighbors()

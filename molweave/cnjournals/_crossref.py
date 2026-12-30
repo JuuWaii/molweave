@@ -3,10 +3,12 @@
 import re
 from urllib.parse import quote
 
+from molweave.literature.byline import crossref_byline
+
 from ._catalog import edition_matches, title_matches
 from ._dates import date_bounds
 from ._online import _doi, _text
-from ._query import _CJK, _key
+from ._query import _key
 
 _NOTICE = re.compile(
     r"^(?:retract(?:ed|ion)|withdraw(?:n|al)|corrigendum|erratum|correction|expression of concern)\b"
@@ -55,17 +57,6 @@ def _journal(item, catalog, allowed, year):
     return journal, [code for code in journal["issns"] if code in reported]
 
 
-def _author(row):
-    # Some deposits put full institutional postal addresses in extra name-only author objects.
-    # Keep only structured names, and signal incompleteness if we drop any author.
-    family, given = (_text(row.get(k)) for k in ("family", "given"))
-    if not family or len(family) + len(given) > 200:
-        return ""
-    if _CJK.search(family) and (not given or _CJK.search(given)):
-        return family + given
-    return family + ", " + given if given else family
-
-
 def parse_item(item, catalog, query):
     if (
         item.get("type") != "journal-article"
@@ -88,10 +79,7 @@ def parse_item(item, catalog, query):
     title = _text(titles[0])
     if not title or _NOTICE.match(title):
         return None
-    byline = item.get("author") or []
-    if not isinstance(byline, list):
-        return None
-    authors = [name for person in byline[:100] if (name := _author(person))]
+    byline = crossref_byline(item.get("author"))
     title_key = _key(title)
     return {
         "title": title,
@@ -102,7 +90,7 @@ def parse_item(item, catalog, query):
         "journal": _text(item["container-title"][0]),
         "issn": codes[0],
         "issns": codes,
-        "authors": authors,
+        **byline,
         "doi": doi,
         "volume": _text(item.get("volume")),
         "issue": _text(item.get("issue")),
@@ -122,6 +110,6 @@ def parse_item(item, catalog, query):
         "title_hits": [t for t in query["topics"] if _key(t) in title_key],
         "abstract_hits": [],
         "equivalent_hits": [],
-        "metadata_incomplete": not authors or len(authors) != len(byline),
+        "metadata_incomplete": "byline_review" in byline,
         "relevance": f"Crossref 刊名与 ISSN {codes[0]} 一致。全文语种、撤稿状态、方法和分区待核实。",
     }

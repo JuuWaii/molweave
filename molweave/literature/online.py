@@ -18,6 +18,7 @@ from molweave import __version__
 
 from . import _openalex as access
 from ._openalex import RateLimited as _RateLimited
+from .byline import crossref_byline, valid_review
 from .journal import article_issns, journal_code, openalex_journal_article
 
 # Legacy search never forwards arbitrary terms. Interactive search uses a separate explicit preview.
@@ -440,20 +441,6 @@ def _clean(value):
     return " ".join(re.sub(r"<[^>]*>|[\x00-\x08\x0b-\x1f\x7f]", "", unescape(value)).split())
 
 
-def _crossref_author(person):
-    # Name-only deposits sometimes contain postal addresses. Keep only structured bylines.
-    family, given = (_clean(person.get(k)) for k in ("family", "given"))
-    if (
-        not family
-        or len(family) + len(given) > 200
-        or re.search(r"(?i)https?://|@|\bORCID\b", family + " " + given)
-    ):
-        return ""
-    if re.search(r"[\u3400-\u9fff]", family) and re.search(r"[\u3400-\u9fff]", given):
-        return family + given
-    return family + ", " + given if given else family
-
-
 def _notice(title):
     return re.match(
         r"(?i)^(?:retract(?:ed|ion)\b|withdraw(?:n|al)\b|corrigendum\b|erratum\b|correction\b|撤稿|撤回声明|更正声明|勘误)",
@@ -492,11 +479,7 @@ def _parse(item, *, exact=False):
         journal = _clean(item.get("publisher")) or journal
     if exact and not journal:
         return None
-    authors = []
-    for person in item.get("author", [])[:100]:
-        author = _crossref_author(person)
-        if author:
-            authors.append(author)
+    byline = crossref_byline(item.get("author"))
     # Use the earliest publication, never the Crossref deposited/indexed dates.
     parts = [
         item[k]["date-parts"][0]
@@ -521,7 +504,7 @@ def _parse(item, *, exact=False):
         "journal": journal,
         "language": _clean(item.get("language")),
         "document_type": kind,
-        "authors": authors,
+        **byline,
         "date": day.isoformat()[: (4, 7, 10)[len(first) - 1]],
         "doi": doi,
         "issns": issns,
@@ -531,13 +514,9 @@ def _parse(item, *, exact=False):
         "article_number": _clean(item.get("article-number")),
     }
     # Keep truncated results visible, never export a silently shortened citation.
-    record["metadata_incomplete"] = (
-        not authors
-        or len(authors) != len(item.get("author", []))
-        or any(len(a) > 600 for a in authors)
-        or any(isinstance(v, str) and len(v) > 600 for v in record.values())
+    record["metadata_incomplete"] = "byline_review" in byline or any(
+        isinstance(v, str) and len(v) > 600 for v in record.values()
     )
-    record["authors"] = [a[:600] for a in authors]
     return {k: v[:600] if isinstance(v, str) else v for k, v in record.items()}
 
 
@@ -744,6 +723,12 @@ def _cn_record(item, source, start, end, include_partial_dates):
 
     # The source date, not the interval or an upstream flag, is the only citation date.
     paper = normalize_paper(item, source)
+    if (
+        source == "cn_crossref"
+        and paper["metadata_incomplete"]
+        and valid_review(item.get("byline_review"), paper["authors"])
+    ):
+        paper["byline_review"] = item["byline_review"]
     published = paper["date"]
     first, last = date_bounds(published)
     partial = first < start or last > end
