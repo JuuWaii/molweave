@@ -13,6 +13,7 @@ function allowed(status,reason) {
   return known(states,status)&&known(reasons,reason)&&
     (status!=='unread'||!reason)&&(status!=='exclude'||!!reason)
 }
+export {states as decisionStates,reasons as decisionReasons,allowed as allowedDecision}
 function base(d) {
   return {plan_id:d.plan_id,updated_at:d.updated_at,return_ids:d.return_ids,summary_sha256:d.summary_sha256}
 }

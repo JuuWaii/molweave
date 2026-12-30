@@ -399,3 +399,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SCREENING_LIBRARY=1 node web/tests/workflows.cjs chromium webkit` 用隔离项目和合成上下游题录走本机筛读、原勾选和取消、跨页勾取、核对后加入、单独保存、重启及收件方核查。确认普通书目、公开汇总和报告不含筛读信息。Linux x64 Chrome 保留原 78 组，新增本场景为第 79 组。
 - `python -B -m pytest -q tests/core/test_screening_library.py` 核对跨窗口改动、过期、无 DOI 来源、题名冲突、校补、容量、三种书目文件读回及常规报告。这里仅用本机测试替身提供上游元数据，不证明真实平台收录或 EndNote 桌面端互操作。
+
+## 0.83.0 核对检索与筛读
+
+- `python -B -m pytest -q tests/core/test_screening_receive.py tests/core/test_report_check.py` 覆盖空白接收机、逐包授权、换摘要、同题无 DOI、同一上游、空页与部分失败、同批对照、版本和内容核验。测试只用合成检索。
+- `MW_WEB_SCREENING_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 从本机服务导出原包，在没有原项目的收件流程核对 A、B 的授权、条件和逐行差异。注意窄屏、键盘、换包清理与迟到响应，核验不导入、不另存、不外发。既有完整报告收件与私人筛读场景保留。

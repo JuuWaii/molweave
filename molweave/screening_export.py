@@ -40,7 +40,7 @@ def _csv_row(item):
     )
 
 
-def download(summary, document, entries, counts):
+def files_for_review(summary, document, entries, counts, *, version=__version__):
     # Never pass a local row key, a ticket or the store's document to the writer.
     rows = [
         {**row, "row_number": number, "status": entry["status"], "reason": entry["reason"]}
@@ -51,7 +51,7 @@ def download(summary, document, entries, counts):
     files["screening.json"] = encode(
         {
             "format": FORMAT,
-            "version": __version__,
+            "version": version,
             "summary_sha256": checksum,
             "status_labels": STATES,
             "reason_labels": REASONS,
@@ -75,4 +75,11 @@ def download(summary, document, entries, counts):
         "首次题名只供定位。screening.json 保留各次题录，summary_sha256 对应本包未附加筛读的 summary.json。"
         "本包供核对，不用于自动回填。继续处理时请在原本机项目中重选同一批检索。\n\n"
     ).encode() + files["README.txt"]
-    return review_archive.review_zip(files, FORMAT, summary_sha256=checksum, counts=counts)
+    return files
+
+
+def download(summary, document, entries, counts):
+    files = files_for_review(summary, document, entries, counts)
+    return review_archive.review_zip(
+        files, FORMAT, summary_sha256=sha256(document).hexdigest(), counts=counts
+    )

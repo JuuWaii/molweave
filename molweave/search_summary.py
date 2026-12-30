@@ -98,7 +98,6 @@ def _occurrence(item, hit, number):
         or type(item["metadata_incomplete"]) is not bool
         or type(item["metadata_conflict"]) is not bool
         or (item["position"] is not None and type(item["position"]) is not int)
-        or (not item["doi"] and not re.fullmatch("[a-f0-9]{64}", item["source_sha256"]))
     ):
         raise Conflict(f"原第 {number} 轮的日期、来源位置或字段标记无法核对。")
     return {
@@ -126,6 +125,13 @@ def _round(project, plan, index):
         raise Conflict(_STALE)
     for term in hit["terms"]:
         _public(term)
+    if any(not i["doi"] and not re.fullmatch("[a-f0-9]{64}", i["source_sha256"]) for i in items):
+        raise Conflict(_STALE)
+    return public_round(hit, number, items, options)
+
+
+def public_round(hit, number, items, options):
+    """Shared projection. Local fingerprints and query URLs do not travel with a ZIP."""
     providers = []
     for row, query in zip(hit["providers"], hit["queries"], strict=True):
         retrieval.check_outcome(hit, query)
@@ -173,7 +179,7 @@ def _round(project, plan, index):
         "occurrences": len(items),
         "uncertain": sum(not item["doi"] for item in items),
     }
-    return summary, items, hit
+    return summary, items
 
 
 def _by_source(rounds, rows, key):
@@ -215,12 +221,17 @@ def summarize(project, plan, keys):
     if not set(keys) <= index.keys():
         raise Conflict(_STALE)
     ordered = sorted(keys, key=index.get)
+    summary, originals = aggregate(_round(project, plan, index[key]) for key in ordered)
+    return summary, ordered, originals
+
+
+def aggregate(pages):
+    """Group ordered public positions and recompute every derived statistic."""
     groups = {}
     originals = []
     rounds = []
     frequency = Counter()
-    for key in ordered:
-        page, items, hit = _round(project, plan, index[key])
+    for page, items in pages:
         number = page["history_number"]
         present = set()
         for ordinal, item in enumerate(items):
@@ -235,7 +246,7 @@ def summarize(project, plan, keys):
                 }
                 originals.append(item)
             row = groups[identity]
-            row["occurrences"].append(_occurrence(item, hit, number))
+            row["occurrences"].append(_occurrence(item, page, number))
             if not doi or doi not in present:
                 row["history_numbers"].append(number)
             if doi:
@@ -281,7 +292,6 @@ def summarize(project, plan, keys):
             "rows": rows,
             "warnings": warnings,
         },
-        ordered,
         originals,
     )
 

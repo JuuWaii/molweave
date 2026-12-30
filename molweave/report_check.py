@@ -23,7 +23,7 @@ from .literature.export import _record, _selection
 __all__ = ["MAX_UPLOAD", "ROUTE", "check", "headers", "register"]
 
 ROUTE = "/api/report/check"
-VERSIONS = ("0.76.0", "0.77.0", "0.78.0", "0.79.0", "0.80.0", "0.81.0", "0.82.0")
+VERSIONS = ("0.76.0", "0.77.0", "0.78.0", "0.79.0", "0.80.0", "0.81.0", "0.82.0", "0.83.0")
 _SHA = re.compile("[a-f0-9]{64}")
 _RID = re.compile("[0-9a-f]{12}")
 _ID = re.compile("[a-z][a-z0-9-]{0,79}")
@@ -32,7 +32,7 @@ _FILES = "报告的实际条目、登记文件或来源摘要不一致。请重�
 _RESULT = "计算、导入或轨迹记录与方案、运行索引或附件不符。请核对原项目。"
 _BOOKS = "严格引用、普通书目或候选的选集、计数和导出文件不符。请重新导出。"
 _HISTORY = "检索历史、逐次返回清单或计数不符。请重新导出。"
-_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0 或 0.82.0 导出的原始完整 ZIP。"
+_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 或 0.83.0 导出的原始完整 ZIP。"
 _POLICY = "仅核对包内清单、摘要和可交叉检查的记录。无法证明作者、真伪、授权、计算正确性或论文结论。"
 _ARTIFACT_TYPES = frozenset(
     [
@@ -168,7 +168,7 @@ def _document(z, p, paths):
     )
 
 
-def _software(z, version):
+def check_software(z, version):
     citations = {"software/" + k: v for k, v in software_files().items()}
     for k, payload in (citations | notices()).items():
         content = payload.replace(__version__.encode(), version.encode()).replace(
@@ -176,7 +176,7 @@ def _software(z, version):
         )
         require(
             z.read(k, 65536).replace(b"\r\n", b"\n") == content.replace(b"\r\n", b"\n"),
-            "软件版本、引文或许可文件不一致，请取得原始完整报告。",
+            "软件版本、引文或许可文件不一致，请取得原始 ZIP。",
         )
     return set(citations)
 
@@ -672,10 +672,10 @@ def _inspect(z):
     version = m["version"]
     require(
         version in VERSIONS,
-        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0 与 0.82.0 导出的常规完整报告。可用新版从原项目重新导出。",
+        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 与 0.83.0 导出的常规完整报告。可用新版从原项目重新导出。",
     )
     require(m["files"] == sorted(z.entries) and m["software"] == "MolWeave", _FILES)
-    software = _software(z, version)
+    software = check_software(z, version)
     paths = {
         "manifest.json",
         "SHA256SUMS",
@@ -786,12 +786,20 @@ def headers(req, error):
 
 
 def register(app, error):
+    def receive(source, headers):
+        return check(source, headers.get("x-molweave-sha256"))
+
+    register_reader(app, error, ROUTE, receive, _INVALID)
+
+
+def register_reader(app, error, route, receive, invalid):
+    """One bounded in-memory reader per endpoint. The app guard checks lengths first."""
     busy = threading.Lock()
 
-    @app.post(ROUTE)
+    @app.post(route)
     async def check_report(req: Request):
         if not busy.acquire(blocking=False):
-            return error(409, "正在核对另一份报告。请稍后重新确认。")
+            return error(409, "正在核对另一份 ZIP。请稍后重新确认。")
         try:
             length = int(req.headers["content-length"])
             with io.BytesIO() as source:
@@ -800,8 +808,8 @@ def register(app, error):
                         return error(400, "上传内容超过声明的长度，请重新选择完整 ZIP。")
                     source.write(block)
                 if source.tell() != length:
-                    return error(400, "未能完整读取报告，请重新选择原件。")
-                return await run_in_threadpool(check, source, req.headers.get("x-molweave-sha256"))
+                    return error(400, "未能完整读取 ZIP，请重新选择原件。")
+                return await run_in_threadpool(receive, source, req.headers)
         except ClientDisconnect:
             return error(400, "上传已取消。")
         except Mismatch as exc:
@@ -826,6 +834,6 @@ def register(app, error):
             storage.Conflict,
         ):
             # Never echo a raw exception: ZIP paths and text belong to the sender.
-            return error(422, _INVALID)
+            return error(422, invalid)
         finally:
             busy.release()

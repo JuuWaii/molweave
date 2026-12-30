@@ -58,6 +58,7 @@ test('Finder: startup file and draft routes require no execution and all tasks b
     ['研究路线','study-routes','studyRoutes'],
     ['CUBE 转 MRC','mrc-handoff','mrcOpen'],
     ['核对报告 ZIP','report-check','reportCheck'],
+    ['核对检索与筛读','screening-receive','screeningReceive'],
     ['读取 Gaussian 输入','gaussian-input','g09InputOpen'],
     ['读取 Gaussian 连算','gaussian-combined','g09CombinedOpen'],
     ['核对 Gaussian 热化学','gaussian-thermo','g09ThermoOpen'],

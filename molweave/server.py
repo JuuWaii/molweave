@@ -70,6 +70,7 @@ from . import (
     research_doc,
     screening,
     screening_library,
+    screening_receive,
     sdf_origin,
     search_returns,
     search_summary,
@@ -207,6 +208,9 @@ def guard(req, token):
         if req.url.path == report_check.ROUTE:
             if problem := report_check.headers(req, error):
                 return problem
+        elif req.url.path == screening_receive.ROUTE:
+            if problem := screening_receive.headers(req, error):
+                return problem
         elif grid_upload:
             if headers.getlist("content-type") != ["application/zip"]:
                 return error(415, "请选择 MolWeave 导出的原始 CP2K 实验结果 ZIP。")
@@ -220,6 +224,10 @@ def guard(req, token):
         if req.url.path == report_check.ROUTE:
             if int(length) > report_check.MAX_UPLOAD:
                 return error(413, "请选择不超过 256 MiB 的原始完整报告 ZIP。")
+            return None
+        if req.url.path == screening_receive.ROUTE:
+            if int(length) > screening_receive.MAX_UPLOAD:
+                return error(413, "请选择不超过 32 MiB 的原始汇总或筛读 ZIP。")
             return None
         if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
@@ -545,6 +553,7 @@ def create_app(home=None):
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
     report_check.register(app, error)
+    screening_receive.register(app, error)
     molfile_import.register(app, error, store)
 
     @app.get("/api/terms")

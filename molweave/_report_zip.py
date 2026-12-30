@@ -18,9 +18,9 @@ MAX_TOTAL = 512 * MIB
 MAX_FILES = 8192
 _END = struct.Struct("<4s4H2LH")
 _PATH = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,99}")
-_BAD = "ZIP 目录、压缩数据或条目边界异常。请索取未经修改的原始完整报告。"
+_BAD = "ZIP 目录、压缩数据或条目边界异常。请索取未经修改的原始 ZIP。"
 _LIMIT = "报告超限。ZIP 至多 256 MiB，展开合计至多 512 MiB、8192 项。请分项目导出。"
-_DATA = "报告的 JSON 结构、编码或数值异常。请重新导出完整报告。"
+_DATA = "ZIP 内的 JSON 结构、编码或数值异常。请重新导出原包。"
 
 
 class Invalid(ValueError):
@@ -100,7 +100,7 @@ def _paths(entries):
             and all(_PATH.fullmatch(p) and not p.endswith(".") and not RESERVED.match(p) for p in parts)
             and name.lower() not in files
             and name.lower() not in dirs,
-            "报告含有重复、含混或不安全的条目名。请使用原始完整报告。",
+            "ZIP 含有重复、含混或不安全的条目名。请使用原包。",
         )
         files.add(name.lower())
         for i in range(1, len(parts)):
@@ -130,7 +130,7 @@ def _block(raw, start, info, output=None):
             chunk = z.unconsumed_tail
     require(
         z.eof and crc == info.CRC and length == info.file_size,
-        "压缩条目缺失、截断或 CRC 不符。请重新取得原始报告。",
+        "压缩条目缺失、截断或 CRC 不符。请重新取得原始 ZIP。",
     )
     return sha.hexdigest()
 
@@ -167,18 +167,7 @@ class Archive:
             pos += info.compress_size
             require(pos <= offset)
         require(pos == offset)
-        require(
-            {
-                "manifest.json",
-                "SHA256SUMS",
-                "metadata/project.json",
-                "metadata/evidence.json",
-                "report.md",
-                "report.html",
-            }
-            <= self.entries.keys(),
-            "这不是机理谱的常规完整报告。请从「文献与导出」取得完整报告 ZIP，单项下载包不适用。",
-        )
+        self.check_layout()
         for name, (start, info) in self.entries.items():
             self.hashes[name] = _block(raw, start, info)
         expected = "".join(f"{self.hashes[k]}  {k}\n" for k in sorted(self.hashes) if k != "SHA256SUMS")
@@ -188,11 +177,28 @@ class Archive:
         )
         self.json_budget = 3_000_000
 
+    def check_layout(self):
+        # Subtypes must establish the exact permitted member set and consent
+        # before the first compressed byte is read, even for checksum validation.
+        require(
+            {
+                "manifest.json",
+                "SHA256SUMS",
+                "metadata/project.json",
+                "metadata/evidence.json",
+                "report.md",
+                "report.html",
+            }
+            <= self.entries.keys()
+            and self.entries.keys().isdisjoint({"screening.json", "screening.csv"}),
+            "这不是机理谱的常规完整报告。请从「文献与导出」取得完整报告 ZIP，单项下载包不适用。",
+        )
+
     def size(self, name):
         return self.entries[name][1].file_size
 
     def read(self, name, limit=8 * MIB):
-        require(name in self.entries, "清单缺少相应的报告文件。请重新导出。")
+        require(name in self.entries, "清单缺少相应文件。请重新导出原包。")
         start, info = self.entries[name]
         if info.file_size > limit:
             raise Limit("报告中的索引或文档过大，无法安全核对。请减少记录后重新导出。")

@@ -10,7 +10,8 @@ import { decisionRow, screeningController, screeningFilter } from './screening-d
 import { screeningLibrary, updateLibraryEntry } from './screening-library.js'
 
 const pageSize=8, maxRounds=12, filename='MolWeave-Search-Summary.zip'
-const upstream=s=>({cn_crossref:'crossref',cnjournals:'openalex',cn_doaj:'doaj'})[s]||s
+export {pageSize}
+export const upstream=s=>({cn_crossref:'crossref',cnjournals:'openalex',cn_doaj:'doaj'})[s]||s
 const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((v,i)=>v===b[i])
 const text=s=>typeof s==='string'&&s.length<=4096
 const fold=s=>s.normalize('NFKC').toLowerCase()
@@ -54,7 +55,7 @@ export function verifiedSummary(p,request,d) {
   const originals=resultHistory(p,providers).reverse().filter(e=>ids.includes(e.row.return_id))
   const budget=originals.reduce((n,e)=>n+e.row.return_occurrences,0)
   check(d.rows.length<=budget&&budget<=ids.length*Object.keys(providers).length*50)
-  const rounds=new Map(),linked=returnLinks(p),seen=new Set(),items=[]
+  const linked=returnLinks(p)
   for(const [i,r] of d.rounds.entries()) {
     const {row:h,index}=originals[i]
     check(r.history_number===index+1&&r.return_id===h.return_id&&same(r.terms,h.terms)&&
@@ -69,11 +70,22 @@ export function verifiedSummary(p,request,d) {
       check(v.upstream===upstream(v.source)&&Object.hasOwn(states,v.status)&&v.status===orig.status&&v.count===orig.count&&
         same(v.topics,h.queries?.find(t=>t.source===v.source)?.topics??h.terms))
     }
-    rounds.set(r.history_number,r)
   }
-  const rows=d.rows.map((r,i)=>{
+  checkSummaryCounts(d,budget)
+  return d.rows.map((r,i)=>{
+    check(typeof r.curated==='boolean'&&typeof r.exportable==='boolean')
+    return {...r,...linked(r),i}
+  })
+}
+
+// Shared by project receipts and read-only received archives. This part
+// checks the public data without ever looking up a local project record.
+export function checkSummaryCounts(d,budget) {
+  const rows=d.rows,rounds=new Map(d.rounds.map(r=>[r.history_number,r])),seen=new Set(),items=[]
+  check(rounds.size===d.rounds.length)
+  for(const r of rows) {
     check(Array.isArray(r.occurrences)&&r.occurrences.length>0&&items.length+r.occurrences.length<=budget&&
-      typeof r.curated==='boolean'&&typeof r.exportable==='boolean'&&typeof r.title_conflict==='boolean')
+      typeof r.title_conflict==='boolean')
     if(r.identity==='doi') {
       check(text(r.doi)&&/^10\.\d{4,9}\/[-._;()/:a-z0-9+]+$/.test(r.doi)&&!seen.has(r.doi))
       seen.add(r.doi)
@@ -90,11 +102,10 @@ export function verifiedSummary(p,request,d) {
     }
     check(r.round_count===numbers.size&&same(r.history_numbers,[...numbers].sort((a,b)=>a-b))&&
       r.title_conflict===(new Set(r.occurrences.map(o=>o.title).filter(Boolean)).size>1))
-    return {...r,...linked(r),i}
-  })
+  }
   const count=fn=>rows.filter(fn).length,unique=count(r=>r.doi&&r.round_count===1)
-  const counts={round_count:ids.length,occurrences:budget,doi_count:seen.size,unique_dois:unique,shared_dois:seen.size-unique,
-    all_dois:count(r=>r.round_count===ids.length),uncertain:rows.length-seen.size,title_conflicts:count(r=>r.title_conflict)}
+  const counts={round_count:rounds.size,occurrences:budget,doi_count:seen.size,unique_dois:unique,shared_dois:seen.size-unique,
+    all_dois:count(r=>r.round_count===rounds.size),uncertain:rows.length-seen.size,title_conflicts:count(r=>r.title_conflict)}
   check(items.length===budget&&Object.keys(counts).every(k=>counts[k]===d.counts[k]))
   let cumulative=0
   for(const [n,r] of rounds) {
@@ -112,7 +123,6 @@ export function verifiedSummary(p,request,d) {
   }
   checkSources(d.sources,d.rounds,items,'source')
   checkSources(d.upstreams,d.rounds,items,'upstream')
-  return rows
 }
 
 export function summaryFilter(rows,n,{group='all',source='',round=0,query=''}={}) {
@@ -132,7 +142,7 @@ const scope=r=>[esc(r.date_from)+' 至 '+esc(r.date_to),'第 '+esc(r.page)+' 页
   r.journal_issn&&'ISSN '+esc(r.journal_issn),r.include_partial_dates&&'含日期待核',r.openalex_journals_only&&'OpenAlex 限期刊'].filter(Boolean).join(' · ')
 const focus=el=>{el.focus({preventScroll:true});el.scrollIntoView({block:'start'})}
 
-function pager(count,page,action='ssPage') {
+export function pager(count,page,action='ssPage') {
   const pages=Math.ceil(count/pageSize)
   if(pages<2) return ''
   return `<div class="row">${btn(action,'上一页','back','text',`data-step="-1" ${page?'':'disabled'}`)}
@@ -186,10 +196,10 @@ function pick(c,message='') {
   c.root.closest('dialog').scrollTop=0
 }
 
-function byRound(r) {
+export function byRound(r,firstAction='ssFirst') {
   const n=r.history_number
   const issues=[...new Set(r.providers.filter(v=>!['ok','empty'].includes(v.status)).map(v=>states[v.status]))]
-  const first=r.new_dois?btn('ssFirst','+'+r.new_dois,'','text',`data-n="${n}" aria-label="筛选第 ${n} 轮首见的 ${r.new_dois} 个 DOI"`):'0'
+  const first=r.new_dois?btn(firstAction,'+'+r.new_dois,'','text',`data-n="${n}" aria-label="筛选第 ${n} 轮首见的 ${r.new_dois} 个 DOI"`):'0'
   const nums=[r.occurrences,r.doi_count,first,r.cumulative_dois,r.unique_dois,r.uncertain]
   return `<div class="ss-round">
     <details><summary><span><b>#${n}</b>　${esc(r.terms[0])} · 第 ${r.page} 页${issues.length?`<span class="sr-issue"> · ${issues.join('、')}</span>`:!r.occurrences?' · 本页空':''}
@@ -200,7 +210,7 @@ function byRound(r) {
     ${nums.map((v,i)=>`<span><small>${['保留位置','本轮 DOI','首见','累计','独有','无 DOI'][i]}</small>${v}</span>`).join('')}
   </div>`
 }
-function bySource(g) {
+export function bySource(g) {
   const status=Object.entries(g.statuses).map(([key,n])=>states[key]+' '+n+' 次').join(' · ')
   return `<div class="ss-source"><strong>${esc(sourceName(g.source||g.upstream))}</strong>
     <span>${g.round_count} 轮 · ${g.occurrences} 个位置 · ${g.doi_count} 个 DOI · ${g.uncertain} 次无 DOI</span>
@@ -214,7 +224,7 @@ function resultHeader(d) {
     <div class="ss-metrics">${[[m.doi_count,'不同 DOI'],[m.unique_dois,'单轮独有'],[m.shared_dois,'多轮出现'],[m.all_dois,'每轮都有'],[m.uncertain,'无 DOI 待核']].map(([n,label])=>`<span><b>${n}</b> ${label}</span>`).join('')}</div>
     ${issues.length?`<small class="sr-issue">${numbers(issues)} 有入口需要复查。请展开原编号查看，超时、失败或未请求均不能当作未命中。</small>`:''}
     <div><small>按原编号阅读。首见相对所选较早轮次，不代表新入库。独有只在该轮出现。点首见的 + 数字可看新增线索。</small></div>
-    <div class="ss-rounds">${d.rounds.map(byRound).join('')}</div>
+    <div class="ss-rounds">${d.rounds.map(r=>byRound(r)).join('')}</div>
     <details id="ss-sources"><summary>按来源核对 · ${d.sources.length} 个入口 / ${d.upstreams.length} 个上游</summary>
       <p>国内和通用入口可能共用同一上游。状态按入口次数计，轮数和 DOI 在各自范围内去重，不可直接相加。</p>
       ${d.sources.map(bySource).join('')}<b>按上游去重</b>${d.upstreams.map(bySource).join('')}
@@ -249,7 +259,7 @@ function filters(d) {
 }
 
 const issues=o=>[o.metadata_incomplete&&'题录不全',o.metadata_conflict&&'元数据冲突',o.partial_date&&'日期边界待核'].filter(Boolean)
-function historyItem(o) {
+export function historyItem(o) {
   const warning=issues(o)
   return `<div><b>#${o.history_number} · ${esc(sourceName(o.source))} · ${o.position===null?'未记录页内位置':'页内位置 '+o.position}</b>
     <p>${esc(o.title||'未提供题名')}</p>

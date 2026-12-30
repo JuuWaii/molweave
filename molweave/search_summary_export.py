@@ -36,13 +36,13 @@ _README = """机理谱 · 多轮检索汇总
 """
 
 
-def document(summary):
+def document(summary, *, version=__version__):
     """Serialize before adding navigation fields. Never take a project or request as input."""
     raw = encode(
         {
             "format": _FORMAT,
             "software": attribution.ATTRIBUTION,
-            "version": __version__,
+            "version": version,
             "status_labels": _STATES,
             "source_labels": {row["source"]: LABELS[row["source"]] for row in summary["sources"]},
             **summary,

@@ -61,7 +61,7 @@ function picker() {
   return `<div id="report-check">
     <div id="report-intro">
       <p>核对收到的机理谱完整报告，了解算了什么、附了哪些题录，以及先看哪些文件。</p>
-      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0 和 0.82.0「文献与导出 → 导出 ZIP」的原包。单项结果、练习册和 Word 方案包不适用。</small>
+      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 和 0.83.0「文献与导出 → 导出 ZIP」的原包。单项结果、练习册和 Word 方案包不适用。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="report-label">选择报告 ZIP</span>
@@ -176,7 +176,7 @@ export function reportPage(files,query,page=0) {
 
 // Bind a successful reply to the actual selected bytes, not just a file name
 // or size. Release the digest buffer before sending the File as a binary body.
-async function fileHash(file,signal) {
+export async function fileHash(file,signal) {
   const bytes=await new Promise((resolve,reject)=>{
     const reader=new FileReader()
     const abort=()=>reader.abort()

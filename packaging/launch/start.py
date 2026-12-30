@@ -1005,7 +1005,7 @@ def check():
     ):
         raise RuntimeError("PyMOL 体数据交接模块或 MRC 网格检查失败。请核对完整安装包。")
 
-    from molweave import screening, screening_library, search_summary
+    from molweave import screening, screening_library, screening_receive, search_summary
 
     summary = (WEB / "assets" / "search-summary.js").read_bytes()
     if not all(
@@ -1044,6 +1044,23 @@ def check():
         screening.ACTIONS[0].removesuffix("/open") + "/library/" + name for name in ("preview", "add")
     ):
         raise RuntimeError("拟保留题录核对模块或接口不符。请核对完整安装包。")
+
+    receiver = (WEB / "assets" / "screening-receive.js").read_bytes()
+    if (
+        molweave.__version__ not in screening_receive.PRIVATE
+        or molweave.__version__ not in screening_receive.PUBLIC
+        or screening_receive.ROUTE.encode() not in receiver
+        or not all(
+            token in receiver
+            for token in (
+                b"export function screeningReceiver(",
+                b"export function verifiedReceipt(",
+                b"X-MolWeave-Private",
+                b"X-MolWeave-Summary",
+            )
+        )
+    ):
+        raise RuntimeError("缺少检索与筛读收件模块或接口不符。请核对完整安装包。")
 
     checker = (WEB / "assets" / "report-check.js").read_bytes()
     if (
