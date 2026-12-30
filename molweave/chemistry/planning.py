@@ -367,6 +367,35 @@ def _complex_goal(c: Context, *, request_xtb: bool):
     return [*goals[:2], blocked]
 
 
+def _molecular_ether_question(c: Context) -> bool:
+    """A named glyme can be the isolated molecule rather than a polymer model."""
+    if (
+        not c.glyme_single_point
+        or len(c.systems) != 1
+        or c.solvent != ""
+        or not c.has(r"甘醇二甲醚|二乙二醇二甲醚|\b(?:mono|di|tri|tetra)?glyme\b", all_text=True)
+        or not c.has(r"单点|电子结构|\bsingle[- ]point\b|\belectronic structure\b")
+        or c.has(
+            BULK_MODEL + r"|聚醚|聚氧|聚环氧|聚乙二醇|链长|链段|末端基|重复单元|"
+            r"构象(?:搜索|分布|筛选|采样|系综)|分子动力学|热化学|聚集态|"
+            r"polyether|polyethylene|\b(?:PEO|PEG|chain|ensemble|md)\b|"
+            r"conformer search|molecular dynamics|thermochemistry",
+            all_text=True,
+        )
+    ):
+        return False
+    s = c.systems[0]
+    return (
+        s["role"] == "primary"
+        and s["format"] == "xyz"
+        and not (s["fragments"] or s["periodic"] or s["cell"])
+        and s["charge"] == 0
+        and s["multiplicity"] == 1
+        and c.elements == {"C", "H", "O"}
+        and c.size <= 24
+    )
+
+
 def plans(c: Context):
     def mentions(pattern):
         return c.has(pattern, all_text=True)
@@ -414,12 +443,16 @@ def plans(c: Context):
         r"轨迹分析|回转半径|构象波动|\b(?:rmsd|rmsf)\b|radius of gyration|trajectory analysis"
     ) or (c.has("多帧") and (c.pre_v04 or not request_xtb)):
         return trajectory(c)
+    glyme = not request_xtb and _molecular_ether_question(c)
     polymer = (
         "polymer" in c.roles
         or mentions(
             r"高分子|聚合物|聚乙烯|聚丙烯|\b(?:PMMA|PVDF|PET|PTFE)\b|polymer|polyethylene|macromolecul"
         )
-        or (not c.legacy and mentions(POLYETHER + r"|低聚物|寡聚物|oligomer"))
+        or (
+            not c.legacy
+            and (mentions(r"低聚物|寡聚物|oligomer") or (not glyme and mentions(POLYETHER)))
+        )
     )
     conjugated = mentions(
         r"共轭长度|共轭链|共轭高分子|共轭聚合物|聚噻吩|聚芴|polythiophene|polyfluorene|conjugat(?:ed|ion) length"
@@ -540,6 +573,15 @@ def plans(c: Context):
         return interaction(c)
     if c.has(r"红外|拉曼|振动光谱|光谱|\bir\b|ftir|infrared|raman|vibrational spect"):
         return spectroscopy(c, "vibration")
+    if (
+        glyme
+        and c.has(r"单点|\bsingle[- ]point\b")
+        and not c.has(
+            r"优化|松弛|频率|振动|热力学|自由能|optimi[sz]|relax|frequen|vibrat|thermodynam|free energy"
+        )
+    ):
+        c.notes.append("只核对给定单分子构型的气相单点，不代表构象分布、溶液或聚合物体相。")
+        return electronic(c)
     if conformer:
         return [*screening_plans, *geometry(c, "conformer")]
     if c.has(
