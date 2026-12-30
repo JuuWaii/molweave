@@ -437,12 +437,16 @@ def guard(req, token):
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
                 return error(422, endpoint.INVALID)
-            if endpoint in (
-                complete_model,
-                site_grid,
-                site_grid_compare,
-                site_grid_local,
-                doi_finder,
+            if (
+                req.url.path.endswith(reading.FOCUS)
+                or endpoint
+                in (
+                    complete_model,
+                    site_grid,
+                    site_grid_compare,
+                    site_grid_local,
+                    doi_finder,
+                )
             ) and (
                 "content-disposition" in headers
                 or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)

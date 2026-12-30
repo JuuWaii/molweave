@@ -13,14 +13,15 @@ from fastapi import Request
 from pydantic import Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from . import workflow
+from . import focus_screen, workflow
 from .assistant import reading as suggestions
 from .assistant._protocol import decode
 from .literature import reading as literature
 from .models import Payload, PlanChoice
 from .storage import Conflict, Forbidden, encode
 
-ACTIONS = ("/reading", "/reading/preview", "/reading/order", "/reading/cancel")
+FOCUS = "/reading/focus"
+ACTIONS = ("/reading", "/reading/preview", "/reading/order", "/reading/cancel", FOCUS)
 MAX_BYTES = 16 * 1024
 INVALID = "请检查方案、题名词或勾选的 2–6 篇候选。只有排序确认可填写本次密钥。"
 _STALE = "题名初筛已过期或项目、方案、来源发生变化。请重新初筛。"
@@ -30,10 +31,19 @@ _Ticket = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{32}$")]
 _Id = Annotated[str, Field(pattern=r"^ref-[a-f0-9]{20}$")]
 
 
+_Terms = Annotated[list[Annotated[str, Field(min_length=1, max_length=64)]], Field(max_length=8)]
+
+
 class _Screen(PlanChoice):
-    terms: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
-        default_factory=list, max_length=8
-    )
+    terms: _Terms = Field(default_factory=list)
+
+
+class _Focus(_Screen):
+    terms: _Terms
+    also: _Terms
+    separate: _Terms
+    updated_at: str = Field(min_length=1, max_length=64)
+    return_id: str | None = Field(pattern=r"^[a-f0-9]{32}$")
 
 
 class _Preview(PlanChoice):
@@ -141,6 +151,7 @@ class _Panel:
     """Only opaque identifiers and a digest. No titles, terms, responses or credentials."""
 
     binding: bytes
+    scope: tuple[str, str, frozenset[str]] | None = None
     snapshot_id: str = field(default_factory=lambda: secrets.token_hex(32))
     ticket: str | None = None
 
@@ -151,7 +162,7 @@ class _Sessions:
         self.lock = threading.Lock()
         self.panels = OrderedDict()
 
-    def open(self, pid, binding):
+    def open(self, pid, binding, scope=None):
         with self.lock:
             previous = self.panels.pop(pid, None)
             if previous and previous.ticket:
@@ -160,7 +171,7 @@ class _Sessions:
                 _, old = self.panels.popitem(last=False)
                 if old.ticket:
                     self.previews.discard(old.ticket)
-            self.panels[pid] = panel = _Panel(binding)
+            self.panels[pid] = panel = _Panel(binding, scope)
             return panel.snapshot_id
 
     def current(self, pid, snapshot, binding):
@@ -196,7 +207,10 @@ def register(app, route, store, jobs, previews):
                 binding = _digest(project, plan, rows)
                 if isinstance(query, _Screen):
                     result = _screen(project, plan, rows, query)
-                    return {**result, "snapshot_id": sessions.open(pid, binding)}
+                    scope = None
+                    if isinstance(query, _Focus):
+                        scope = focus_screen.add_focus(project, rows, query, result)
+                    return {**result, "snapshot_id": sessions.open(pid, binding, scope)}
                 panel = sessions.current(pid, query.snapshot_id, binding)
                 if ordering and panel.ticket != query.preview_id:
                     raise Conflict("阅读排序预览已更换或取消，请重新预览。")
@@ -204,6 +218,7 @@ def register(app, route, store, jobs, previews):
                     sessions.discard(pid, panel.ticket, cancel=True)
                 if ordering and not query.consent:
                     raise Forbidden("请核对原题名和发送正文，单独授权一次阅读排序。")
+                focus_screen.verify_page(project, panel.scope, query.reference_ids)
                 items = _items(project, rows, query.reference_ids)
                 titles = [item["title"] for item in items]
                 view = suggestions.preview(plan["id"], titles)
@@ -224,6 +239,7 @@ def register(app, route, store, jobs, previews):
         with jobs.writing(pid) as latest:
             plan = workflow.same_plan(latest, query)
             current = sessions.current(pid, query.snapshot_id, _digest(latest, plan, _records(latest)))
+            focus_screen.verify_page(latest, current.scope, query.reference_ids)
             if current.ticket != query.preview_id:
                 raise Conflict("已取消或更换阅读排序预览，旧回复已丢弃。")
             return answer
@@ -243,3 +259,7 @@ def register(app, route, store, jobs, previews):
     @app.post(route + ACTIONS[3])
     async def cancel(pid: str, request: Request):
         return await run_in_threadpool(respond, pid, _parse(await request.body(), _Cancel))
+
+    @app.post(route + FOCUS)
+    async def focus(pid: str, request: Request):
+        return await run_in_threadpool(respond, pid, _parse(await request.body(), _Focus))

@@ -572,6 +572,59 @@ def return_articles(params):
     return []
 
 
+def focus_articles(params, *, pmc=False):
+    """Original teaching titles. Preserve separate occurrences and ambiguous terms."""
+    if params.get("offset"):
+        return []
+    if pmc and "test lattice" in params["query"]:
+        raise TimeoutError
+    if params.get("query.title") == "test lattice":
+        return []
+    name = "模拟物化练习刊"
+    prefix = "10.5555/focus-"
+    if pmc:
+        return [
+            {
+                "title": title + "（合成）",
+                "doi": prefix + str(i),
+                "pubTypeList": {"pubType": ["Journal Article"]},
+                "journalInfo": {"journal": {"title": name}, "volume": "1"},
+                "firstPublicationDate": "2025-03-15",
+                "pageInfo": "12-15",
+                "authorList": {"author": [{"lastName": "测试甲"}]},
+                "abstractText": text + " OMITTED-ABSTRACT-SENTINEL",
+            }
+            for i, title, text in (
+                (8, "模拟晶格中的氨排放", "Ammonia umbrella"),
+                (9, "旧式标记的信号分解", "Ammonia in a model"),
+                (10, "氨的隧穿模型", "An isolated test"),
+            )
+        ]
+    titles = (
+        "Ammonia umbrella motion in a mock cell",
+        "氨分子的伞式翻转",
+        "Ammonia emissions above inert tiles",
+        "氨排放与伞式振动的措辞比较",
+        "ＮＨ₃ tunneling in a model field",
+        "CO or Co in a test lattice",
+        "Ammonia umbrella motion in a mock cell",
+        "氨燃料的模拟信号",
+    )
+    return [
+        {
+            "type": "journal-article",
+            "title": [title + "（合成）"],
+            "DOI": prefix + str(i),
+            "container-title": [name],
+            "published": {"date-parts": [[2025, 3, 15]]},
+            "author": [{"family": "测试甲"}],
+            "volume": "1",
+            "page": "12-15",
+        }
+        for i, title in enumerate(titles, 1)
+    ][: params["rows"]]
+
+
 def chemical_articles(params, *, pmc=False):
     """Original inorganic teaching examples. Only the upstream data are substituted."""
     if params.get("offset"):
@@ -1098,6 +1151,7 @@ def serve():
                 return [doaj, shared]
             return [doaj]  # The second page deliberately repeats one test record.
 
+        focus_test = os.getenv("MW_WEB_FOCUS_SCREEN") == "1"
         chemical_test = os.getenv("MW_WEB_CHEMICAL_HITS") == "1"
         byline_test = os.getenv("MW_WEB_BYLINE_REVIEW") == "1"
         citing_test = os.getenv("MW_WEB_CITING") == "1"
@@ -1139,6 +1193,8 @@ def serve():
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)
             if source_test
+            else patch.object(online, "_request", side_effect=focus_articles)
+            if focus_test
             else patch.object(online, "_request", side_effect=chemical_articles)
             if chemical_test
             else patch.object(online, "_request", side_effect=byline_articles)
@@ -1147,9 +1203,11 @@ def serve():
                 online, "_request", side_effect=return_articles if returns_test else TimeoutError
             ),
             patch.object(
-                online, "_request_europe_pmc", side_effect=partial(chemical_articles, pmc=True)
+                online,
+                "_request_europe_pmc",
+                side_effect=partial(focus_articles if focus_test else chemical_articles, pmc=True),
             )
-            if chemical_test
+            if focus_test or chemical_test
             else patch.object(online, "_request_europe_pmc", return_value=[]),
             patch.object(online, "_read_json", side_effect=sample_crossref_journals)
             if os.getenv("MW_WEB_JOURNALS") == "1" or os.getenv("MW_WEB_FAVORITES") == "1"

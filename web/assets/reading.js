@@ -3,6 +3,10 @@
 // exact permutation of the labels from a single, explicitly confirmed preview.
 import { $, $$, btn, esc, icon, option, warnings } from './ui.js'
 import { ordinaryRecords } from './library.js'
+import { editable } from './curation.js'
+import { resultHistory } from './search-pages.js'
+import { focusRows, focusGroups, categories, focusEvidence, focusPosition, markedTitle, roundInput, roundInfo,
+  roundNote, focusAdvice, bookPicker, bookDock } from './focus-screen.js'
 import { citationLinks } from './evidence.js'
 import { checkTarget, official, providers, sourceName } from './discovery.js'
 
@@ -71,44 +75,50 @@ export function validOrder(v,items) {
     v.order.length===items.length&&new Set(v.order).size===items.length&&
     items.every((item,i)=>item.label==='L'+(i+1)&&v.order.includes(item.label))
 }
-export function localRows(rows,scope,status,selected) {
+export function localRows(rows,scope,status,selected,states=statuses) {
   const pool=rows.filter(r=>{
     switch(scope) {
       case 'library':return r.checked
       case 'recent':return r.recent
       case 'public':return r.ai_eligible
-      case 'shortlist':return selected.has(r.reference_id)
+      case 'shortlist':return r.ai_eligible&&selected.has(r.reference_id)
       default:return true
     }
   })
-  const groups=Object.keys(statuses).map(s=>pool.filter(r=>r.status===s))
-  const sizes={all:pool.length,...Object.fromEntries(Object.keys(statuses).map((s,i)=>[s,groups[i].length]))}
+  const groups=Object.keys(states).map(s=>pool.filter(r=>r.status===s))
+  const sizes={all:pool.length,...Object.fromEntries(Object.keys(states).map((s,i)=>[s,groups[i].length]))}
   return {sizes,list:status==='all'?groups.flat():pool.filter(r=>r.status===status)}
 }
 
 const chips=terms=>terms.map(t=>`<span class="rd-term">${esc(t)}</span>`).join('')
 function citation(r) {
   const ref=r.ref
-  return `<details class="rd-cite"><summary>题录与出处</summary>
+  if(!ref) return ''
+  const original=r.detail?.occurrence,other=original&&ref.title!==r.detail.title
+  const summary=original?'当前文库'+(ref.curation?' · 校补副本':'')+(other?' · 题名不同':''):'题录与出处'
+  return `<details class="rd-cite" ${other?'open':''}><summary>${summary}</summary>
+    ${original?`<p>${esc(ref.title)} · ${esc((ref.sources||[]).map(sourceName).join('、'))}</p>`:''}
     <p>${esc(ref.authors?.join('、')||'作者待补')} · ${esc(ref.journal||'刊名待补')} · ${esc(ref.date||ref.year||'日期待补')}</p>
     ${citationLinks(ref)}
     <small>${esc(r.ai_reason)} 请核实作者与出处，再查原文的计算条件和方法。点击外部链接会离开本机。</small></details>`
 }
-export function readingRow(r,ai,selected) {
+export function readingRow(r,ai,selected,books) {
   const id=r.reference_id,chosen=selected.has(id)
-  const tone={matched:'',review:'amber',missed:'neutral'}[r.status]
-  const title=r.ref.title||'缺少题名'
+  const tone={matched:'',review:'amber',conflict:'amber',separate:'neutral',missed:'neutral'}[r.status]
+  const title=r.detail?markedTitle(r.detail):esc(r.ref.title||'缺少题名')
   const choose=ai&&r.ai_eligible
   return `<article class="rd-row" data-reading-status="${r.status}">
-    <div class="row wrap"><span class="badge ${tone}">${statuses[r.status]}</span>
+    <div class="row wrap"><span class="badge ${tone}">${r.detail?categories[r.status]:statuses[r.status]}</span>
+      ${focusPosition(r.detail?.occurrence)}
       ${r.checked?'<span class="badge neutral">文库已勾选</span>':''}
       ${r.recent?'<small>本次新增或补充来源</small>':''}
-      ${r.ai_eligible?`<small>${esc(sourceName(r.source))} · 待核原题名</small>`:''}
+      ${r.ai_eligible&&!r.detail?.occurrence?`<small>${esc(sourceName(r.source))} · 待核原题名</small>`:''}
     </div>
     ${choose?`<label class="check"><input type="checkbox" data-reading-id="${esc(id)}" ${chosen?'checked':''}
-      ${!chosen&&selected.size>=6?'disabled':''}><span>${esc(title)}</span></label>`:`<strong>${esc(title)}</strong>`}
-    <div class="rd-reason">${chips(r.hits)}<span>${esc(r.reason)}</span></div>
-    ${ai&&!choose?`<small>仅本机 · ${esc(r.ai_reason)}</small>`:''}${citation(r)}
+      ${!chosen&&selected.size>=6?'disabled':''}><span>${title}</span></label>`:`<strong id="rd-title-${r.index}">${title}</strong>`}
+    ${r.detail?focusEvidence(r.detail):`<div class="rd-reason">${chips(r.hits)}<span>${esc(r.reason)}</span></div>`}
+    ${ai&&!choose?`<small>仅本机 · ${esc(r.ai_reason)}</small>`:''}
+    <div class="rd-actions">${citation(r)}${!ai&&books?bookPicker(r,books,editable(r.ref)):''}</div>
   </article>`
 }
 function shell(c) {
@@ -116,7 +126,7 @@ function shell(c) {
   return `<section id="reading-root" class="stack">
     <div class="rd-about"><strong>${esc(plan?.title)} · ${esc(plan?.method)}</strong>
       <small>本方案一般文库 ${c.refs.length} 篇 · 当前勾选 ${c.checked.size} 篇。初筛不受文库筛选限制，也不改勾选。</small>
-      <small>只核对当前文库题名。「本次返回」按来源逐项核词，另列可核摘要。初筛对短记号更谨慎，不判断质量、方法或分区。关闭后清除初筛和 AI 顺序。</small></div>
+      <small>只按题名找阅读线索，不能据此核实方法、分区或引用资格。关闭会清除初筛、待加项和 AI 顺序。</small></div>
     <div id="reading-query"></div>
     <div id="reading-notice" role="status" tabindex="-1"></div>
     <div id="reading-board" class="stack" hidden>
@@ -131,33 +141,50 @@ function shell(c) {
     </div>
   </section>`
 }
+const inputs=()=>({terms:$('#reading-terms').value,also:$('#reading-also').value,separate:$('#reading-separate').value,
+  round:$('#reading-round')?.value||''})
 function editor(c) {
-  const active=c.screen?.terms||[],terms=active.join('\n')
+  const active=c.screen?.terms||[],f=c.focus
+  const values=c.inputs||{terms:active.join('\n'),also:'',separate:'',round:''}
+  const field=(key,title,placeholder)=>`<label>${title}
+    <textarea id="reading-${key}" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" placeholder="${placeholder}">\n${esc(values[key])}</textarea></label>`
+  const chipsFor=(name,a)=>a?.length?`<div class="rd-chips"><small>${name}</small>${chips(a)}</div>`:''
   return `<div class="rd-query">
-    <div class="row between wrap"><strong>${c.custom?'自定主题词':'方案建议词'}</strong>
+    <div class="row between wrap"><strong>${!c.screen||f?'题名分组':c.custom?'自定主题词':'方案建议词'}</strong>
       <span class="badge">仅本机初筛</span></div>
-    <div class="rd-chips">${chips(active)||'<small>暂无可用建议词，可自行输入。</small>'}</div>
-    <details id="reading-edit" ${active.length?'':'open'}><summary>调整主题词</summary>
-      <label>一行一个词或短语，最多 8 项，每项不超过 64 字
-      <textarea id="reading-terms" rows="4" spellcheck="false" autocomplete="off" placeholder="氢键&#10;hydrogen bond">${esc(terms)}</textarea></label>
-      <small>自填词只用于本机题名匹配。留空使用方案建议词。重新初筛会清除 AI 候选和授权。</small>
+    ${!c.screen?'':chipsFor(f?'首组':'',active)||'<small>暂无可用建议词，可自行输入。</small>'}
+    ${chipsFor('还要包含',f?.also)}${chipsFor('单独列出',f?.separate)}
+    <details id="reading-edit" ${active.length?'':'open'}><summary>调整主题词与分组${c.entries.length?' · 可选检索轮次':''}</summary>
+      ${roundInput(c.entries,values.round)}
+      ${c.fromRound&&!c.screen?c.inputs.terms?
+        '<small>请核对预填的公开词。可将它们拆为两组再点「本机初筛」。不会再次检索。</small>':
+        '<small>原检索词超出初筛限制，未预填。请从原条件中挑选关键词。</small>':''}
+      <div class="rd-fields">
+        ${field('terms','包含任一项','氨&#10;ammonia&#10;NH3')}
+        ${field('also','还要包含一项（可选）','umbrella&#10;tunneling&#10;伞式')}
+        ${field('separate','单独列出干扰词（可选）','emissions&#10;排放')}
+      </div>
+      <small>一行一个词或短语，每组最多 8 项，每项至多 64 字。组内任选，前两组须同时满足。首组留空用方案词。符号按原词输入。</small>
+      <small>含干扰词的题名会旁列，符合所需条件的另归「同时命中」。重筛会清除 AI 选择和确认，筛选词不交给 AI。</small>
       <div class="row wrap">${btn('readingScreen','本机初筛','search','primary')}
+        ${btn('readingEmpty','清空输入','','text')}
         ${btn('readingDefault','恢复建议词','reset','text')}
         ${c.screen?btn('readingRevert','放弃改动','','text'):''}</div>
     </details>
     ${c.screen?warnings(c.screen.warnings):''}
-  </div>`
+  </div>${roundInfo(c.entry)}`
 }
 
 function localPanel(c) {
-  const {list,sizes}=localRows(c.rows,c.scope,c.group,c.selected)
+  const states=c.focus?focusGroups(c.focus):statuses
+  const {list,sizes}=localRows(c.rows,c.scope,c.group,c.selected,states)
   const scopes={
-    all:'全部题名',library:'文库已勾选 · '+c.checked.size,
-    ...(c.recent.size?{recent:'本次新增或补充 · '+c.recent.size}:{}),
+    all:c.entry?'本轮全部位置':'全部题名',library:'文库已勾选 · '+c.rows.filter(r=>r.checked).length,
+    ...(c.recent.size?{recent:'本次新增或补充 · '+c.rows.filter(r=>r.recent).length}:{}),
     ...(c.ai?{public:'可用于 AI · '+c.available,shortlist:'AI 已选 · '+c.selected.size}:{})
   }
   $('#reading-scope').innerHTML=Object.entries(scopes).map(([key,label])=>option(key,label,c.scope)).join('')
-  $('#reading-groups').innerHTML=Object.entries({all:'全部',...statuses}).map(([s,t])=>
+  $('#reading-groups').innerHTML=Object.entries({all:'全部',...states}).map(([s,t])=>
     btn('readingGroup',t+' '+sizes[s],'',s===c.group?'current':'',`data-group="${s}" aria-pressed="${s===c.group}"`)).join('')
   const pages=Math.ceil(list.length/limit)
   c.page=Math.max(0,Math.min(pages-1,c.page))
@@ -165,10 +192,14 @@ function localPanel(c) {
     ${btn('readingPage','上一页','back','text','data-move="-1" '+(c.page?'':'disabled'))}
     <small>${c.page+1} / ${pages}</small>
     ${btn('readingPage','下一页','next','text','data-move="1" '+(c.page+1<pages?'':'disabled'))}</div>`:''
-  const empty=c.refs.length?'当前条件下没有题录，可换一组词或返回全部。':'暂无题录。可先导入书目，或另行确认后检索。'
-  $('#reading-list').innerHTML=`<div role="status" class="rd-count">${list.length} 篇 · ${c.group==='all'?'按命中、待判断、未命中分组，组内保留文库原序':'按文库原序'}</div>
-    ${pager}${list.slice(c.page*limit,c.page*limit+limit).map(row=>readingRow(row,c.ai,c.selected)).join('')||
-      `<p class="rd-empty">${empty} ${c.refs.length?btn('readingReset','显示全部','','text'):''}</p>`}${pager}`
+  const empty=c.entry&&!c.rows.length?'本轮没有保留题名。':c.refs.length||c.rows.length?'当前条件下没有题录，可换一组词或返回全部。':'暂无题录。可先导入书目，或另行确认后检索。'
+  const order=c.entry?'清单':'文库'
+  const show=c.group==='all'?(c.focus?'按命中状态分组':'按命中、待判断、未命中分组')+'，组内保留'+order+'原序':'按'+order+'原序'
+  const hint=c.focus?focusAdvice(sizes,c.focus,c.entry):''
+  $('#reading-list').innerHTML=`<div role="status" class="rd-count">${list.length} ${c.entry?'个位置':'篇'} · ${show}
+    ${hint?`<small class="rd-risk">${hint}</small>`:''}</div>
+    ${pager}${list.slice(c.page*limit,c.page*limit+limit).map(row=>readingRow(row,c.ai,c.selected,c.books)).join('')||
+      `<p class="rd-empty">${empty} ${c.rows.length?btn('readingReset','显示全部','','text'):''}</p>`}${pager}`
 }
 function aiBar(c) {
   const toggle=$('[data-act=readingToggle]',c.root)
@@ -176,7 +207,10 @@ function aiBar(c) {
   toggle.innerHTML=c.ai?icon('back')+'退出 AI 选题':icon('orbit')+'AI 建议阅读顺序'
   const root=$('#reading-ai'),dock=$('#reading-dock')
   dock.replaceChildren()
-  if(!c.ai) return root.replaceChildren()
+  if(!c.ai) {
+    dock.innerHTML=bookDock(c.books)
+    return root.replaceChildren()
+  }
   const n=c.selected.size,cap=c.cap
   const hint=!cap?.available?'当前未配置可用 AI 服务。仍可按题名在本机初筛。':
     c.available<2?'可用原题名不足 2 条。已核实、导入、校补或来源不明的记录仅供本机阅读。':
@@ -238,7 +272,7 @@ function message(c,text,error=false) {
   el.textContent=text
 }
 
-export function readingController({state,api,endpoint,dialog}) {
+export function readingController({state,api,endpoint,dialog,review,correct}) {
   let active
   const live=c=>c&&active===c&&c.root.isConnected&&state.step===4&&state.project===c.project&&
     c.project.selected_plan_id===c.plan&&c.project.id===c.pid
@@ -275,42 +309,82 @@ export function readingController({state,api,endpoint,dialog}) {
   }
   function edit(c) {
     if(!live(c)) return
+    if(c.screen&&!$('#reading-board').hidden) c.previous=c.ai?c.prior:scopeKey(c)
     reset(c)
+    $('#reading-query').classList.add('rd-editing')
     $('#reading-board').hidden=true
     $('#reading-ai').replaceChildren()
-    message(c,'修改仅在本机生效。请重新初筛，或放弃改动返回原列表。')
+    $('#reading-dock').replaceChildren()
+    message(c,c.screen?'仅在本机修改。请重新初筛，或放弃改动返回原列表。':'')
   }
-  function restore(c) {
+  function restore(c,previous) {
     reset(c)
+    if(previous) Object.assign(c,previous)
+    c.previous=null
+    $('#reading-query').classList.remove('rd-editing')
     $('#reading-query').innerHTML=editor(c)
     $('#reading-board').hidden=false
     redraw(c)
   }
   async function screen(c,suggest=false) {
-    let terms
-    try {terms=suggest?[]:readingTerms($('#reading-terms').value)}
-    catch(error) {return message(c,error.message,true)}
+    const form=suggest?{terms:'',also:'',separate:'',round:''}:inputs()
+    const entry=c.entries.find(e=>e.row.return_id===form.round)
+    const grouped=Boolean(form.also.trim()||form.separate.trim()||form.round)
+    let body
+    try {
+      if(form.round&&!entry) throw Error('请选择当前方案保留了清单的检索轮次。')
+      body={plan_id:c.plan,terms:readingTerms(form.terms)}
+      if(grouped) Object.assign(body,{updated_at:c.project.updated_at,return_id:form.round||null,
+        also:readingTerms(form.also),separate:readingTerms(form.separate)})
+    } catch(error) {
+      edit(c)
+      message(c,error.message,true)
+      return focus($('#reading-notice'))
+    }
     edit(c)
     const controller=c.pending=new AbortController()
     message(c,'正在本机核对题名…')
     try {
-      const v=await api(c.url,{plan_id:c.plan,terms},false,controller.signal)
+      const response=await api(c.url+(grouped?'/focus':''),body,false,controller.signal)
       if(!live(c)||c.pending!==controller) return
-      if(!validScreen(v,c.refs)) throw Error()
-      c.rows=v.rows.map((r,i)=>({...r,ref:c.refs[i],checked:c.checked.has(r.reference_id),recent:c.recent.has(r.reference_id)}))
-      c.available=c.rows.filter(r=>r.ai_eligible).length
-      c.custom=!!terms.length
+      const {focus:detail,...v}=response
+      if(grouped!==Boolean(detail)||!validScreen(v,c.refs)) throw Error()
+      const base=v.rows.map((r,index)=>({...r,index,ref:c.refs[index],checked:c.checked.has(r.reference_id),recent:c.recent.has(r.reference_id)}))
+      c.rows=grouped?focusRows(detail,body,base,v.terms,entry):base
+      c.available=new Set(c.rows.filter(r=>r.ai_eligible).map(r=>r.reference_id)).size
+      c.custom=!!body.terms.length
+      c.focus=detail
+      c.inputs=grouped?form:null
+      c.entry=entry
       c.screen=v
       c.pending=null
       restore(c)
+      if(!suggest) focus($('#reading-edit summary'))
     } catch(error) {
       if(!live(c)||c.pending!==controller) return
       c.pending=null
-      message(c,error.httpStatus===422?'请检查主题词和格式，每行一个短语，最多 8 项。':
-        '未能核对当前题录。可重新初筛，如项目已变化，请重开项目。',true)
+      const reasons={422:'请检查各组主题词，每行一项，每组最多 8 项，每项须含文字或数字。',413:'输入过长，请减少词数或缩短短语。',409:'项目、方案或清单已变化，请重开项目核对本轮。'}
+      message(c,reasons[error.httpStatus]||'未能核对当前题录。可重新初筛，如项目已变化，请重开项目。',true)
       $('#reading-edit').open=true
-      focus($('#reading-terms'))
+      focus($('#reading-notice'))
     }
+  }
+  function pickBook(c,input) {
+    const row=c.rows[Number(input.dataset.readingBook)],ref=row?.ref
+    if(c.ai||!ref?.bibliography_exportable||row.checked) return
+    if(input.checked) c.books.set(ref.id,ref)
+    else c.books.delete(ref.id)
+    for(const box of $$('[data-reading-book]',c.root)) box.checked=c.books.has(c.rows[Number(box.dataset.readingBook)].reference_id)
+    for(const b of $$('[data-act=readingCorrect]',c.root)) b.disabled=Boolean(c.books.size)
+    aiBar(c)
+    input.scrollIntoView({block:'nearest'})
+  }
+  function add(c) {
+    if(c.ai||!c.books.size||$('#reading-board').hidden) return
+    const ids=[...c.books.keys()]
+    const current=ordinaryRecords(c.project).filter(r=>r.plan_id===c.plan&&r.bibliography_exportable)
+    if(!ids.every(id=>current.includes(c.books.get(id))&&!c.checked.has(id))) return message(c,'题录已变化，请重开文库核对。',true)
+    review(ids)
   }
   function changed(c) {
     const note=c.sending?'已停止等待，发出的请求无法撤回。':c.ticket?'已清除旧预览和确认，请按新选择重新预览。':''
@@ -318,7 +392,7 @@ export function readingController({state,api,endpoint,dialog}) {
     message(c,note)
   }
   function select(c,el) {
-    const id=el.dataset.readingId,row=c.rows.find(r=>r.reference_id===id)
+    const id=el.dataset.readingId,row=c.rows.find(r=>r.reference_id===id&&r.ai_eligible)
     if(!c.ai||!row?.ai_eligible||el.checked&&c.selected.size>=6) {
       el.checked=c.selected.has(id)
       return
@@ -332,7 +406,10 @@ export function readingController({state,api,endpoint,dialog}) {
       focus($('#reading-scope'))
       return
     }
-    for(const input of $$('[data-reading-id]',c.root)) input.disabled=!input.checked&&c.selected.size>=6
+    for(const input of $$('[data-reading-id]',c.root)) {
+      input.checked=c.selected.has(input.dataset.readingId)
+      input.disabled=!input.checked&&c.selected.size>=6
+    }
     $('#reading-scope option[value=shortlist]').textContent='AI 已选 · '+c.selected.size
     el.scrollIntoView({block:'nearest'})
   }
@@ -343,11 +420,18 @@ export function readingController({state,api,endpoint,dialog}) {
   }
   function open(trigger) {
     const p=state.project,plan=p?.selected_plan_id,s=state.search
-    if(!plan||s?.view!=='library'||state.step!==4||active) return
+    if(!plan||!s||state.step!==4||active) return
+    const fromRound=trigger.dataset.act==='readingRound',entries=resultHistory(p,providers)
+    if(fromRound?entries[0]?.index!==Number(trigger.dataset.i):s.view!=='library') return
     const refs=ordinaryRecords(p).filter(r=>r.plan_id===plan)
     const c={project:p,plan,pid:p.id,trigger,refs,cap:state.boot.assistant,url:endpoint('/reading'),selected:new Map(),
+      entries,fromRound,books:new Map(),
       checked:new Set(refs.filter(r=>s.library.ids.has(r.id)).map(r=>r.id)),
       recent:new Set(refs.filter(r=>s.library.recent?.has(r.id)||s.library.newSources?.has(r.id)).map(r=>r.id))}
+    if(fromRound) {
+      const {terms,return_id}=entries[0].row
+      c.inputs={terms:words(terms)?terms.join('\n'):'',also:'',separate:'',round:return_id}
+    }
     dialog('题名初筛',shell(c),'reading-modal')
     active=c
     c.root=$('#reading-root')
@@ -355,7 +439,9 @@ export function readingController({state,api,endpoint,dialog}) {
     c.root.oninput=e=>{
       if(!live(c)) return
       const el=e.target
-      if(el.id==='reading-terms') edit(c)
+      if(el.id==='reading-round') $('#reading-range-note').innerHTML=roundNote(c.entries,el.value)
+      if(['reading-terms','reading-also','reading-separate','reading-round'].includes(el.id)) return edit(c)
+      if(el.hasAttribute('data-reading-book')) return pickBook(c,el)
       if(el.id==='reading-scope') filters(c,{scope:el.value})
       if(el.hasAttribute('data-reading-id')) select(c,el)
       if(c.ticket&&['reading-key','reading-consent'].includes(el.id)) {
@@ -363,12 +449,14 @@ export function readingController({state,api,endpoint,dialog}) {
         $('[data-act=readingOrder]').disabled=!$('#reading-consent').checked
       }
     }
+    if(fromRound) return focus($('#reading-terms'))
     return screen(c,true)
   }
   function toggle(c) {
     if(!c.ai) {
       c.prior=scopeKey(c)
       reset(c,true)
+      if(c.focus) c.group=c.prior.group
     } else {
       reset(c)
       Object.assign(c,c.prior)
@@ -430,7 +518,7 @@ export function readingController({state,api,endpoint,dialog}) {
     if(!c.ai||c.pending||!ticket||!$('#reading-consent')?.checked||!key) return
     const {v,body,expiry}=ticket
     if(Date.now()>=expiry||!equal(body,selected(c))||!validReadingPreview(v,state.boot.assistant,[...c.selected.values()])||
-      $('#reading-terms').value!==c.screen.terms.join('\n')||$('#reading-body').textContent!==bodyText(v)||
+      (c.focus?!equal(c.inputs,inputs()):$('#reading-terms').value!==c.screen.terms.join('\n'))||$('#reading-body').textContent!==bodyText(v)||
       $$('[data-reading-id]',c.root).some(el=>el.checked!==c.selected.has(el.dataset.readingId)))
       return cancel(c,'本次选择、有效期或目标已变，请重新预览。',true)
     if(!key.reportValidity()) return
@@ -464,8 +552,23 @@ export function readingController({state,api,endpoint,dialog}) {
   }
   const action=fn=>button=>{if(live(active)) return fn(active,button)}
   return {destroy,get trigger(){return active?.trigger},actions:{
-    readingOpen:open,readingScreen:action(c=>screen(c)),readingDefault:action(c=>screen(c,true)),
-    readingRevert:action(c=>{restore(c);focus($('#reading-edit summary'))}),
+    readingOpen:open,readingRound:open,readingScreen:action(c=>screen(c)),readingDefault:action(c=>screen(c,true)),
+    readingEmpty:action(c=>{
+      edit(c)
+      for(const el of $$('#reading-edit textarea,#reading-round',c.root)) el.value=''
+      focus($('#reading-terms'))
+    }),
+    readingAdd:action(add),
+    readingCorrect:action((c,b)=>{
+      const ref=c.rows[Number(b.dataset.index)]?.ref
+      if(!c.books.size&&!c.ai&&editable(ref)&&c.project.literature.includes(ref)) correct(c.project.literature.indexOf(ref),c.trigger)
+    }),
+    readingDiscard:action(c=>{
+      c.books.clear()
+      redraw(c)
+      focus($('#reading-scope'))
+    }),
+    readingRevert:action(c=>{restore(c,c.previous);focus($('#reading-edit summary'))}),
     readingGroup:action((c,b)=>{filters(c,{group:b.dataset.group});focus($('#reading-groups .current'))}),
     readingPage:action((c,b)=>{filters(c,{page:c.page+Number(b.dataset.move)});focus($('#reading-groups .current'))}),
     readingReset:action(c=>{filters(c,{scope:'all',group:'all'});focus($('#reading-scope'))}),

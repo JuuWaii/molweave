@@ -103,6 +103,8 @@
 
 第 83 个浏览器场景 `MW_WEB_LI_PAIR=1` 复用同一组离线夹具，覆盖逐份授权、同号核对、交换 A/B、双图和下载。改变几何的算术测试包为人工构造，未运行求解器，不能当作实算结果。保留原有单包流程。
 
+第 101 项 `MW_WEB_FOCUS_SCREEN=1` 仅使用合成的本机题录和回复。便携包核对 `molweave/focus_screen.py` 与 `web/assets/focus-screen.js`。验收时暂存 `web/tests/focus-screen.cjs`，沿用 `offline_service.py`，不附带真实检索页或用户文库。
+
 第 100 项 `MW_WEB_COMPLETE_MODEL=1` 仅用教学和合成输入。程序包核对 `molweave/complete_model.py` 与 `web/assets/complete-model.js`。`web/tests/complete-model.cjs` 只进入浏览器验收暂存目录。
 
 第 99 项 `MW_WEB_SITE_GRID_COMPARE=1` 使用合成的两份本机八点批次。沿用前一版的固体测试夹具，只在测试目录暂存 `web/tests/site-grid-compare.cjs`。程序包核对 `site_grid_compare.py`、`site_grid_compare_files.py` 和 `web/assets/site-grid-compare.js`，启动自检不读任何项目。
@@ -143,7 +145,7 @@
 
 单锂换基组复算使用已有可选 PySCF 环境，安装包不内置求解器。启动自检只核对教学输入、两档共 10 个任务及前端入口。第 81 个浏览器场景 `MW_WEB_LI_BASIS=1` 沿用原有打包浏览器任务和单项 360 秒上限。默认不在持续集成启动本项的 PySCF 复算。真实教学小簇可由测试者另行指定 `MW_WEB_PYSCF_PYTHON`。
 
-Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.103.0 共 7,310 项，包含 0.102.0 的 7,140 项。两个完整回归任务各限 180 分钟，原生包、可选引擎和收集任务的时限不变。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
+Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.104.0 共 7,482 项，包含 0.103.0 的 7,310 项。两个完整回归任务各限 180 分钟，原生包、可选引擎和收集任务的时限不变。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
 
 逐个核实收集、分配、执行和回执。缺失、重复、回读跳过或子进程异常都会让任务失败。最后一行列出实际通过与正常跳过数，耗时包含收集和并行等待。常规本机命令 `python -B -m pytest -q` 不受影响。用 `python -B -m pytest -q tests/ci/test_regression.py` 可单独核对调度和失败路径。
 

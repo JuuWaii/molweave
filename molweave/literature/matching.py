@@ -123,8 +123,8 @@ def _bounded(text, start, end, chemical):
     )
 
 
-def _has(text, folded, needle):
-    """Return literal, wrong-case, or absent. Search all occurrences, including overlaps."""
+def _locate(text, folded, needle):
+    """First exact start or None, distinguishing a near miss only in case."""
     loose = _fold(needle)
     sensitive = [(m.start(), m.end()) for m in _WORD.finditer(needle) if _sensitive(m[0])]
     chemical = _chemical(needle) or (bool(sensitive) and sensitive[-1][1] == len(needle))
@@ -137,28 +137,89 @@ def _has(text, folded, needle):
         if any(text[start + a : start + b] != needle[a:b] for a, b in sensitive):
             doubtful = True
             continue
-        return True, False
-    return False, doubtful
+        return start, False
+    return None, doubtful
+
+
+def _matches(text, folded, terms, *, manual, single_han=False):
+    for term in terms:
+        needle = _spelling(term)
+        if not needle:
+            continue
+        start, wrong_case = _locate(text, folded, needle)
+        short = _ambiguous(needle)
+        ambiguous = short and (
+            manual or needle.isnumeric() or len(needle) == 1 and not _HAN.fullmatch(needle)
+        )
+        if start is not None and (not ambiguous or single_han and _HAN.fullmatch(needle)):
+            yield term, (start, start + len(needle))
+        elif start is not None or wrong_case and not short:
+            yield term, None
 
 
 def compare(text, terms, *, manual=False):
     """Manual screening flags two-letter cues. Replay can name the literal mark."""
     text = _spelling(text)
-    folded = _fold(text)
     hits, doubtful = [], []
-    for term in terms:
-        needle = _spelling(term)
-        if not needle:
-            continue
-        direct, wrong_case = _has(text, folded, needle)
-        short = _ambiguous(needle)
-        if direct and not (
-            short and (manual or needle.isnumeric() or len(needle) == 1 and not _HAN.fullmatch(needle))
-        ):
-            hits.append(term)
-        elif direct or (wrong_case and not short):
-            doubtful.append(term)
+    for term, location in _matches(text, _fold(text), terms, manual=manual):
+        (hits if location else doubtful).append(term)
     return hits, doubtful
+
+
+def _offsets(raw, spelling):
+    """Map normalized code points back to the corresponding original intervals.
+
+    NFC may compose several characters. Count their canonical decomposition units
+    on both sides. Spelling then only changes widths, dashes and whitespace
+    (including spaces inside a face index). A match never starts or ends in
+    whitespace. The caller checks the extracted span again before exposing it.
+    """
+    normalized = unicodedata.normalize("NFC", raw)
+    units = [i for i, c in enumerate(raw) for _ in unicodedata.normalize("NFD", c)]
+    offsets = []
+    cursor = pos = 0
+    for mark in spelling:
+        start = cursor
+        if mark.isspace() and normalized[pos].isspace():
+            while pos < len(normalized) and normalized[pos].isspace():
+                pos += 1
+                cursor += 1
+        else:
+            while normalized[pos].isspace():
+                pos += 1
+                cursor += 1
+            start = cursor
+            cursor += len(unicodedata.normalize("NFD", normalized[pos]))
+            pos += 1
+        offsets.append((units[start], units[cursor - 1] + 1))
+    return offsets
+
+
+def title_groups(raw, groups):
+    """One literal comparison per cue. Offsets are half-open Python/Unicode indices."""
+    text = _spelling(raw)
+    folded = _fold(text)
+    offsets = None
+    result = {}
+    for name, terms in groups.items():
+        hits, doubtful = [], []
+        for term, location in _matches(text, folded, terms, manual=True, single_han=True):
+            if location is None:
+                doubtful.append(term)
+                continue
+            a, b = location
+            if text == raw:
+                start, end = a, b
+            else:
+                if offsets is None:
+                    offsets = _offsets(raw, text)
+                start, end = offsets[a][0], offsets[b - 1][1]
+                if _spelling(raw[start:end]) != text[a:b]:
+                    doubtful.append(term)
+                    continue
+            hits.append({"term": term, "start": start, "end": end})
+        result[name] = {"hits": hits, "doubtful": doubtful}
+    return result
 
 
 def direct_hits(text, terms):

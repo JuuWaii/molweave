@@ -268,7 +268,7 @@ def _suggestions(plan):
     return list(result.values())[:8]
 
 
-def _terms(items):
+def title_terms(items):
     if not isinstance(items, list) or len(items) > 8:
         raise ValueError("初筛请填写最多 8 个题名词或短语。")
     result = {}
@@ -284,14 +284,18 @@ def _terms(items):
     return list(result.values())
 
 
-def _match(title, terms, *, manual=True):
-    if (
+def valid_title(title):
+    return not (
         not isinstance(title, str)
         or len(title) > 2000
         or not any(c.isalnum() for c in title)
         or any(unicodedata.category(c) in {"Cc", "Cs", "Cf", "Zl", "Zp"} for c in title)
         or stored._PLACEHOLDER.fullmatch(title.strip())
-    ):
+    )
+
+
+def _match(title, terms, *, manual=True):
+    if not valid_title(title):
         return "review", [], "题名缺失或格式异常，请核对原件。"
     if not terms:
         return "review", [], "尚无适用的方案词，请输入主题词。"
@@ -323,7 +327,7 @@ def screen_titles(plan: dict, records: list[dict], terms: list[str]) -> dict:
         or not isinstance(plan.get("method", ""), str)
     ):
         raise ValueError("请提供当前方案与一般文库。")  # noqa: TRY004 - public validation error
-    entered = _terms(terms)
+    entered = title_terms(terms)
     suggestions = _suggestions(plan)
     active = entered or suggestions
     seen = set()

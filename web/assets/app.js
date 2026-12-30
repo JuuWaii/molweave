@@ -164,7 +164,7 @@ const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,u
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const matrixUI=evidenceMatrix({state,api,endpoint,dialog,downloadPath,unsaved:()=>hasChanges(true)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
-const readingUI=readingController({state,api,endpoint,dialog})
+const readingUI=readingController({state,api,endpoint,dialog,...bookActions})
 const methodUI=methodReader({state,api,endpoint,dialog,downloadPath,review:ref=>{
   const p=state.project,index=p.literature.indexOf(ref)
   if(index>=0&&!ref.curation&&canReview(ref)) dialog('用户核对原文',reviewForm(ref,selected(p),index))
@@ -994,7 +994,7 @@ async function act(button) {
       <p>在同一条 RDKit 记录点「Gaussian 09 / VMD」可选 1–4 个代表，下载交接包。在授权环境自行运行后，回到原记录按原顺序预览，选择全部输出文件。本机核对通过后需另行确认保存。</p>
       <h3>可选 AI 解读</h3>
       <p>选定方案后，在计算或文献页打开 AI 解读。默认提供 DeepSeek 官方接口，也可由管理员配置专用服务。请先核对消息、目标和模型。AI 建议需自行核实，检索词另行确认。</p>
-      <p>文献页「一般文库 → 题名初筛」可在本机用中英文主题词查找题名。需要 AI 建议阅读顺序时，逐条选 2–6 篇未核的公开原题名，复核原文出处和完整发送内容后单独授权。关闭即清除，文库勾选不变。</p>
+      <p>文献页「一般文库 → 题名初筛」可在本机按两组中英文词筛选题名、单列干扰词。也可从检索记录按轮次分组。需要 AI 建议阅读顺序时，逐条选 2–6 篇未核的公开原题名，复核原文出处和完整发送内容后单独授权。关闭即清除。暂选普通书目后须另行加入草稿并保存。</p>
       <h3>证据与导出</h3>
       <p>在「文献与导出」或题录旁打开「读方法段」，粘贴有权使用的简短方法段。点分句中的标记可定位原文，核实步骤后再手工填写核对记录。原文只在当前浏览器弹窗内使用。</p>
       <p>离线匹配为默认方式。可在文献页编辑检索词、来源、日期、数量与页码。通用 Crossref 与 DOAJ 可按单个 ISSN 查刊，包括目录外期刊。在检索记录中恢复条件或尝试下一页，每次需重新预览和授权。Europe PMC 仅支持第 1 页。候选请单独导入临时库。JCR 与中科院大类分别筛选，分区不能替代 SCIE 证明。中科院大类仅使用 2025 年及以前的历史版本。</p>

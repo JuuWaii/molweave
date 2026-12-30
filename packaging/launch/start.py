@@ -873,20 +873,25 @@ def check_stored():
 
 def check_reading():
     """Local screening needs neither an AI configuration nor a public source."""
-    from molweave import search_returns
+    from molweave import focus_screen, search_returns
     from molweave.literature.reading import match_query_title, screen_titles
+    from molweave.server import WEB
 
     refs = [
         {"id": "sample-A", "title": "二维 MoS₂ 的吸附", "sources": ["import"]},
         {"id": "sample-B", "title": "CO adsorption"},
         {"id": "sample-C", "title": "Co complexes"},
     ]
+    focus = focus_screen.assess(refs[0], {"first": ["MoS2"], "also": ["吸附"], "separate": ["二维"]})
     rows = screen_titles({"method": "PBE"}, refs, ["MoS2", "CO"])["rows"]
     if (
         [row["status"] for row in rows] != ["matched", "review", "missed"]
         or rows[0]["hits"] != ["MoS2"]
         or any(row["ai_eligible"] for row in rows)
         or match_query_title("Water dimer BSSE", ["PBE0", "BSSE"])[1] != ["BSSE"]
+        or focus["status"] != "conflict"
+        or focus["first"]["hits"] != [{"term": "MoS2", "start": 3, "end": 7}]
+        or b"export function focusRows(" not in (WEB / "assets" / "focus-screen.js").read_bytes()
         or search_returns.archive({"search_history": []})
     ):
         raise RuntimeError("本机题名初筛或候选来源检查失败，请核对便携包。")

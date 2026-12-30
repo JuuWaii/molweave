@@ -508,3 +508,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_complete_model.py` 覆盖真实回环 HTTP、重启、混合体系、仅规划与可准备、授权、陈旧与并发、回滚、原项目保留和报告隐私。检查生成的 PySCF 作业参数，不调用求解器。
 - 第 100 项 `MW_WEB_COMPLETE_MODEL=1 node web/tests/workflows.cjs chromium webkit` 和 `node --test web/tests/complete-model.test.mjs` 检查原位入口、选择目标、预览、明确另建、失效和重开。使用教学输入，无须外部服务。
+
+## 0.104.0 单轮与分组题名初筛
+
+- `python -B -m pytest -q tests/core/test_focus_screen.py tests/literature/test_focus_screen.py tests/core/test_reading.py tests/literature/test_matching.py` 核对原题名位置、两组与干扰词、无 DOI、冲突、旧记录重开、回环 HTTP、授权与书目导出。上游和 AI 使用合成回复。
+- 第 101 项 `MW_WEB_FOCUS_SCREEN=1 node web/tests/workflows.cjs chromium webkit` 与 `node --test web/tests/focus-screen.test.mjs` 核对原位分组、范围、草稿、错误恢复及窄屏键盘操作。检查同一文库项只加一次，原有勾选和筛读决定保持独立。

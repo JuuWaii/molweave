@@ -24,7 +24,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
     return {"name": name, "target": target, "sha256": digest}
 
 
-@pytest.mark.parametrize("version", ["0.4.0", "0.100.0", "0.101.0", "0.102.0", __version__])
+@pytest.mark.parametrize("version", ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", __version__])
 def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch, version):
     commit = "1" * 40
     folder = tmp_path / "原生 实测"
@@ -200,6 +200,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_PREVIEW_LEAVE",
             "MW_WEB_SITE_GRID_COMPARE",
             "MW_WEB_COMPLETE_MODEL",
+            "MW_WEB_FOCUS_SCREEN",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -271,6 +272,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "preview-leave.cjs",
         "site-grid-compare.cjs",
         "complete-model.cjs",
+        "focus-screen.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -386,6 +388,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_PREVIEW_LEAVE": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_GRID_COMPARE": "1"}),
         ("workflows.cjs", {"MW_WEB_COMPLETE_MODEL": "1"}),
+        ("workflows.cjs", {"MW_WEB_FOCUS_SCREEN": "1"}),
     ]
 
 

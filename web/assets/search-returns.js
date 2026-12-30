@@ -34,6 +34,7 @@ function occurrence(o,record) {
     (o.status==='matched')===Boolean(o.hits.length)&&text(o.reason)
 }
 
+export const returnedDOI=ref=>ref?.doi?.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/,'')||''
 export function returnLinks(p) {
   const refs=new Map(p.literature.map(r=>[r.id,r])),books=new Map(ordinaryRecords(p).map(r=>[r.id,r]))
   const copies=new Map((p.curated||[]).filter(c=>c.plan_id===p.selected_plan_id).map(c=>[c.id,c]))
@@ -46,7 +47,7 @@ export function returnLinks(p) {
   }
   return r=>{
     const ref=refs.get(r.reference_id),book=books.get(r.bibliography_id)
-    const normalized=ref?.doi?.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/,'')||''
+    const normalized=returnedDOI(ref)
     check((r.reference_id===null||ref&&ref.plan_id===p.selected_plan_id&&normalized===r.doi)&&
       (r.bibliography_id===null?!r.curated:book&&ref&&book.plan_id===p.selected_plan_id&&Boolean(book.curation)===r.curated&&
         (r.curated?derivedFrom(book,ref):book===ref))&&

@@ -6101,3 +6101,48 @@ dialog.cm-modal:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dv
   #cm-scene .scene-tools button:not(.square) svg {display:none}
   #cm-scene .scene:not(.expanded) .scene-help {font-size:11px}
 }
+
+/* Grouped title evidence inside the existing local reading dialog. */
+#reading-root {overflow-wrap:anywhere}
+.rd-editing :is(.rd-chips,.rd-round,.warning) {display:none}
+#reading-root :is(.rd-query,.rd-fields,.rd-fields label,.rd-row,.rd-toolbar,.rd-toolbar label,.rd-actions>*,
+  .rd-chips,.rd-books,.rd-cite,.rd-groups button,.rd-source) {min-width:0}
+#reading-edit>summary {font-weight:650;font-size:14px}
+.rd-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
+.rd-fields textarea {display:block;width:100%;margin:6px 0 0;font-size:14px;line-height:1.45;resize:vertical;min-height:78px}
+.rd-fields label,.rd-source {display:block}
+#reading-round {display:block;width:100%;text-overflow:ellipsis;margin-top:5px}
+.rd-round {font-size:13px;margin-top:9px;padding:2px 11px;border-inline-start:3px solid var(--active)}
+.rd-round .row {gap:4px 15px;margin:5px 0}
+.rd-round p {margin:4px 0}
+.rd-round .sr-issue {color:var(--warning)}
+#reading-root .rd-toolbar label {max-width:100%}
+.rd-actions {display:flex;justify-content:space-between;align-items:start;gap:6px 12px;flex-wrap:wrap}
+.rd-actions details[open] {flex-basis:100%}
+.rd-actions :is(.text,.rd-pick) {font-size:13px;font-weight:500;color:var(--active);padding-block:2px}
+.rd-actions .rd-pick {margin:0;min-height:26px;align-items:center;gap:6px}
+.rd-actions .rd-pick input {margin:0}
+.rd-actions .rd-cite {line-height:1.6}
+.rd-row mark,.rd-tag {border-radius:4px;padding-inline:2px}
+.rd-tag {padding:3px 6px}
+.rd-first {background:var(--aqua);color:var(--active)}
+.rd-also {background:#e9ecff;color:#3547a4}
+.rd-separate {background:#ffefda;color:#944206}
+.rd-mixed {background:var(--aqua);color:var(--active);text-decoration:underline double var(--warning)}
+.rd-books {display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;align-items:center}
+.rd-books details[open] {flex-basis:100%;max-height:24dvh;overflow:auto}
+.rd-books ol {padding-left:23px;font-size:13px}
+.rd-books button {min-height:36px;padding:6px 10px;font-size:13px}
+.rd-chips .rd-term {overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark) {
+  .rd-also {background:#283566;color:#d5dcff}
+  .rd-separate {background:#4d3017;color:#ffcd90}
+}
+@media(max-width:630px) {
+  .rd-fields {grid-template-columns:minmax(0,1fr)}
+  .rd-fields textarea {height:83px;min-height:64px}
+  #reading-root .rd-toolbar label {width:100%;flex-wrap:nowrap}
+  .rd-groups button {white-space:normal}
+  .rd-actions .rd-pick {min-height:36px}
+  .rd-books .row {gap:5px}
+}
