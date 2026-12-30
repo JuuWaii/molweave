@@ -219,6 +219,24 @@ def _settings(mol, solver, data, lib):
         require(solver.xc == "PBE0" and solver.grids.level == 3)
 
 
+def scf_transcript(solver):
+    # Only native, path-free settings, iteration lines and energies enter the archive.
+    prefixes = (
+        "method = ",
+        "SCF conv_tol = ",
+        "SCF max_cycles = ",
+        "direct_scf = ",
+        "XC library ",
+        "XC functionals = ",
+        "init E=",
+        "cycle=",
+        "Extra cycle",
+        "converged SCF energy",
+    )
+    lines = [line for line in solver.stdout.getvalue().splitlines() if line.startswith(prefixes)]
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
 def solve(make_job, version_error):
     import json
 
@@ -310,21 +328,7 @@ def solve(make_job, version_error):
     overlap = solver.get_ovlp()
     trace = _water.check_matrices(solver.make_rdm1(), overlap, n, data["electrons"])
     require(np.max(abs(final_fock @ coefficients - (overlap @ coefficients) * energies)) < 1e-7)
-    # Only native, path-free settings, iteration lines and energies enter the archive.
-    prefixes = (
-        "method = ",
-        "SCF conv_tol = ",
-        "SCF max_cycles = ",
-        "direct_scf = ",
-        "XC library ",
-        "XC functionals = ",
-        "init E=",
-        "cycle=",
-        "Extra cycle",
-        "converged SCF energy",
-    )
-    lines = [line for line in solver.stdout.getvalue().splitlines() if line.startswith(prefixes)]
-    transcript = ("\n".join(lines) + "\n").encode("ascii")
+    transcript = scf_transcript(solver)
     raw = {
         "schema": data["schema"],
         "input_sha256": digest(payload),

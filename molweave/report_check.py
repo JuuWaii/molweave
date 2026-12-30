@@ -23,7 +23,7 @@ from .literature.export import _record, _selection
 __all__ = ["MAX_UPLOAD", "ROUTE", "check", "headers", "register"]
 
 ROUTE = "/api/report/check"
-VERSIONS = ("0.76.0", "0.77.0", "0.78.0", "0.79.0", "0.80.0", "0.81.0", "0.82.0", "0.83.0")
+VERSIONS = ("0.76.0", "0.77.0", "0.78.0", "0.79.0", "0.80.0", "0.81.0", "0.82.0", "0.83.0", "0.84.0")
 _SHA = re.compile("[a-f0-9]{64}")
 _RID = re.compile("[0-9a-f]{12}")
 _ID = re.compile("[a-z][a-z0-9-]{0,79}")
@@ -32,7 +32,7 @@ _FILES = "报告的实际条目、登记文件或来源摘要不一致。请重�
 _RESULT = "计算、导入或轨迹记录与方案、运行索引或附件不符。请核对原项目。"
 _BOOKS = "严格引用、普通书目或候选的选集、计数和导出文件不符。请重新导出。"
 _HISTORY = "检索历史、逐次返回清单或计数不符。请重新导出。"
-_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 或 0.83.0 导出的原始完整 ZIP。"
+_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0 或 0.84.0 导出的原始完整 ZIP。"
 _POLICY = "仅核对包内清单、摘要和可交叉检查的记录。无法证明作者、真伪、授权、计算正确性或论文结论。"
 _ARTIFACT_TYPES = frozenset(
     [
@@ -266,6 +266,80 @@ def _artifacts(z, p, paths, systems):
         )
     paths.update(by_path)
     return {r for s, r in owners if s == "result"}
+
+
+def _basis_runs(z, p, paths):
+    """Check bounded public bytes without creating a project or invoking an engine."""
+    from . import compute, li_basis_export, schema_versions
+    from . import frontier_records as records
+    from .compute import _li_basis as calc
+    from .geometry_source import fingerprint
+
+    entries = _list(p.get("li_basis_runs", []), records.MAX_RUNS)
+    start = max(i for i, event in enumerate(p["events"]) if event["action"] == "select")
+    field = records.LI_BASIS
+    events = [e for e in p["events"][start + 1 :] if e["action"] == field.engine or field.tag in e]
+    require(len(entries) == len(events), _RESULT)
+    if not entries:
+        return
+    versions = schema_versions(field.first_version)
+    plan = workflow.selected(p)
+    require(p["exported_by_version"] in versions and plan["id"] == report.lithium.CP, _RESULT)
+    (system,), (structure,) = p["systems"], p["structures"]
+    source = system["text"].encode()
+    parent = f"inputs/{plan['id']}/s1-pyscf-job.json"
+    binding = fingerprint([p["id"], p["events"][start], plan, z.hashes[parent]])
+    # Only this bounded, literal XYZ may enter the same pure input validator used by
+    # the submitting client. Never resolve resources or infer a structure from a name.
+    require(
+        system["format"] == structure["format"] == "xyz"
+        and len(system["text"]) <= 4_000_000
+        and len(system["text"].strip("\r\n").splitlines()) <= 26
+        and 4 <= len(_list(structure["atoms"], 24)) <= 24,
+        _RESULT,
+    )
+    _check_file(z, parent, compute.li_cp_input(p, plan), _RESULT)
+    _check_file(z, "structures/s1/s1-original.xyz", source, _RESULT)
+    for header, event in zip(entries, events, strict=True):
+        rid = header["run_id"]
+        root = f"li_basis/{rid}/"
+        require(
+            _RID.fullmatch(rid)
+            and root + "job.json" not in paths
+            and event["action"] == field.engine
+            and event[field.tag] == rid
+            and event["plan_id"] == plan["id"],
+            _RESULT,
+        )
+        raw = {
+            root_name: z.read(root + root_name, limit) for root_name, limit in calc.limits(None).items()
+        }
+        data = z.json(root + "job.json", 16384)
+        require(
+            event["confirmed_fragments"] is True
+            and event["scf_count"] == 10
+            and event["input_sha256"] == digest(raw["job.json"]),
+            _RESULT,
+        )
+        require(
+            data["origin_sha256"] == binding
+            and data["source_sha256"] == digest(source)
+            and data["parent_input_sha256"] == z.hashes[parent]
+            and data["geometry_sha256"] == z.hashes["structures/s1/s1.xyz"]
+            and _same(data["cp_fragments"], plan["cp_fragments"])
+            and structure["xyz"].encode() == raw["geometry.xyz"],
+            _RESULT,
+        )
+        result = calc.verify(data, rid, raw)
+        expected = records._header(data, rid, header["created_at"], result, field)
+        version = z.json(root + "receipt.json", 16384)["version"]
+        require(_same(header, expected) and version in versions, _RESULT)
+        raw["receipt.json"] = records._receipt(header, version, raw)
+        view = {**records.describe(data, field), **header, **result, "producer_version": version}
+        for name, content in li_basis_export.files(view, raw).items():
+            if name != "README.txt" or p["exported_by_version"] == __version__:
+                _check_file(z, root + name, content, _RESULT)
+            paths.add(root + name)
 
 
 def _sidecars(z, p, paths):
@@ -530,6 +604,7 @@ _AREAS = {
     "torsion": "刚性扭转扫描",
     "media": "多介质对照",
     "frontier": "前线轨道",
+    "li_basis": "单锂换基组复算",
     "esp": "表面静电势",
     "derived": "派生数据",
 }
@@ -547,6 +622,8 @@ _FOCUS = (
 def _purpose(path):
     if path in _TITLES:
         return _TITLES[path]
+    if path.startswith("li_basis/") and path.endswith("/comparison.csv"):
+        return "换基组相互作用能对照"
     for suffix, description in _FOCUS:
         if path.endswith(suffix):
             return description
@@ -576,6 +653,10 @@ def _purpose(path):
 
 def _suggestions(paths):
     priority = ["report.md"]
+    if path := next(
+        (k for k in paths if k.startswith("li_basis/") and k.endswith("/comparison.csv")), None
+    ):
+        priority.append(path)
     for suffix, _ in _FOCUS:
         if path := next((k for k in paths if k.endswith(suffix)), None):
             priority.append(path)
@@ -608,6 +689,7 @@ def _guidance(m, counts, indexed, paths):
             ("gaussian_batch", "Gaussian 交换批次"),
             ("torsion_batch", "扭转批次"),
             ("frontier", "前线轨道批次"),
+            ("li_basis", "单锂换基组复算批次（每批 10 次收敛 SCF）"),
             ("esp", "表面静电势批次"),
             ("xtb_media", "多介质批次"),
         )
@@ -628,7 +710,11 @@ def _guidance(m, counts, indexed, paths):
     if cubes:
         highlights.append(f"外部 CUBE {cubes} 份")
     notes = []
-    if not counts["local_success"]:
+    if m.get("li_basis_count"):
+        notes.append(
+            "换基组复算独立计批，不计入普通结果列表。核对 comparison.csv 与十个原始单点，不能据此断定基组收敛。"
+        )
+    elif not counts["local_success"]:
         notes.append("结果列表中无本机成功记录。请区分计划、输入、外部资料和独立批次。")
     if counts["imported"]:
         notes.append("外部日志由用户关联。请核对原结构、计算条件和程序终止状态。")
@@ -672,7 +758,7 @@ def _inspect(z):
     version = m["version"]
     require(
         version in VERSIONS,
-        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 与 0.83.0 导出的常规完整报告。可用新版从原项目重新导出。",
+        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0 与 0.84.0 导出的常规完整报告。可用新版从原项目重新导出。",
     )
     require(m["files"] == sorted(z.entries) and m["software"] == "MolWeave", _FILES)
     software = check_software(z, version)
@@ -696,6 +782,7 @@ def _inspect(z):
     owners = _artifacts(z, p, paths, systems)
     results, lines = _results(z, p, systems, owners, paths)
     _sidecars(z, p, paths)
+    _basis_runs(z, p, paths)
     indexed = _searches(z, p, paths)
     ordinary, csl = _library(z, p, paths)
     require(paths == z.entries.keys(), _FILES)

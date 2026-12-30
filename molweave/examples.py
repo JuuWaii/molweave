@@ -235,6 +235,19 @@ EXAMPLES = [
     xtb_frequency_example(),
     xtb_distance_example(),
     xtb_alpb_example(),
+    example(
+        "单水合锂",
+        "Li⁺ 水合固定几何相互作用能与反平衡校正，比较基组影响",
+        "四原子教学初猜。选 Li⁺ 相互作用能与差分密度，在计算页另选换基组复算。未优化。",
+        {
+            "name": "单水合锂",
+            "format": "xyz",
+            "role": "complex",
+            "charge": 1,
+            "multiplicity": 1,
+            "text": "4\nLi water teaching guess\nO 0 0 0\nLi 0 -1.95 0\nH 0.757 0.586 0\nH -0.757 0.586 0\n",
+        },
+    ),
 ]
 
 

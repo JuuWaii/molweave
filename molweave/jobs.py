@@ -150,6 +150,11 @@ class Jobs:
             batch = self.batches.get(key)
             if isinstance(batch, torsion.Scan) and batch.position and not batch.stopped():
                 item["message"] = f"扭转扫描 · 第 {batch.position}/12 点 · 正在计算或核验"
+            if isinstance(batch, frontier.Task) and batch.position and not batch.stopped():
+                basis = "def2-SVP" if batch.position <= 5 else "def2-TZVP"
+                item["message"] = (
+                    f"换基组复算 · {basis} · 第 {batch.position}/10 个单点 · 正在计算或核验"
+                )
             if isinstance(batch, media.Batch) and batch.position and not batch.stopped():
                 total = 1 + len(batch.query.solvents)
                 item["message"] = f"多介质对照 · 第 {batch.position}/{total} 点 · 正在计算或核验"

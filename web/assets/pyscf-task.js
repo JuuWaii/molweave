@@ -1,4 +1,4 @@
-// Shared lifecycle for independent fixed-geometry PySCF fields. Tickets,
+// Shared lifecycle for independent fixed-geometry PySCF jobs. Tickets,
 // jobs and verified record IDs are scoped to the originating experiment.
 import { $, btn, esc, icon, warnings } from './ui.js'
 import { draftXYZ } from './scene.js'
@@ -58,7 +58,9 @@ function focus(element) {
 export function fieldController({state,api,endpoint,dialog,load,toast,downloadPath,busy},config) {
   const {task,prefix,title,preview,createView,viewer,connect,verify,plot}=config
   const path='/'+task+'/'
+  const {confirmFragments=false,example='水分子',progress='气相整体 SCF',budget='最长 300 秒'}=config
   const get=id=>$('#'+prefix+'-'+id)
+  const approved=()=>get('consent')?.checked&&(!confirmFragments||get('fragments')?.checked)
   const byAction=suffix=>$('[data-act='+task+suffix+']')
   let current
   const live=c=>c&&c===current&&c.root.isConnected&&c.root.closest('dialog')?.open&&c.p===state.project&&c.p.id===c.pid&&
@@ -89,7 +91,7 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
     reset(c)
     get('status').textContent=''
     c.root.innerHTML=`<div id="${prefix}-error" class="stack" role="alert">${warnings([reason])}
-      <p>${c.id?'请确认本批原始文件完整，或从历史项目重新打开。':'请核对本机服务、项目和电子态。可用「水分子」示例试算。'}不会自动运行。</p>
+      <p>${c.id?'请确认本批原始文件完整，或从历史项目重新打开。':`请核对本机服务、项目和电子态。可用「${esc(example)}」示例试算。`}不会自动运行。</p>
       <div class="row end wrap">${btn('close','关闭','','outline')}${btn(task+'Refresh',c.id?'重新核验':'重新预览','reset','primary')}</div></div>`
     focus(byAction('Refresh'))
   }
@@ -116,13 +118,15 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
       if(!ready(c)) return
       c.timer=setTimeout(()=>fail(c),c.expires-Date.now())
       if(c.id) {
-        c.view=createView(v)
-        c.root.innerHTML=viewer(c.view)
-        c.detach=connect(c,ready)
+        c.view=createView?createView(v):v
+        c.root.innerHTML=viewer(c.view,c.p)
+        c.detach=connect?.(c,ready)
       } else {
-        c.root.innerHTML=preview(v)
-        if(v.available) get('consent').onchange=e=>{
-          if(ready(c)) byAction('Run').disabled=!e.target.checked
+        c.root.innerHTML=preview(v,c.p)
+        if(v.available) {
+          const update=()=>{if(ready(c)) byAction('Run').disabled=!approved()}
+          get('consent').onchange=update
+          if(confirmFragments) get('fragments').onchange=update
         }
       }
       $('dialog.'+prefix+'-modal').scrollTop=0
@@ -133,7 +137,7 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
   async function save(c,button) {
     if(!ready(c)) return
     const format=button.dataset.format
-    const local=Object.hasOwn(config.local,format)
+    const local=Object.hasOwn(config.local||{},format)
     if(c.id?!local&&format!=='download':format!=='inputs') return
     const name='MolWeave-'+task+(local?config.local[format].suffix:format==='inputs'?'-inputs.zip':'.zip')
     const op=c.pending=new AbortController()
@@ -155,7 +159,7 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
       get('status').textContent='核验通过，已请求下载 '+name
       c.root.inert=false
       c.root.removeAttribute('aria-busy')
-      if(c.view) plot(c.view)
+      if(c.view) plot?.(c.view)
       focus(button)
     } catch(error) {
       if(live(c)&&!op.signal.aborted) fail(c,error.message)
@@ -179,8 +183,8 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
   }
   function run(previous,resume=false) {
     if(previous.running||previous.pending) return
-    if(resume?!previous.task:!ready(previous)||!previous.ticket.v.available||!get('consent')?.checked) return
-    const q=resume?null:{...previous.ticket.q,consent:true}
+    if(resume?!previous.task:!ready(previous)||!previous.ticket.v.available||!approved()) return
+    const q=resume?null:{...previous.ticket.q,...(confirmFragments?{confirm_fragments:true}:{}),consent:true}
     return busy('正在核对本机'+title+'任务…',async()=>{
       const c=open(previous.trigger)
       Object.assign(c,{task:previous.task,running:true,cancelled:previous.cancelled,start:previous.start||Date.now()})
@@ -188,9 +192,9 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
       close.disabled=true
       $('#modal-title').textContent=title+' · 本机计算'
       c.root.innerHTML=`<div class="stack">
-        <strong class="row">${icon('spinner')} 气相整体 SCF · ${config.calculating}</strong>
+        <strong class="row">${icon('spinner')} ${progress} · ${config.calculating}</strong>
         <p tabindex="-1" id="${prefix}-progress"><span role="status" id="${prefix}-state">${resume?'正在核对原任务…':'正在提交本次已授权的任务…'}</span><span id="${prefix}-time"></span></p>
-        <small>请保持本机服务运行，最长 300 秒。未收敛、取消或文件未通过检查时，不提供${title}图。</small>
+        <small>请保持本机服务运行，${budget}。未收敛、取消或文件未通过检查时，不提供${title}结果。</small>
         <div class="row end"> <button type="button" id="${prefix}-cancel" class="outline danger" disabled>请求取消</button></div></div>`
       const stop=get('cancel')
       stop.onclick=()=>cancel(c,stop)
@@ -269,6 +273,6 @@ export function fieldController({state,api,endpoint,dialog,load,toast,downloadPa
     [task+'Resume']:action(c=>run(c,true)),
     [task+'Files']:action(c=>{if(ready(c)) focus($('.'+prefix+'-footer button'))})
   }
-  for(const [suffix,fn] of Object.entries(config.controls)) actions[task+suffix]=chart(fn)
+  for(const [suffix,fn] of Object.entries(config.controls||{})) actions[task+suffix]=chart(fn)
   return {actions,destroy,get trigger(){return current?.trigger},get running(){return !!current?.running}}
 }

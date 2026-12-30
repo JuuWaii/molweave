@@ -642,7 +642,9 @@ def exercise(root, version, xtb_python):
         if series >= (0, 12):
             project_guards.check_domestic_dates(second, reading)
         if series >= (0, 13):
-            project_guards.check_lithium(second, archive_for, cp=series >= (0, 24))
+            project_guards.check_lithium(
+                second, archive_for, cp=series >= (0, 24), basis=series >= (0, 84)
+            )
         if series >= (0, 15):
             project_guards.check_terms(second, reading)
         if series >= (0, 16):

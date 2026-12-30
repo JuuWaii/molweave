@@ -1,0 +1,458 @@
+{
+  "atoms": [
+    [
+      "O",
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      "Li",
+      [
+        0.0,
+        -1.95,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        0.757,
+        0.586,
+        0.0
+      ]
+    ],
+    [
+      "H",
+      [
+        -0.757,
+        0.586,
+        0.0
+      ]
+    ]
+  ],
+  "points": [
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-SVP",
+      "key": "AB",
+      "basis_functions": 33,
+      "electrons": 12,
+      "trace_ds": 12.000000000000004,
+      "energy_eh": -83.60047641486534,
+      "cycles": 7,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -83.54297968293668,
+        -83.50085264205887,
+        -83.6003426498751,
+        -83.60047492203199,
+        -83.6004764032053,
+        -83.6004764148388,
+        -83.6004764148652
+      ],
+      "scf_log_sha256": "903a15d190964e2e22b1e7a53b165515397b64a81445f9876b4d680ea8d80a6f",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -83.7371569819817",
+        "cycle= 1 E= -83.5429796829367  delta_E= 0.194  |g|= 0.568  |ddm|= 1.57",
+        "cycle= 2 E= -83.5008526420589  delta_E= 0.0421  |g|= 0.74  |ddm|= 0.739",
+        "cycle= 3 E= -83.6003426498751  delta_E= -0.0995  |g|= 0.0272  |ddm|= 0.443",
+        "cycle= 4 E= -83.600474922032  delta_E= -0.000132  |g|= 0.0028  |ddm|= 0.0143",
+        "cycle= 5 E= -83.6004764032053  delta_E= -1.48e-06  |g|= 0.000229  |ddm|= 0.00174",
+        "cycle= 6 E= -83.6004764148388  delta_E= -1.16e-08  |g|= 8.39e-06  |ddm|= 0.000182",
+        "cycle= 7 E= -83.6004764148652  delta_E= -2.64e-11  |g|= 9.58e-07  |ddm|= 1.02e-05",
+        "Extra cycle  E= -83.6004764148653  delta_E= -1.42e-13  |g|= 9.87e-07  |ddm|= 1.25e-06",
+        "converged SCF energy = -83.6004764148653"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-SVP",
+      "key": "A",
+      "basis_functions": 9,
+      "electrons": 2,
+      "trace_ds": 2.0000000000000004,
+      "energy_eh": -7.258238597820955,
+      "cycles": 4,
+      "grid_points": 13728,
+      "scf_history_eh": [
+        -7.258176044049472,
+        -7.258238591668604,
+        -7.258238597820297,
+        -7.258238597820956
+      ],
+      "scf_log_sha256": "d45fc89cd31c680883764168bf94c71d7a09070778f65c8c313ac2fcc9aefec1",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -7.43729137992816",
+        "cycle= 1 E= -7.25817604404947  delta_E= 0.179  |g|= 0.0164  |ddm|= 0.817",
+        "cycle= 2 E= -7.2582385916686  delta_E= -6.25e-05  |g|= 0.000161  |ddm|= 0.0214",
+        "cycle= 3 E= -7.2582385978203  delta_E= -6.15e-09  |g|= 1.69e-06  |ddm|= 0.000105",
+        "cycle= 4 E= -7.25823859782096  delta_E= -6.59e-13  |g|= 1.03e-09  |ddm|= 1.37e-06",
+        "Extra cycle  E= -7.25823859782095  delta_E= 8.88e-16  |g|= 1.09e-11  |ddm|= 1.33e-09",
+        "converged SCF energy = -7.25823859782095"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-SVP",
+      "key": "B",
+      "basis_functions": 24,
+      "electrons": 10,
+      "trace_ds": 10.00000000000001,
+      "energy_eh": -76.27625438820904,
+      "cycles": 7,
+      "grid_points": 33704,
+      "scf_history_eh": [
+        -76.1978709712896,
+        -76.15068737272668,
+        -76.2761664676009,
+        -76.27625310476526,
+        -76.27625436542824,
+        -76.27625438817101,
+        -76.27625438820863
+      ],
+      "scf_log_sha256": "86e7cd420e3e052d4b375b7eb588558d864b0ac6589c0f5a4f7bf1f74e94446c",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -76.1983581138049",
+        "cycle= 1 E= -76.1978709712896  delta_E= 0.000487  |g|= 0.652  |ddm|= 1.39",
+        "cycle= 2 E= -76.1506873727267  delta_E= 0.0472  |g|= 0.828  |ddm|= 0.935",
+        "cycle= 3 E= -76.2761664676009  delta_E= -0.125  |g|= 0.0222  |ddm|= 0.546",
+        "cycle= 4 E= -76.2762531047653  delta_E= -8.66e-05  |g|= 0.00273  |ddm|= 0.0119",
+        "cycle= 5 E= -76.2762543654282  delta_E= -1.26e-06  |g|= 0.000339  |ddm|= 0.00168",
+        "cycle= 6 E= -76.276254388171  delta_E= -2.27e-08  |g|= 8.56e-06  |ddm|= 0.000258",
+        "cycle= 7 E= -76.2762543882086  delta_E= -3.76e-11  |g|= 1.13e-06  |ddm|= 1.56e-05",
+        "Extra cycle  E= -76.276254388209  delta_E= -4.12e-13  |g|= 6.77e-07  |ddm|= 1.71e-06",
+        "converged SCF energy = -76.276254388209"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-SVP",
+      "key": "A_ghost_B",
+      "basis_functions": 33,
+      "electrons": 2,
+      "trace_ds": 1.9999999999999971,
+      "energy_eh": -7.258317685694294,
+      "cycles": 4,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -7.25825323774192,
+        -7.258317678974832,
+        -7.258317685691766,
+        -7.258317685694296
+      ],
+      "scf_log_sha256": "72ea7eb5e8b6a606e8e2585ed5e5c4a0729bbcc76b4d7d1095d3ff960a6955ef",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -7.43743664850052",
+        "cycle= 1 E= -7.25825323774192  delta_E= 0.179  |g|= 0.0169  |ddm|= 0.803",
+        "cycle= 2 E= -7.25831767897483  delta_E= -6.44e-05  |g|= 0.000178  |ddm|= 0.0213",
+        "cycle= 3 E= -7.25831768569177  delta_E= -6.72e-09  |g|= 3.57e-06  |ddm|= 0.000127",
+        "cycle= 4 E= -7.2583176856943  delta_E= -2.53e-12  |g|= 4.59e-08  |ddm|= 3.64e-06",
+        "Extra cycle  E= -7.25831768569429  delta_E= 1.78e-15  |g|= 1.78e-09  |ddm|= 3.94e-08",
+        "converged SCF energy = -7.25831768569429"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-SVP",
+      "key": "B_ghost_A",
+      "basis_functions": 33,
+      "electrons": 10,
+      "trace_ds": 10.000000000000009,
+      "energy_eh": -76.28273017742055,
+      "cycles": 7,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -76.20871604433931,
+        -76.14715863007218,
+        -76.2826108909326,
+        -76.28272856892939,
+        -76.2827301423291,
+        -76.28273017738813,
+        -76.28273017742042
+      ],
+      "scf_log_sha256": "94672207cbd4b6aa472782420e1663d3f11c8eb870c431d6d82c60e2c16ab771",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -76.2055436618968",
+        "cycle= 1 E= -76.2087160443393  delta_E= -0.00317  |g|= 0.629  |ddm|= 1.35",
+        "cycle= 2 E= -76.1471586300722  delta_E= 0.0616  |g|= 0.854  |ddm|= 0.972",
+        "cycle= 3 E= -76.2826108909326  delta_E= -0.135  |g|= 0.0252  |ddm|= 0.587",
+        "cycle= 4 E= -76.2827285689294  delta_E= -0.000118  |g|= 0.00313  |ddm|= 0.015",
+        "cycle= 5 E= -76.2827301423291  delta_E= -1.57e-06  |g|= 0.000432  |ddm|= 0.00177",
+        "cycle= 6 E= -76.2827301773881  delta_E= -3.51e-08  |g|= 8.88e-06  |ddm|= 0.000307",
+        "cycle= 7 E= -76.2827301774204  delta_E= -3.23e-11  |g|= 1.11e-06  |ddm|= 1.36e-05",
+        "Extra cycle  E= -76.2827301774205  delta_E= -1.28e-13  |g|= 1.14e-06  |ddm|= 1.43e-06",
+        "converged SCF energy = -76.2827301774205"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-TZVP",
+      "key": "AB",
+      "basis_functions": 57,
+      "electrons": 12,
+      "trace_ds": 12.00000000000001,
+      "energy_eh": -83.69689741821043,
+      "cycles": 7,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -83.63580962308129,
+        -83.57653829798898,
+        -83.69671446598824,
+        -83.69689399392541,
+        -83.69689738221618,
+        -83.69689741811388,
+        -83.69689741821037
+      ],
+      "scf_log_sha256": "93216c14354f6f0aceabeb4509564c15d09733d5c7a772d02517268cee4db07b",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -83.8392560462551",
+        "cycle= 1 E= -83.6358096230813  delta_E= 0.203  |g|= 0.607  |ddm|= 1.14",
+        "cycle= 2 E= -83.576538297989  delta_E= 0.0593  |g|= 0.841  |ddm|= 0.605",
+        "cycle= 3 E= -83.6967144659882  delta_E= -0.12  |g|= 0.0325  |ddm|= 0.365",
+        "cycle= 4 E= -83.6968939939254  delta_E= -0.00018  |g|= 0.00448  |ddm|= 0.0145",
+        "cycle= 5 E= -83.6968973822162  delta_E= -3.39e-06  |g|= 0.000438  |ddm|= 0.00232",
+        "cycle= 6 E= -83.6968974181139  delta_E= -3.59e-08  |g|= 1.71e-05  |ddm|= 0.000233",
+        "cycle= 7 E= -83.6968974182104  delta_E= -9.65e-11  |g|= 3.29e-06  |ddm|= 1.66e-05",
+        "Extra cycle  E= -83.6968974182104  delta_E= -5.68e-14  |g|= 3.67e-06  |ddm|= 2.85e-06",
+        "converged SCF energy = -83.6968974182104"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-TZVP",
+      "key": "A",
+      "basis_functions": 14,
+      "electrons": 2,
+      "trace_ds": 2.000000000000005,
+      "energy_eh": -7.262395646153797,
+      "cycles": 5,
+      "grid_points": 13728,
+      "scf_history_eh": [
+        -7.262308943182971,
+        -7.262394172224231,
+        -7.262395645170086,
+        -7.26239564615377,
+        -7.262395646153797
+      ],
+      "scf_log_sha256": "6644365076571bbb6934b48184a36ca9b754e8075b7c1d7969e5eb9565c24a28",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -7.44399770635357",
+        "cycle= 1 E= -7.26230894318297  delta_E= 0.182  |g|= 0.0272  |ddm|= 0.653",
+        "cycle= 2 E= -7.26239417222423  delta_E= -8.52e-05  |g|= 0.00454  |ddm|= 0.0118",
+        "cycle= 3 E= -7.26239564517009  delta_E= -1.47e-06  |g|= 0.000106  |ddm|= 0.00138",
+        "cycle= 4 E= -7.26239564615377  delta_E= -9.84e-10  |g|= 5.88e-07  |ddm|= 5.64e-05",
+        "cycle= 5 E= -7.2623956461538  delta_E= -2.66e-14  |g|= 1.05e-09  |ddm|= 1.27e-07",
+        "Extra cycle  E= -7.2623956461538  delta_E=    0  |g|= 1.93e-10  |ddm|= 6.1e-10",
+        "converged SCF energy = -7.2623956461538"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-TZVP",
+      "key": "B",
+      "basis_functions": 43,
+      "electrons": 10,
+      "trace_ds": 9.99999999999999,
+      "energy_eh": -76.37731109520773,
+      "cycles": 7,
+      "grid_points": 33704,
+      "scf_history_eh": [
+        -76.29961354572625,
+        -76.21676798457527,
+        -76.37718682246017,
+        -76.3773079752857,
+        -76.37731103964391,
+        -76.37731109512033,
+        -76.37731109520745
+      ],
+      "scf_log_sha256": "65cf7080120eaea8d83c10a307028379540952452aa6e8267945a6231147fb6c",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -76.2999281760177",
+        "cycle= 1 E= -76.2996135457262  delta_E= 0.000315  |g|= 0.662  |ddm|= 0.954",
+        "cycle= 2 E= -76.2167679845753  delta_E= 0.0828  |g|= 0.959  |ddm|= 0.809",
+        "cycle= 3 E= -76.3771868224602  delta_E= -0.16  |g|= 0.0264  |ddm|= 0.492",
+        "cycle= 4 E= -76.3773079752857  delta_E= -0.000121  |g|= 0.00463  |ddm|= 0.0124",
+        "cycle= 5 E= -76.3773110396439  delta_E= -3.06e-06  |g|= 0.000554  |ddm|= 0.00182",
+        "cycle= 6 E= -76.3773110951203  delta_E= -5.55e-08  |g|= 1.78e-05  |ddm|= 0.000335",
+        "cycle= 7 E= -76.3773110952074  delta_E= -8.71e-11  |g|= 2.34e-06  |ddm|= 1.65e-05",
+        "Extra cycle  E= -76.3773110952077  delta_E= -2.84e-13  |g|= 2.41e-06  |ddm|= 2.39e-06",
+        "converged SCF energy = -76.3773110952077"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-TZVP",
+      "key": "A_ghost_B",
+      "basis_functions": 57,
+      "electrons": 2,
+      "trace_ds": 2.0000000000000018,
+      "energy_eh": -7.262398799315284,
+      "cycles": 5,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -7.262311912800113,
+        -7.262397323672763,
+        -7.262398798317266,
+        -7.262398799315264,
+        -7.2623987993153
+      ],
+      "scf_log_sha256": "49ad75e4de1617f05b606fa14c4e0c24cabb18fd68bed2daf48f352644220b4f",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -7.44399739626966",
+        "cycle= 1 E= -7.26231191280011  delta_E= 0.182  |g|= 0.0272  |ddm|= 0.653",
+        "cycle= 2 E= -7.26239732367276  delta_E= -8.54e-05  |g|= 0.00455  |ddm|= 0.0118",
+        "cycle= 3 E= -7.26239879831727  delta_E= -1.47e-06  |g|= 0.000106  |ddm|= 0.00139",
+        "cycle= 4 E= -7.26239879931526  delta_E= -9.98e-10  |g|= 6.1e-07  |ddm|= 5.59e-05",
+        "cycle= 5 E= -7.2623987993153  delta_E= -3.64e-14  |g|= 1.79e-09  |ddm|= 1.21e-07",
+        "Extra cycle  E= -7.26239879931528  delta_E= 1.6e-14  |g|= 1.96e-10  |ddm|= 8.01e-10",
+        "converged SCF energy = -7.26239879931528"
+      ]
+    },
+    {
+      "versions": {
+        "libxc": "7.1.2",
+        "numpy": "2.4.6",
+        "pyscf": "2.15.0",
+        "scipy": "1.17.1"
+      },
+      "basis": "def2-TZVP",
+      "key": "B_ghost_A",
+      "basis_functions": 57,
+      "electrons": 10,
+      "trace_ds": 10.000000000000018,
+      "energy_eh": -76.37803681647169,
+      "cycles": 7,
+      "grid_points": 47424,
+      "scf_history_eh": [
+        -76.29990209838452,
+        -76.2095266994508,
+        -76.37788995248836,
+        -76.37803318559963,
+        -76.37803674783574,
+        -76.37803681638711,
+        -76.37803681647142
+      ],
+      "scf_log_sha256": "3332713cf29392aa77e1dee2214636a8659cbcbf4dc063f2865217e6d5c18392",
+      "transcript": [
+        "method = RKS",
+        "SCF conv_tol = 1e-10",
+        "SCF max_cycles = 80",
+        "direct_scf = True",
+        "XC library pyscf.dft.libxc version 7.1.2",
+        "XC functionals = PBE0",
+        "init E= -76.3007655644132",
+        "cycle= 1 E= -76.2999020983845  delta_E= 0.000863  |g|= 0.663  |ddm|= 0.938",
+        "cycle= 2 E= -76.2095266994508  delta_E= 0.0904  |g|= 0.978  |ddm|= 0.825",
+        "cycle= 3 E= -76.3778899524884  delta_E= -0.168  |g|= 0.0283  |ddm|= 0.512",
+        "cycle= 4 E= -76.3780331855996  delta_E= -0.000143  |g|= 0.00499  |ddm|= 0.0137",
+        "cycle= 5 E= -76.3780367478357  delta_E= -3.56e-06  |g|= 0.000619  |ddm|= 0.00198",
+        "cycle= 6 E= -76.3780368163871  delta_E= -6.86e-08  |g|= 1.58e-05  |ddm|= 0.000367",
+        "cycle= 7 E= -76.3780368164714  delta_E= -8.43e-11  |g|= 2.67e-06  |ddm|= 1.85e-05",
+        "Extra cycle  E= -76.3780368164717  delta_E= -2.7e-13  |g|= 3.1e-06  |ddm|= 2.87e-06",
+        "converged SCF energy = -76.3780368164717"
+      ]
+    }
+  ]
+}

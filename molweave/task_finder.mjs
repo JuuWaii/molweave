@@ -82,6 +82,8 @@ const catalog = [
     '锂离子配位 锂离子 锂配位 锂氧 聚醚锂 单锂 水合锂 含氧簇 二甘醇二甲醚 二乙二醇二甲醚 li+ li配位 diglyme pbe0复算 pbe0'],
   ['li-cp', runs, 'Li⁺ 与配体相互作用能', 'Li⁺ 和其余中性配体两个明确片段', '比较反平衡校正前后能量与差分密度',
     'li+ 锂配体 锂离子相互作用能 配位相互作用 相互作用能 配体 bsse 反平衡 counterpoise'],
+  ['li-basis', runs, 'Li⁺ 换基组复算', '已就绪的 Li⁺ 与配体相互作用能方案', '比较两档基组的反平衡相互作用能与 BSSE',
+    '单水合锂 换基组复算 基组对照 基组敏感性 三ζ def2-tzvp tzvp 换基组 比较基组'],
   ['water-cp', runs, '水簇反平衡校正', '中性单重态的水片段', '核对冻结相互作用能与基组重叠误差',
     '水二聚体 水簇 氢键 反平衡 基组重叠误差 相互作用能 bsse counterpoise cp校正'],
   ['solvent', runs, 'ALPB 溶剂对照', '已就绪的命名介质配对路线', '比较同一几何的气相与隐式溶剂模型能量',
@@ -244,7 +246,7 @@ const engines = {xtb:'GFN2-xTB',pyscf:'PySCF',cp2k:'CP2K',rdkit:'RDKit'}
 const exampleFor = {
   cp2k:'晶体硅', grid:'晶体硅', kpoints:'晶体硅', volume:'晶体硅',
   frontier:'水分子', esp:'水分子', difference:'水二聚体', 'water-cp':'水二聚体',
-  lithium:'二甘醇二甲醚与锂离子', 'li-cp':'二甘醇二甲醚与锂离子',
+  lithium:'二甘醇二甲醚与锂离子', 'li-cp':'二甘醇二甲醚与锂离子', 'li-basis':'单水合锂',
   solvent:'聚醚锂与乙腈溶剂对照', isotope:'线性二氧化碳', infrared:'线性二氧化碳',
   conformers:'丁烷', exchange:'丁烷', recalculate:'丁烷', torsion:'丁烷'
 }
@@ -407,7 +409,8 @@ function navigator(s, options) {
     if(key==='frame'||key==='neighbors') return prepare(generate,'先生成方案，保存多帧 XYZ 或选好的 SDF 构型组。')
     const name=exampleFor[key]
     if(!name||s.dirty) return prepare(generate,missing)
-    const next=key==='li-cp'?'选「改为 Li⁺ 相互作用能与差分密度」。':
+    const next=key==='li-basis'?'生成方案后选 Li⁺ 相互作用能与差分密度，再到计算页换基组复算。':
+      key==='li-cp'?'选「改为 Li⁺ 相互作用能与差分密度」。':
       key==='infrared'||key==='isotope'?'需依次做 xTB 松弛和频率核验。':'生成方案后核对适用条件。'
     return prepare(examples,'可从「'+name+'」开始。'+next)
   }
@@ -519,8 +522,11 @@ function navigator(s, options) {
       case 'esp': return field(key,'查看静电势图')
       case 'frontier': return field(key,'对照轨道')
       case 'lithium':
+      case 'li-basis':
       case 'li-cp': {
         const whole=key==='lithium', plan=whole?'li-pbe0-svp':cp
+        if (key==='li-basis' && id===plan && current.ready)
+          return direct(button(2,'li_basisOpen','换基组复算'),active('pyscf')?'核对分片和 10 次单点预算，另行确认。':'未配置 PySCF，可下载输入或重看已有结果。')
         if (id===plan && current.ready)
           return direct(button(2,whole?'liPreview':'liCpPreview',whole?'核对构型与计算预算':'核对两片段与计算预算'),
             (whole?'核对气相总电荷 +1、单重态。':'请核对 Li⁺ 与其余全部的参考态。')+(active('pyscf')?'确认后才实算。':'未配置 PySCF，可先看条件。'))

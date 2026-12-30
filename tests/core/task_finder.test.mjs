@@ -39,6 +39,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'li-basis':['单水合锂','换基组复算','def2-TZVP'],
     'mrc-handoff':['MRC','mrc2014','CUBE 转 MRC','CCP4','等值面偏移','PyMOL 体数据交接','CUBE 等值面','三维读图','逐格取值','isosurface','格点读数'],
     'screening-receive':['核对检索与筛读','收到筛读包','汇总 ZIP','筛读差异','筛读对照','Screening.zip'],
     'report-check':['核对报告 ZIP','报告核验','收到报告','SHA256SUMS','manifest','校验清单'],
@@ -379,7 +380,7 @@ test('route availability follows the active page, actual controls, project and w
 test('a water project can move from an engine prerequisite to a result and evidence without treating a draft as a run',()=>{
   const r=studyRoutes.find(x=>x.id==='interaction')
   const routeTargets=r.steps.map(s=>s.targets.map(t=>t.id))
-  assert.deepEqual(routeTargets,[['state','examples'],['plans'],['water-cp','li-cp'],
+  assert.deepEqual(routeTargets,[['state','examples'],['plans'],['water-cp','li-cp','li-basis'],
     ['difference'],['search','method'],['checklist','endnote','report']])
   const s=state('pbe0-svp','pyscf'),p=s.project
   p.systems[0].fragments=[[1,2,3],[4,5,6]]
@@ -419,4 +420,14 @@ test('portable Markdown is a static whitelist plus explicit one-based reading ma
   }
   for(const unknown of ['../start','__proto__','toString',null,{id:'start'},['start'],'START','',1])
     assert.throws(()=>routeMarkdown(unknown),/研究路线/)
+})
+
+test('Li basis comparison is a distinct action only under the ready two-fragment project',()=>{
+  const cp=state('li-cp-pbe0-svp','pyscf')
+  assert.equal(selector('li-basis',cp),action('li_basisOpen'))
+  assert.equal(selector('li-cp',cp),action('liCpPreview'))
+  cp.boot=without
+  assert.equal(selector('li-basis',cp),action('li_basisOpen'))
+  cp.project.plans[0].ready=false
+  for(const s of [cp,state(li,'pyscf'),state()]) assert.notEqual(selector('li-basis',s),action('li_basisOpen'))
 })

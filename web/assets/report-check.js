@@ -61,7 +61,7 @@ function picker() {
   return `<div id="report-check">
     <div id="report-intro">
       <p>核对收到的机理谱完整报告，了解算了什么、附了哪些题录，以及先看哪些文件。</p>
-      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0 和 0.83.0「文献与导出 → 导出 ZIP」的原包。单项结果、练习册和 Word 方案包不适用。</small>
+      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0 和 0.84.0「文献与导出 → 导出 ZIP」的原包。单项结果、练习册和 Word 方案包不适用。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="report-label">选择报告 ZIP</span>
@@ -96,8 +96,8 @@ function coverage(v) {
   return `<section class="report-block">
     <h3>${esc(p.title)}</h3>
     <p>${methods}${p.ready?'':` <span class="badge neutral">${c.results?'原方案未就绪':'仅规划'}</span>`}</p>
-    <p class="report-metric">体系 ${systems.length}　结果 ${c.results}　其中本机成功 ${c.local_success}、外部导入 ${c.imported}　登记图 ${c.figures}</p>
-    ${!c.results?'<small>没有逐项结果记录。方案和输入文件本身不能证明已执行计算。</small>':''}
+    <p class="report-metric">体系 ${systems.length}　常规结果 ${c.results}　其中本机成功 ${c.local_success}、外部导入 ${c.imported}　登记图 ${c.figures}</p>
+    ${!c.results?'<small>常规结果列表为空。独立批次另列，方案和输入本身不能证明已执行计算。</small>':''}
     ${v.highlights.length?`<p class="report-extras">${v.highlights.map(esc).join(' · ')}</p>`:''}
     <details id="report-runs"><summary>核对结构与记录来源</summary>
       <ul>${systems.map(s=>`<li>${esc(s.id)} · ${esc(Object.hasOwn(formats,s.format)?formats[s.format]:s.format)} · ${s.atoms?`${s.atoms} 个原子 · ${s.periodic?'周期':'非周期'}`:'未列原子数'}</li>`).join('')}</ul>

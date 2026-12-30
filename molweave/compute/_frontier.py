@@ -232,7 +232,7 @@ def execute(data, rid, *, cancelled, deadline):
     return execute_field(data, rid, "pyscf-frontier", limits(data), cancelled, deadline)
 
 
-def execute_field(data, rid, engine, bounds, cancelled, deadline):
+def execute_field(data, rid, engine, bounds, cancelled, deadline, *, progress=None):
     files = {
         "job.json": encode(data),
         "run.txt": rid.encode("ascii"),
@@ -242,13 +242,26 @@ def execute_field(data, rid, engine, bounds, cancelled, deadline):
         root = Path(directory)
         for name, content in files.items():
             (root / name).write_bytes(content)
+
+        def poll():
+            if progress:
+                # A fixed worker writes one byte before each new point.
+                marker = root / "progress"
+                if marker.is_file():
+                    progress(marker.stat().st_size)
+            return cancelled()
+
         log, _, error = _process.execute(
-            engine, _process.executable("pyscf"), root, deadline, cancelled=cancelled
+            engine,
+            _process.executable("pyscf"),
+            root,
+            deadline,
+            cancelled=poll if progress else cancelled,
         )
         if error:
             raise RuntimeError(error)
         if cancelled() or time.monotonic() >= deadline:
-            raise RuntimeError("网格任务已取消或超时。")
+            raise RuntimeError("计算任务已取消或超时。")
         files["output.log"] = log
         for name, limit in bounds.items():
             if name != "output.log":

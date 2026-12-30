@@ -27,6 +27,7 @@ from . import (
     gaussian_records,
     gaussian_report,
     geometry_views,
+    li_basis_export,
     literature,
     lithium,
     measurements,
@@ -1131,6 +1132,7 @@ def documents(
     media_runs=(),
     frontiers=(),
     surfaces=(),
+    basis_runs=(),
 ):
     def csl_link(kind):
         if not csl_counts or kind not in csl_counts:
@@ -1196,7 +1198,7 @@ def documents(
         if fig["scope"] == "structure":
             doc.figure(fig)
     doc.line("03　计算与图像", "h2")
-    if not p["results"] and not media_runs and not frontiers and not surfaces:
+    if not p["results"] and not media_runs and not frontiers and not surfaces and not basis_runs:
         doc.line(
             "尚无计算记录。结构图、距离和角度来自输入或生成的初猜，不能证明已收敛或能量稳定。", "aside"
         )
@@ -1252,6 +1254,7 @@ def documents(
     media_export.section(doc, media_runs)
     frontier_export.section(doc, frontiers)
     esp_export.section(doc, surfaces)
+    li_basis_export.section(doc, basis_runs)
     for view in p.get("geometry_views", []):
         g = view["geometry"]
         rid = view["run_id"]
@@ -1408,6 +1411,7 @@ def verified_records(store, p):
     media = media_records.verified(store, p)
     frontiers = frontier_records.verified(store, p)
     surfaces = frontier_records.verified(store, p, field=frontier_records.ESP)
+    basis_runs = frontier_records.verified(store, p, field=frontier_records.LI_BASIS)
     lines = difference.report_lines(store, p)
     measurements.verify(store, p, plan)
     for row in p["results"]:
@@ -1419,7 +1423,7 @@ def verified_records(store, p):
             frequencies.verified(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
         elif row["source"] == "xtb-relax" and row["status"] == "success":
             relaxation.verified_xyz(store, p, RelaxStructure(plan_id=plan["id"], run_id=row["run_id"]))
-    return conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines
+    return conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines, basis_runs
 
 
 def manifest(p, software, ordinary_count, csl_counts, line_count, paths):
@@ -1460,6 +1464,7 @@ def manifest(p, software, ordinary_count, csl_counts, line_count, paths):
         "trajectory_measurement_count": sum(len(r.get("measurements", [])) for r in p["results"]),
         "xtb_alpb_count": sum(r["source"] == solvation.ENGINE for r in p["results"]),
         "xtb_media_count": len(p.get("media_runs", [])),
+        **({"li_basis_count": len(p["li_basis_runs"])} if p.get("li_basis_runs") else {}),
         **({"esp_count": len(p.get("esp_runs", []))} if p.get("esp_runs") else {}),
         **({"frontier_count": len(p.get("frontier_runs", []))} if p.get("frontier_runs") else {}),
         "xtb_batch_count": sum(r["source"] == "xtb-batch" for r in p["results"]),
@@ -1486,8 +1491,8 @@ def manifest(p, software, ordinary_count, csl_counts, line_count, paths):
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
     plan = selected(p)
-    conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines = verified_records(
-        store, p
+    conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines, basis_runs = (
+        verified_records(store, p)
     )
     time = timestamp()
     p = reference_state(p)
@@ -1517,6 +1522,9 @@ def make_archive(store, p):
     for series, originals in media:
         for path, content in media_export.files(series, originals, "gas").items():
             files[f"media/{series['run_id']}/{path}"] = content
+    for v, originals in basis_runs:
+        for name, content in li_basis_export.files(v, originals).items():
+            files[f"li_basis/{v['run_id']}/{name}"] = content
     for v, originals in frontiers:
         for name, content in frontier_export.files(v, originals).items():
             files[f"frontier/{v['run_id']}/{name}"] = content
@@ -1567,6 +1575,7 @@ def make_archive(store, p):
                 media_runs=[v for v, _ in media],
                 frontiers=[v for v, _ in frontiers],
                 surfaces=[v for v, _ in surfaces],
+                basis_runs=[v for v, _ in basis_runs],
             )
         )
         temporary = tmp / "report.zip"

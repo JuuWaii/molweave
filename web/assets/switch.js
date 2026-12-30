@@ -37,10 +37,14 @@ export function switchPrompt(p,target,view,dirty) {
   const orbitals=counts.frontier_runs??p.frontier_runs?.length??0
   if(!Number.isSafeInteger(orbitals)||orbitals<0||orbitals!==(p.frontier_runs?.length||0)||orbitals&&!view.requires_confirmation)
     throw Error('前线轨道记录与当前项目不一致，请重新打开项目再更换方案。')
+  const basis=counts.li_basis_runs??p.li_basis_runs?.length??0
+  if(!Number.isSafeInteger(basis)||basis<0||basis!==(p.li_basis_runs?.length||0)||basis&&!view.requires_confirmation)
+    throw Error('换基组复算记录与当前项目不一致，请重新打开项目再更换方案。')
   const media=counts.media_runs??p.media_runs?.length??0
   if(!Number.isSafeInteger(media)||media<0||media!==(p.media_runs?.length||0)||media&&!view.requires_confirmation)
     throw Error('多介质批次与当前项目不一致，请重新打开项目再更换方案。')
   const affected=Object.keys(counters).filter(k=>counts[k]).map(k=>`${counters[k]} ${counts[k]} 项`)
+  if(basis) affected.push(`换基组复算 ${basis} 批（含两档反平衡输入与结果）`)
   if(esp) affected.push(`分子表面静电势 ${esp} 次（含同盒密度和静电势文件）`)
   if(orbitals) affected.push(`前线轨道对照 ${orbitals} 次（含轨道文件和计算记录）`)
   if(media) affected.push(`多介质对照 ${media} 批（含逐点输入、日志和结果）`)

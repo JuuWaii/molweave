@@ -656,7 +656,7 @@ def check_esp(client):
         assert request(url) == selected and not selected.get("esp_runs")
 
 
-def check_lithium(client, archive_for, *, cp=False):
+def check_lithium(client, archive_for, *, cp=False, basis=False):
     """Run unconditionally in isolated release checks. No PySCF installation required."""
     import hashlib
     import json
@@ -725,6 +725,25 @@ def check_lithium(client, archive_for, *, cp=False):
         assert "10.1080/00268977000101561" in z.read("report.md").decode()
         assert json.loads(z.read("metadata/evidence.json")) == []
     print("Li+ | neutral set five-step CP job, two explicit confirmations, no PySCF and archive OK")
+    if basis:
+        import io
+        from zipfile import ZipFile
+
+        url = path + "/li_basis/"
+        study = request(url + "preview", args)
+        assert not study["available"] and study["scf_count"] == 10
+        assert study["cp_fragments"] == view["cp_fragments"]
+        assert study["parent_input_sha256"] == view["input_sha256"] != study["input_sha256"]
+        assert study["bases"] == ["def2-SVP", "def2-TZVP"]
+        q = dict(args, preview_id=study["preview_id"])
+        packet = request(url + "inputs", q, filename="MolWeave-li_basis-inputs.zip")
+        with ZipFile(io.BytesIO(packet)) as z:
+            assert hashlib.sha256(z.read("job.json")).hexdigest() == study["input_sha256"]
+            assert hashlib.sha256(z.read("geometry.xyz")).hexdigest() == view["geometry_sha256"]
+            assert "done.json" not in z.namelist()
+        request(url + "run", dict(q, confirm_fragments=True, consent=True), expected=409)
+        assert request(path) == current and not current.get("li_basis_runs")
+        print("Li+ two-basis ten-SCF input verified offline, independent of existing CP")
 
 
 def check_terms(client, original):

@@ -5347,3 +5347,54 @@ dialog.mrc-modal.mv-open {width:min(1080px,96vw);--mv-plus:#98400d;--mv-minus:#1
   #rx .rx-totals {gap:4px 12px}
   #rx .rx-totals strong {width:100%}
 }
+
+/* Keep the original five-point density task and the independent basis check distinct. */
+.lb-entry {margin:0 0 10px;border-block:1px solid var(--line);padding:13px 0}
+.lb-entry>small,#lb-history small {margin-top:5px}
+.lb-record {border-top:1px solid var(--line);margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
+#lb-history details {margin-top:12px}
+dialog.lb-modal {width:min(700px,95vw);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dialog.lb-wide {width:min(800px,95vw)}
+.lb-modal .modal-body {padding:15px 22px 20px}
+.lb-modal .stack {grid-template-columns:minmax(0,1fr);gap:13px}
+.lb-modal :is(.check,p) {font-size:14px;line-height:1.5}
+.lb-modal p {margin:5px 0}
+.lb-modal .check {align-items:flex-start}
+.lb-modal .check input {flex:none;margin-top:3px}
+.lb-modal .row {row-gap:6px}
+.lb-name {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.lb-modal .cp-groups {margin:0 0 5px}
+#lb-scf .cp-groups {margin-top:10px}
+.lb-brief {border-radius:10px;background:var(--aqua);padding:12px 16px}
+.lb-brief strong,#lb-delta,.lb-modal summary {color:var(--active)}
+#lb-delta {font-size:23px}
+.lb-modal summary {font-size:14px}
+.lb-modal .lb-engine summary {font-size:13px;margin-top:4px}
+.lb-modal ul {padding-left:1.4em;font-size:14px;line-height:1.55}
+.lb-modal li+li {margin-top:5px}
+.lb-modal table {width:100%;border-collapse:collapse;font-size:14px;margin:7px 0}
+.lb-modal :is(th,td) {padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;color:var(--ink)}
+.lb-modal :is(th:first-child,caption) {text-align:left}
+.lb-modal thead th {font-size:13px;color:var(--body)}
+.lb-modal caption {font-weight:600;padding:6px 0}
+#lb-table [data-metric=cp]>* {background:var(--aqua);color:var(--active);font-weight:600}
+#lb-table tbody td:last-child {font-weight:600}
+.lb-footer {border-top:1px solid var(--line);padding-top:10px}
+.lb-footer .row {margin-top:6px}
+#lb-status:not(:empty) {position:sticky;bottom:0;background:var(--paper);color:var(--active);padding:9px 0}
+@media(max-width:650px) {
+  .lb-modal .modal-body {padding:12px}
+  .lb-modal>header {padding:10px 12px}
+  .lb-modal h2 {font-size:17px}
+  .lb-modal .stack {gap:10px}
+  .lb-modal :is(p,.check,.cp-groups strong) {font-size:13px}
+  .lb-brief {padding:10px}
+  .lb-footer button {flex:1 1 155px}
+  .lb-modal table,.lb-modal caption,.lb-modal tbody {display:block}
+  .lb-modal thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .lb-modal tbody tr {display:block;border-bottom:1px solid var(--line);padding:5px 0}
+  .lb-modal tbody tr>* {display:block;padding:4px 7px;border:0}
+  .lb-modal tbody td {display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px}
+  .lb-modal tbody td:before {content:attr(data-label);color:var(--body);font-weight:400;text-align:left}
+  .lb-modal .lb-points {font-size:13px}
+}

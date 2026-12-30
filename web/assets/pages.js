@@ -13,6 +13,7 @@ import { geometryEntry, geometryCaption, savedGeometry } from './geometry-view.j
 import { gridEntry, gridRuns } from './grid.js'
 import { differencePlan, differenceFigure, differenceNotice, differenceEntry } from './difference.js'
 import { canCompareLi } from './li-comparison.js'
+import { liBasisEntry, liBasisHistory, liBasisReason } from './li-basis.js'
 import { liCpId, liCpNext, liCpPanel, liCpReport, liCpTheory, validLiCp } from './li-cp.js'
 import { lithiumPlan, lithiumNext, lithiumPanel, lithiumEvidence, lithiumReport } from './lithium.js'
 import { trajectoryBatchEntry, linkedBatch } from './trajectory-batch.js'
@@ -91,6 +92,7 @@ export function plansView({project:p,focus,boot}) {
     <section class="pane plan-info">
       <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
       <p>${esc(plan.summary)}</p>
+      ${plan.ready&&plan.id===liCpId?liBasisReason:''}
       ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>选定后可在「计算与导入」另行预览分子表面静电势或前线轨道对照，需核对闭壳层与规模。</small>':''}
       ${transportPlan(plan)?rdfEntry():''}
       ${plan.id===pairEngine?pairPlan(p,plan):''}
@@ -193,6 +195,7 @@ export function runView({project:p,boot,job,advice}) {
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
         ${job?`<p class="job">${esc(job.message)}</p>`:''}
         ${cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
+        ${cp?liBasisEntry(p):''}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}
         ${espEntry(p,boot)}
@@ -259,7 +262,7 @@ function batchFigures(p,r,current) {
   return links?`<div class="row wrap batch-figures">${links}</div>`:''
 }
 export function resultView({project:p,figure,resultAdvice,boot}) {
-  const esp=espHistory(p),front=frontierHistory(p)
+  const esp=espHistory(p),front=frontierHistory(p),basis=liBasisHistory(p)
   const media=solventHistory(p,boot)
   const fig=p.figures[figure]
   const drawn=['rdkit','xtb-relax'].includes(fig?.geometry_source)||p.geometry_views?.some(v=>v.run_id===fig?.run_id)
@@ -343,13 +346,14 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
       ${btn('g09CombinedOpen','读取 Gaussian 连算','next','outline','aria-haspopup="dialog" title="一份 Opt Freq 日志"')}
       ${btn('g09PairOpen','核对优化与频率','swap','outline','aria-haspopup="dialog"')}
       ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','outline','aria-haspopup="dialog"')}</div>`:''}
-    ${esp}${front}${media}
+    ${basis}${esp}${front}${media}
     ${!front&&Object.hasOwn(frontierPlans,p.selected_plan_id)&&p.results.some(r=>r.engine==='pyscf')?`<div class="cg-shortcut row between wrap">
       <span>普通单点没有同盒 HOMO / LUMO 对照。可另行预览，核对后再授权。</span>${go(2,'前线轨道对照入口')}</div>`:''}
-    ${(esp||front||media)&&!fig&&!cards?go(2,esp||front?'返回计算与导入':'返回配对单点与输入文件'):`<div class="columns results">
+    ${(basis||esp||front||media)&&!fig&&!cards?go(2,basis||esp||front?'返回计算与导入':'返回配对单点与输入文件'):`<div class="columns results">
       <section class="pane">${figures}</section>
       <section class="pane"><h2>计算记录</h2>
-        ${cards||(esp?`<div class="no-results">${icon('molecule',38)}<h3>静电势已单独保存</h3><p>在上方选择批次核对表面采样值及 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:front?`<div class="no-results">${icon('orbit',38)}<h3>轨道对照已单独保存</h3>
+        ${cards||(basis?`<div class="no-results">${icon('layers',38)}<h3>换基组复算已独立保存</h3>
+          <p>在上方选择批次核对两档结果。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:esp?`<div class="no-results">${icon('molecule',38)}<h3>静电势已单独保存</h3><p>在上方选择批次核对表面采样值及 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:front?`<div class="no-results">${icon('orbit',38)}<h3>轨道对照已单独保存</h3>
           <p>在上方选择批次核对能级、格点和 CUBE。这里仅列常规计算与导入记录。</p>${go(2,'返回计算与导入')}</div>`:
           `<div class="no-results">${icon('lab',38)}<h3>${p.xrd_runs?.length?'粉末衍射已独立保存':'暂无计算结果'}</h3>${p.xrd_runs?.length?'<p>从页首「粉末衍射」重核并下载。此处只列常规计算与导入。</p>':''}
           <p>输入几何仅供检查，不能据此判断稳定性或能量。</p>${go(2,'运行或导入日志')}</div>`)}

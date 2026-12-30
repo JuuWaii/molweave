@@ -404,3 +404,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_screening_receive.py tests/core/test_report_check.py` 覆盖空白接收机、逐包授权、换摘要、同题无 DOI、同一上游、空页与部分失败、同批对照、版本和内容核验。测试只用合成检索。
 - `MW_WEB_SCREENING_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 从本机服务导出原包，在没有原项目的收件流程核对 A、B 的授权、条件和逐行差异。注意窄屏、键盘、换包清理与迟到响应，核验不导入、不另存、不外发。既有完整报告收件与私人筛读场景保留。
+
+## 0.84.0 单锂换基组复算
+
+- `python -B -m pytest -q tests/core/test_li_basis.py tests/compute/test_li_basis.py` 核对四原子单水合锂和 24 原子二甘醇二甲醚锂的输入、独立预览授权、档位互换、缺片段、取消与重试、无引擎历史和完整报告。默认用留存的教学小簇迭代读数做回放。仅显式设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON`（PySCF 2.15.0 的独立解释器）时在此组另跑四原子 10 个单点。
+- `MW_WEB_LI_BASIS=1 node web/tests/workflows.cjs chromium webkit` 检查分片和预算、无引擎取输入、旧任务仍独立、切换、失效和键盘路径。另给 `MW_WEB_PYSCF_PYTHON` 可选跑四原子实算，去掉引擎配置重启复查结果包和报告。实际比较 CP 行的 TZVP 减 SVP，勿用跨基组整簇总能差。24 原子案例在此仅预览。

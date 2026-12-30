@@ -123,7 +123,12 @@ def store_copy(c, base, raw, plan=PLAN):
 
 
 def test_supported_grid_versions():
-    assert grid_import.VERSIONS[-1] == __version__
+    for message, versions in (
+        (grid_import.NATIVE, grid_import.VERSIONS),
+        (grid_import.KPOINT_NATIVE, grid_import.KPOINT_VERSIONS),
+    ):
+        assert versions[-1] == __version__
+        assert versions[0] in message and __version__ in message and len(message) <= 500
     for minor, version in enumerate(grid_import.VERSIONS, start=19):
         assert version == f"0.{minor}.0"
 

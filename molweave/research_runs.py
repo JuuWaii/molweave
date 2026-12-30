@@ -114,7 +114,9 @@ def _primary(store, p, plan):
 
 
 def _runs(store, p, plan):
-    conformers, external, torsions, media, frontiers, surfaces, _ = report.verified_records(store, p)
+    conformers, external, torsions, media, frontiers, surfaces, _, basis_runs = report.verified_records(
+        store, p
+    )
     yield from _primary(store, p, plan)
     for name, items in (("本机 PySCF 构象复算", conformers), ("本机 GFN2-xTB 刚性扭转扫描", torsions)):
         for item in items:
@@ -130,6 +132,13 @@ def _runs(store, p, plan):
             "本机 GFN2-xTB 多介质对照",
             _STATUS[item["status"]],
             _identity(item["run_id"], item["started_at"]),
+        )
+    for item, _ in basis_runs:
+        yield (
+            "本机 PySCF 单锂换基组复算",
+            "步骤完成",
+            _identity(item["run_id"], item["created_at"])
+            + f"　PBE0 气相固定构型，CP 相互作用能变化（def2-TZVP 减 def2-SVP）{item['delta_cp_kj_mol']:+.4f} kJ/mol。仅反映基组敏感性。",
         )
     for item, _ in frontiers:
         label = _identity(item["run_id"], item["created_at"])

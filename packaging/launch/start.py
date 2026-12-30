@@ -490,6 +490,30 @@ def check_research_doc():
             raise RuntimeError("研究方案的中文文本、列表、表头或页码不可用，请核对安装包。")
 
 
+def check_li_basis():
+    """Check topology and both spherical basis sizes, without probing the optional engine."""
+    from molweave.compute import _li_basis_worker as worker
+    from molweave.examples import EXAMPLES
+    from molweave.frontier_records import LI_BASIS, describe
+    from molweave.server import WEB
+
+    example = next(p for p in EXAMPLES if p["name"] == "单水合锂")
+    text = example["systems"][0]["text"]
+    atoms = [[e, list(map(float, pos))] for e, *pos in (s.split() for s in text.splitlines()[2:])]
+    data = worker.job(atoms, worker.digest(text.encode()), "0" * 64)
+    view = describe(data, LI_BASIS)
+    points = list(worker.points(data, "0" * 12))
+    script = (WEB / "assets" / "li-basis.js").read_bytes()
+    if (
+        view["electrons"] != 12
+        or view["scf_count"] != 10
+        or [p["basis_functions"] for p in points] != [33, 9, 24, 33, 33, 57, 14, 43, 57, 57]
+        or [p["electrons"] for p in points] != [12, 2, 10, 2, 10] * 2
+        or b"liBasisController" not in script
+    ):
+        raise RuntimeError("单锂换基组复算输入或前端模块自检失败，请核对便携包。")
+
+
 def check_frontier():
     """Offline input, axis and occupation check. No engine discovery or SCF."""
     from molweave.compute import _frontier_worker as worker
@@ -970,6 +994,7 @@ def check():
     check_lammps_msd()
     check_lithium()
     check_frontier()
+    check_li_basis()
     check_esp()
     check_xrd()
     from struct import unpack_from

@@ -39,6 +39,7 @@ import { showSeries } from './geometry-series.js'
 import { trajectoryExample, trajectoryImporter } from './trajectory.js'
 import { solvation } from './alpb.js'
 import { espController } from './esp.js'
+import { liBasisController } from './li-basis.js'
 import { frontierController } from './frontier.js'
 import { solventsController } from './solvents.js'
 import { citationEntry, citationHTML, copyCredit } from './citation.js'
@@ -122,6 +123,7 @@ const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,rep
 const relaxUI=relaxation({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast})
 const pairUI=solvation({state,api,endpoint,busy,dialog,closeModal,job})
 const espUI=espController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
+const liBasisUI=liBasisController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const frontierUI=frontierController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const solventUI=solventsController({state,api,endpoint,busy,dialog,load,toast,downloadPath})
 const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fresh,toast,downloadPath})
@@ -166,7 +168,7 @@ const questionsUI=questionController({state,dialog,busy,api,endpoint,load,downlo
 const checklistUI=checklistController({state,api,endpoint,busy,dialog,render,toast,downloadPath})
 
 const finderUI=toolFinder({state,root,modal,steps,views,toast,
-  isBusy:()=>Boolean(locked||state.job||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||
+  isBusy:()=>Boolean(locked||state.job||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||
     gridUI.running||conformerUI.running||torsionUI.running),
   go:step=>{state.step=step;render()}})
 const mrcUI=mrcHandoff({state,api,dialog,downloadPath})
@@ -247,7 +249,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -281,6 +283,7 @@ function closeModal() {
   checklistUI.destroy()
   discoveryUI.dismiss()
   espUI.destroy()
+  liBasisUI.destroy()
   frontierUI.destroy()
   solventUI.destroy()
   pairUI.destroy()
@@ -346,7 +349,7 @@ function replaceDraft(fn) {
   else return fn()
 }
 window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
-window.addEventListener('beforeunload',e=>{if(hasChanges()||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(hasChanges()||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
   const max=(!p||dirty)?0:p.selected_plan_id?4:1
@@ -820,6 +823,7 @@ async function act(button) {
   if(action==='relaxDistance') return relaxUI.actions.relaxDistance(index,Number(button.dataset.frame))
   if(Object.hasOwn(relaxUI.actions,action)) return relaxUI.actions[action](index)
   if(Object.hasOwn(espUI.actions,action)) return espUI.actions[action](button)
+  if(Object.hasOwn(liBasisUI.actions,action)) return liBasisUI.actions[action](button)
   if(Object.hasOwn(frontierUI.actions,action)) return frontierUI.actions[action](button)
   if(Object.hasOwn(solventUI.actions,action)) return solventUI.actions[action](button)
   if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
@@ -864,7 +868,7 @@ async function act(button) {
     })
     case 'open': return replaceDraft(()=>busy('正在读取项目…',async()=>{
       const item=await api('/api/projects/'+encodeURIComponent(boot.projects[index].id))
-      load(item,item.selected_plan_id?(item.results.length||item.media_runs?.length?3:2):1)
+      load(item,item.selected_plan_id?(item.results.length||item.media_runs?.length||item.li_basis_runs?.length?3:2):1)
     }))
     case 'help': dialog('使用说明与授权',`<div class="stack help">
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
@@ -923,7 +927,7 @@ async function act(button) {
       ${btn('help','返回使用说明','back','outline')}
     </div>`);return
     case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
-      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}${['线性二氧化碳','四水合锂离子'].includes(e.name)?' <span class="badge">可试红外棒谱</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
+      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='单水合锂'?' <span class="badge">可试换基组复算</span>':e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}${['线性二氧化碳','四水合锂离子'].includes(e.name)?' <span class="badge">可试红外棒谱</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
     case 'example': return replaceDraft(()=>fresh(boot.examples[index]))
     case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
     case 'direction':

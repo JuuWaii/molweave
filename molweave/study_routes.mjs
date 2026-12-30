@@ -1,6 +1,6 @@
 // Static reading material shared by the workbench and offline readers. A target
 // is only a task-finder id. Resolve it again at the moment of navigation.
-export const version = '0.83.0'
+export const version = '0.84.0'
 
 // These are the original exercise numbers. The 0.42 collection has no new number.
 export const exercises = Object.freeze({
@@ -203,11 +203,11 @@ export const studyRoutes = Object.freeze([
       target('plans', '比较方法和基组')),
     step('确认计算范围再运行',
       '按体系打开对应的计算入口，逐一确认片段和预算，另行授权。没有可用引擎可先跳到查文献。',
-      '两片段核对五次 SCF 的收敛，读校正前后相互作用能及两者之差，检查符号和 kJ/mol 单位。',
+      '每档核对五次 SCF 及校正前后的相互作用能。单锂可另算两档，比较 TZVP 减 SVP 的 CP 变化（kJ/mol）。',
       '片段保留原构型。这里的电子能差不含形变、热力学和溶剂贡献，不能当结合自由能。',
-      target('water-cp', '水片段'), target('li-cp', '单锂与含氧配体')),
+      target('water-cp', '水片段'), target('li-cp', '单锂与含氧配体'), target('li-basis', '单锂换基组')),
     step('沿接触方向读差分密度',
-      '在该次结果查差分电子密度。水二聚体可沿 H2 到 O4 查原子间曲线，再对照最近的截面格点。',
+      '换基组任务没有差分场。请在原反平衡任务的结果查差分电子密度。水二聚体可沿 H2 到 O4 查原子间曲线，再对照最近的截面格点。',
       '看坐标、格点偏移和带符号的密度变化。保留同一作业的图和 CSV。片段密度采用全簇基组。',
       '局部密度变化不能直接给出键级、净电荷转移或相互作用强弱。',
       target('difference', '查看同批差分场')),

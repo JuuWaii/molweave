@@ -52,7 +52,7 @@ export function liCpNext(p) {
     <small>从原始 XYZ 新建独立草稿，重新检查两片段条件。保留本项目，不继承结果或授权。</small></div>`
 }
 
-function groupPair(p,groups) {
+export function groupPair(p,groups) {
   const a=p.structures[0].atoms
   return `<div class="cp-groups">${groups.map((g,i)=>`<div>
     <strong>${i?'B':'A'}　${g.label}</strong>
@@ -88,7 +88,7 @@ export function liCpTheory(p) {
         .map(([title,doi])=>`<p>${title}　<a target="_blank" rel="noreferrer noopener" href="https://doi.org/${doi}">${doi} ↗</a></p>`).join('')}
     </details></section>`
 }
-function fileHash(p,path,scope) {
+export function fileHash(p,path,scope) {
   const matches=p.files.filter(f=>f.path===path&&f.scope===scope&&f.system_id==='s1'&&!f.run_id)
   return matches.length===1?matches[0].sha256:null
 }

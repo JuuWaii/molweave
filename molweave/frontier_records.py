@@ -1,4 +1,4 @@
-"""A private bundle per restricted SCF. No artifact is borrowed from an ordinary job."""
+"""A private bundle per restricted SCF task. No artifact is borrowed from an ordinary job."""
 
 import json
 import re
@@ -17,9 +17,10 @@ from . import (
     visual,
     workflow,
 )
-from .compute import _esp, _esp_worker, _run
+from .compute import _esp, _esp_worker, _li_basis, _li_basis_worker, _run
 from .compute import _frontier as calc
 from .compute import _frontier_worker as worker
+from .compute._common import EH_KJ
 from .compute._frontier_worker import digest, encode, require
 from .geometry_source import fingerprint
 from .storage import Conflict, Missing, check_id, safe_path
@@ -57,7 +58,7 @@ class Field:
 
     @property
     def engine(self):
-        return f"pyscf-{self.key}"
+        return "pyscf-" + self.key.replace("_", "-")
 
     @property
     def index(self):
@@ -82,6 +83,22 @@ ESP = Field(
         "在 49³ 共同格网上沿格边线性插值。ρ = 0.001 e/bohr³ 交点只给出采样范围，连续曲面的极值和细节可能不同。",
         "红负蓝正，白色为零，±0.05 Eh/e 外仅颜色饱和。请复核构型、步长、等值、相关效应和基组弥散性。",
         "静电势不直接给出原子电荷、活性位点、酸碱性、反应能垒或溶剂化自由能。",
+    ],
+)
+
+
+LI_BASIS = Field(
+    "li_basis",
+    "换基组复算",
+    84,
+    _li_basis_worker,
+    _li_basis,
+    ("svp_cp_kj_mol", "tzvp_cp_kj_mol", "delta_cp_kj_mol"),
+    [
+        "两档各做 5 次独立 RKS 单点，不使用旧能量。固定气相构型、+1 单重态和 Li⁺ / 其余全部中性配体两片段。",
+        "PBE0 固定交换相关近似。含极化的 def2-SVP 双 ζ 先给小基组参照，def2-TZVP 三 ζ 增加轨道展开自由度，成本更高。",
+        "未加弥散函数或额外色散修正。CP 补偿片段借用对方基函数的影响，不消除所有基组误差。两档差异不能证明基组收敛。",
+        "比较固定构型相互作用能，不含片段松弛、温度、熵或溶剂效应，不代表溶液结合自由能或逐个配体解离能。",
     ],
 )
 
@@ -122,7 +139,12 @@ def _original(store, p, system, st):
 
 def prepare(store, p, field=FRONTIER):
     plan = workflow.selected(p)
-    if not plan.get("ready") or plan["id"] not in worker.PLANS or len(p["systems"]) != 1:
+    if field is LI_BASIS:
+        if plan["id"] != lithium.CP or not plan.get("ready") or len(p["systems"]) != 1:
+            raise Conflict(
+                "请先选择就绪的 Li⁺ 相互作用能与差分密度方案。仅支持原方案的气相单锂水或醚配体。"
+            )
+    elif not plan.get("ready") or plan["id"] not in worker.PLANS or len(p["systems"]) != 1:
         raise Conflict("请选择已就绪的单体系 HF/STO-3G、PBE0/def2-SVP 或单锂 PBE0 气相方案。")
     try:
         frame_origin.verify(store, p)
@@ -148,6 +170,12 @@ def prepare(store, p, field=FRONTIER):
         selection = next((e for e in reversed(p["events"]) if e["action"] == "select"), {})
         require(selection.get("plan_id") == plan["id"])
         binding = fingerprint([p["id"], selection, plan, digest(payload)])
+        if field is LI_BASIS:
+            parent = lithium._inputs(store, p).view
+            data = field.worker.job(json.loads(payload)["atoms"], parent["source_sha256"], binding)
+            require(digest(payload) == parent["input_sha256"] == data["parent_input_sha256"])
+            require(data["geometry_sha256"] == parent["geometry_sha256"])
+            return data
         data = field.worker.job(
             plan["id"],
             json.loads(payload)["atoms"],
@@ -160,12 +188,24 @@ def prepare(store, p, field=FRONTIER):
             require(type(system[state]) is int and system[state] == st[state] == data[state])
         return data
     except _BAD as error:
+        if field is LI_BASIS:
+            raise Conflict(
+                "换基组复算需要完整的原 XYZ、气相 Li⁺ 与中性水或醚分片、单重态和已生成的方案输入。请核对原件。"
+            ) from error
         raise Conflict(
             "请核对原始结构及方案。仅限非周期气相 H/C/N/O/F 中性单重态或单锂专项 +1 单重态，2–24 个原子（HF 至多 12），至多 80 电子，原子间距 0.35–20 Å。"
         ) from error
 
 
-def describe(data, field=FRONTIER):
+def describe(data, field=FRONTIER, project=None):
+    if field is LI_BASIS:
+        view = {k: v for k, v in data.items() if k not in ("origin_sha256", "atoms")}
+        if project is not None:
+            system = project["systems"][0]
+            view.update(project_id=project["id"], name=system["name"], xyz=system["text"])
+        return dict(
+            view, input_sha256=digest(encode(data)), eh_to_kj_mol=EH_KJ, limitations=field.limitations
+        )
     _, origin, step = field.worker.grid(data)
     return {
         **{k: v for k, v in data.items() if k not in {"origin_sha256", "input_groups"}},
@@ -242,6 +282,11 @@ def save(store, p, data, rid, files, verified, field=FRONTIER):
             plan_id=header["plan_id"],
             index_sha256=fingerprint(index),
             **{field.tag: rid},
+            **(
+                {"confirmed_fragments": True, "scf_count": 10, "input_sha256": digest(encode(data))}
+                if field is LI_BASIS
+                else {}
+            ),
         )
     return True
 
@@ -268,7 +313,7 @@ def _replay(store, p, data, index, viewer, field):
     )
     result = field.calc.verify(data, row["run_id"], files, viewer=viewer)
     require(encode(row) == encode(_header(data, row["run_id"], row["created_at"], result, field)))
-    return {**describe(data, field), **row, **result, "producer_version": version}, dict(
+    return {**describe(data, field, p), **row, **result, "producer_version": version}, dict(
         files, **{"receipt.json": receipt}
     )
 
@@ -295,6 +340,12 @@ def verified(store, p, rid=None, *, viewer=False, field=FRONTIER):
                 and event["plan_id"] == p["selected_plan_id"]
                 and event["index_sha256"] == fingerprint(index)
             )
+            if field is LI_BASIS:
+                require(
+                    event["confirmed_fragments"] is True
+                    and event["scf_count"] == 10
+                    and event["input_sha256"] == digest(encode(data))
+                )
             seen.add(key)
             if rid is None or key == rid:
                 found.append(_replay(store, p, data, index, viewer, field))
