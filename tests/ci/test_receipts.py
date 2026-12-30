@@ -24,7 +24,9 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
     return {"name": name, "target": target, "sha256": digest}
 
 
-@pytest.mark.parametrize("version", ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", __version__])
+@pytest.mark.parametrize(
+    "version", ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", "0.104.0", __version__]
+)
 def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch, version):
     commit = "1" * 40
     folder = tmp_path / "原生 实测"
@@ -94,6 +96,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
         assert (cwd / "tests/solid/site_grid_fixture.py").is_file()
+        assert (cwd / "tests/core/sibling_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
         assert (cwd / "tests/compute/g09_synthetic.py").is_file()
         for name in ("li_basis_packet.py", "evidence/li-basis-water.json"):
@@ -201,6 +204,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SITE_GRID_COMPARE",
             "MW_WEB_COMPLETE_MODEL",
             "MW_WEB_FOCUS_SCREEN",
+            "MW_WEB_SIBLING_ENERGY",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -215,7 +219,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (root / name).read_bytes() == (xtb.HERE.parents[1] / name).read_bytes()
     for script in staged.iterdir():
         for name in re.findall(
-            r"""["'](tests/(?:solid|compute)/[a-zA-Z0-9_./-]+\.(?:py|txt|json))["']""",
+            r"""["'](tests/(?:solid|compute|core)/[a-zA-Z0-9_./-]+\.(?:py|txt|json))["']""",
             script.read_text("utf-8"),
         ):
             assert name in xtb.BROWSER_FIXTURES, (script.name, name)
@@ -273,6 +277,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "site-grid-compare.cjs",
         "complete-model.cjs",
         "focus-screen.cjs",
+        "sibling-energy.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -389,6 +394,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SITE_GRID_COMPARE": "1"}),
         ("workflows.cjs", {"MW_WEB_COMPLETE_MODEL": "1"}),
         ("workflows.cjs", {"MW_WEB_FOCUS_SCREEN": "1"}),
+        ("workflows.cjs", {"MW_WEB_SIBLING_ENERGY": "1"}),
     ]
 
 

@@ -1092,6 +1092,18 @@ def check_text_planning():
     ):
         raise RuntimeError("补充结构预览或配套界面不完整，请核对安装包。")
 
+    from molweave import sibling_energy
+
+    items = [{"energy_eh": n} for n in ("-76.000001", "-76.0")]
+    sibling_energy._relative(items, 2)
+    if (
+        items[0]["relative_kj_mol"] != "-0.00262549964"
+        or items[1]["relative_kj_mol"] != "0"
+        or model.get("model_question_sha256") != complete_model.question_binding(text)
+        or b"export function siblingEnergy(" not in (WEB / "assets" / "sibling-energy.js").read_bytes()
+    ):
+        raise RuntimeError("同源单点的参照、单位换算或配套界面不完整，请核对安装包。")
+
     for name, terms in (
         ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),
         ("铂 (111) 表面的 CO", ["Pt(111)", "carbon monoxide"]),

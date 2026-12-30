@@ -10,6 +10,7 @@ import { forceController } from './force-view.js'
 import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
+import { siblingEnergy } from './sibling-energy.js'
 import { completeModel } from './complete-model.js'
 import { frameProjects } from './frame-project.js'
 import { gaussianInput, gaussianInputKind } from './g09-input.js'
@@ -98,6 +99,13 @@ const endpoint=(path='')=>`/api/projects/${encodeURIComponent(state.project.id)}
 // Independent projects may be saved while the original workbench still
 // holds unsaved inputs, references or selections. Opening is a separate
 // decision in that case, never an implicit discard.
+function openSavedProject(id) {
+  return replaceDraft(()=>busy('正在读取项目…',async()=>{
+    const item=await api('/api/projects/'+encodeURIComponent(id))
+    if(item.id!==id) throw Error('项目已变化，请重新查找。')
+    load(item,item.selected_plan_id?(item.results.length||item.media_runs?.length||item.li_basis_runs?.length?3:2):1)
+  }))
+}
 function openIndependent(p,source) {
   const open=()=>{state.draftOrigin=null;load(p,1)}
   if(!hasChanges()) return open()
@@ -112,6 +120,7 @@ const pubchemUI=pubchemController({state,api,dialog,downloadPath,editSystems,
   local:()=>molfileUI.open($('[data-act=molfileOpen]',root))})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
+const siblingUI=siblingEnergy({state,api,endpoint,dialog,downloadPath,openProject:openSavedProject})
 const modelUI=completeModel({state,api,endpoint,dialog,busy,readFile,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'补充结构后')})
 const siteUI=siteController({state,api,endpoint,dialog,downloadPath})
@@ -267,7 +276,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||siblingUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   siteUI.destroy()
@@ -275,6 +284,7 @@ function closeModal() {
   xrdUI.destroy()
   periodicUI.destroy()
   energyUI.destroy()
+  siblingUI.destroy()
   modelUI.destroy()
   frameUI.destroy()
   mrcUI.destroy()
@@ -872,6 +882,7 @@ async function act(button) {
   if(action.startsWith('energy')) return energyUI.act(button)
   if(action==='assembly') return assemblyUI.open(button)
   if(action==='pubchem') return pubchemUI.open(button)
+  if(action.startsWith('sibling')) return siblingUI.act(button)
   if(action==='completeModel') return modelUI.open(button)
   if(action==='g09InputOpen') return g09InputUI.open(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
@@ -959,10 +970,7 @@ async function act(button) {
       if(!state.boot.projects.length) return dialog('历史项目','<p>尚无本机项目。生成方案时将自动保存输入。</p>')
       choices('历史项目',projectHistory(state.boot.projects),state.boot.projects.length)
     })
-    case 'open': return replaceDraft(()=>busy('正在读取项目…',async()=>{
-      const item=await api('/api/projects/'+encodeURIComponent(boot.projects[index].id))
-      load(item,item.selected_plan_id?(item.results.length||item.media_runs?.length||item.li_basis_runs?.length?3:2):1)
-    }))
+    case 'open': return openSavedProject(boot.projects[index].id)
     case 'help': dialog('使用说明与授权',`<div class="stack help">
       <div class="row between wrap"><strong>机理谱 MolWeave　${esc(boot.version)}</strong>${btn('about','来源与授权','info','text')}</div>
       <div class="row wrap">${btn('studyGuide','研究路线','book','outline','aria-haspopup="dialog"')}<span>从手头材料出发，逐步定位到操作、读数与限制。</span></div>

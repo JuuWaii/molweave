@@ -513,3 +513,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_focus_screen.py tests/literature/test_focus_screen.py tests/core/test_reading.py tests/literature/test_matching.py` 核对原题名位置、两组与干扰词、无 DOI、冲突、旧记录重开、回环 HTTP、授权与书目导出。上游和 AI 使用合成回复。
 - 第 101 项 `MW_WEB_FOCUS_SCREEN=1 node web/tests/workflows.cjs chromium webkit` 与 `node --test web/tests/focus-screen.test.mjs` 核对原位分组、范围、草稿、错误恢复及窄屏键盘操作。检查同一文库项只加一次，原有勾选和筛读决定保持独立。
+
+## 0.105.0 同源模型的单点对照
+
+- `python -B -m pytest -q tests/core/test_sibling_energy.py tests/core/test_complete_model.py`。用合成几何与 SCF 日志走实际本机 HTTP，核同源、重启、缺件、重算清单后的冲突、顺序、换参照、撤销与匿名数表。无真实引擎调用。
+- 第 102 项 `MW_WEB_SIBLING_ENERGY=1 node web/tests/workflows.cjs chromium webkit`，另运行 `node --test web/tests/sibling-energy.test.mjs`。在有完整配套源码的临时目录，通过 `tests/ci/xtb.py` 白名单校验 `tests/core/sibling_fixture.py`，不在发布运行时预置数据。核对 320 px、键盘、独立模型与原问题来回切换、指定运行、预览和 ZIP。保留原第 1–101 项。

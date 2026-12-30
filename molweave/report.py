@@ -1401,7 +1401,8 @@ def snapshot(p, refs, time):
     # Parent project identity is only a local navigation hint.
     if data.pop("model_origin", None) is not None:
         data["events"] = [
-            {k: v for k, v in event.items() if k != "model_origin_sha256"} for event in data["events"]
+            {k: v for k, v in event.items() if k not in {"model_origin_sha256", "model_point_sha256"}}
+            for event in data["events"]
         ]
     # Only the explicitly selected ordinary rows are written under bibliography/.
     data.pop("curated", None)

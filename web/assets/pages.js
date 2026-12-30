@@ -357,6 +357,7 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
   return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+xrdEntry(p)+periodicEntry(p)+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+    ${p.systems?.length===1?completionEntry(p):''}
     ${siteEntry(p)}
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}

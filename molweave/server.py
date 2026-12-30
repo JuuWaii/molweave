@@ -80,6 +80,7 @@ from . import (
     sdf_origin,
     search_returns,
     search_summary,
+    sibling_energy,
     site_energy,
     site_grid,
     site_grid_compare,
@@ -346,6 +347,7 @@ def guard(req, token):
                 *questions.ACTIONS,
                 *geometry.ACTIONS,
                 *frame_energies.ACTIONS,
+                *sibling_energy.ACTIONS,
                 *frame_project.ACTIONS,
                 *complete_model.ACTIONS,
                 *periodic_neighbors.ACTIONS,
@@ -389,6 +391,7 @@ def guard(req, token):
                 for module in (
                     geometry,
                     frame_energies,
+                    sibling_energy,
                     frame_project,
                     complete_model,
                     periodic_neighbors,
@@ -442,6 +445,7 @@ def guard(req, token):
                 or endpoint
                 in (
                     complete_model,
+                    sibling_energy,
                     site_grid,
                     site_grid_compare,
                     site_grid_local,
@@ -683,6 +687,7 @@ def create_app(home=None):
 
     geometry.register(app, route, store, jobs, previews)
     frame_energies.register(app, route, store, jobs, previews)
+    sibling_energy.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
     complete_model.register(app, route, store, jobs, previews)
     periodic_neighbors.register(app, route, store, jobs, previews)

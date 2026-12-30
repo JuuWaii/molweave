@@ -112,12 +112,17 @@ def _outputs(p, rid):
 
 def point_binding(p, plan, row):
     """Additional event receipt for new runs. 0.44 already has the geometry receipt."""
+    return point_receipt(p, plan, row, p["frame_origin"]["origin_sha256"])
+
+
+def point_receipt(p, plan, row, origin_digest):
+    """Bind one archived run to a verified origin, including the output manifest."""
     outputs = _outputs(p, row["run_id"])
     return fingerprint(
         [
             p["id"],
             p["version"],
-            p["frame_origin"]["origin_sha256"],
+            origin_digest,
             plan,
             row,
             [
@@ -299,6 +304,17 @@ def _output_files(store, p, row):
 
 
 def _verify_point(store, p, row):
+    if p["version"] in schema_versions(45) or any(
+        "point_binding" in e and e.get("run_id") == row["run_id"] for e in p["events"]
+    ):
+        (plan,) = (r for r in p["plans"] if r["id"] == p["selected_plan_id"])
+        (event,) = (e for e in p["events"] if e.get("run_id") == row["run_id"])
+        _require(event.get("point_binding") == point_binding(p, plan, row))
+    return replay_point(store, p, row)
+
+
+def replay_point(store, p, row):
+    """Verify a selected point after the calling workflow has checked its own origin."""
     rid = row["run_id"]
     plan_id = p["selected_plan_id"]
     (plan,) = (r for r in p["plans"] if r["id"] == plan_id)
@@ -325,8 +341,6 @@ def _verify_point(store, p, row):
             not any(record.get(k) for k in ("periodic", "cell", "solvent", "solvent_model"))
             and not any(record.get("pbc", []))
         )
-    if p["version"] in schema_versions(45) or "point_binding" in event:
-        _require(event.get("point_binding") == point_binding(p, plan, row))
     result = {k: v for k, v in row.items() if k not in lithium._METADATA}
     files = _output_files(store, p, row)
     _require(files[f"s1-{row['engine']}-result.json"] == encode(result) + b"\n")

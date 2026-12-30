@@ -114,6 +114,7 @@ def public_project(p):
                 "rankings",
                 "review_originals",
                 "saved_bibliographies",
+                "model_question_sha256",
                 "search_returns",
                 *BATCH_INDEXES,
             }

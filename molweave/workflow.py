@@ -849,6 +849,11 @@ def record_results(p, plan, bundle, results, run_id, source):
 
         if plan["id"] in ("xtb-gfn2", "pbe0-svp", "li-pbe0-svp"):
             origin["point_binding"] = point_binding(p, plan, results[0])
+    if source == "pyscf" and plan["id"] == "pbe0-svp" and "model_origin" in p and len(results) == 1:
+        from .complete_model import binding
+        from .frame_energies import point_receipt
+
+        origin["model_point_sha256"] = point_receipt(p, plan, results[0], binding(p))
     if source in {"rdkit", "xtb-relax", "xtb-frequencies"} and len(results) == 1:
         from .geometry_source import source_digest
 

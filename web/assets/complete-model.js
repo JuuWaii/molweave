@@ -31,6 +31,7 @@ export function completionEntry(p) {
     <div>${origin?`<div id="cm-origin"><strong>${o.source==='example'?'教学示例 · 水分子初猜':'独立项目 · 已补充结构'}</strong>
       ${esc(filled.name)} · ${types[o.format]}。原项目未改，可从历史项目搜索 #${o.source_project_id.slice(0,8)} 返回。${p.selected_plan_id?'':'请重新核对并选择方案。'}</div>`:''}
     ${count?`<span>${count===1?'已有模型了？':`还有 ${count} 套文字体系。`}保留原问题，补入 XYZ、POSCAR 或 CIF 后另建项目。</span>`:''}</div>
+    ${p.systems.length===1?btn('siblingOpen','同源单点对照','layers','outline','aria-haspopup="dialog"'):''}
     ${count?btn('completeModel','补充结构','cube','outline','aria-haspopup="dialog"'):''}
   </aside>`
 }

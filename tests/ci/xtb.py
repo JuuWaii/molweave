@@ -86,6 +86,7 @@ BROWSER_FIXTURES = (
     "tests/solid/grid_fixture.py",
     "tests/solid/kpoint_fixture.py",
     "tests/solid/site_grid_fixture.py",
+    "tests/core/sibling_fixture.py",
     "tests/solid/volume_fixture.py",
     "tests/compute/g09_synthetic.py",
     "tests/compute/li_basis_packet.py",
@@ -268,6 +269,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_GRID_COMPARE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_COMPLETE_MODEL": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_FOCUS_SCREEN": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SIBLING_ENERGY": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

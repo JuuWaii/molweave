@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import unicodedata
 from functools import cache
@@ -13,7 +14,7 @@ from pydantic import Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from . import chemistry, examples, visual, workflow
+from . import chemistry, examples, schema_versions, visual, workflow
 from .assistant._protocol import decode
 from .chemistry.context import context
 from .chemistry.questions import question_inputs
@@ -85,6 +86,20 @@ def _digest(text):
     return sha256(text.encode("utf-8")).hexdigest()
 
 
+def question_binding(parent):
+    """The scientific input is immutable. Plan, reading and calculation choices are not."""
+    return fingerprint(
+        [
+            parent["id"],
+            parent["created_at"],
+            parent["name"],
+            parent["direction"],
+            parent.get("solvent", ""),
+            parent["systems"],
+        ]
+    )
+
+
 def binding(p):
     """Local receipt, independent of subsequent plan selection, evidence and parent availability."""
     return fingerprint(
@@ -99,6 +114,7 @@ def binding(p):
                 "systems",
                 "structures",
                 "model_origin",
+                *(("model_question_sha256",) if "model_question_sha256" in p else ()),
             )
         ]
     )
@@ -108,14 +124,18 @@ def verify(p):
     """A linked child must remain self-contained. Never dereference user-supplied IDs."""
     try:
         markers = [e for e in p.get("events", []) if "model_origin_sha256" in e]
-        if not markers and "model_origin" not in p:
+        if not markers and "model_origin" not in p and "model_question_sha256" not in p:
             return
         (event,) = markers
         o = Origin.model_validate(p["model_origin"])
         (system,) = [s for s in p["systems"] if s["id"] == o.system_id]
         (structure,) = [s for s in p["structures"] if s["id"] == o.system_id]
         if not (
-            event["action"] == "create"
+            (
+                (p["version"] not in schema_versions(105) and "model_question_sha256" not in p)
+                or re.fullmatch("[0-9a-f]{64}", p.get("model_question_sha256", ""))
+            )
+            and event["action"] == "create"
             and event["model_origin_sha256"] == binding(p)
             and o.source_project_id != p["id"]
             and o.format == system["format"] == structure["format"]
@@ -246,6 +266,7 @@ def prepare(p, q):
         structure_sha256=_digest(text),
     ).model_dump()
     new["model_origin"] = origin
+    new["model_question_sha256"] = question_binding(p)
     view = {
         **{k: origin[k] for k in ("system_id", "source", "format", "structure_sha256")},
         "project_name": new["name"],
