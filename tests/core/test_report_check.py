@@ -346,6 +346,17 @@ def test_container_and_file_boundaries(report, monkeypatch):
     assert inspect(c, raw)["file_count"] == len(files)
 
 
+def test_report_json_depth_has_stable_limit_across_decoders(service):
+    c, base, _ = start(service, "xyz", "binding-wb97xd")
+    files = unpack(original(c, base))
+    for depth in (64, 65, 1200, 3000):
+        data = b"[" * depth + b"0" + b"]" * depth
+        # At the exact boundary this is a parseable array but an invalid manifest.
+        raw = pack({**files, MANIFEST: data})
+        error = inspect(c, raw, 422 if depth == 64 else 413)["error"]
+        assert ("JSON 层级过深" in error) == (depth > 64)
+
+
 def test_rehash_not_enough_to_pass_metadata_checks(service):
     c, base, _ = start(service, "xyz", "binding-wb97xd")
     files = unpack(original(c, base))
@@ -358,7 +369,7 @@ def test_rehash_not_enough_to_pass_metadata_checks(service):
     changed(MANIFEST, b'{"version":"0.77.0",' + files[MANIFEST][1:])
     changed(MANIFEST, b'{"version":NaN}')
     changed(MANIFEST, b'{"version":1e999}')
-    changed(MANIFEST, b"[" * 1200 + b"]" * 1200)
+    changed(MANIFEST, b'{"version":')
     for key, value in (
         ("result_count", False),
         ("search_count", 1),
