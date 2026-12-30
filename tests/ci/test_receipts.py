@@ -193,6 +193,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_DOI_FINDER",
             "MW_WEB_SITE_GRID",
             "MW_WEB_SITE_GRID_RUN",
+            "MW_WEB_DOI_FILE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -260,6 +261,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "doi-finder.cjs",
         "site-grid.cjs",
         "site-grid-run.cjs",
+        "doi-file.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -371,6 +373,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_DOI_FINDER": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_GRID": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_GRID_RUN": "1"}),
+        ("workflows.cjs", {"MW_WEB_DOI_FILE": "1"}),
     ]
 
 

@@ -5967,6 +5967,17 @@ dialog.site-modal {width:min(880px,96vw)}
 #doi-finder button,.finder-entry button {white-space:normal}
 .finder-source {padding:12px 14px;border-left:3px solid var(--teal);background:var(--bg);border-radius:6px}
 .finder-source>small:first-child {margin:0 0 4px}
+.finder-route {align-items:end}
+.finder-route label {flex:1 1 240px;min-width:0}
+#df-info:empty {display:none}
+#df-source .line {grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#df-text {resize:vertical;min-height:80px}
+#df-list .finder-hit thead {position:sticky;top:67px;z-index:1}
+#df-list .finder-hit th,#df-list .finder-hit td {overflow-wrap:anywhere}
+#df-list,#df-evidence code,.finder-hit summary>span,.finder-hit .check span {min-width:0;overflow-wrap:anywhere}
+#df-evidence code {display:block;white-space:normal}
+.df-skipped {padding:10px 14px;background:var(--bg);border-radius:var(--r)}
+.df-skipped small {margin-bottom:0}
 .finder-fields {display:grid;grid-template-columns:1fr .8fr .8fr 1.35fr;gap:12px}
 #finder-directory,#doi-finder #finder-results details {margin-top:8px}
 #doi-finder #finder-results strong[tabindex] {display:block;scroll-margin-top:12px}

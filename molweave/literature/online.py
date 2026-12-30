@@ -366,6 +366,8 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
         if response.status != 200:
             if response.status == 404:
                 raise _NotFound
+            if response.status in (408, 504):
+                raise UpstreamTimeout("服务未返回题录")
             raise ValueError("服务未返回题录")
         buffer = bytearray()
         while len(buffer) <= _MAX_RESPONSE:
@@ -377,6 +379,10 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
                 return access.decode(buffer, openalex_api_key)
             buffer.extend(block)
         raise ValueError("响应超过限制")
+
+
+class UpstreamTimeout(ValueError):
+    """A timeout status with no upstream body or query details."""
 
 
 class _NotFound(ValueError):

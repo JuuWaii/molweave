@@ -636,6 +636,10 @@ def finder_results(source, params):
     single = "filter" in params
     if single:
         assert term == "2023 12 109" and params["filter"] == "issn:0567-7351"
+    if term == "题名限流演示":
+        raise _openalex.RateLimited("87")
+    if term == "无时间限流演示":
+        raise _openalex.RateLimited("LOCAL-HIDDEN-ERROR")
     if term == "超时演示":
         raise TimeoutError("LOCAL-HIDDEN-ERROR")
 
@@ -1106,7 +1110,7 @@ def serve():
             synthetic_site_grid_run(),
             synthetic_pubchem(),
             patch.object(online, "_json_request", side_effect=finder_results)
-            if os.getenv("MW_WEB_DOI_FINDER") == "1"
+            if os.getenv("MW_WEB_DOI_FINDER") == "1" or os.getenv("MW_WEB_DOI_FILE") == "1"
             else nullcontext(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),

@@ -193,10 +193,15 @@ export function importForm(example=false,journal=false) {
       <button class="primary" type="submit" disabled hidden>导入所选</button></div>
   </form>`
 }
-export function decodeBibliography(raw) {
+export function decodeBibliography(raw,preference='auto') {
   if(!raw.length||raw.length>8_000_000) throw Error('请选择非空题录文件，最多 200 万字符。')
   const bom=raw[0]===255&&raw[1]===254?'utf-16le':raw[0]===254&&raw[1]===255?'utf-16be':null
-  for(const encoding of bom?[bom]:['utf-8','gb18030']) {
+  const marked=bom?'utf-16':raw[0]===239&&raw[1]===187&&raw[2]===191?'utf-8':null
+  if(!['auto','utf-8','gb18030','utf-16'].includes(preference)||
+    preference!=='auto'&&(marked||preference==='utf-16')&&marked!==preference)
+    throw Error('编码与文件标记不符。UTF-16 需要 BOM，请核对后重新选择。')
+  const choices=bom?[bom]:preference==='auto'?['utf-8','gb18030']:[preference]
+  for(const encoding of choices) {
     let text
     try {text=new TextDecoder(encoding,{fatal:true}).decode(raw)} catch {continue}
     if(text.length>2_000_000) throw Error('题录超过 200 万字符，请分批导入。')

@@ -487,3 +487,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SITE_GRID_RUN=1 node web/tests/workflows.cjs chromium webkit` 为第 96 项。使用合成单点和本机队列，不执行 CP2K。另以原第 95 项回归便携输入与外部回传，两者不能共用许可。
 - `python -B -m pytest -q tests/core/test_site_grid_local.py tests/core/test_site_grid.py tests/core/test_grid.py` 检查网格、原件、状态、失败、保留范围与重启重核。真实安装需另用 CP2K 2025.1 验证，不能把离线夹具当作实算。
+
+## 0.100.0 本机题录对照
+
+- 第 97 项 `MW_WEB_DOI_FILE=1 node web/tests/workflows.cjs chromium webkit` 从无 DOI 的期刊条目进入。检查原位置、同名歧义、跨语种独立确认、离开及过期失效、校补后重新打开。Crossref 429 与超时仅用离线服务。第 94 项继续核对原查找流程。
+- 暂存测试文件须在隔离目录核验 `web/tests/doi-file.cjs` 与 `web/tests/offline_service.py`，不向用户包加入样例。解包、报告和计算接收按完整版本 `0.100.0` 复查，不以版本字符串字典序比较。

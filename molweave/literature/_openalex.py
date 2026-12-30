@@ -92,7 +92,12 @@ def check_response(host, response, key):
     if host == HOST and response.status in (401, 403):
         raise AccessDenied(response.status)
     if response.status == 429:
-        raise RateLimited(getattr(response, "headers", {}).get("Retry-After"))
+        headers = getattr(response, "headers", {})
+        # Retry-After is a single hint, not a list. A repeated field is ambiguous
+        # and a valid HTTP date itself contains a comma.
+        if hasattr(headers, "get_all") and len(headers.get_all("Retry-After", [])) != 1:
+            raise RateLimited
+        raise RateLimited(headers.get("Retry-After"))
     if key is None or response.status != 200:
         return
     for name, value in getattr(response, "headers", {}).items():

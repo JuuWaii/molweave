@@ -285,7 +285,7 @@ def _country(raw):
     return value if re.fullmatch("[A-Z]{2}", value) else "unknown"
 
 
-def normalize(raw, kind, source, *, detailed=False):
+def normalize(raw, kind, source, *, detailed=False, locate=False):
     notices = set()
     fields = {k: [v for item in items if (v := _clean(item))] for k, items in raw.items()}
     title = _first(fields, "title", "alt_title")
@@ -368,6 +368,14 @@ def normalize(raw, kind, source, *, detailed=False):
         if isinstance(t, str)
     ):
         return None, "题录字段超过 600 字符"
+    if locate:
+        # Captured before diagnostic display hints. Malformed identifiers, truncated
+        # names and inconsistent dates may be reviewable but cannot grant a choice.
+        if any(
+            not _ISSN.search(unicodedata.normalize("NFKC", v).upper()) for v in fields.get("issn", [])
+        ):
+            notices.add("刊号无法核对")
+        record["_ambiguous"] = bool(notices)
     missing = [key for key in ("authors", "doi", "issn", "volume", "issue") if not record[key]]
     if truncated and authors:
         missing.append("authors")

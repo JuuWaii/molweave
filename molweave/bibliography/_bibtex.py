@@ -73,7 +73,7 @@ class Reader:
                 chars.append(char)
         self.error()
 
-    def blocks(self):
+    def blocks(self, *, locate=False):
         # Count each physical newline once, even for a large batch with comments.
         last_pos, line = 0, 1
         while self.skip():
@@ -108,7 +108,12 @@ class Reader:
                     self.error()
                 self.pos += 1
                 value = self.literal()
-                dest = _SPECIAL.get(key) or label(key)
+                # Local comparison must not read the suffix of article-number
+                # as the issue. Preserve the existing importer for saved previews.
+                if locate and key in ("article-number", "article_number"):
+                    dest = "article"
+                else:
+                    dest = _SPECIAL.get(key) or label(key)
                 if dest and dest not in ("type", "id") and value.strip():
                     if len(value) > 16_384:
                         raise ValueError("BibTeX 题录字段过长。")

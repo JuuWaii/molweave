@@ -431,7 +431,7 @@ def guard(req, token):
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
                 return error(422, endpoint.INVALID)
-            if endpoint in (site_grid, site_grid_local) and (
+            if endpoint in (site_grid, site_grid_local, doi_finder) and (
                 "content-disposition" in headers
                 or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
             ):
@@ -442,6 +442,9 @@ def guard(req, token):
             elif req.url.path.endswith(gaussian_exchange.UPLOADS):
                 if int(length) > gaussian_exchange.UPLOAD_LIMIT:
                     return error(413, gaussian_exchange.INVALID)
+            elif req.url.path.endswith(doi_finder.FILE_PREVIEW):
+                if int(length) > doi_finder.FILE_LIMIT:
+                    return error(413, doi_finder.FILE_ERROR)
             elif int(length) > endpoint.MAX_BYTES:
                 return error(413, endpoint.INVALID)
         if req.url.path.endswith(checklist.ACTIONS):

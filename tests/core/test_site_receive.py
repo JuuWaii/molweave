@@ -149,6 +149,7 @@ def test_old_contract_current_export_and_unrelated_edits(calculate, tmp_path):
         "0.96.0",
         "0.97.0",
         "0.98.0",
+        "0.99.0",
         __version__,
     ):
         result = _check(c, _stamp(unpack(full), version), old)
@@ -158,7 +159,7 @@ def test_old_contract_current_export_and_unrelated_edits(calculate, tmp_path):
         assert "不能单独证明项目身份" in result["receipt"]
     assert _check(c, _stamp(unpack(full), "0.94.0"), second)["result"]["project_version"] == "0.91.0"
     previous = unpack(second)
-    for version in ("0.95.0", "0.96.0", "0.97.0", "0.98.0"):
+    for version in ("0.95.0", "0.96.0", "0.97.0", "0.98.0", "0.99.0"):
         previous.update(site_energy_export.files(json.loads(previous[DATA]), version))
         assert _check(c, full, _stamp(previous, version))["site"]["version"] == version
     # A valid older general report remains readable outside this newer, narrower check.

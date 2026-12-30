@@ -11,7 +11,7 @@ from ._bibtex import Reader
 from ._normalize import normalize
 from ._tagged import blocks, detect
 
-__all__ = ["decode_text", "parse", "parse_items", "select_items"]
+__all__ = ["decode_text", "parse", "parse_doi_items", "parse_items", "select_items"]
 
 _MAX_CHARS = 2_000_000
 _MAX_RECORDS = 500
@@ -115,14 +115,72 @@ def _parse(text, source, format, *, detailed):
             raise ValueError("期刊引用文本请选本地导入，使用 [序号] 作者. 题名[J]. 刊名, 年 的写法。")
         return _gb_journal.parse(text, _MAX_RECORDS)
     kind = detect(text) if format == "auto" else format
-    items = Reader(text).blocks() if kind == "bibtex" else blocks(text, kind, detailed=detailed)
+    return _tagged_items(text, kind, source, detailed=detailed)
+
+
+def parse_doi_items(text: str, *, format: str = "auto") -> dict:
+    """Local DOI comparison is narrower than import. Keep unmerged positions and field conflicts."""
+    from ._review import review
+
+    text = _validated(text)
+    try:
+        kind = detect(text) if format == "auto" else format
+    except ValueError:
+        raise ValueError("未识别本机题录。请核对文件编码及 RIS、EndNote 标签或 BibTeX 格式。") from None
+    if kind not in ("ris", "endnote", "bibtex"):
+        raise ValueError(
+            "请只用一种 RIS、EndNote 标签或 BibTeX 纯文本题录，其他格式可在导入题录中核对。"
+        )
+    return review(_tagged_items(text, kind, "auto", detailed=True, locate=True))
+
+
+def _location_problem(fields):
+    # Do not silently take the first of two incompatible scalar tags.
+    for key, label in (
+        ("volume", "卷"),
+        ("issue", "期"),
+        ("pages", "页码"),
+        ("start", "首页"),
+        ("end", "末页"),
+        ("article", "文章号"),
+    ):
+        if len(set(fields.get(key, []))) > 1:
+            return f"同条题录中{label}有多个值"
+    journals = fields.get("journal", []) + fields.get("container", [])
+    if len(set(journals or fields.get("short", []))) > 1:
+        return "同条题录中有不同的刊名或载体名"
+    if fields.get("author") and fields.get("alt_author") and fields["author"] != fields["alt_author"]:
+        return "同条题录中的两组署名不一致"
+    if fields.get("end") and not fields.get("start"):
+        return "只提供了末页，不能当作首页"
+    if fields.get("end") and any(c in fields["start"][0] for c in "-–—－−"):
+        return "首页已包含范围，另有末页，请先核对"
+    if fields.get("alt_title") and len(set(fields.get("title", []) + fields["alt_title"])) > 1:
+        return "同条题录中的题名字段不一致"
+    return ""
+
+
+def _tagged_items(text, kind, source, *, detailed, locate=False):
+    items = (
+        Reader(text).blocks(locate=locate)
+        if kind == "bibtex"
+        else blocks(text, kind, detailed=detailed)
+    )
     records, entries = [], []
     notices = {}
     total = 0
     for total, (start, end, fields) in enumerate(items, 1):
         if total > _MAX_RECORDS:
             raise ValueError("单次最多导入 500 条题录，请拆分后再试。")
-        row, notice = normalize(fields, kind, source, detailed=detailed)
+        row, notice = normalize(fields, kind, source, detailed=detailed, locate=locate)
+        if locate:
+            # No positive eligibility may depend on matching the wording of a warning.
+            # normalize() also reports missing authors; that alone is not a conflict.
+            problem = _location_problem(fields)
+            ambiguous = bool(row and row.pop("_ambiguous")) or bool(problem)
+            if problem:
+                notice = "，".join(filter(None, (notice, problem)))
+
         if row:
             records.append(row)
         if notice:
@@ -134,6 +192,7 @@ def _parse(text, source, format, *, detailed):
                     "start_line": start,
                     "end_line": end,
                     "accepted": bool(row),
+                    **({"location_problem": ambiguous} if locate else {}),
                     "warnings": [notice] if notice else [],
                 }
             )

@@ -108,7 +108,7 @@ def check_distance_and_journal():
         raise RuntimeError("水二聚体距离序列自检失败，请核对程序版本。")
 
     from molweave import journal_lookup
-    from molweave.literature import doi_finder, journals
+    from molweave.literature import doi_file, doi_finder, journals
     from molweave.server import WEB
 
     sources = ["crossref", "doaj", "openalex"]
@@ -141,6 +141,33 @@ def check_distance_and_journal():
     ):
         raise RuntimeError("刊名和单刊 ISSN 预览自检失败，请核对程序版本。")
 
+    from molweave.curation._fields import project_fields
+
+    # Literal synthetic citation. No database request or saved project.
+    example = {
+        "id": "demo",
+        "title": "CO 表面教学示例",
+        "journal": "离线演示刊",
+        "date": "2025",
+        "volume": "2",
+        "pages": "13-16",
+        "authors": ["示例甲"],
+    }
+    local = doi_file.results(
+        "%0 Journal Article\n%T CO 表面教学示例\n%A 示例甲\n%J 离线演示刊\n%D 2025\n"
+        "%V 2\n%P 13\n%R 10.5555/synthetic-demo\n",
+        "auto",
+        example,
+        project_fields(example),
+        set(),
+    )
+    if (
+        local["returned"] != 1
+        or local["format"] != "endnote"
+        or not local["items"][0]["can_apply"]
+        or b"export function fileFinder(" not in (WEB / "assets" / "doi-file.js").read_bytes()
+    ):
+        raise RuntimeError("本机 DOI 题录对照或界面资源不符。")
     locator = doi_finder.preview(
         project,
         "sample",
