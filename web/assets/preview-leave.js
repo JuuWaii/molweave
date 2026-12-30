@@ -1,0 +1,27 @@
+// Root-relative paths only. The caller still enforces same-origin mode,
+// rejects redirects and supplies its usual token. Match the bytes sent, not
+// the object before JSON serialization. Never retain a data-bearing request.
+const revoke=/^\/api\/projects\/[a-f0-9]{32}\/(?:site-grid\/(?:local-)?revoke|site-energy\/revoke|doi-finder\/revoke)$/
+const ticket=/^\{"preview_id":"[A-Za-z0-9_-]{32}"\}$/
+
+export function previewDeparture() {
+  let hidden=false,closing=false,discarded=false
+  return {
+    hide(cleanup) {
+      if(hidden) return
+      hidden=closing=true
+      try {cleanup()} finally {closing=false}
+    },
+    keep(url,body,file,signal) {
+      if(!closing||file||signal||typeof url!=='string'||typeof body!=='string'||
+        !revoke.test(url)||!ticket.test(body)) return false
+      discarded=true
+      return true
+    },
+    restore(persisted) {
+      const notify=persisted&&discarded
+      hidden=discarded=false
+      return notify
+    }
+  }
+}

@@ -235,7 +235,11 @@ def _parse(body, action, previews, scope):
             raise ValueError
         return q
     except (ValueError, TypeError, RecursionError, OverflowError):
-        if isinstance(raw, dict) and isinstance(raw.get("preview_id"), str):
+        if (
+            model is not site_energy.Revoke
+            and isinstance(raw, dict)
+            and isinstance(raw.get("preview_id"), str)
+        ):
             previews.discard(raw["preview_id"], scope=scope)
         raise ValueError(INVALID) from None
 

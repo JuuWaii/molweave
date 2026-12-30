@@ -319,7 +319,11 @@ def register(app, route, store, jobs, previews):
             ):
                 raise ValueError
         except (ValueError, TypeError, RecursionError, OverflowError):
-            if isinstance(args, dict) and isinstance(args.get("preview_id"), str):
+            if (
+                action != "local-revoke"
+                and isinstance(args, dict)
+                and isinstance(args.get("preview_id"), str)
+            ):
                 previews.discard(args["preview_id"], scope=scope)
             raise ValueError(INVALID) from None
         if action == "run":

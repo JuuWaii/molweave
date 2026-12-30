@@ -33,7 +33,7 @@ async function check(type,base,boot,reopen) {
   const browser=await playwright[type].launch({env,...(type==='chromium'&&!env.MW_CHROMIUM_BUNDLED?{channel:'chrome'}:{})})
   const pageOptions={locale:'zh-CN',viewport:{width:1380,height:930}}
   // These cases open two tabs on the same service and storage partition.
-  const context=env.MW_WEB_G09_INPUT==='1'||env.MW_WEB_G09_COMBINED==='1'||env.MW_WEB_G09_THERMO==='1'||env.MW_WEB_G09_PAIR==='1'||env.MW_WEB_G09_OPT==='1'||env.MW_WEB_IR_COMPARE==='1'||env.MW_WEB_LAMMPS_MSD==='1'||env.MW_WEB_LAMMPS_DUMP==='1'?await browser.newContext(pageOptions):null
+  const context=env.MW_WEB_PREVIEW_LEAVE==='1'||env.MW_WEB_G09_INPUT==='1'||env.MW_WEB_G09_COMBINED==='1'||env.MW_WEB_G09_THERMO==='1'||env.MW_WEB_G09_PAIR==='1'||env.MW_WEB_G09_OPT==='1'||env.MW_WEB_IR_COMPARE==='1'||env.MW_WEB_LAMMPS_MSD==='1'||env.MW_WEB_LAMMPS_DUMP==='1'?await browser.newContext(pageOptions):null
   const page=context?await context.newPage():await browser.newPage(pageOptions)
   page.setDefaultTimeout(12000)
   const failures=[],writes=[]
@@ -341,6 +341,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_PREVIEW_LEAVE==='1') {
+      const result=await require('./preview-leave.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,
+        writes,act,base,type,boot,work,python,env,reopen})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return result
+    }
     if(env.MW_WEB_SITE_GRID_RUN==='1') {
       const result=await require('./site-grid-run.cjs')({page,el,click,go,wait,shot,resize,post,latest,plan,
         writes,act,base,type,boot,work,python,env,reopen})

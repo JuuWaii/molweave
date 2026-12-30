@@ -453,6 +453,7 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/assets/site-grid-run.js",
         "web/assets/doi-finder.js",
         "web/assets/doi-file.js",
+        "web/assets/preview-leave.js",
         "web/assets/search-guide.js",
         "web/assets/search-returns.js",
         "web/assets/geometry-view.js",
@@ -912,6 +913,32 @@ def test_download_redirects_cannot_leave_public_sources():
     ):
         with pytest.raises(ValueError, match="重定向"):
             handler.redirect_request(None, None, 302, "", {}, url)
+
+
+def test_three_digit_minor_survives_collection_discovery_and_install(monkeypatch, tmp_path, app):
+    import release
+
+    from molweave import __version__
+    from tests.release import native
+
+    sha = "1234567890" * 4
+    for key in ("molweave/__init__.py", "CITATION.cff"):
+        app[key] = (ROOT / key).read_bytes()
+    monkeypatch.setattr(bundle, "TARGETS", ("source",))
+    monkeypatch.setattr(bundle, "snapshot", lambda **kw: (sha, app))
+    name = f"MolWeave-{__version__}-{sha[:12]}-source.zip"
+    path = tmp_path / name
+    bundle.write_zip(path, app, "source", sha)
+    digest = bundle.inputs.digest(path)
+    path.with_suffix(".zip.sha256").write_text(f"{digest}  {name}\n", encoding="ascii")
+    report = release.collect(tmp_path, sha)
+    assert report["assets"][0]["name"] == name
+    assert report["version"] == __version__
+    dest = tmp_path / "独立复核"
+    build = native.install(tmp_path, dest, "source", sha)
+    assert build["version"] == __version__
+    assert native.release_series(build["version"]) > native.release_series("0.100.0")
+    assert (dest / "MolWeave/CITATION.cff").read_bytes() == app["CITATION.cff"]
 
 
 def test_collection_checks_exact_accepted_app_and_sha(monkeypatch, tmp_path, app):

@@ -148,6 +148,7 @@ def test_legacy_new_export_and_different_system_ids_not_name_matching(calculate,
         "0.97.0",
         "0.98.0",
         "0.99.0",
+        "0.100.0",
         __version__,
     ):
         received = reader._stamp(unpack(a), version)

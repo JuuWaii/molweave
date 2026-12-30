@@ -1,3 +1,4 @@
+import { previewDeparture } from './preview-leave.js'
 import { mrcHandoff } from './mrc-handoff.js'
 import { liReceiver } from './li-receive.js'
 import { reportChecker } from './report-check.js'
@@ -187,14 +188,17 @@ const reportCheckUI=reportChecker({state,dialog,downloadPath})
 const receiveUI=screeningReceiver({state,dialog})
 const studyUI=studyGuide({state,root,modal,dialog,closeModal,steps,finder:finderUI,downloadPath})
 
+const departure=previewDeparture()
 async function api(url,body,file=false,signal) {
   let response
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
-    response=await fetch(url,{signal,method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
+    const payload=body?JSON.stringify(body):undefined
+    const policy=departure.keep(url,payload,file,signal)?{keepalive:true}:{}
+    response=await fetch(url,{...policy,signal,method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
       credentials:url==='/api/terms'||url==='/api/terms/suggest'?'omit':'same-origin',
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
-      body:body?JSON.stringify(body):undefined})
+      body:payload})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
   if(file&&response.ok) {
     if(file==='sdf') {
@@ -329,7 +333,6 @@ function closeModal() {
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
-window.addEventListener('pagehide',()=>{if($('#openalex-key')||$('#doi-finder')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
@@ -364,7 +367,17 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+// Changing tabs or cancelling a beforeunload prompt leaves editing and jobs alone.
+window.addEventListener('pagehide',()=>departure.hide(()=>{
+  questionsUI.forget()
+  if(modal.open||$('#openalex-key')||$('#doi-finder')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()
+  else {
+    gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()
+  }
+}))
+window.addEventListener('pageshow',event=>{
+  if(departure.restore(event.persisted)) toast('上次预览已关闭。请重新核对后再操作。')
+})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||modal.open&&modal.classList.contains('neutral-progress')||liBasisUI.running||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||siteUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state

@@ -492,3 +492,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - 第 97 项 `MW_WEB_DOI_FILE=1 node web/tests/workflows.cjs chromium webkit` 从无 DOI 的期刊条目进入。检查原位置、同名歧义、跨语种独立确认、离开及过期失效、校补后重新打开。Crossref 429 与超时仅用离线服务。第 94 项继续核对原查找流程。
 - 暂存测试文件须在隔离目录核验 `web/tests/doi-file.cjs` 与 `web/tests/offline_service.py`，不向用户包加入样例。解包、报告和计算接收按完整版本 `0.100.0` 复查，不以版本字符串字典序比较。
+
+## 0.101.0 离开预览
+
+- 运行 `python -B -m pytest -q tests/core/test_preview_leave.py`，检查错误身份、格式、多标签后到的旧票、按次消费、重核历史及运行中关闭。用 `node --test web/tests/preview-leave.test.mjs` 检查可延续请求的精确范围。
+- 第 98 项 `MW_WEB_PREVIEW_LEAVE=1 node web/tests/workflows.cjs chromium webkit` 使用本机 HTTP 和离线合成材料。重载后依次重放位点下载、八点输入、历史复核、本机 DOI 与联网 DOI 的原许可，均应返回 409。另查新预览、同项目第二个标签、Esc、任务继续和文件回读。模拟往返缓存恢复事件只验证事件处理逻辑。不要用这项结果声称浏览器必定缓存页面或异常退出一定能撤销。
+- `tests/ci/test_receipts.py` 检查四种目标的回执与文件摘要，`tests/platform/test_bundle.py` 用临时源码包检查三位小版本的收集、定位和解包。正式交付仍须指定完整提交号并核对四个平台各自的实测记录。

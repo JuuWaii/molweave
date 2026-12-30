@@ -141,6 +141,9 @@ def check_distance_and_journal():
     ):
         raise RuntimeError("刊名和单刊 ISSN 预览自检失败，请核对程序版本。")
 
+    if b"export function previewDeparture(" not in (WEB / "assets" / "preview-leave.js").read_bytes():
+        raise RuntimeError("缺少离开页面时的预览撤销模块，请核对程序包。")
+
     from molweave.curation._fields import project_fields
 
     # Literal synthetic citation. No database request or saved project.

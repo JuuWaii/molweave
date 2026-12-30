@@ -294,6 +294,7 @@ REQUIRED = {
     "web/assets/site-grid-run.js",
     "web/assets/doi-finder.js",
     "web/assets/doi-file.js",
+    "web/assets/preview-leave.js",
     "web/assets/search-guide.js",
     "web/assets/search-returns.js",
     "web/assets/geometry-view.js",

@@ -769,6 +769,7 @@ def synthetic_site():
         and os.getenv("MW_WEB_SITE_ENERGY") != "1"
         and os.getenv("MW_WEB_SITE_GRID") != "1"
         and os.getenv("MW_WEB_SITE_GRID_RUN") != "1"
+        and os.getenv("MW_WEB_PREVIEW_LEAVE") != "1"
         and os.getenv("MW_WEB_SITE_RECEIVE") != "1"
     ):
         yield
@@ -816,7 +817,7 @@ def synthetic_site():
 @contextmanager
 def synthetic_site_grid_run():
     """Exercise the real queue, evidence store and replay. No executable is used."""
-    if os.getenv("MW_WEB_SITE_GRID_RUN") != "1":
+    if os.getenv("MW_WEB_SITE_GRID_RUN") != "1" and os.getenv("MW_WEB_PREVIEW_LEAVE") != "1":
         yield
         return
     from molweave.solid import _process
@@ -1110,7 +1111,10 @@ def serve():
             synthetic_site_grid_run(),
             synthetic_pubchem(),
             patch.object(online, "_json_request", side_effect=finder_results)
-            if os.getenv("MW_WEB_DOI_FINDER") == "1" or os.getenv("MW_WEB_DOI_FILE") == "1"
+            if any(
+                os.getenv(flag) == "1"
+                for flag in ("MW_WEB_DOI_FINDER", "MW_WEB_DOI_FILE", "MW_WEB_PREVIEW_LEAVE")
+            )
             else nullcontext(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),

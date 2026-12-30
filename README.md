@@ -18,7 +18,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.100.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.101.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -39,6 +39,8 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 | 已有输出或同事发来的 ZIP | 展开“文件工具”，可[读 Gaussian 连算](MANUAL.md#读取-gaussian-连算)、[看 CUBE](MANUAL.md#在本机读三维体数据)、[测周期轨迹](MANUAL.md#周期轨迹径向分布)或[核对报告 ZIP](MANUAL.md#核对报告-zip)。核对包内一致性不能证明来源和科学结论。 |
 
 在编辑框外按 **Ctrl+K** 或 **⌘K** 搜工具名或后缀，回车定位。想分步操作可用[研究路线](MANUAL.md#研究路线)。定位不会代替你选文件、运行或授权。
+
+**刷新后想继续？** [重新核对位点结果或 DOI](MANUAL.md#离开预览和重新核对)。关闭预览不会取消已经启动的本机八点计算。
 
 ## 文献与 EndNote
 

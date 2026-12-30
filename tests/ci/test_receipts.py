@@ -9,12 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from molweave import __version__
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xtb
 
 
-def fixture_zip(folder, target, body=b"fixture"):
-    name = f"MolWeave-0.4.0-{'1' * 12}-{target}.zip"
+def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
+    name = f"MolWeave-{version}-{'1' * 12}-{target}.zip"
     path = folder / name
     path.write_bytes(body)
     digest = sha256(body).hexdigest()
@@ -22,14 +24,15 @@ def fixture_zip(folder, target, body=b"fixture"):
     return {"name": name, "target": target, "sha256": digest}
 
 
-def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", ["0.4.0", "0.100.0", __version__])
+def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch, version):
     commit = "1" * 40
     folder = tmp_path / "原生 实测"
     assets = []
     exercised = []
     monkeypatch.setattr(xtb, "exercise", lambda *args: exercised.append(args))
     for target in xtb.bundle.TARGETS:
-        row = fixture_zip(tmp_path, target, target.encode())
+        row = fixture_zip(tmp_path, target, target.encode(), version=version)
         assets.append(row)
         if target == "source":
             continue
@@ -194,6 +197,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SITE_GRID",
             "MW_WEB_SITE_GRID_RUN",
             "MW_WEB_DOI_FILE",
+            "MW_WEB_PREVIEW_LEAVE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -262,6 +266,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "site-grid.cjs",
         "site-grid-run.cjs",
         "doi-file.cjs",
+        "preview-leave.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -374,6 +379,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SITE_GRID": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_GRID_RUN": "1"}),
         ("workflows.cjs", {"MW_WEB_DOI_FILE": "1"}),
+        ("workflows.cjs", {"MW_WEB_PREVIEW_LEAVE": "1"}),
     ]
 
 

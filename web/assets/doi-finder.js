@@ -98,6 +98,7 @@ function form(r) {
     ${btn('dfCompare','本机对照','eye','primary','id="df-compare" hidden disabled')}
     ${btn('finderPreview','本机预览','eye','outline','id="finder-preview"')}
   </div>
+  <small>取消查找、关闭或刷新后，需重新预览才能带入 DOI。</small>
   <small id="finder-status" role="status" tabindex="-1"></small>
   <div id="finder-results" class="stack"></div>`
 }
@@ -214,7 +215,9 @@ export function doiFinder({state,ref,api,path,section,finish}) {
       results.setAttribute('aria-busy','true')
       preview.disabled=true
       const started=Date.now()
-      const v=await api(path+kind,{...body,...extra},false,task.signal)
+      // A local preview can already have issued a ticket when the user
+      // switches modes. Drain only that reply to retire its exact ID.
+      const v=await api(path+kind,{...body,...extra},false,local?undefined:task.signal)
       received=local?v?.preview_id:v?.result_id
       if(task.signal.aborted||!root.isConnected) return revoke(received)
       if(!sameTarget(body)) throw Error(mismatch)

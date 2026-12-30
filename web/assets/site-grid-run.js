@@ -105,7 +105,7 @@ export function localResult(v) {
     <div class="sgr-about"><b>本机受控 · 8 点原件已重核</b><small>${heading(v.local)}</small></div>
     ${gridResult(v,true)}
     <small>本机原件 SHA-256 ${esc(v.local.evidence_sha256)}</small>
-    <small>下载会再次核对本机原件。复核表包含读数、来源和摘要，不含坐标或原始日志。</small>
+    <small>关闭或刷新后，可从本机历史重新核对。下载会再次核对本机原件。复核表包含读数、来源和摘要，不含坐标或原始日志。</small>
     <div class="row between wrap">
       ${btn('sgrReload','返回本机历史','history','outline')}
       ${btn('sgrDownload','重核并下载复核 ZIP','download','primary','id="sgr-download"')}
@@ -165,11 +165,6 @@ export function localGridController({output,api,path,downloadPath,query,original
     if(until<=Date.now()) {fail(expired);return false}
     timer=setTimeout(()=>fail(expired),until-Date.now())
     return true
-  }
-  function release() {
-    clearTimeout(timer)
-    revoke(lease?.preview_id)
-    lease=null
   }
   function errorMessage(e) {
     return [403,404,409,413,422,429].includes(e.httpStatus)?e.message:
@@ -233,8 +228,9 @@ export function localGridController({output,api,path,downloadPath,query,original
     try {
       let job=active||await api(path+'run',{...query,preview_id:plan.preview_id,consent:true})
       if(!live(t)) return
-      release()
       if(!current()||!validGridJob(job,projectId,plan)) return fail(unknown)
+      // Acknowledged jobs have already consumed the launch permission.
+      lease=null
       const button=find('cancel')
       button.disabled=false
       while(pending(job)) {
