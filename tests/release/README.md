@@ -534,3 +534,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_metal_spin.py tests/core/test_metal_pair.py tests/compute/test_metal_evidence.py`。仅合成数值和教学几何。第 105 项 `MW_WEB_METAL_PAIR=1 node web/tests/workflows.cjs chromium webkit` 默认临时载入测试夹具，重启移除，核对 320px、键盘、两张独立许可、取消及损坏。原第 104 项继续覆盖准备单。
 - 真机核对前由用户指定受信任的 `MOLWEAVE_PYSCF_PYTHON`（绝对路径，PySCF 2.15.0），确认可使用单线程、每态 90 轮、两态合计 30 分钟。`MW_TEST_METAL_PAIR=1 MW_TEST_METAL_METHOD=pbe python -B -m pytest -s -q tests/core/test_metal_pair.py::test_real_pyscf_vertical_pair` 仅跑一对。方法可另选 `pbe0`。也可选浏览器路径 `MW_WEB_METAL_PAIR=1 MW_WEB_PYSCF_PYTHON="$MOLWEAVE_PYSCF_PYTHON" MW_WEB_METAL_METHOD=pbe0 node web/tests/workflows.cjs chromium`。真机模式不进默认 CI，不把测试项目打包。核对记录与能量算法，勿用固定答案代替实算。
+
+## 0.109.0 同几何两态差复核
+
+- `python -B -m pytest -q tests/core/test_metal_compare.py tests/core/test_metal_pair.py tests/compute/test_metal_evidence.py`。合成电子记录配合真实回环 HTTP，核对 0.108 写入版本、无引擎重启、原件变更、反序、拒绝跨项目和异质环境、单次许可与可复现导出。真实 PySCF 仍需上节的独立选择。
+- 第 106 项 `MW_WEB_METAL_COMPARE=1 node web/tests/workflows.cjs chromium webkit`。使用两份合成配对，重开后检查单份及双份交付。解压下载件，核对 `index.html` 与 `comparison.svg`、表格和 `SHA256SUMS`，无需运行脚本或联网。

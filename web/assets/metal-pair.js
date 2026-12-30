@@ -1,4 +1,5 @@
 // A separate execution permit, never inferred from a plan, a worksheet or a download.
+import {compareChoice,comparison} from './metal-compare.js'
 import {$,btn,esc,warnings} from './ui.js'
 import {digest,sha,kjMolPerEh} from './precision.js'
 
@@ -131,7 +132,7 @@ function review(v,q) {
       '<p>目前不能启动。仍可返回下载准备包，或从「两态计算记录」重核已保存的结果。</p>'}`
 }
 
-function result(v) {
+function result(v,rows) {
   const delta=v.delta_kj_mol
   const direction=delta===0?'两态读数相同':delta<0?'五重态电子能较低':'单重态电子能较低'
   return `<article id="mp-result">
@@ -145,6 +146,7 @@ function result(v) {
       <p>本次固定结构上，${direction}。${limit}</p>
       <small>原值 ${signed(v.delta_eh)} Eh · ${signed(delta)} kJ/mol</small>
     </div>
+    ${compareChoice(v,rows)}
     <small>已重核原件、占据和能量 · ${v.run_id} · ${esc(v.created_at)}</small>
     <p>Fe${v.selection.center} · 形式氧化数 +2 · 总电荷 +2 · 84 电子 · 供体 ${v.selection.donors.map(n=>'O'+n).join('、')}</p>
     <div class="mp-states">${v.states.map(t=>`<section>
@@ -257,12 +259,14 @@ export function trialActions({api,live,ready,start,fail,readForm,records}) {
   return {discard,change,back,preview,run}
 }
 
-export function pairRecords({state,api,dialog,endpoint}) {
+export function pairRecords({state,api,dialog,endpoint,downloadPath}) {
   let current
   const live=c=>current===c&&c.root.isConnected&&c.p===state.project&&c.step===state.step&&
     c.q.updated_at===c.p.updated_at&&c.p.selected_plan_id==='metal-dft'
+  const review=comparison({api,live,loading,error,focus,verify:validatePairResult,downloadPath})
   function destroy() {
     if(!current) return
+    review.discard(current)
     clearTimeout(current.timer)
     current.op?.abort()
     current=null
@@ -282,17 +286,21 @@ export function pairRecords({state,api,dialog,endpoint}) {
     focus(c.root.firstElementChild)
   }
   async function read(c,row) {
+    review.discard(c)
     const op=loading(c,'正在重核原始结构与两态记录…')
     try {
       const data=await api(c.url+'result',{...c.q,run_id:row.run_id},false,op.signal)
       if(!live(c)||op!==c.op) return
       validatePairResult(c.s,row,data)
       c.op=null
-      c.root.innerHTML=result(data)
+      c.base=data
+      c.root.innerHTML=result(data,c.rows)
       focus($('#mp-result h3',c.root))
     } catch(e) {if(live(c)&&op===c.op) error(c,e)}
   }
   async function list(c,completed) {
+    review.discard(c)
+    c.base=null
     const op=loading(c,'正在读取本机两态计算记录…')
     try {
       const v=await api(c.url+'history',c.q,false,op.signal)
@@ -315,7 +323,7 @@ export function pairRecords({state,api,dialog,endpoint}) {
       if(completed?.status==='success'&&row?.status==='success'&&row.source_sha256===source) return read(c,row)
       c.root.innerHTML=`<div class="row wrap between"><h3 tabindex="-1">本机留存 ${c.rows.length} / ${v.max_runs} 次</h3>
         ${button('Refresh','刷新记录','text')}</div>
-        <p>只在本机重读，不运行 PySCF。仅成功记录可重核原件并查看能差。普通报告不含这些记录。</p>
+        <p>只在本机重读，不运行 PySCF。在成功项点「重核原件」，可看能差、比较 PBE 和 PBE0 或下载复核包。普通报告不含这些记录。</p>
         ${completed?`<p role="status">${esc(completed.message)}</p>`:''}
         ${!c.rows.length?'<p>暂无记录。可在准备单中预览两态，核对条件后另行授权试算。</p>':''}
         ${c.rows.map(r=>`<article class="mp-record">
@@ -362,6 +370,7 @@ export function pairRecords({state,api,dialog,endpoint}) {
     if(p?.selected_plan_id!=='metal-dft') return
     dialog('两态计算记录','<div id="mp-history"></div>','ms-modal mp-modal')
     const c=current={trigger,p,step:state.step,root:$('#mp-history'),q:{updated_at:p.updated_at,plan_id:p.selected_plan_id},url:endpoint('/metal-spin/')}
+    c.root.oninput=e=>review.change(c,e.target)
     return job?monitor(c,job):list(c)
   }
   function act(el) {
@@ -369,6 +378,9 @@ export function pairRecords({state,api,dialog,endpoint}) {
     if(!c||!live(c)||!c.root.contains(el)) return
     if(el.dataset.act==='metalCancel') return update(c,true)
     if(c.op) return
+    if(el.dataset.act==='metalCompare') return review.preview(c)
+    if(el.dataset.act==='metalCopy') return review.copy(c)
+    if(el.dataset.act==='metalDownload') return review.download(c)
     if(el.dataset.act==='metalRefresh') return list(c)
     const row=c.rows?.find(r=>r.run_id===el.dataset.run)
     if(el.dataset.act==='metalRead'&&row?.status==='success'&&row.source_sha256===c.s.source_sha256) return read(c,row)

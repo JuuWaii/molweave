@@ -1152,6 +1152,15 @@ def check_text_planning():
     ):
         raise RuntimeError("两态试算的六水结构、设置或重核界面不完整，请核对安装包。")
 
+    from molweave import metal_compare, metal_compare_files
+
+    if (
+        set(metal_compare.MODELS) != {"compare", "compare-export", "compare-revoke"}
+        or "comparison.svg" not in metal_compare_files.FILES
+        or b"export function comparison(" not in (WEB / "assets" / "metal-compare.js").read_bytes()
+    ):
+        raise RuntimeError("两态结果的复核与交付模块不完整，请核对安装包。")
+
     for name, terms in (
         ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),
         ("铂 (111) 表面的 CO", ["Pt(111)", "carbon monoxide"]),

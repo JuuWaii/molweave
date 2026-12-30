@@ -282,7 +282,7 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
   let current
   const live=c=>c&&c===current&&c.root.isConnected&&state.project===c.p&&state.step===c.step&&
     c.p.updated_at===c.q.updated_at&&c.p.selected_plan_id===c.q.plan_id
-  const records=pairRecords({state,api,dialog,endpoint})
+  const records=pairRecords({state,api,dialog,endpoint,downloadPath})
   const trial=trialActions({api,live,ready,start,fail,readForm,records})
   const revoke=(c,id)=>{
     if(ticket(id)) api(c.url+'revoke',{preview_id:id}).catch(()=>{})

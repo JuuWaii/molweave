@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 
-from . import complete_model, metal_spin
+from . import complete_model, metal_compare, metal_spin
 from . import metal_pair as pair
 from . import metal_pair_store as records
 from . import metal_spin_api as sheet
@@ -24,11 +24,14 @@ _MODELS = {
     "history": sheet.Inspect,
     "result": pair.Result,
     "cancel": pair.Cancel,
+    **metal_compare.MODELS,
 }
 ACTIONS = tuple(f"/metal-spin/{k}" for k in _MODELS)
 
 
 def _respond(pid, action, q, store, jobs, previews):
+    if action in metal_compare.MODELS:
+        return metal_compare.respond(pid, action, q, store, jobs, previews)
     if action == "run-revoke":
         previews.revoke(q.preview_id, scope=(pair.KIND, pid))
         return {"revoked": True}
@@ -60,8 +63,17 @@ def register(app, route, store, jobs, previews):
             args = decode(body.decode("utf-8"))
             q = _MODELS[action].model_validate(args)
         except (TypeError, ValueError, RecursionError, OverflowError):
-            if action == "run" and isinstance(args, dict) and isinstance(args.get("preview_id"), str):
-                previews.discard(args["preview_id"], scope=(pair.KIND, pid))
+            if (
+                action in ("run", "compare-export")
+                and isinstance(args, dict)
+                and isinstance(args.get("preview_id"), str)
+            ):
+                kind = pair.KIND if action == "run" else metal_compare.KIND
+                previews.discard(args["preview_id"], scope=(kind, pid))
+            if action in metal_compare.MODELS:
+                raise ValueError(
+                    "请选择本项目一份成功记录，或各选一份 PBE 和 PBE0。请重新复核后确认。"
+                ) from None
             raise ValueError(pair.BAD) from None
         try:
             return _respond(pid, action, q, store, jobs, previews)
@@ -81,7 +93,7 @@ def register(app, route, store, jobs, previews):
 
     def endpoint(action):
         async def post(pid: str, request: Request):
-            heavy = action not in ("cancel", "run-revoke")
+            heavy = action not in ("cancel", "run-revoke", "compare-revoke")
             if heavy and not capacity.acquire(blocking=False):
                 raise Conflict("正在核对其他两态记录，请稍后重试。")
             try:

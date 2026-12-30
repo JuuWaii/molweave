@@ -36,6 +36,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.105.0",
         "0.106.0",
         "0.107.0",
+        "0.108.0",
         __version__,
     ],
 )
@@ -220,6 +221,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SIBLING_AXIS",
             "MW_WEB_METAL_STATES",
             "MW_WEB_METAL_PAIR",
+            "MW_WEB_METAL_COMPARE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -296,6 +298,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "sibling-geometry.cjs",
         "metal-spin.cjs",
         "metal-pair.cjs",
+        "metal-compare.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -416,6 +419,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SIBLING_AXIS": "1"}),
         ("workflows.cjs", {"MW_WEB_METAL_STATES": "1"}),
         ("workflows.cjs", {"MW_WEB_METAL_PAIR": "1"}),
+        ("workflows.cjs", {"MW_WEB_METAL_COMPARE": "1"}),
     ]
 
 

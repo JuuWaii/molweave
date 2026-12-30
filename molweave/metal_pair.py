@@ -249,6 +249,11 @@ def run(store, p, task):
 
 
 def result(store, p, q):
+    return validated(store, p, q)[0]
+
+
+def validated(store, p, q):
+    """One replay path for the original view and offline reviews. Keep evidence local."""
     current(p, q)
     s = structure_for_pair(store, p)
     row, files = records.load(store, p, q.run_id)
@@ -276,7 +281,7 @@ def result(store, p, q):
         files,
     ):
         raise Conflict(sheet.STALE)
-    return {
+    result_view = {
         **view,
         **read,
         "selection": row["selection"],
@@ -284,3 +289,4 @@ def result(store, p, q):
         "run_id": q.run_id,
         "record_sha256": worker.digest(worker.encode(row)),
     }
+    return result_view, row, files

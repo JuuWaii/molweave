@@ -6341,3 +6341,27 @@ dialog.mp-modal {width:min(740px,96vw)}
   .mp-callout .row button {width:100%}
   #mp-history h3 {font-size:15px}
 }
+
+/* Single-record handoff and signed energy differences on one zero-centred scale. */
+.mc-choice {background:var(--bg);border-radius:var(--r);padding:12px 14px;margin:12px 0}
+.mc-choice .row,.mc-choice .check {margin:8px 0;gap:8px}
+.mc-choice .row :is(small,select) {flex:1 1 250px;min-width:0;max-width:100%;overflow:hidden}
+#mc-review {font-variant-numeric:tabular-nums}
+#mc-shift {font-size:1.45rem;font-weight:700;color:var(--active)}
+.mc-bar {display:grid;grid-template-columns:50px 1fr 100px;align-items:center;gap:6px}
+.mc-bar b:last-child {text-align:right}
+.mc-bar svg {width:100%;height:18px;color:var(--active);min-width:0}
+#mc-review table {margin:8px 0}
+#mc-review table :is(th,td) {white-space:normal}
+#mc-review td span {display:none}
+#mc-change {text-align:right}
+#mc-copy textarea {width:100%}
+@media(max-width:640px) {
+  #mc-review table :is(th,td,tr,tbody) {display:block;text-align:left}
+  #mc-review thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #mc-review th {background:var(--bg)}
+  #mc-review td span {display:inline-block;min-width:50px;color:var(--body)}
+  #mc-change {text-align:left}
+  .mc-choice button {width:100%}
+  .mc-bar {grid-template-columns:42px 1fr 80px}
+}
