@@ -523,3 +523,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_sibling_geometry.py tests/core/test_sibling_energy.py tests/core/test_frame_geometry.py`。合成 XYZ 与日志走本机 HTTP，含法向、镜像、刚体运动、反序、退化、二面角两端、改选、换参照、重启、撤销、原件损坏及匿名 SVG/CSV/JSON。
 - 第 103 项 `MW_WEB_SIBLING_AXIS=1 node web/tests/workflows.cjs chromium webkit`，另运行 `node --test web/tests/sibling-geometry.test.mjs`。用已暂存的 `tests/core/sibling_fixture.py` 核对同值、重叠、未定义、表图互查和下载。保留第 1–102 项。复跑 `MW_WEB_SIBLING_ENERGY=1` 和 `MW_WEB_FOCUS_SCREEN=1`，核对旧手选模式及 320px 深色下长英文轮次菜单的焦点、选择和宽度。
+
+## 0.107.0 配位与自旋准备单
+
+- `python -B -m pytest -q tests/core/test_metal_spin.py tests/chemistry/test_complexes.py` 检查教学 XYZ、手输和旧版本号、原件篡改、配体假设、同一直线、角度、容量上限、取消及重启后的单次授权。准备流程不运行 PySCF。
+- 第 104 项 `MW_WEB_METAL_STATES=1 node web/tests/workflows.cjs chromium webkit`。在有配套浏览器的隔离目录用本机服务做六水合铁与手输单中心练习。预览、摆动视图、核对两态和几何、下载并复读 ZIP，再验改选和撤销。另执行 `node --test web/tests/metal-spin.test.mjs`。
+- 便携启动自检核对内置例的 84 电子、局部 d⁶、五重态的 40 个 β 电子与 15 个夹角，并确认前端入口可读。包内不放测试文件。原金属规划保留手动状态，不能把准备单当成执行授权或算过的能量。

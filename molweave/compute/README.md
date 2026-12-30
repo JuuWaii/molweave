@@ -2,6 +2,8 @@
 
 从 `molweave.compute` 导入以下接口。模块加载、能力查询和日志解析均不启动程序或联网。由工作台在**每次执行前**核对用户同意和选定方案。
 
+[配位与自旋准备单](../../MANUAL.md#配位与自旋准备单)仅复核几何与两个候选态。`molweave.metal_spin.inspect(store, project)` 复读原件，`prepare(structure, selection)` 用复核结果计算电子分配和夹角。不要信任客户端提供的结构或准备包，不据此放行 PySCF。金属规划仍无执行入口。
+
 - `capabilities()` 只检查管理员配置的可执行文件。available 不保证许可、动态库和 Python 包可用。
 - `write_xtb_inputs(project, plan, out_dir)` 在选择就绪的 `xtb-gfn2` 后导出 XYZ、复算参数 JSON 和说明，返回 files、warnings。此操作无需安装引擎。
 - `write_alpb_inputs(project, plan, out_dir)` 为已选的 `xtb-alpb` 方案导出两个独立输入，返回 files、warnings，不启动或探测计算程序。
@@ -305,7 +307,7 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
 

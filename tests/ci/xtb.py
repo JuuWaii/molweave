@@ -271,6 +271,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_FOCUS_SCREEN": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SIBLING_ENERGY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SIBLING_AXIS": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_METAL_STATES": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

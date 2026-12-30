@@ -6254,3 +6254,67 @@ dialog.se-modal {width:min(1000px,96vw);scroll-padding-bottom:86px}
   .sa-readout button {padding-inline:8px}
   .sa-coords :is(th,td) {padding:6px 4px}
 }
+
+/* Fixed-geometry metal preparation. Keep the model in view while choosing donors. */
+.ms-entry {margin:12px 0;gap:10px}
+.ms-entry span {color:var(--body);flex:1 1 240px}
+dialog.ms-modal {width:min(1030px,96vw)}
+.ms-modal .modal-body {padding:16px 22px 22px}
+#ms-note:not(:empty) {flex:1 1 200px;padding:10px 0}
+.ms-error {color:var(--warning)}
+.ms-overview {margin-bottom:14px;gap:6px 15px;color:var(--body)}
+.ms-overview strong {font-size:16px;color:var(--ink)}
+.ms-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.ms-left {position:sticky;top:82px}
+.ms-left:has(details[open]) {position:static}
+.ms-left .scene {height:clamp(320px,49dvh,470px);border-radius:12px;--air:12px}
+.ms-left .scene-view,.ms-left .scene-tools :is([data-act=rotate],[data-act=measure],[data-act=saveImage]),.ms-left .scene canvas.measure~.scene-help {display:none}
+.ms-left .scene-tools {top:12px;left:12px;bottom:auto;transform:none;padding:2px}
+#ms-reading {padding:10px 2px;color:var(--active);font-variant-numeric:tabular-nums}
+.ms-modal details {margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+.ms-modal code {display:block;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.ms-modal p,.ms-modal small {display:block;margin:5px 0;line-height:1.5}
+.ms-modal h3 {font-size:16px;margin:12px 0 8px}
+.ms-modal .ms-demo {background:var(--bg);padding:10px 13px;border-radius:var(--r)}
+.ms-demo small {color:var(--body);margin:3px 0 0}
+.ms-scroll {overflow:auto;max-height:310px;margin-bottom:12px}
+.ms-modal table {border-collapse:collapse;width:100%;text-align:center;font-variant-numeric:tabular-nums}
+.ms-modal :is(td,th) {padding:6px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ms-modal thead {background:var(--bg)}
+.ms-modal .ms-lit {background:var(--aqua)}
+.ms-modal .ms-scroll th {position:sticky;top:0;background:var(--bg)}
+.ms-modal .ms-scroll td {padding:1px 8px}
+.ms-modal .ms-scroll button {min-height:31px}
+.ms-picks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.ms-picks label,.ms-picks button {padding:6px;line-height:1.35;border:1px solid var(--edge);border-radius:9px;cursor:pointer}
+.ms-picks label {display:flex;align-items:center;justify-content:center;gap:8px}
+.ms-picks button {display:grid;justify-items:center;gap:0}
+.ms-picks small {margin:0;font-variant-numeric:tabular-nums}
+.ms-picks :is(label,button):hover {border-color:var(--teal)}
+.ms-picks :is(label:has(:checked),[aria-pressed=true]) {background:var(--aqua);border-color:var(--teal);color:var(--active)}
+.ms-picks :is(label:has(:checked),[aria-pressed=true]) small {color:var(--active)}
+.ms-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.ms-fields select {display:block;margin-top:4px;height:38px;max-width:100%;overflow:hidden}
+#ms-form>.row:last-child,.ms-deliver {margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.ms-deliver button {width:100%;margin-top:10px}
+@media (max-width:920px) {
+  .ms-picks {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ms-fields select {padding:0 5px}
+}
+@media (max-width:740px) {
+  .ms-columns {grid-template-columns:minmax(0,1fr);gap:12px}
+  .ms-left {position:static}
+  .ms-modal .modal-body {padding:12px}
+  .ms-left .scene {height:clamp(245px,36dvh,320px)}
+  .ms-overview {gap:4px 8px}
+  .ms-overview strong {width:100%}
+  .ms-picks {grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr))}
+  .ms-fields {gap:10px 8px}
+  #ms-states :is(td,th) {padding:6px 2px}
+  #ms-form>.row:last-child button {width:100%}
+}
+
+.ms-jump {display:none}
+@media (max-width:740px) {
+  .ms-jump {display:inline-flex}
+}

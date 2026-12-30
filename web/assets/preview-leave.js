@@ -1,7 +1,7 @@
 // Root-relative paths only. The caller still enforces same-origin mode,
 // rejects redirects and supplies its usual token. Match the bytes sent, not
 // the object before JSON serialization. Never retain a data-bearing request.
-const revoke=/^\/api\/projects\/[a-f0-9]{32}\/(?:site-grid\/(?:(?:local|compare)-)?revoke|site-energy\/revoke|(?:doi-finder|complete-model|sibling-energy)\/revoke)$/
+const revoke=/^\/api\/projects\/[a-f0-9]{32}\/(?:site-grid\/(?:(?:local|compare)-)?revoke|site-energy\/revoke|(?:doi-finder|complete-model|sibling-energy|metal-spin)\/revoke)$/
 const ticket=/^\{"preview_id":"[A-Za-z0-9_-]{32}"\}$/
 
 export function previewDeparture() {

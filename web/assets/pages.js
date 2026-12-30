@@ -5,6 +5,7 @@ import { siteEntry } from './site-energy.js'
 import { forceEntry } from './force-view.js'
 import { xrdEntry } from './xrd.js'
 import { periodicEntry } from './periodic-neighbors.js'
+import { metalEntry } from './metal-spin.js'
 import { completionEntry } from './complete-model.js'
 import { frameOriginPanel } from './frame-project.js'
 import { sdfBanner } from './sdf-origin.js'
@@ -102,6 +103,7 @@ export function plansView({project:p,focus,boot}) {
       <p>${esc(plan.summary)}${study?' '+esc(plan.rationale):''}</p>
       ${plan.ready&&plan.id===liCpId?liBasisReason:''}
       ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>选定后可在「计算与导入」另行预览分子表面静电势或前线轨道对照，需核对闭壳层与规模。</small>':''}
+      ${metalEntry(p,plan)}
       ${transportPlan(plan)?rdfEntry():''}
       ${plan.id===pairEngine?pairPlan(p,plan):''}
       <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
@@ -200,6 +202,7 @@ export function runView({project:p,boot,job,advice}) {
       ${plan.id==='xtb-gfn2'&&plan.ready?xtbInputs(p)+lithiumNext(p):''}
       ${liCpNext(p)}
       ${pair?pairPlan(p,plan):''}
+      ${metalEntry(p,plan)}
       ${transportPlan(plan)?rdfEntry():''}
       ${study?surfaceCard(study)+(plan.ready?'':`<p>当前仅供规划。到「文献与导出」点「检索文献」，可预览公开词或按方案选词。补充模型前请核对以下条件。</p>${warnings(plan.blockers)}`):
         planning?`<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。${p.systems.some(s=>s.format==='description')?'有模型后点「补充结构」，预览新方案。':'要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。'}</p>`:

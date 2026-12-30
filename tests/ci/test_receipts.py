@@ -25,7 +25,8 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
 
 
 @pytest.mark.parametrize(
-    "version", ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", "0.104.0", "0.105.0", __version__]
+    "version",
+    ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", "0.104.0", "0.105.0", "0.106.0", __version__],
 )
 def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch, version):
     commit = "1" * 40
@@ -206,6 +207,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_FOCUS_SCREEN",
             "MW_WEB_SIBLING_ENERGY",
             "MW_WEB_SIBLING_AXIS",
+            "MW_WEB_METAL_STATES",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -280,6 +282,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "focus-screen.cjs",
         "sibling-energy.cjs",
         "sibling-geometry.cjs",
+        "metal-spin.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -398,6 +401,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_FOCUS_SCREEN": "1"}),
         ("workflows.cjs", {"MW_WEB_SIBLING_ENERGY": "1"}),
         ("workflows.cjs", {"MW_WEB_SIBLING_AXIS": "1"}),
+        ("workflows.cjs", {"MW_WEB_METAL_STATES": "1"}),
     ]
 
 

@@ -1116,6 +1116,30 @@ def check_text_planning():
     ):
         raise RuntimeError("同源单点的参照、单位换算或配套界面不完整，请核对安装包。")
 
+    from molweave import examples, metal_spin
+
+    aqua = next(case for case in examples.EXAMPLES if case["name"] == "六水合铁(II)")
+    coordination = workflow.prepare(NewProject(**{k: v for k, v in aqua.items() if k != "description"}))
+    coordination["plans"] = chemistry.project_plans(coordination)
+    worksheet = metal_spin.prepare(
+        metal_spin.model(coordination),
+        metal_spin.Selection(
+            center=1,
+            donors=[2, 5, 8, 11, 14, 17],
+            oxidation=2,
+            closed_shell_ligands=True,
+            multiplicities=[1, 5],
+        ),
+    )
+    if (
+        worksheet["structure"]["electrons"] != 84
+        or worksheet["d_electrons"] != 6
+        or worksheet["states"][1]["n_beta"] != 40
+        or len(worksheet["angles"]) != 15
+        or b"export function metalSpin(" not in (WEB / "assets" / "metal-spin.js").read_bytes()
+    ):
+        raise RuntimeError("配位与自旋准备单的示例、电子数或界面不完整，请核对安装包。")
+
     for name, terms in (
         ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),
         ("铂 (111) 表面的 CO", ["Pt(111)", "carbon monoxide"]),
