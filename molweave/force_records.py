@@ -90,7 +90,9 @@ def _structure(store, p, sid, periodic):
         original = s["text"].encode()
         if periodic:
             readers = {"poscar": formats.read_poscar, "cif": formats.read_cif, "xyz": formats.read_xyz}
-            parsed = readers[fmt](s["text"].strip("\r\n"))
+            # Use the same strictly bounded archived trigonometric basis as XRD on another OS.
+            options = {"archived_cell": st["cell"]} if fmt == "cif" else {}
+            parsed = readers[fmt](s["text"].strip("\r\n"), **options)
             _require(all(parsed.pbc) and parsed.cell == st["cell"] and parsed.atoms == st["atoms"])
         else:
             # _frame_point regenerates and checks XYZ/PDB as part of the xTB recipe.
@@ -171,8 +173,9 @@ def _crystal(store, p, plan, row, result):
     mesh = list(map(int, _grid_log._one(lines, "SCHEME MONKHORST-PACK ").split()))
     # Ordinary single points allow up to 20 along each axis. The separate
     # k-sensitivity experiment retains its original 512-point cap.
+    output = log.decode().splitlines()
     _kpoints.check_sampling(
-        log.decode().splitlines(),
+        output,
         payload,
         {"k_mesh": mesh, "nominal_points": math.prod(mesh)},
         max_points=20**3,
@@ -186,11 +189,52 @@ def _crystal(store, p, plan, row, result):
         == [list(map(float, v)) for v in proof["force_vectors_eh_per_bohr"]]
         and [a["element"] for a in system["atoms"]] == [r[0] for r in points]
     )
-    return [list(map(float, r[1:])) for r in points], cell, proof["version"]
+    # Keep decimal tokens from these very bytes. A secondary comparison must
+    # not re-open the log later or subtract rounded public floats.
+    start = lines.index("&CELL") + 2
+    evidence = {
+        "points": points,
+        "lattice": [line.split()[1:] for line in lines[start : start + 3]],
+        "k_mesh": mesh,
+        "controls": {
+            "run_type": _grid_log._one(lines, "RUN_TYPE "),
+            "periodic": _grid_log._one(lines, "PERIODIC "),
+            "qs": lines[lines.index("&QS") + 1].removeprefix("METHOD "),
+            "scheme": _grid_log._one(lines, "SCHEME ").split()[0],
+            "eps_scf": float(_grid_log._one(lines, "EPS_SCF ")),
+            "max_scf": int(_grid_log._one(lines, "MAX_SCF ")),
+            "algorithm": _grid_log._one(lines, "ALGORITHM "),
+        },
+        "cutoff_ry": int(_grid_log._one(lines, "CUTOFF ")),
+        "rel_cutoff_ry": int(_grid_log._one(lines, "REL_CUTOFF ")),
+        "energy_printed": proof["energy_eh_printed"],
+        "lines": proof["evidence_lines"],
+        "dispersion": next(
+            (
+                clean
+                for line in output
+                if "DFT-D" in line
+                and (clean := " ".join(line.split())).startswith("vdW POTENTIAL| DFT-D")
+            ),
+            None,
+        ),
+    }
+    return [list(map(float, r[1:])) for r in points], cell, proof["version"], evidence
 
 
 def read(store, p, q):
     """Return only public, validated numerical fields and a private ticket binding."""
+    data, digest, _ = _read(store, p, q)
+    return data, digest
+
+
+def crystal_point(store, p, q):
+    """Same point verification, including the exact cell, atom and energy tokens."""
+    _require(q.engine == "cp2k")
+    return _read(store, p, q)
+
+
+def _read(store, p, q):
     sid, rid = q.system_id, q.run_id
     periodic = q.engine == "cp2k"
     _require(
@@ -229,7 +273,11 @@ def read(store, p, q):
         _require(event["point_binding"] == frame_energies.point_binding(p, plan, row))
     st = _structure(store, p, sid, periodic)
     result = {k: v for k, v in row.items() if k not in _META}
-    xyz, cell, version = (_crystal if periodic else _gas)(store, p, plan, row, result)
+    if periodic:
+        xyz, cell, version, evidence = _crystal(store, p, plan, row, result)
+    else:
+        xyz, cell, version = _gas(store, p, plan, row, result)
+        evidence = None
     _require(row["atom_count"] == len(st["atoms"]) and math.isfinite(row["energy_eh"]))
     atoms = []
     for i, (a, pos, force) in enumerate(zip(st["atoms"], xyz, row["force_vectors_au"], strict=True), 1):
@@ -290,4 +338,4 @@ def read(store, p, q):
             "固定几何下的受力不能预测运动轨迹或振动模式，也不能证明优化收敛或材料稳定。",
         ],
     }
-    return data, fingerprint([digest, event, data])
+    return data, fingerprint([digest, event, data]), evidence

@@ -240,6 +240,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SURFACE_PLAN": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_BYLINE_REVIEW": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_CHEMICAL_HITS": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_ENERGY": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

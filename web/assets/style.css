@@ -5765,3 +5765,46 @@ dialog.pc-modal:not(.gm-wide) {width:min(650px,96vw)}
   #asm-inspect {width:100%}
   #asm .asm-line {grid-template-columns:110px minmax(0,1fr)}
 }
+
+/* Same-run CP2K comparison. Keep signs, roles and precise readings together. */
+dialog.site-modal {width:min(880px,96vw)}
+.site-next {display:block;margin:8px 0;color:var(--active)}
+#site-root,.site-summary {display:grid;grid-template-columns:minmax(0,1fr);gap:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#site-root p,#site-root h3,#site-root small {margin:0}
+#site-root small {display:block;line-height:1.55}
+.site-fields,.site-parts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.site-fields select {min-width:0;text-overflow:ellipsis;height:38px}
+/* WebKit can include a long native option in the dialog scroll width. */
+.site-fields label {min-width:0;overflow:hidden;padding:3px;margin:-3px}
+#site-run-time {color:var(--body);font-weight:400}
+.site-fields [hidden],#site-root button[hidden] {display:none}
+.site-fields label:has(#site-S) {grid-column:1/-1}
+#site-status {padding:10px 12px;background:var(--bg);border-radius:8px;color:var(--active)}
+#site-status.site-error {color:var(--warning)}
+.site-summary {scroll-margin-top:10px;padding-top:5px;outline-offset:4px}
+.site-summary:focus {outline:none}
+.site-deltas {background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.site-deltas>div {display:grid;grid-template-columns:minmax(128px,1fr) minmax(100px,1fr) minmax(0,2fr);align-items:center;gap:6px 14px;padding:11px 14px}
+.site-deltas>div+div,.site-records>div+div {border-top:1px solid var(--line)}
+.site-deltas>div>div:last-child {grid-column:3;text-align:right}
+.site-deltas strong {font-size:18px;color:var(--active)}
+.site-axis {position:relative;height:12px;background:var(--edge);border-radius:3px}
+.site-axis:before {content:"";position:absolute;left:50%;height:22px;top:-5px;border-left:1px solid var(--body)}
+.site-axis span {position:absolute;top:0;height:100%;background:var(--teal)}
+.site-parts>div {display:grid;gap:3px;border-left:3px solid var(--edge);padding:0 10px;font-size:13px}
+.site-parts strong {font-size:15px}
+.site-records>div {display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,1fr) minmax(0,1.6fr);align-items:baseline;gap:4px 10px;padding:9px 0;font-size:14px}
+.site-records b {color:var(--active)}
+.site-summary summary {color:var(--active);font-weight:600}
+.site-summary details[open] {display:grid;gap:9px}
+.site-hashes {font-size:13px;background:var(--bg);padding:8px;border-radius:8px}
+.site-hashes small {font-family:monospace}
+@media(max-width:700px) {
+  dialog.site-modal .modal-body {padding:14px}
+  .site-fields,.site-records>div,.site-parts,.site-deltas>div {grid-template-columns:minmax(0,1fr)}
+  .site-deltas>div>div:last-child {grid-column:auto;text-align:left}
+  .site-axis {margin:6px 0}
+  .site-records>div {font-size:15px}
+  .site-fields select {padding:0 5px}
+  #site-root>.row button {flex-grow:1}
+}

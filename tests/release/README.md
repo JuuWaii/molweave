@@ -457,3 +457,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_CHEMICAL_HITS=1 node web/tests/workflows.cjs chromium webkit` 使用离线合成来源，核对两次独立确认、同 DOI 的异名、题名与摘要筛选、恢复和待核提示。
 - `python -B -m pytest -q tests/literature/test_matching.py tests/core/test_chemical_hits.py tests/chemistry/test_surface_planning.py` 核对字形边界、来源与页内位置、重复检索、原题录、清单、旧项目和本机 HTTP 重启。没有外网检索或商业软件验收。
+
+## 0.94.0 固定晶胞的位点能量对照
+
+- `MW_WEB_SITE_ENERGY=1 node web/tests/workflows.cjs chromium webkit` 为第 91 项。以五体系输入和受控合成 CP2K 输出检查结果图谱、选择、交换、错配恢复和 ZIP。此项不启用求解器。
+- `python -B -m pytest -q tests/core/test_site_energy.py tests/core/test_forces.py` 检查十进制末位、元素与坐标逐号映射、旧项目、跨批和原件损坏、重启、并发与一次性预览。实算回读另用授权项目隔离副本验证，不把计算文件加入仓库。

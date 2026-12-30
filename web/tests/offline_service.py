@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import runpy
 import sys
 import time
@@ -706,6 +707,41 @@ def sample_dates(params):
 
 
 @contextmanager
+def synthetic_site():
+    """Replace the CP2K process only. The deck, saved files and comparison are real."""
+    if os.getenv("MW_WEB_SITE_ENERGY") != "1":
+        yield
+        return
+    from molweave import solid
+    from molweave.solid import _run
+
+    output = runpy.run_path("tests/solid/grid_fixture.py")["output"]
+    # Deliberately give the cell and frozen differences opposite signs.
+    energies = {
+        b"s1": b"-8.001234567890",
+        b"s2": b"-8.000234567890",
+        b"s3": b"-6.000000000000",
+        b"s4": b"-1.999200000000",
+        b"s5": b"-1.997700000000",
+    }
+
+    def execute(exe, data, work, deadline):
+        assert exe is None and data is None
+        payload = (work / "input.inp").read_bytes()
+        name, sid = re.search(rb"PROJECT (mw_(s[1-5])_(?:d3|pbe))\b", payload).groups()
+        raw = output(payload.replace(name, name + b"a")).replace(name + b"a", name)
+        return raw.replace(b"-8.000001", energies[sid]), b"", None
+
+    cap = {"cp2k": {"available": True, "detail": "合成输出测试，未调用 CP2K。"}}
+    with (
+        patch.object(solid, "capabilities", return_value=cap),
+        patch.object(_run, "configuration", return_value=(None, None)),
+        patch.object(_run, "execute", execute),
+    ):
+        yield
+
+
+@contextmanager
 def synthetic_grid():
     """Use the real local service, grid checks and storage. Never execute any CP2K process."""
     sampling = os.getenv("MW_WEB_KPOINTS") == "1"
@@ -954,6 +990,7 @@ def serve():
             if timeout_test
             else nullcontext(),
             synthetic_grid(),
+            synthetic_site(),
             synthetic_pubchem(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),

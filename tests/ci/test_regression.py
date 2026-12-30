@@ -47,6 +47,8 @@ def test_balance_does_not_depend_on_pytest_collection_order():
     assert len(v092) == 5550 and set(v092) <= set(expected)
     v093 = ci.matrix(versions[:75])
     assert len(v093) == 5700 and set(v093) <= set(expected)
+    v094 = ci.matrix(versions[:76])
+    assert len(v094) == 5852 and set(v094) <= set(expected)
     assert len(expected) == len(versions) * (len(versions) + 1)
     ordinary = ["a", "b", ci.GRID + "_boundary"]
     for lanes in (2, 3):

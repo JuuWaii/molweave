@@ -137,6 +137,57 @@ H -2.77969036 1.21991912 -1.79435030
 Li 0.00000000 0.00000000 0.00000000"""
 
 
+def _site_example():
+    """Manually placed slab and two guests. Build all references from the same positions."""
+    lo, hi = 1.06, 3.18
+    up, down = 12.26, 10.14
+    slab = [
+        (lo, lo, up),
+        (hi, hi, up),
+        (lo, hi, down),
+        (hi, lo, down),  # Mg
+        (lo, hi, up),
+        (hi, lo, up),
+        (lo, lo, down),
+        (hi, hi, down),  # O
+    ]
+
+    def guests(y):
+        return [
+            (lo, y, 14.56),
+            (hi, y, 7.84),  # O
+            (0.30305, y, 15.14588),
+            (1.81695, y, 15.14588),
+            (2.42305, y, 7.25412),
+            (3.93695, y, 7.25412),  # H
+        ]
+
+    def member(name, counts, atoms, role="surface"):
+        lines = [
+            "Manual periodic example",
+            "1.0",
+            "4.24 0 0",
+            "0 4.24 0",
+            "0 0 22.4",
+            *counts,
+            "Cartesian",
+            *(f"{x:.10f} {y:.10f} {z:.10f}" for x, y, z in atoms),
+        ]
+        return system(name, "\n".join(lines) + "\n", "poscar", role, fragments=[])
+
+    a, b = guests(lo), guests(2.12)
+    return example(
+        "MgO(001) 与水的双面位点对照",
+        "比较两种固定晶面吸附位点的电子能，使用同一三维周期盒的单点能对照",
+        "同盒五份教学几何，A 和 B 各含两份水。选择 CP2K 单点并授权运行后，可在结果图谱对照 B−A 与扣除冻结参照后的差。",
+        member("A · 位点甲与两份水", ("Mg O H", "4 6 4"), slab + a),
+        member("B · 位点乙与两份水", ("Mg O H", "4 6 4"), slab + b),
+        member("S · 共有基底", ("Mg O", "4 4"), slab),
+        member("A′ · 甲的同盒客体", ("O H", "2 4"), a, "reference"),
+        member("B′ · 乙的同盒客体", ("O H", "2 4"), b, "reference"),
+    )
+
+
 EXAMPLES = [
     example(
         "水二聚体",
@@ -248,6 +299,7 @@ EXAMPLES = [
             "text": "4\nLi water teaching guess\nO 0 0 0\nLi 0 -1.95 0\nH 0.757 0.586 0\nH -0.757 0.586 0\n",
         },
     ),
+    _site_example(),
 ]
 
 

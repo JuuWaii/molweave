@@ -78,6 +78,7 @@ from . import (
     sdf_origin,
     search_returns,
     search_summary,
+    site_energy,
     solvation,
     term_helper,
     torsion,
@@ -340,6 +341,7 @@ def guard(req, token):
                 *periodic_rdf.ACTIONS,
                 *xrd.ACTIONS,
                 *forces.ACTIONS,
+                *site_energy.ACTIONS,
                 *reading.ACTIONS,
                 *method_reader.ACTIONS,
                 *conformer_pbe0.ACTIONS,
@@ -377,6 +379,7 @@ def guard(req, token):
                     periodic_rdf,
                     xrd,
                     forces,
+                    site_energy,
                     questions,
                     reading,
                     method_reader,
@@ -635,6 +638,7 @@ def create_app(home=None):
     periodic_neighbors.register(app, route, store, jobs, previews)
     xrd.register(app, route, store, jobs, previews)
     forces.register(app, route, store, jobs, previews)
+    site_energy.register(app, route, store, jobs, previews)
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
     infrared.register(app, route, store, jobs, previews)

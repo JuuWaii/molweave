@@ -1,4 +1,5 @@
 import { esc, option, icon, btn, tool } from './ui.js'
+import { siteExample } from './site-energy.js'
 import { liCpDirection } from './li-cp.js'
 import { sceneHTML, legend, draftXYZ } from './scene.js'
 
@@ -162,7 +163,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
           ${btn('examples','示例库'+icon('down',14),'','text','aria-haspopup="dialog"')}
         </div>
       </div>
-      <small class="start-guide">${example?'示例含结构。生成方案可比较方法与基组。':format==='description'&&!multi?'仅填体系名称和研究方向即可比较方法与基组。':'核对体系和研究方向，再比较方法与基组。'}</small>
+      <small class="start-guide">${example&&draft.name===siteExample?'同一周期盒 · 4.24 × 4.24 × 22.4 Å。前两份是 A、B，第三份是基底 S，最后两份是各自同盒的客体 A′、B′。选 CP2K 方案，同批单点成功后到「结果图谱」核对 B − A。':example?'示例含结构。生成方案可比较方法与基组。':format==='description'&&!multi?'仅填体系名称和研究方向即可比较方法与基组。':'核对体系和研究方向，再比较方法与基组。'}</small>
       ${undo?`<div class="row between undo-row" role="status"><small>${esc(undo.label)}</small>${btn('undoSystem','撤销','reset','text')}</div>`:''}
       ${draftOrigin?`<small class="shared-source">${esc(draftOrigin.label)} · 原项目保留，尚未新建</small>`:''}
       ${multi||draftOrigin||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}

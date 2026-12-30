@@ -270,6 +270,31 @@ def check_csl():
         raise RuntimeError("跨项目证据对照未按原位置分列无 DOI 题录，请核对发行包。")
 
 
+def check_site_inputs():
+    """Exercise the five-cell teaching geometry without starting an engine."""
+    from molweave.chemistry.periodic import cp2k_text
+    from molweave.examples import EXAMPLES
+    from molweave.site_energy import ACTIONS
+    from molweave.visual.formats import read_poscar
+
+    systems = next(e["systems"] for e in EXAMPLES if e["name"] == "MgO(001) 与水的双面位点对照")
+    a, b, s, ga, gb = points = [read_poscar(system["text"]) for system in systems]
+    for i, point in enumerate(points, 1):
+        deck = cp2k_text({"id": f"s{i}", "cell": point.cell, "atoms": point.atoms}, d3=True)
+        if "SCHEME MONKHORST-PACK 5 5 1\n" not in deck or "RUN_TYPE ENERGY_FORCE\n" not in deck:
+            raise RuntimeError("位点示例的单点输入不一致，请检查发行包。")
+    if (
+        not ACTIONS
+        or not a.cell == b.cell == s.cell == ga.cell == gb.cell
+        or len(s.atoms) != 8
+        or len(ga.atoms) != 6
+        or ga.atoms == gb.atoms
+        or a.atoms != s.atoms + ga.atoms
+        or b.atoms != s.atoms + gb.atoms
+    ):
+        raise RuntimeError("位点对照示例不完整，请检查发行包。")
+
+
 def check_chemical_hits():
     """Check literal cues locally without contacting any upstream."""
     from molweave.literature.matching import direct_hits
@@ -1159,6 +1184,7 @@ def check():
     check_solvent_preview()
     check_software_citation()
     check_csl()
+    check_site_inputs()
     check_chemical_hits()
     check_byline()
     check_domestic_dates()

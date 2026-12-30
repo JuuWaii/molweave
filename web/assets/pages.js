@@ -1,6 +1,7 @@
 import { surfaceCard, surfaceStudy, surfaceLimits, methodDetails } from './surface-plan.js'
 import { mrcFileButton } from './mrc-handoff.js'
 import { rdfEntry } from './rdf-view.js'
+import { siteEntry } from './site-energy.js'
 import { forceEntry } from './force-view.js'
 import { xrdEntry } from './xrd.js'
 import { periodicEntry } from './periodic-neighbors.js'
@@ -201,6 +202,7 @@ export function runView({project:p,boot,job,advice}) {
         planning?'<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。</p>':
         !plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
+      ${engines.includes('cp2k')&&plan.ready&&p.systems.length>1?'<small class="site-next">同一批至少两个同计量、同晶胞单点成功后，可在「结果图谱 → 位点能量对照」核对每胞 E(B) − E(A)。可另选同批基底和两份同盒客体。已有完整记录无需重算。</small>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。单个代表可从「扭转扫描」选点另建松弛项目。</p>':''}
       <details><summary>分析步骤与限制（${notes.length} 条提示）</summary>${warnings(notes)}${list(details.steps,'ol')}${list(plan.tradeoffs)}</details>
@@ -352,6 +354,7 @@ export function resultView({project:p,figure,resultAdvice,boot}) {
     <h3>图像解读</h3><p>${esc(fig.analysis)}</p>
     ${related.length?filesList(related):''}`
   return page(p,'结果图谱',(eligibleLi.size?btn('liCompareStart','原帧与 PBE0 对照','layers','outline'):'')+xrdEntry(p)+periodicEntry(p)+btn('structures','输入几何','cube','outline')+primary('go','文献与导出','data-i="4"'),`
+    ${siteEntry(p)}
     ${gridRuns(p).length||gridRuns(p,true).length||gridRuns(p,'volume').length?`<div class="cg-shortcut row between wrap">
       <span>CP2K 独立实验保存在「计算与导入」，请在对应批次中复核并下载报告。</span>${go(2,'查看实验批次')}</div>`:''}
     ${originPanel(p,3)}

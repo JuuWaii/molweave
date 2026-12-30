@@ -4,6 +4,7 @@ import { reportChecker } from './report-check.js'
 import { screeningReceiver } from './screening-receive.js'
 import { studyGuide } from './study-routes.js'
 import { finderButton, toolFinder } from './finder.js'
+import { siteController, siteExample } from './site-energy.js'
 import { forceController } from './force-view.js'
 import { xrdController } from './xrd.js'
 import { periodicController } from './periodic-neighbors.js'
@@ -109,6 +110,7 @@ const pubchemUI=pubchemController({state,api,dialog,downloadPath,editSystems,
   local:()=>molfileUI.open($('[data-act=molfileOpen]',root))})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
+const siteUI=siteController({state,api,endpoint,dialog,downloadPath})
 const forceUI=forceController({state,api,endpoint,dialog,downloadPath})
 const xrdUI=xrdController({state,api,endpoint,dialog,busy,render,downloadPath})
 const periodicUI=periodicController({state,api,endpoint,dialog,downloadPath})
@@ -258,9 +260,10 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
+  siteUI.destroy()
   forceUI.destroy()
   xrdUI.destroy()
   periodicUI.destroy()
@@ -843,6 +846,7 @@ async function act(button) {
   const {act:action,i}=button.dataset,index=Number(i)
   const {draft,active,boot,project:p,search:s}=state
   const sys=draft?.systems[active]
+  if(action.startsWith('site')) return siteUI.act(button)
   if(action.startsWith('force')) return forceUI.act(button)
   if(action.startsWith('xrd')) return xrdUI.act(button)
   if(action==='lammpsMsdOpen') return msdUI.open(button)
@@ -998,8 +1002,8 @@ async function act(button) {
         <a class="text" href="/notice" target="_blank" rel="noopener noreferrer">来源声明</a></div>
       ${btn('help','返回使用说明','back','outline')}
     </div>`);return
-    case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
-      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='单水合锂'?' <span class="badge">可试换基组复算</span>':e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}${['线性二氧化碳','四水合锂离子'].includes(e.name)?' <span class="badge">可试红外棒谱</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
+    case 'examples': choices('选择示例',boot.examples.map((e,n)=>
+      btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name===siteExample?' <span class="badge">五体系 · 位点能量对照</span>':e.name==='单水合锂'?' <span class="badge">可试换基组复算</span>':e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}${['线性二氧化碳','四水合锂离子'].includes(e.name)?' <span class="badge">可试红外棒谱</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join(''));return
     case 'example': return replaceDraft(()=>fresh(boot.examples[index],false,null,
       state.dirty?previousInput('已载入示例，编辑前可撤销'):null))
     case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
