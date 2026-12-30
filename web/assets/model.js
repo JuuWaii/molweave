@@ -140,6 +140,10 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
         <input data-system="name" maxlength="128" value="${esc(s.name)}" aria-label="体系名称" placeholder="体系名称" required>
         <select aria-label="体系角色" data-system="role">${opts(roles,s.role)}</select>
       </div>
+      <div class="row between wrap pc-entrance">
+        <span>只有名称或 CID？</span>
+        ${btn('pubchem','PubChem 找结构','globe','text','aria-haspopup="dialog" title="预览并确认联网后，查询公开化合物并获取 3D SDF"')}
+      </div>
       <div class="editor">
         <div class="editor-bar row between">
           <label>${icon('file',16)}<select aria-label="结构格式" data-system="format">${opts(formats,format)}</select>${icon('down',14)}</label>

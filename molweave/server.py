@@ -61,6 +61,7 @@ from . import (
     neighbors,
     periodic_neighbors,
     periodic_rdf,
+    pubchem,
     questions,
     ranking_impact,
     reading,
@@ -235,6 +236,18 @@ def guard(req, token):
             return None
         if req.url.path in li_basis_receive.ROUTES:
             return li_basis_receive.check_size(req.url.path, int(length), error, headers)
+        if req.url.path in pubchem.ROUTES:
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+                or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
+            ):
+                return error(422, "PubChem 只接受本机单次核对的 JSON，不需要密钥或额外参数。")
+            if int(length) > pubchem.MAX_REQUEST:
+                return error(413, "PubChem 请求过长。请只填写单个名称或 CID。")
         if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
                 req.scope["query_string"]
@@ -426,6 +439,7 @@ def create_app(home=None):
         try:
             yield
         finally:
+            close_pubchem()
             jobs.close()
 
     app = FastAPI(
@@ -564,6 +578,7 @@ def create_app(home=None):
     screening_receive.register(app, error)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
+    close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")
     def public_vocabulary():

@@ -689,6 +689,78 @@ def grid_package():
         return grid_files.archive(source, data, view, provenance)
 
 
+def sample_pubchem(url, *, cancel):
+    """Synthetic identity responses and teaching geometries, not archived provider data."""
+    from molweave import sdf_group
+
+    cancel.check()
+    prefix = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/"
+    assert url.startswith(prefix)
+    part = url[len(prefix) :]
+    names = {"ethanol": [702], "sample": [962, 702], "%E6%B0%B4%E6%A0%B7": []}
+    if part == "name/pause/cids/JSON":
+        raise _openalex.RateLimited("60")
+    if part == "name/slow/cids/JSON":
+        raise TimeoutError
+    if part.startswith("name/"):
+        _, name, payload, fmt = part.split("/")
+        assert (payload, fmt) == ("cids", "JSON")
+        return json.dumps({"IdentifierList": {"CID": names[name]}}).encode()
+
+    _, ids, request = part.split("/", 2)
+    assert part.startswith("cid/") and ids in {"962,702", "702", "962", "900002", "900003", "900004"}
+    if request.startswith("property/"):
+        assert request == (
+            "property/MolecularFormula,Charge,InChIKey,IUPACName,SMILES,ConnectivitySMILES/JSON"
+        )
+        records = []
+        for cid in map(int, ids.split(",")):
+            water = cid != 702
+            row = {
+                "CID": cid,
+                "MolecularFormula": "H2O" if water else "C2H6O",
+                "IUPACName": "oxidane" if water else "ethanol",
+                "SMILES": "O" if water else "CCO",
+                "ConnectivitySMILES": "O" if water else "CCO",
+                "InChIKey": "XLYOFNOQVPJJNP-UHFFFAOYSA-N" if water else "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
+                "Charge": 0,
+            }
+            if cid == 900002:
+                del row["Charge"]
+            records.append(row)
+        return json.dumps({"PropertyTable": {"Properties": records}}).encode()
+
+    assert request == "SDF?record_type=3d" and ids in {"702", "962", "900003", "900004"}
+    # 900003 deliberately supplies a different CID. 900004 has no 3D model.
+    cid = "962" if ids == "900003" else ids
+    header = "                    2D" if ids == "900004" else "                    3D"
+    block = """  3  2  0  0  0  0  0  0  0  0999 V2000
+    0.0000    0.0000    0.0000 O   0  0
+    0.7570    0.5860    0.0000 H   0  0
+   -0.7570    0.5860    0.0000 H   0  0
+  1  2  1  0
+  1  3  1  0
+M  END
+"""
+    if cid == "702":
+        block = sdf_group.example().decode("ascii").split("$$$$", 1)[0].split("\n", 3)[3]
+    return (
+        f"{cid}\n{header}\n\n{block}> <PUBCHEM_COMPOUND_CID>\n{cid}\n\n"
+        "> <PUBCHEM_COORDINATE_TYPE>\n2\n5\n10\n\n$$$$\n"
+    ).encode("ascii")
+
+
+@contextmanager
+def synthetic_pubchem():
+    if os.getenv("MW_WEB_PUBCHEM") != "1":
+        yield
+        return
+    from molweave import pubchem
+
+    with patch.object(pubchem, "_fetch", sample_pubchem):
+        yield
+
+
 def serve():
     sys.addaudithook(block_remote)
     if os.getenv("MW_WEB_CSL") == "1":
@@ -775,6 +847,7 @@ def serve():
             if timeout_test
             else nullcontext(),
             synthetic_grid(),
+            synthetic_pubchem(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)

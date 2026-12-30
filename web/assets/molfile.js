@@ -61,7 +61,7 @@ export async function readMolfile(file,kind) {
   return {kind,file_bytes:bytes.length,file_sha256,records,data_base64:chunks.join('')}
 }
 
-function validRow(r,position) {
+export function validRow(r,position) {
   if(!r||r.position!==position||!sha(r.record_sha256)) return false
   if(r.valid===false) return fields(r,[...basic,'error'])&&note(r.error)
   return r.valid===true&&fields(r,full)&&['V2000','V3000'].includes(r.version)&&

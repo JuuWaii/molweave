@@ -420,3 +420,8 @@ python -I -B tests/release/native.py dist/bundles
 - `python -B -m pytest -q tests/core/test_li_basis_pair.py tests/core/test_li_basis_receive.py` 检验原件、配体和环境、编号、跨版、符号、极小差、交接包、过期、撤销和并发隔离。用原单点的精确二进制有理数独立复核差值。不能从测试包推断实算。
 - `MW_WEB_LI_PAIR=1 node web/tests/workflows.cjs chromium webkit` 为第 83 个 Chromium 入口及本地双浏览器复验。旧 82 组仍保留。`tests/compute/li_basis_packet.py` 中 `shifted.zip`、`mismatch.zip` 均为构造的测试数据，专供离线交互和数值分支，未进行 SCF。原有四原子回放和经授权的实算原件另行区分。
 - 手动从“体系与机理 → 复核换基组结果”分别核对两份获准的同配体 ZIP。先交换方向、确认同号，再查两档 B−A、CP 差值的变化与距离，导出时检查原序双图、XYZ、CSV、JSON 和摘要。重复一份只能说明重复核对，单水合锂和醚配体不能作定量对照。
+
+## 0.87.0 PubChem 找结构
+
+- `python -B -m pytest -q tests/core/test_pubchem.py` 使用自造字段和三维结构，核对授权、身份冲突、受限 HTTP、撤销和归档。仅预览不会查询上游。
+- `MW_WEB_PUBCHEM=1 node web/tests/workflows.cjs chromium webkit` 在本机替换上游响应，检查窄屏和键盘、身份选择、模型获取与带入。CI 在前 83 项之后加入第 84 项 Chromium 场景。合成服务通过不代表真实网络或 PubChem 记录已经验收。

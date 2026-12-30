@@ -56,6 +56,7 @@ test('Finder: startup file and draft routes require no execution and all tasks b
     ['无结构先提方案','plan','#direction'],['我有 Gaussian 的 log 想看振动','gaussian','g09ModesOpen'],
     ['LAMMPS 均方位移','lammps-msd','lammpsMsdOpen'],
     ['研究路线','study-routes','studyRoutes'],
+    ['按名称找结构','pubchem','pubchem'],['查 CID','pubchem','pubchem'],
     ['CUBE 转 MRC','mrc-handoff','mrcOpen'],
     ['核对报告 ZIP','report-check','reportCheck'],
     ['核对检索与筛读','screening-receive','screeningReceive'],

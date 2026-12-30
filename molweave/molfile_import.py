@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import math
 import os
 import secrets
@@ -187,9 +188,13 @@ def _seal(row):
     return _digest(row.model_dump_json().encode()) if row.valid else None
 
 
-def _result(data, info, records, position):
+def _result(data, info, records, position, *, identity=None):
     # Cross-check raw record boundaries in the parent before trusting any native result.
-    parsed = _parse(data, info["kind"], position)
+    if identity is None:
+        parsed = _parse(data, info["kind"], position)
+    else:
+        envelope = {"sdf": data.decode("ascii"), "identity": identity}
+        parsed = _parse(json.dumps(envelope).encode(), "pubchem", position)
     try:
         for key, expected in info.items():
             value = parsed.pop(key)

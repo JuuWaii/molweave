@@ -39,6 +39,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    pubchem:['PubChem','CID','名称找结构','查 CID'],
     'li-receive':['核对换基组 ZIP','复核换基组结果','收到换基组结果','li_basis.zip','锂氧距离','两份换基组结果','单锂 A/B 对照','锂氧距离变化'],
     'li-basis':['单水合锂','换基组复算','def2-TZVP'],
     'mrc-handoff':['MRC','mrc2014','CUBE 转 MRC','CCP4','等值面偏移','PyMOL 体数据交接','CUBE 等值面','三维读图','逐格取值','isosurface','格点读数'],
@@ -82,6 +83,7 @@ test('MRC handoff is independent of the old Cube slice and all rendering engines
 
 test('report inspection goes straight to the read-only tool even without a project',()=>{
   for (const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('pubchem',s),action('pubchem'))
     assert.equal(selector('li-receive',s),action('liReceive'))
     assert.equal(toolRoute('li-receive',s).target.step,0)
     assert.equal(selector('screening-receive',s),action('screeningReceive'))

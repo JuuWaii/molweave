@@ -163,6 +163,17 @@ class Context:
         }
 
 
+def validate_scope(text: str) -> None:
+    if re.search(
+        r"生物武器|生化武器|化学武器|毒剂合成|爆炸物合成|炸药制备|病原体|病毒增殖|增强毒力|"
+        r"提高感染性|毒素改造|毒素设计|bioweapon|chemical weapon|pathogen|toxin engineering|"
+        r"increase virulence|explosive synthesis|nerve agent",
+        text,
+        re.IGNORECASE,
+    ):
+        raise ValueError("超出常规物化研究范围，不提供危险化学或高风险生物工作流")
+
+
 def context(project: dict) -> Context:
     if not isinstance(project, dict) or not isinstance(project.get("direction"), str):
         raise ValueError("需填写研究方向")  # noqa: TRY004 - shared contract
@@ -254,14 +265,7 @@ def context(project: dict) -> Context:
     if not all(isinstance(name, str) for name in names):
         raise ValueError("体系描述应为文本")
     text = " ".join(names)
-    if re.search(
-        r"生物武器|生化武器|化学武器|毒剂合成|爆炸物合成|炸药制备|病原体|病毒增殖|增强毒力|"
-        r"提高感染性|毒素改造|毒素设计|bioweapon|chemical weapon|pathogen|toxin engineering|"
-        r"increase virulence|explosive synthesis|nerve agent",
-        text,
-        re.IGNORECASE,
-    ):
-        raise ValueError("超出常规物化研究范围，不提供危险化学或高风险生物工作流")
+    validate_scope(text)
     value = project.get("solvent") or ""
     if not isinstance(value, str):
         raise ValueError("溶剂须为名称")  # noqa: TRY004 - shared contract

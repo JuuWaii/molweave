@@ -524,6 +524,24 @@ def check_li_basis():
         raise RuntimeError("单锂换基组复算输入或前端模块自检失败，请核对便携包。")
 
 
+def check_pubchem():
+    """Preview only. An installation check must not send a query."""
+    from molweave import pubchem_data
+    from molweave.server import WEB
+
+    script = (WEB / "assets" / "pubchem.js").read_bytes()
+    preview = pubchem_data.query("cid", "702")
+    if (
+        b"/api/pubchem/" not in script
+        or b"pubchemController" not in script
+        or len(preview["requests"]) != 1
+        or not preview["requests"][0].startswith(
+            "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/702/property/"
+        )
+    ):
+        raise RuntimeError("PubChem 本机预览或结构入口自检失败。")
+
+
 def check_frontier():
     """Offline input, axis and occupation check. No engine discovery or SCF."""
     from molweave.compute import _frontier_worker as worker
@@ -1005,6 +1023,7 @@ def check():
     check_lithium()
     check_frontier()
     check_li_basis()
+    check_pubchem()
     check_esp()
     check_xrd()
     from struct import unpack_from

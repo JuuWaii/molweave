@@ -10,6 +10,7 @@ import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
 import { gaussianInput, gaussianInputKind } from './g09-input.js'
+import { pubchemController } from './pubchem.js'
 import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
 import { conformerController } from './conformer-pbe0.js'
@@ -101,6 +102,8 @@ function openIndependent(p,source) {
 const g09InputUI=gaussianInput({state,api,dialog,downloadPath,editSystems})
 const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
+const pubchemUI=pubchemController({state,api,dialog,downloadPath,editSystems,
+  local:()=>molfileUI.open($('[data-act=molfileOpen]',root))})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
   openProject:p=>openIndependent(p,'原帧')})
 const forceUI=forceController({state,api,endpoint,dialog,downloadPath})
@@ -251,7 +254,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -265,6 +268,7 @@ function closeModal() {
   receiveUI.destroy()
   studyUI.destroy()
   g09InputUI.destroy()
+  pubchemUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
   conformerUI.destroy()
@@ -316,7 +320,7 @@ function closeModal() {
   if(returnToChecklist) $('[data-act=checklistOpen]',root)?.focus({preventScroll:true})
   if(returnTrigger?.isConnected) returnTrigger.focus({preventScroll:true})
 }
-window.addEventListener('pagehide',()=>{if($('#openalex-key')||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
+window.addEventListener('pagehide',()=>{if($('#openalex-key')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()})
 modal.oncancel=e=>{
   if(e.target!==modal) return // A file chooser can bubble cancel with its selection intact.
   e.preventDefault()
@@ -790,6 +794,7 @@ async function act(button) {
   if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
+  if(action==='pubchem') return pubchemUI.open(button)
   if(action==='g09InputOpen') return g09InputUI.open(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
   if(Object.hasOwn(molfileUI.actions,action)) return molfileUI.actions[action](button)

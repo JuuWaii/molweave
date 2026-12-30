@@ -648,6 +648,9 @@ def exercise(root, version, xtb_python):
         if series >= (0, 85):
             script = (root / "MolWeave" / "web" / "assets" / "li-receive.js").read_bytes()
             assert script and second.request("/assets/li-receive.js") == script
+        if series >= (0, 87):
+            pc = (root / "MolWeave" / "web" / "assets" / "pubchem.js").read_bytes()
+            assert pc and second.request("/assets/pubchem.js") == pc
         if series >= (0, 86):
             pair = (root / "MolWeave" / "web" / "assets" / "li-pair.js").read_bytes()
             assert pair and second.request("/assets/li-pair.js") == pair

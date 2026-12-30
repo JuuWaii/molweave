@@ -361,7 +361,38 @@ def _geometry(atoms, bonds, marked):
     return warnings
 
 
-def _fragments(atoms, bonds):
+def _match_identity(mol, atoms, identity):
+    """Compare curated connectivity and defined stereocentres in the isolated reader.
+
+    None of these temporary graph operations is used to generate the XYZ.
+    The registered SMILES may leave centres unspecified in a particular model.
+    """
+    message = "结构与身份字段的连接、形式电荷、立体信息或 InChIKey 无法相互核对。"
+    params = Chem.SmilesParserParams()
+    params.allowCXSMILES = False
+    params.parseName = False
+    model = Chem.Conformer(len(atoms))
+    model.Set3D(True)
+    for i, atom in enumerate(atoms):
+        model.SetAtomPosition(i, atom.xyz)
+    mol.AddConformer(model)
+    Chem.AssignStereochemistryFrom3D(mol)
+    graph = Chem.RemoveHs(mol)
+    connectivity = Chem.MolToSmiles(graph, isomericSmiles=False)
+    full = Chem.MolFromSmiles(identity["smiles"], params)
+    plain = Chem.MolFromSmiles(identity["connectivity_smiles"], params)
+    if (
+        full is None
+        or plain is None
+        or any(atom.GetIsotope() or atom.GetAtomMapNum() for atom in full.GetAtoms())
+        or any(Chem.MolToSmiles(m, isomericSmiles=False) != connectivity for m in (full, plain))
+        or not graph.HasSubstructMatch(full, useChirality=True)
+        or Chem.MolToInchiKey(full) != identity["inchikey"]
+    ):
+        raise _Invalid(message)
+
+
+def _fragments(atoms, bonds, identity=None):
     """Sanitize only the bounded typed graph. No aliases or valence overrides.
 
     Retain every input H as a graph vertex. Ask RDKit for implicit hydrogens
@@ -404,6 +435,8 @@ def _fragments(atoms, bonds):
                     bond.GetIsAromatic() and b.order in (1, 2)
                 ):
                     raise _Invalid("键型与价态校验不一致，请检查芳香性或配位键。")
+            if identity is not None:
+                _match_identity(mol, atoms, identity)
             return len(Chem.GetMolFrags(mol))
         except (ValueError, RuntimeError, TypeError, OverflowError):
             raise _Invalid("键表、价态或芳香性校验失败，请核实形式电荷和显式氢。") from None
@@ -415,7 +448,7 @@ def _xyz(atoms):
     )
 
 
-def _convert(raw, kind, complete, position):
+def _convert(raw, kind, complete, position, identity=None):
     row = {"position": position, "valid": False, "record_sha256": hashlib.sha256(raw).hexdigest()}
     try:
         if not complete:
@@ -423,7 +456,7 @@ def _convert(raw, kind, complete, position):
         block, marked = _structure(raw, kind)
         version, atoms, bonds = _parse(block)
         warnings = _geometry(atoms, bonds, marked)
-        fragments = _fragments(atoms, bonds)
+        fragments = _fragments(atoms, bonds, identity)
     except _Invalid as exc:
         return {**row, "error": str(exc)}, None
 
@@ -457,13 +490,13 @@ def preview_molfile(data: bytes, kind: str) -> dict:
     return {**info, "valid_count": sum(row["valid"] for row in rows), "records": rows}
 
 
-def select_molfile(data: bytes, kind: str, position: int) -> dict:
+def select_molfile(data: bytes, kind: str, position: int, *, identity=None) -> dict:
     """Revalidate one explicit one-based record, including preceding failures in indexing."""
     info, records = _split(data, kind)
     if type(position) is not int or not 1 <= position <= len(records):
         raise ValueError("请明确选择文件内从 1 开始的记录序号。")
     raw, complete = records[position - 1]
-    row, xyz = _convert(raw, kind, complete, position)
+    row, xyz = _convert(raw, kind, complete, position, identity)
     if not row["valid"]:
         raise ValueError(row["error"])
     return {**info, "record": row, "xyz": xyz}

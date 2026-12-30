@@ -5535,3 +5535,75 @@ dialog.lb-modal.lr-wide:has(#lp:not([hidden]) #lp-result:empty) {width:min(760px
   #lp-energy .lp-full tbody td {padding:5px 4px}
   #lp-energy .lp-full th {font-weight:700}
 }
+
+/* Only the dedicated query field supplies a public name or CID. */
+.fields>.pc-entrance {margin-top:3px;font-size:13px;color:var(--body);gap:3px}
+.pc-entrance .text {min-height:30px}
+.pc-entrance+.editor {margin-top:3px}
+dialog.pc-modal:not(.gm-wide) {width:min(650px,96vw)}
+#pc,#pc .stack {grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+#pc [hidden],#pc-notice:empty,#pc-content:empty,#pc-request:empty {display:none}
+#pc h3 {font-size:16px;margin:0}
+#pc :is(p,label.check) {font-size:14px;line-height:1.55}
+#pc .text {min-height:32px}
+#pc .check {align-items:flex-start}
+#pc .check input {flex:none;margin-top:3px;scroll-margin-block:70px}
+#pc .row {row-gap:5px}
+#pc :is(summary,.pc-name strong) {font-weight:600;color:var(--active)}
+#pc summary {line-height:1.6;font-size:14px}
+#pc :is(input,select) {min-width:0}
+#pc-steps {display:flex;flex-wrap:wrap;list-style:none;padding:0;margin:0;gap:4px;font-size:13px}
+#pc-steps li {margin:0;border-radius:6px;padding:5px 8px;color:var(--body)}
+#pc-steps li[aria-current=step] {font-weight:650;color:var(--active);background:var(--aqua)}
+.pc-modes,.pc-name,.pc-stats {display:flex;align-items:center;flex-wrap:wrap;gap:5px 18px}
+.pc-modes label {display:inline-flex;align-items:center;gap:6px;min-height:30px}
+#pc-start {gap:7px}
+#pc-query {margin-block:4px 6px}
+#pc-local {border-top:1px solid var(--line);padding-top:8px}
+#pc-notice,#pc-pending {border-radius:8px;padding:10px 12px;font-size:14px;color:var(--active);background:var(--aqua)}
+#pc-pending span {flex:1 1 170px}
+#pc-notice.pc-risk {color:var(--warning);background:var(--bg);border-left:3px solid}
+.pc-preview,.pc-candidate,.pc-action {border-radius:10px;padding:13px;border:1px solid var(--line)}
+.pc-preview {background:var(--bg)}
+.pc-urls code,#pc-proof pre {display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;
+  background:var(--paper);padding:7px 9px;border-radius:6px;font-size:13px;line-height:1.5}
+.pc-urls code+code,.pc-urls summary+code,#pc-proof pre {margin-top:6px}
+#pc-proof pre {max-height:196px;overflow:auto}
+#pc-proof :is(code,pre) {background:var(--bg);margin-bottom:8px}
+.pc-name,.pc-stats {font-size:14px}
+.pc-name strong,.pc-stats strong {font-size:16px}
+.pc-fields {display:grid;margin:10px 0;font-size:13px;line-height:1.55;gap:3px}
+.pc-fields>div {display:grid;grid-template-columns:145px minmax(0,1fr);column-gap:7px}
+.pc-fields dt {color:var(--body)}
+.pc-fields dd {margin:0}
+.pc-candidate .warning {margin-bottom:7px}
+.pc-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#pc-model .scene:not(.expanded) {--air:12px;min-height:333px;height:100%;border-radius:10px}
+/* Fit and pick in the canvas between the floating view and measure controls. */
+#pc-model .scene:not(.expanded) canvas {top:38px;height:calc(100% - 110px)}
+#pc-model .scene:not(.expanded) .scene-tools {bottom:27px}
+#pc-model .scene:not(.expanded) .scene-help {display:block;top:auto;bottom:4px;letter-spacing:normal}
+#pc-model .scene-title:empty {display:none}
+.pc-layout .stack {align-content:start}
+.pc-stats {background:var(--aqua);color:var(--active);padding:10px 12px;border-radius:8px}
+.pc-action {display:grid;grid-template-rows:auto 1fr auto auto;gap:10px}
+#pc .pc-action :is(p,label.check) {font-size:13px}
+@media(max-width:800px) {
+  .pc-layout {grid-template-columns:minmax(0,1fr);gap:10px}
+  #pc-model .scene:not(.expanded) {min-height:0;height:clamp(255px,36dvh,330px);--air:10px}
+}
+@media(max-width:510px) {
+  .pc-fields>div {grid-template-columns:minmax(0,1fr)}
+  .pc-fields dd {margin-bottom:3px}
+  #pc .pc-fields dt {font-size:12px}
+  #pc-steps {font-size:12px;gap:2px}
+  #pc-steps li {padding:4px}
+  #pc :is(.primary,.outline) {font-size:14px;padding:8px 10px;max-width:100%}
+  #pc .pc-preview .row {flex-wrap:wrap}
+  #pc .pc-preview .primary {flex:1 0 auto}
+  #pc-model .scene:not(.expanded) .scene-help {font-size:11px}
+  .pc-preview,.pc-candidate,.pc-action {padding:10px}
+  .pc-modes {gap:7px 12px}
+  #pc-label,#pc .pc-modes label {font-size:14px}
+  #pc :is(code,pre) {font-size:12px}
+}

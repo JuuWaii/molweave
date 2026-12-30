@@ -86,9 +86,14 @@ def main():
     kind, index = sys.argv[1:]
     position = int(index)
     data = sys.stdin.buffer.read(molfile.MAX_BYTES + 1)
+    identity = None
+    if kind == "pubchem":
+        # Fixed envelope supplied by our parent. No path or user command.
+        envelope = json.loads(data)
+        kind, data, identity = "sdf", envelope["sdf"].encode("ascii"), envelope["identity"]
     try:
         result = (
-            molfile.select_molfile(data, kind, position)
+            molfile.select_molfile(data, kind, position, identity=identity)
             if position
             else molfile.preview_molfile(data, kind)
         )
