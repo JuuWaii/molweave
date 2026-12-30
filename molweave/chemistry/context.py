@@ -95,6 +95,7 @@ class Context:
     solvent_input: str = ""
     grid_experiment: bool = False
     volume_experiment: bool = False
+    glyme_single_point: bool = False
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -326,4 +327,5 @@ def context(project: dict) -> Context:
         value,
         release >= (0, 19),
         release >= (0, 36),
+        release >= (0, 88),
     )
