@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from datetime import date
 
+from .. import reference_day
 from .journal import journal_code
 from .online import doi_key
 from .rankings import confirms_li_cp
@@ -111,12 +112,11 @@ def _date_info(ref, start, end):
     # Compare only known components. A whole year may be outside the window
     # even though no exact publication date can be asserted.
     inside = precision == "day" and start <= raw <= end and ref.get("in_window") is True
-    label = "日期不完整" if precision != "day" else "窗口内" if inside else "窗口外"
     return {
         "date": raw,
         "date_precision": precision,
         "in_window": inside,
-        "date_status": f"发表 {raw or '日期未知'}，{label}（{start} 至 {end}，含两端）",
+        "date_status": reference_day.date_status(raw, start, end),
     }
 
 

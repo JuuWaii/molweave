@@ -14,6 +14,7 @@ from molweave import __version__, complete_model, examples, workflow
 from molweave.compute import _run
 from molweave.consent import Previews
 from molweave.storage import Store, encode
+from tests.core.reference_day_oracle import checkpoint
 from tests.core.test_frame_project import reject, snapshot, url
 from tests.core.test_instances import request, server
 from tests.core.test_library import FORM
@@ -121,14 +122,16 @@ def test_real_loopback_reopen_saved_evidence_then_select_rebuilt_plan(tmp_path):
             token,
         )
         ref = saved["curated"][0]["id"]
-        p = request(port, base + "/bibliography", dict(choose, ids=[ref]), token)
+        p, verify_parent = checkpoint(
+            home, lambda: request(port, base + "/bibliography", dict(choose, ids=[ref]), token)
+        )
         assert p["selected_bibliography_ids"] == [ref]
         query = _query(p)
         old = request(port, base + PREVIEW, query, token)
     before = snapshot(home / p["id"])
     with server(home, tmp_path / "second.log") as (_, port):
         fresh = request(port, "/api/bootstrap")["token"]
-        assert request(port, base) == p
+        verify_parent(lambda: request(port, base))
         old_form = dict(query, confirmed=True, preview_id=old["preview_id"])
         _post(port, token, base + CREATE, old_form, 403)
         _post(port, fresh, base + CREATE, old_form, 409)
@@ -139,12 +142,16 @@ def test_real_loopback_reopen_saved_evidence_then_select_rebuilt_plan(tmp_path):
         child = request(port, base + CREATE, ticket, fresh)
         assert child["selected_plan_id"] is None and not child["curated"] and not child["literature"]
         _post(port, fresh, base + CREATE, ticket, 409)
-        child = request(port, url(child) + "/select", choose, fresh)
+        child_url = url(child)
+        child, verify_child = checkpoint(
+            home, lambda: request(port, child_url + "/select", choose, fresh)
+        )
         _pbe0_input(child)
-        assert not child["results"] and request(port, base) == p
+        assert not child["results"]
+        verify_parent(lambda: request(port, base))
     with server(home, tmp_path / "third.log") as (_, port):
-        assert request(port, url(child)) == child
-        assert request(port, base) == p
+        verify_child(lambda: request(port, url(child)))
+        verify_parent(lambda: request(port, base))
         assert child["model_origin"]["source_project_id"] == p["id"]
         assert len(request(port, "/api/bootstrap")["projects"]) == 2
     assert snapshot(home / p["id"]) == before

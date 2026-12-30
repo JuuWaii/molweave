@@ -1,3 +1,4 @@
+import { referenceHeaders, refreshNote, validateRefresh } from './reference-day.js'
 import { previewDeparture } from './preview-leave.js'
 import { mrcHandoff } from './mrc-handoff.js'
 import { liReceiver } from './li-receive.js'
@@ -71,7 +72,7 @@ import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
 import { draftFrom, blankSystem, duplicateSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
 import { formatValue, download, plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
-import { evidenceView, referenceLocation, resetSearch, matches, changed, searchPayload, schemes, canReview, reviewForm } from './evidence.js'
+import { evidenceView, referenceLocation, resetSearch, matches, changed, strictDraftEdited, searchPayload, schemes, canReview, reviewForm } from './evidence.js'
 
 const state={step:0,boot:null,active:0,project:null,dirty:false,focus:0,figure:0}
 const root=$('#app'), modal=$('dialog'), notice=$('#notice')
@@ -205,6 +206,7 @@ const studyUI=studyGuide({state,root,modal,dialog,closeModal,steps,finder:finder
 
 const departure=previewDeparture()
 async function api(url,body,file=false,signal) {
+  const dateHeaders=body?referenceHeaders(url,state.project):{}
   let response
   try {
     // WebKit can serialize Origin as "null" on POST under the page's no-referrer policy.
@@ -212,7 +214,7 @@ async function api(url,body,file=false,signal) {
     const policy=departure.keep(url,payload,file,signal)?{keepalive:true}:{}
     response=await fetch(url,{...policy,signal,method:body?'POST':'GET',mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store',
       credentials:url==='/api/terms'||url==='/api/terms/suggest'?'omit':'same-origin',
-      headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token}:{},
+      headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token,...dateHeaders}:{},
       body:payload})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
   if(file&&response.ok) {
@@ -380,7 +382,7 @@ function choices(title,content,count) {
 }
 const unsentQuery=()=>Boolean(state.guided||state.queryEdited)
 const hasChanges=(preserveQuery=false)=>state.dirty||(!preserveQuery&&unsentQuery())||
-  Boolean(state.bookDrafts?.size)||Boolean(state.project&&(changed(state.project,state.search)||libraryChanged(state.project,state.search.library)))
+  Boolean(state.bookDrafts?.size)||Boolean(state.project&&(strictDraftEdited(state.project,state.search)||libraryChanged(state.project,state.search.library)))
 function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
@@ -476,8 +478,10 @@ function keepSelection(p,merged=false) {
       search.library.ids.delete(ref.id)
     }
   }
-  const eligible=new Set(p.literature.filter(r=>matches(r,search)).map(r=>r.id))
-  for(const id of search.ids) if(!eligible.has(id)) search.ids.delete(id)
+  // A date-only expiry must not turn an untouched saved choice into a user edit.
+  const saved=new Set(p.selected_literature_ids)
+  const retained=new Set(p.literature.filter(r=>matches(r,search)||r.in_window===false&&saved.has(r.id)).map(r=>r.id))
+  for(const id of search.ids) if(!retained.has(id)) search.ids.delete(id)
   search.library.ids=new Set(libraryIds(p,search.library))
   state.project=p
   state.archive=null
@@ -538,7 +542,7 @@ async function create() {
   const data=payload(state.draft)
   if(new Blob([JSON.stringify(data)]).size>24*1024**2) throw Error('项目输入合计超过 24 MiB。请减少体系或用文字描述规划。')
   const submit=()=>busy('正在本机解析结构、生成方案…',async()=>load(await api('/api/projects',data),1))
-  if(state.project&&(unsentQuery()||state.bookDrafts?.size||changed(state.project,state.search)||libraryChanged(state.project,state.search.library))) {
+  if(state.project&&(unsentQuery()||state.bookDrafts?.size||strictDraftEdited(state.project,state.search)||libraryChanged(state.project,state.search.library))) {
     confirmAction('用当前输入另建项目？','<p>原项目已保存的内容仍会保留。尚未保存的检索词、书目草稿和文献选择会丢失。</p>','另建项目',submit)
   } else await submit()
 }
@@ -842,7 +846,9 @@ async function downloadLibrary(kind,ext) {
       (ext==='csv'||r.candidate_exportable===true&&!r.eligible?.jcr&&!r.eligible?.cas)).length
   if(!count) throw Error('当前没有可下载的题录。')
   return busy(`正在生成${collectionTitles[kind]}…`,async()=>{
-    const response=await fetch(endpoint('/'+kind+'.'+ext),{
+    const path=endpoint('/'+kind+'.'+ext)
+    const response=await fetch(path,{
+      headers:referenceHeaders(path,p),
       mode:'same-origin',referrerPolicy:'same-origin',redirect:'error',cache:'no-store'
     }).catch(()=>null)
     if(!response) throw Error('无法连接本机服务。请检查工作台是否仍在运行。')
@@ -1218,8 +1224,21 @@ async function act(button) {
     case 'unreview': confirmAction('撤回用户核对记录？',
       `<p>「${esc(p.literature[index].title)}」将恢复原有题录与证据，取消该条选择。分区表保持不变。</p>`,
       '确认撤回',()=>reviewChange(index));return
+    case 'refreshReferences': return busy('正在按本机日期核对文献…',async()=>{
+      if(keyboard) nextFocus=button
+      const open=$('#reference-day')?.open
+      const next=await api(endpoint())
+      if(p!==state.project||s!==state.search||state.step!==4) return
+      validateRefresh(p,next)
+      state.project=next
+      if(next.reference_window.as_of!==p.reference_window?.as_of) state.archive=null
+      render(true)
+      $('#reference-day').open=open
+      $('#reference-note').textContent=refreshNote(p,next)
+    })
     case 'saveRefs': return busy('正在核验所选题录…',async()=>{
       const updated=await api(endpoint('/references'),searchPayload(p,s))
+      s.ids=new Set(updated.selected_literature_ids)
       state.project=updated
       state.archive=null
       render(true)

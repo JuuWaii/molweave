@@ -6,20 +6,25 @@ const {execFileSync}=require('node:child_process')
 
 module.exports=async function frequencies({page,el,click,go,wait,shot,resize,post,latest,plan,job,
   calculate,writes,act,boot,type,python,work,env,base}) {
-  const project=async id=>(await page.request.get(base+'/api/projects/'+id)).json()
+  const capture=action=>require('./project-comparison.cjs').checkpoint({page,base,env,python},action)
   const screen=async (selector,name)=>{
     await el(selector).scrollIntoViewIfNeeded()
     await shot(name)
   }
-  const writeArchive=async(button,name,inspect)=>{
+  const writeArchive=async(button,name,inspect,projectCheck)=>{
     const pending=page.waitForEvent('download',{timeout:30000}).catch(()=>null)
     const end=button===act('export')?'/export':'/xtb/frequencies/download'
-    const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith(end)),click(button)])
+    const res=projectCheck?await require('./project-comparison.cjs').requestReport({page,click,act,wait,base}):
+      (await Promise.all([page.waitForResponse(r=>r.url().endsWith(end)),click(button)]))[0]
     if(!res.ok()) throw Error(end+' failed '+res.status()+' '+(await res.json()).error)
     const file=await pending
     assert.ok(file,'Missing file for '+end)
     const archive=path.join(work,type+'-'+name+'.zip')
     await file.saveAs(archive)
+    if(projectCheck) {
+      await projectCheck.expectReport(res,archive)
+      await projectCheck.verify()
+    }
     execFileSync(python,['-c',`import sys,json,zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     assert not z.testzip()
@@ -80,14 +85,15 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.match(await page.innerText('.doaj-info'),/期刊语种\s*中文\s*文章语种\s*语种待核/)
     await screen('.doaj-info','journal-source')
     await page.check('article.ref [data-book]')
-    const saved=await post(act('saveLibrary'),'/bibliography')
+    const check=await capture(()=>post(act('saveLibrary'),'/bibliography')),saved=check.project
     assert.deepEqual(saved.selected_bibliography_ids,[ref.id])
     assert.deepEqual(saved.selected_literature_ids,[])
     assert.equal(saved.id,p.id)
     console.log('PASS local journal filtering, seven providers with simulated DOAJ article / timeout, journal language separate')
-    return saved
+    return check
   }
-  async function changePlan(p) {
+  async function changePlan(check) {
+    const p=check.project
     await go(1)
     const index=p.plans.findIndex(x=>x.id!==p.selected_plan_id)
     const target=p.plans[index]
@@ -101,7 +107,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     }
     await choose()
     await page.keyboard.press('Escape')
-    assert.deepEqual(await project(p.id),p)
+    await check.verify()
     await choose()
     await click('.replace-plan summary')
     assert.ok(await el(act('confirm')).isDisabled())
@@ -116,7 +122,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.deepEqual(copy.literature,[])
     const focused=await el('[data-act=focus][aria-pressed=true]').getAttribute('data-i')
     assert.equal(copy.plans[focused].id,target.id)
-    assert.deepEqual(await project(p.id),p)
+    await check.verify()
     await click(act('history'))
     await page.fill('#choice-search',p.name)
     await page.locator(act('open')).last().click()
@@ -141,7 +147,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await click(act('relaxOpen'))
     await post(act('relaxPreview'),'/xtb/relax/preview')
     await page.check('#relax-consent')
-    const optimized=await job(p,'relaxRun')
+    const optimizedCheck=await capture(()=>job(p,'relaxRun')),optimized=optimizedCheck.project
     const parent=optimized.results.at(-1)
     assert.equal(parent.engine,'xtb-relax')
     const first=await post(act('frequencyPreview'),'/xtb/frequencies/preview')
@@ -150,7 +156,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.check('#frequency-consent')
     await page.keyboard.press('Escape')
     await page.waitForSelector('dialog',{state:'hidden'})
-    assert.deepEqual(await project(p.id),optimized)
+    await optimizedCheck.verify()
     const v=await post(act('frequencyPreview'),'/xtb/frequencies/preview')
     assert.ok(!await page.isChecked('#frequency-consent'))
     assert.equal(v.max_evaluations,12*parent.atom_count+1)
@@ -158,7 +164,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(v.source_run_id,parent.run_id)
     await shot('cost-'+v.atom_count)
     await page.check('#frequency-consent')
-    const done=await job(optimized,'frequencyRun')
+    const check=await capture(()=>job(optimized,'frequencyRun')),done=check.project
     const r=done.results.at(-1),modes=r.modes
     assert.deepEqual(latest('/xtb/frequencies/run'),{plan_id:done.selected_plan_id,source_run_id:parent.run_id,
       preview_id:v.preview_id,consent:true})
@@ -183,11 +189,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(warning.counts.results,done.results.length)
     await page.keyboard.press('Escape')
     await wait()
-    assert.deepEqual(await project(done.id),done)
+    await check.verify()
     await go(3)
-    return done
+    return check
   }
-  async function inspect(p) {
+  async function inspect(check) {
+    const p=check.project
     const r=p.results.at(-1),m=r.modes.find(m=>m.uncertain)||r.modes[0]
     const ai=await post('.result:first-of-type '+act('interpret'),'/assistant/preview')
     assert.equal(ai.result_summary.mode_count,r.mode_count)
@@ -246,7 +253,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     const child=await post('#generate','/projects')
     assert.notEqual(p.id,child.id)
     assert.equal(child.results.length,0)
-    assert.deepEqual(await project(p.id),p)
+    await check.verify()
     console.log('PASS local mock AI, keyboard playback, trajectory XYZ, VMD ZIP, signed preview invalidation, independent draft')
   }
   const original=await literature()
@@ -255,10 +262,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   const aqua=await runExample('四水合锂离子')
   await inspect(aqua)
   const linear=await runExample('线性二氧化碳')
-  assert.equal(linear.results.at(-1).linear,true)
+  assert.equal(linear.project.results.at(-1).linear,true)
   await go(4)
   await writeArchive(act('export'),'frequencies',`for name in ("modes.csv","mode-vectors.csv","records/frequencies.json","s1-xtb-frequencies-hessian.json"):
         assert any(p.endswith(name) for p in names),name
-    assert json.loads(z.read("manifest.json"))["xtb_frequencies_count"]==1`)
+    assert json.loads(z.read("manifest.json"))["xtb_frequencies_count"]==1`,linear)
   console.log('PASS frequency archive, full mode vectors and numerical Hessian')
 }

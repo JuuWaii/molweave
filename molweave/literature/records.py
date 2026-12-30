@@ -10,6 +10,7 @@ from datetime import date
 from hashlib import sha256
 from urllib.parse import unquote, urlsplit
 
+from .. import reference_day
 from .byline import SOURCES as BYLINE_SOURCES
 from .byline import valid_review
 from .online import UPSTREAMS, doi_key
@@ -694,25 +695,24 @@ def filter_references(
     last = str(date_to or date.max)
     if date.fromisoformat(first) > date.fromisoformat(last):
         raise ValueError("日期范围无效")
+    if strict:
+        now = as_of or reference_day.current()
+        start = reference_day.window_start(now)
     selected = []
     for r in references:
-        day = r["date"]
+        day = r.get("date") or ""
+        if not day and (date_from or date_to):
+            continue
         if not first[: len(day)] <= day <= last[: len(day)]:
             continue
-        if strict:
-            now = as_of or date.today()
-            try:
-                start = now.replace(year=now.year - 2)
-            except ValueError:
-                start = date(now.year - 2, 2, 28)
-            if (
-                ordinary_only(r)
-                or not r.get("verified")
-                or (scheme and not r["eligible"][scheme])
-                or len(day) != 10
-                or not start <= date.fromisoformat(day) <= now
-            ):
-                continue
+        if strict and (
+            ordinary_only(r)
+            or not r.get("verified")
+            or (scheme and not r["eligible"][scheme])
+            or len(day) != 10
+            or not start <= date.fromisoformat(day) <= now
+        ):
+            continue
         if ranks:
             values = {v["rank"] for v in r["rankings"][scheme]} or {"unknown"}
             if strict:

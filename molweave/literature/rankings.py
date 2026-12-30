@@ -9,6 +9,8 @@ import unicodedata
 from collections import defaultdict
 from datetime import date
 
+from .. import reference_day
+
 _KMMU = "https://ir.kmmu.edu.cn/Document/Detail/{}.html"
 _MDPI = "https://www.mdpi.com/journal/"
 _NATURE = _KMMU.format("CE1BC081347834F515B8D2D1DC48F9C0")
@@ -109,7 +111,7 @@ def _issn(s: str) -> str:
     return digits[:4] + "-" + digits[4:]
 
 
-def _validate(row: dict, scheme: str) -> dict:
+def _validate(row: dict, scheme: str, year_limit: int) -> dict:
     if any(
         not isinstance(v, str) or len(v) > 1000 or re.search(r"[\x00-\x1f\x7f]", v)
         for v in row.values()
@@ -144,7 +146,7 @@ def _validate(row: dict, scheme: str) -> dict:
             raise ValueError("须使用中科院大类分区")
         ranks = {"1", "2", "3", "4"}
     else:
-        if not 1997 <= year < date.today().year:
+        if not 1997 <= year < year_limit:
             raise ValueError("请填写已发布的 JIF 数据年度，非发布年份")
         if re.search(r"中科院|中国科学院分区", row["source"]):
             raise ValueError("须使用 JCR 的 JIF 学科分区")
@@ -191,6 +193,7 @@ def import_rankings(text: str, *, scheme: str) -> list[dict]:
     if not text.strip():
         return []
     reader = csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True)
+    year_limit = reference_day.current().year
     records, seen = [], set()
     try:
         header = next(reader, [])
@@ -201,7 +204,7 @@ def import_rankings(text: str, *, scheme: str) -> list[dict]:
                 continue
             if len(values) != len(header):
                 raise ValueError("列数不符，含逗号的单元格请用双引号包围")
-            record = _validate(dict(zip(header, values)), scheme)
+            record = _validate(dict(zip(header, values)), scheme, year_limit)
             key = row_key(record)
             if key in seen:
                 raise ValueError("同一期刊、年度及分类出现重复记录")
@@ -307,7 +310,7 @@ def _matched(rows, ref, scheme, today):
             continue
         # Revalidate matched imported fields when reloading a persisted project.
         fields = _HEADER + (_EXTRA if "index" in row else [])
-        result.append(_validate({k: str(row[k]) for k in fields}, scheme))
+        result.append(_validate({k: str(row[k]) for k in fields}, scheme, today.year))
     if len({_name(r["category"]) if scheme == "jcr" else "" for r in result}) != len(result):
         raise ValueError("同一期刊命中多条重复分区，请核对刊名和 ISSN")
     return result

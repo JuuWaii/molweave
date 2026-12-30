@@ -1,3 +1,4 @@
+import { reviewDay } from './reference-day.js'
 import { releaseRange, supportedFrom } from './releases.js'
 // A single OpenAlex page stays in this dialog. Only a separate DOI lookup can
 // add candidates to the project; a demo never crosses that boundary.
@@ -274,7 +275,7 @@ export function citingWorks({state,api,endpoint,dialog,downloadPath,openDoi}) {
     if(!button.isConnected||!plan||state.step!==4) return
     if(button.dataset.act==='citingPaper'&&(!doi||![...(p.literature||[]),...(p.curated||[])]
       .some(r=>r.doi===doi&&(!r.plan_id||r.plan_id===plan)))) return
-    edit(modal(p,plan,button),{doi,...dateRange('2y'),page:1,limit:10,work_type:'article'})
+    edit(modal(p,plan,button),{doi,...dateRange('2y',reviewDay(p)),page:1,limit:10,work_type:'article'})
   }
   function show(c) {
     c.root.innerHTML=results(c)

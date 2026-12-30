@@ -12,6 +12,7 @@ from molweave import chemistry, workflow
 from molweave.models import NewProject
 from molweave.storage import Store
 from tests.core import test_research_doc as doc
+from tests.core.reference_day_oracle import checkpoint
 from tests.core.test_instances import request, server
 from tests.core.test_questions import API, download, preview, snapshot
 from tests.core.test_report_check import inspect, original, unpack
@@ -154,10 +155,14 @@ def test_real_loopback_restart_and_scope(tmp_path):
         token = request(port, "/api/bootstrap")["token"]
         p = request(port, API, {"name": METAL[0], "direction": METAL[1]}, token)
         base = API + "/" + p["id"]
-        saved = request(port, base + "/select", {"plan_id": D3}, token)
+        saved, verify = checkpoint(
+            home, lambda: request(port, base + "/select", {"plan_id": D3}, token)
+        )
+        assert saved["selected_plan_id"] == D3
     with server(home, tmp_path / "two.log") as (_, port):
         new = request(port, "/api/bootstrap")["token"]
-        assert new != token and request(port, base) == saved
+        assert new != token
+        verify(lambda: request(port, base))
         v = request(port, base + "/literature/preview", {"plan_id": D3, "sources": ["crossref"]}, new)
         assert v["terms"] == ["Pt(111)", "carbon monoxide", "adsorption", "PBE-D3"]
-        assert request(port, base) == saved
+        verify(lambda: request(port, base))

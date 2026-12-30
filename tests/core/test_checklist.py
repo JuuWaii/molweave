@@ -4,12 +4,11 @@ import csv
 import io
 import json
 from datetime import date
-from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import __version__, checklist, literature, workflow
+from molweave import __version__, checklist, literature, reference_day, workflow
 from molweave.attribution import ATTRIBUTION
 from molweave.models import RANKS, References
 from molweave.server import create_app
@@ -33,7 +32,7 @@ class Clock(date):
 @pytest.fixture
 def desk(service, monkeypatch):
     monkeypatch.setattr(Clock, "now", AS_OF, raising=False)
-    monkeypatch.setattr(checklist, "date", Clock)
+    monkeypatch.setattr(reference_day, "local_day", Clock.today)
     return Desk(service)
 
 
@@ -231,7 +230,6 @@ def test_recalculate_current_window_without_erasing_saved_ids(desk, monkeypatch,
     before = path.read_bytes()
     later = date(2100, 1, 1)
     monkeypatch.setattr(Clock, "now", later)
-    monkeypatch.setattr(literature, "apply_rankings", partial(literature.apply_rankings, as_of=later))
     d.send(FILE, file_args(d, old), 409)
     new = open_list(d)
     assert new["summary"]["selected"] == new["summary"]["selected_invalid"] == 1

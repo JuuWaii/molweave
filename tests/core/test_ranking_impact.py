@@ -8,7 +8,7 @@ from threading import Event
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import ranking_impact, storage
+from molweave import ranking_impact, reference_day, storage
 from molweave.consent import Previews
 from molweave.server import create_app
 from tests.core.test_workbench import archive, reset_plan, start, submit
@@ -30,8 +30,8 @@ class Clock(date):
 
 
 @pytest.fixture(autouse=True)
-def freeze(monkeypatch):
-    monkeypatch.setattr(ranking_impact, "date", Clock)
+def freeze(monkeypatch, literature_clock):
+    monkeypatch.setattr(reference_day, "local_day", Clock.today)
     monkeypatch.setattr(Clock, "day", DAY)
 
 

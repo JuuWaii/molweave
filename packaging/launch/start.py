@@ -1161,7 +1161,16 @@ def check_text_planning():
     ):
         raise RuntimeError("两态结果的复核与交付模块不完整，请核对安装包。")
 
-    from molweave import journal_retry
+    from datetime import date
+
+    from molweave import journal_retry, reference_day
+
+    if (
+        reference_day.window_start(date(2028, 2, 29)) != date(2026, 2, 28)
+        or b"export function referencePanel(" not in (WEB / "assets" / "reference-day.js").read_bytes()
+    ):
+        raise RuntimeError("文献核对日期或两年范围显示不完整，请核对安装包。")
+
     from molweave.literature.terms import suggest_terms
 
     retry_rows = suggest_terms(["自旋", "spin", "Co"], words_only=True)["rows"]

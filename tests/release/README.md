@@ -544,3 +544,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_journal_retry.py tests/core/test_article_recovery.py tests/core/test_search_returns.py tests/literature/test_terms.py tests/cnjournals`。使用合成页验证国内三入口、日期筛选、同刊别名、失败或未发送、旧清单、修改和回环服务重启。
 - 第 107 项 `MW_WEB_JOURNAL_RETRY=1 node web/tests/workflows.cjs chromium webkit`，另跑 `node --test web/tests/journal-retry.test.mjs`。从单刊中文空页换成英文，先核对条件再授权，用“与原轮两次对照”回看位置。核对取消、键盘和窄屏。仅连接隔离工作台，不能据此声称实际索引的收录量。
+
+## 0.111.0 文献核对日
+
+- 第 108 项 `MW_WEB_REFERENCE_DAY=1 node web/tests/workflows.cjs chromium webkit`。测试服务在隔离目录切换闰日及次日，验证历史起止、按今天核对、勾选和草稿、409、用户再次操作与重启。另跑 `node --test web/tests/reference-day.test.mjs` 和 `python -B -m pytest -q tests/core/test_reference_day.py`。无需改变宿主时钟。
+- 真实长任务保持服务本机日。浏览器的精修与频率场景核对操作两端实际日、原件全量指纹和原项目的完整逐日投影。同日直接深比较。新增报告只可追加实际响应对应、下载字节吻合的一项。
+- 本版本起，原生包长流程发生跨日时，用受测运行时从原项目按操作日重建公开项目，核对响应全部字段，再按启动日重建用于原有深比较。无效的日历日、窗口或其他字段变化均不得放过。既有原项目文件和原始比较断言保留。

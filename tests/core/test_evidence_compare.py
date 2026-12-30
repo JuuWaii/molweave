@@ -12,7 +12,13 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import __version__, checklist, evidence_compare, literature, project_indexes
+from molweave import (
+    __version__,
+    evidence_compare,
+    literature,
+    project_indexes,
+    reference_day,
+)
 from molweave.consent import Previews
 from molweave.literature import comparison
 from molweave.server import create_app
@@ -38,9 +44,8 @@ class Clock(date):
 
 
 @pytest.fixture(autouse=True)
-def freeze(monkeypatch):
-    monkeypatch.setattr(evidence_compare, "date", Clock)
-    monkeypatch.setattr(checklist, "date", Clock)
+def freeze(monkeypatch, literature_clock):
+    monkeypatch.setattr(reference_day, "local_day", Clock.today)
     monkeypatch.setattr(Clock, "day", DAY)
 
 

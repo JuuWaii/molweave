@@ -16,7 +16,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from molweave import cnjournals, literature
+from molweave import cnjournals, literature, reference_day
 from molweave.__main__ import main
 from molweave.cnjournals import _online as domestic
 from molweave.literature import _openalex, doi, journals, online
@@ -803,6 +803,8 @@ def sample_dates(params):
     if params.get("offset"):
         return []
     dates = [[2025], [2025, 4], [2026, 12, 24], [2026], [2026, 12], [2026, 12, 25], [2025, 2, 29]]
+    if topic == "calendar check":
+        dates = [[2026, 2, 28], [2026, 3, 1], [2028, 3, 1], [2027], [2027, 9]]
     if topic == "leap boundary":
         dates = [[2024, 2], [2024, 2, 29], [2023, 2, 29], [2024, 2, 30], [2024, 3]]
     if topic == "outside only":
@@ -1111,7 +1113,13 @@ def serve():
     ):
         assert not os.getenv("MOLWEAVE_PYSCF_PYTHON")
         runpy.run_path("tests/compute/metal_fixture.py")["install"]()
+    if scenario := os.getenv("MW_FIXTURE_REFERENCE_DAY"):
+        # Test-only shared calendar for a workflow's cold restart. TTLs and
+        # evidence timestamps use the real clock, as does the application.
+        day = date.fromisoformat(scenario)
+        reference_day.local_day = lambda: day
     if os.getenv("MW_WEB_CSL") == "1":
+        reference_day.local_day = lambda: date(2026, 12, 21)
         # Match tests/core/conftest.py. Exercise the shipped strict sample without aging out.
         for name in ("search_literature", "apply_rankings", "normalize_references"):
             setattr(literature, name, partial(getattr(literature, name), as_of=date(2026, 12, 21)))
@@ -1182,7 +1190,12 @@ def serve():
         if source_test or returns_test:
             doaj["bibjson"]["year"] = "2025"
             sample.update(year=2025, date="2025-04-01")
-        date_test = os.getenv("MW_WEB_DATES") == "1" or source_test
+        if os.getenv("MW_WEB_REFERENCE_DAY") == "1":
+            clock = Path(os.environ["MOLWEAVE_HOME"] + "-day.txt")
+            reference_day.local_day = lambda: date.fromisoformat(clock.read_text(encoding="ascii"))
+        date_test = (
+            os.getenv("MW_WEB_DATES") == "1" or source_test or os.getenv("MW_WEB_REFERENCE_DAY") == "1"
+        )
         timeout_test = os.getenv("MW_WEB_TORSION_TIMEOUT") == "1"
         if timeout_test:
             from molweave import compute

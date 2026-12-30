@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date
 from hashlib import sha256
 
 from fastapi import Request, Response
@@ -15,6 +14,7 @@ from . import (
     __version__,
     attribution,
     project_indexes,
+    reference_day,
     research_runs,
     research_sources,
     storage,
@@ -264,19 +264,19 @@ def _respond(store, previews, pid, q):
     size, count = storage.usage(p)
     if not (0 <= size <= storage.MAX_TOTAL and 0 <= count <= storage.MAX_FILES):
         raise Conflict("项目文件已超过存储预算，请检查原始项目。")
-    day = date.today()
+    day = reference_day.current()
     view, data, checksum = _package(store, p, plan, q, day)
     proof = {
         "input": q.model_dump(exclude={"preview_id"}),
         "snapshot": sha256(raw).hexdigest(),
         "checksum": checksum,
     }
-    if _read(store, pid) != raw or date.today() != day:
+    if _read(store, pid) != raw or reference_day.local_day() != day:
         raise Conflict(_STALE)
     if isinstance(q, Download):
         previews.verify(KIND, p, proof, q.preview_id)
         _files(store, p, q.include_results)
-        if _read(store, pid) != raw or date.today() != day:
+        if _read(store, pid) != raw or reference_day.local_day() != day:
             raise Conflict(_STALE)
         previews.verify(KIND, p, proof, q.preview_id)
         return Response(

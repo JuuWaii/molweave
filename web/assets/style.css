@@ -6394,3 +6394,12 @@ dialog.mp-modal {width:min(740px,96vw)}
   #jr-root .primary {width:100%}
   #jr-original .badge {display:none}
 }
+
+.reference-day {margin:12px 0 0;padding:8px 12px;border-radius:10px;background:var(--bg);overflow-wrap:anywhere}
+.reference-day>.row {align-items:flex-start}
+.reference-day time {white-space:nowrap}
+.reference-day details {flex:1 1 300px;min-width:0}
+.reference-day summary {cursor:pointer;color:var(--active);font-weight:600;line-height:1.6}
+.reference-day p {margin:7px 0;line-height:1.65}
+.reference-day small {display:block;color:var(--dim);line-height:1.6}
+.reference-day .warn {color:var(--warning)}

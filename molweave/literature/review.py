@@ -8,6 +8,7 @@ from copy import deepcopy
 from datetime import date
 from urllib.parse import unquote, urlsplit
 
+from .. import reference_day
 from .online import doi_key
 from .records import ordinary_only
 from .search import apply_rankings, window_start
@@ -133,7 +134,7 @@ def review_reference(reference: dict, plan: dict, review: dict, *, as_of: date |
         or reference.get("plan_id") != plan["id"]
     ):
         raise ValueError("题录标识、DOI 或所选方案不一致")
-    today = as_of or date.today()
+    today = as_of or reference_day.current()
     _check_metadata(reference, today)
     source = _source_url(review.get("source_url"), doi)
     locator = _text(review.get("locator"), "章节、页码或图表号")

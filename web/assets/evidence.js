@@ -1,3 +1,4 @@
+import { referencePanel, reviewDay } from './reference-day.js'
 import { bylineNote } from './byline-review.js'
 import { dateOverlap, hasOverlap } from './domestic-dates.js'
 import { cslArchive } from './csl.js'
@@ -41,11 +42,20 @@ export function searchPayload(p,s) {
   const ids=p.literature.filter(r=>matches(r,s)&&s.ids.has(r.id)).map(r=>r.id)
   return {scheme:s.scheme, ranks:s.byScheme[s.scheme],ids}
 }
+// A saved selection can age out without anyone editing the draft.
+function filterEdited(p,s) {
+  const filter=p.reference_filter||{scheme:'jcr',ranks:ranks.jcr}
+  const chosen=s.byScheme[s.scheme]
+  return filter.scheme!==s.scheme||chosen.length!==filter.ranks.length||
+    chosen.some(x=>!filter.ranks.includes(x))
+}
+export function strictDraftEdited(p,s) {
+  return filterEdited(p,s)||p.selected_literature_ids.length!==s.ids.size||
+    p.selected_literature_ids.some(id=>!s.ids.has(id))
+}
 export function changed(p,s) {
   const payload=searchPayload(p,s)
-  const filter=p.reference_filter||{scheme:'jcr',ranks:ranks.jcr}
-  return filter.scheme!==s.scheme||payload.ranks.length!==filter.ranks.length||
-    payload.ranks.some(x=>!filter.ranks.includes(x))||p.selected_literature_ids.length!==payload.ids.length||
+  return filterEdited(p,s)||p.selected_literature_ids.length!==payload.ids.length||
     payload.ids.some(id=>!p.selected_literature_ids.includes(id))
 }
 const historyNote='中科院大类分区自 2026 年起停更，仅采用截至 2025 年的历史版本。'
@@ -144,6 +154,7 @@ function reference(ref,s,i,bookIndex,reader) {
       ${ref.import_format==='gb-journal'||ref.source_records?.some(x=>x.import_format==='gb-journal')?'<span class="badge neutral">期刊引用文本</span>':''}
       ${ref.import_format==='csl-json'||ref.source_records?.some(x=>x.import_format==='csl-json')?'<span class="badge neutral">CSL-JSON</span>':''}
       ${ref.import_format==='wos'||ref.source_records?.some(x=>x.import_format==='wos')?'<span class="badge neutral">WoS 纯文本</span>':''}
+      ${!general&&!ok&&s.ids.has(ref.id)?'<span class="badge amber">原已选 · 当前不符合</span>':''}
       ${ref.in_window===false?'<span class="badge amber">未通过严格日期筛选</span>':''}
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
@@ -200,10 +211,11 @@ export function candidatePanel(p) {
     <small>${complete.length?`RIS、ENW 与 CSL-JSON 仅含 ${complete.length} 条可导出的候选。`:'暂无可导出的完整候选。'}</small>
   </div>`
 }
-function referencePool(s,books,good,other) {
+function referencePool(p,s,books,good,other) {
   const general=s.view==='library',tab=s.view==='verified'
   const {filter,recent,restored,newSources}=s.library
-  const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter)):tab?good:other
+  const day=reviewDay(p)
+  const pool=general?books.filter(r=>filter.selected?s.library.ids.has(r.id):libraryMatches(r,filter,day)):tab?good:other
   if(general&&restored) pool.sort((a,b)=>Number(restored===b.id)-Number(restored===a.id))
   else if((recent?.size||newSources?.size)&&!tab) {
     const priority=r=>recent?.has(r.id)?2:newSources?.has(r.id)?1:0
@@ -216,7 +228,7 @@ export function referenceLocation(p,s,ref) {
   const books=ordinaryRecords(p),index=p.literature.indexOf(ref)
   const view=index<0?'library':matches(ref,s)?'verified':'pending'
   const source=view!=='library'&&origin(ref).includes(s.source)?s.source:''
-  const pool=referencePool({...s,view},books,p.literature.filter(r=>matches(r,s)),p.literature.filter(r=>!matches(r,s)))
+  const pool=referencePool(p,{...s,view},books,p.literature.filter(r=>matches(r,s)),p.literature.filter(r=>!matches(r,s)))
   const pos=(source?pool.filter(r=>origin(r).includes(source)):pool).indexOf(ref)
   if(pos<0) return null
   return {view,source,page:Math.floor(pos/referencePageSize)}
@@ -228,7 +240,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
   const general=view==='library',tab=view==='verified'
   const {filter}=s.library
   const books=ordinaryRecords(p),reader=readerAvailable(p)
-  const pool=referencePool(s,books,good,other)
+  const pool=referencePool(p,s,books,good,other)
   const sources=[...new Set(pool.flatMap(origin))]
   const items=s.source?pool.filter(r=>origin(r).includes(s.source)):pool
   const perPage=referencePageSize,total=Math.ceil(items.length/perPage)
@@ -250,6 +262,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
           ${btn('verified',`近两年严格筛选 (${good.length})`,'',tab?'active':'')}
           ${btn('pending',`其他与候选 (${other.length})`,'',view==='pending'?'active':'')}
         </div>
+        ${referencePanel(p,s.ids.size-count)}
         <div class="row between wrap ref-heading"><p class="dim">${esc(selected(p).title)} · ${esc(selected(p).method)}</p>
           <div class="row wrap book-add">
             ${reader?btn('methodReader','读方法段','book','outline','aria-haspopup="dialog"'):''}

@@ -60,13 +60,14 @@ def selected(p):
     return find(p["plans"], p["selected_plan_id"])
 
 
-def event(p, action, **fields):
+def event(p, action, *, assessed=None, **fields):
     p["events"].append({"time": timestamp(), "action": action, **fields})
     p["warnings"] = list(dict.fromkeys(p["warnings"]))
     if action in {"select", "search", "references", "review", "unreview", "rankings"}:
         gap = "当前方向和方法尚无满足全部条件的近两年论文。待核实项不作为合格引用。"
         p["warnings"] = [w for w in p["warnings"] if w != gap]
-        if not any(r["verified"] for r in p["literature"]):
+        rows = p["literature"] if assessed is None else assessed
+        if not any(r["verified"] for r in rows):
             p["warnings"].append(gap)
 
 
@@ -549,9 +550,11 @@ def select_bibliography(store, p, request):
     plan = same_plan(p, request)
     if request.updated_at is not None and request.updated_at != p["updated_at"]:
         raise Conflict("项目已变更，未覆盖普通书目。请保留所需草稿，刷新后重新核对选集。")
-    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
+    # Validate against this request’s day without persisting the projection or its sort order.
+    current = reference_state(p)
+    current["selected_bibliography_ids"] = request.ids
+    rows = records.selected_bibliography(current)
     p["selected_bibliography_ids"] = request.ids
-    rows = records.selected_bibliography(p)
     event(p, "bibliography", plan_id=plan["id"], count=len(rows))
     store.save(p)
     return p
@@ -695,9 +698,11 @@ def import_table(store, p, request):
 
 def replace_reference(store, p, ref, action):
     updated = [ref if r["id"] == ref["id"] else r for r in p["literature"]]
-    p["literature"] = literature.apply_rankings(updated, p["rankings"])
+    assessed = literature.apply_rankings(updated, p["rankings"])
+    # Only the reviewed row changes. Unrelated dated evidence remains as recorded.
+    p["literature"] = updated
     p["selected_literature_ids"] = [rid for rid in p["selected_literature_ids"] if rid != ref["id"]]
-    event(p, action, plan_id=p["selected_plan_id"], reference_id=ref["id"])
+    event(p, action, assessed=assessed, plan_id=p["selected_plan_id"], reference_id=ref["id"])
     store.save(p)
     return p
 
@@ -788,13 +793,13 @@ def matching_references(p, selection=None):
 
 
 def references(store, p, request):
-    p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
-    chosen = matching_references(p, request)
+    current = reference_state(p)
+    chosen = matching_references(current, request)
     p.update(
         selected_literature_ids=[r["id"] for r in chosen],
         reference_filter={"scheme": request.scheme, "ranks": request.ranks},
     )
-    event(p, "references", **p["reference_filter"], count=len(chosen))
+    event(p, "references", assessed=current["literature"], **p["reference_filter"], count=len(chosen))
     store.save(p)
     return p
 

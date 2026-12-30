@@ -12,7 +12,7 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import __version__, bibliography, research_doc
+from molweave import __version__, bibliography, reference_day, research_doc
 from molweave.consent import Previews
 from molweave.server import create_app
 from tests.core.test_alpb import PairDesk
@@ -40,8 +40,8 @@ class Clock(date):
 
 
 @pytest.fixture(autouse=True)
-def freeze(monkeypatch):
-    monkeypatch.setattr(research_doc, "date", Clock)
+def freeze(monkeypatch, literature_clock):
+    monkeypatch.setattr(reference_day, "local_day", Clock.today)
 
 
 def preview(c, url, **changes):

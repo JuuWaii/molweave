@@ -1,3 +1,5 @@
+import { localDate, dateRange, dateSummary, reviewDay } from './reference-day.js'
+export { localDate, dateRange }
 import { articleWait, checkedRecovery, paused, recoveryError, recoveryNotice, sourceRequest,
   sourceResults, syncWait, validWait, waitNotice, waitOption } from './search-source.js'
 import { guideButton, guideHost, guideController } from './search-guide.js'
@@ -16,27 +18,15 @@ export const providers={crossref:'Crossref',europe_pmc:'Europe PMC',openalex:'Op
 const names={...providers,builtin:'内置库',manual:'人工书目',reuse:'本机复用',cnki:'中国知网',wanfang:'万方',vip:'维普',import:'本机导入'}
 export const sourceName=id=>Object.hasOwn(names,id)?names[id]:id
 export const periods={all:'全部时间','1y':'近 1 年','2y':'近 2 年','5y':'近 5 年','10y':'近 10 年',custom:'自定义'}
-export function localDate(now=new Date()) {
-  const two=n=>String(n).padStart(2,'0')
-  return `${now.getFullYear()}-${two(now.getMonth()+1)}-${two(now.getDate())}`
-}
-export function dateRange(period,today=localDate()) {
-  if(period==='all') return {date_from:'1000-01-01',date_to:today}
-  if(!['1y','2y','5y','10y'].includes(period)) return {}
-  const yr=Number(today.slice(0,4))-parseInt(period)
-  const candidate=String(yr)+today.slice(4)
-  const date_from=new Date(candidate).toISOString().slice(0,10)===candidate?candidate:yr+'-02-28'
-  return {date_from,date_to:today}
-}
 export const periodPicker=(period,attr)=>`<label>时间范围<select ${attr}>${Object.entries(periods).map(([id,name])=>option(id,name,period)).join('')}</select></label>`
 const providerList=ids=>(Array.isArray(ids)?ids:[]).map(sourceName).map(esc).join('、')
-export function queryDraft(data={}) {
+export function queryDraft(data={},today=localDate()) {
   const period=Object.keys(periods).find(key=>{
-    const r=dateRange(key)
+    const r=dateRange(key,today)
     return r.date_from===data.date_from&&r.date_to===data.date_to
   })||'custom'
   return {...dateOption(data),...journalOption(data),journal_issn:data.journal_issn||'',page:data.page??1,period:!data.date_from?'2y':period,text:(data.terms||[]).join('\n'),sources:data.sources||['crossref','europe_pmc'],
-    date_from:data.date_from||dateRange('2y').date_from,date_to:data.date_to||localDate(),limit:String(data.limit??15)}
+    date_from:data.date_from||dateRange('2y',today).date_from,date_to:data.date_to||today,limit:String(data.limit??15)}
 }
 export function searchOptions(draft) {
   const {text,sources,date_from,date_to,page=1}=draft
@@ -80,6 +70,7 @@ function queryEditor(d,undo,catalog,seconds) {
       ${periodPicker(d.period,'id="query-period"')}
       <label>每源每页上限<input id="limit" type="number" min="1" max="50" value="${esc(d.limit)}"></label>
     </div>
+    <small id="query-fixed-dates" ${d.period==='custom'?'hidden':''}>本次检索 · ${dateSummary(d)}</small>
     <div class="query-options" id="query-dates" ${d.period==='custom'?'':'hidden'}>
       <label>开始日期<input id="date-from" type="date" value="${esc(d.date_from)}"></label>
       <label>结束日期<input id="date-to" type="date" value="${esc(d.date_to)}"></label>
@@ -120,7 +111,6 @@ export function matchesProvider(q,page=q.page??1,limit=q.limit??q.params?.pageSi
     return url.origin+url.pathname===target
   } catch {return false}
 }
-const dateSummary=data=>data.date_from==='1000-01-01'?`不限起始年份，至 ${esc(data.date_to)}`:`${esc(data.date_from)} 至 ${esc(data.date_to)}`
 export function queryPreview(data,catalog=[],mode=null) {
   const domestic=data.queries.filter(q=>domesticSources.includes(q.source))
   const scopes=domestic.map(q=>{
@@ -289,6 +279,7 @@ function aiAnswer(answer,p) {
 }
 
 export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection,compare}) {
+  const projectDraft=data=>queryDraft(data,reviewDay(state.project))
   let ticket=null,activeRun=null,restoring=null,trigger=null
   // A single-source editor has its own scratchpad and undo track. Closing it
   // (including normal completion) leaves the main search draft intact.
@@ -348,7 +339,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   const retry=journalRetry({
     state,api,endpoint,providers,dialog,compare,
     edit(v) {
-      const query={...queryDraft(v.options),period:'custom'}
+      const query={...projectDraft(v.options),period:'custom'}
       editQuery(10,{query,undoQuery:null,notice:appliedNotice(v),title:'同刊换词 · 临时检索'})
       $('#terms').focus({preventScroll:true})
     }
@@ -371,6 +362,9 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     drafts=state
   }
   function syncPage(d,cleared=false) {
+    const range=$('#query-fixed-dates')
+    range.hidden=d.period==='custom'
+    range.textContent=`本次检索 · ${dateSummary(d)}`
     syncWait(d,cleared)
     $('#query-page-note').innerHTML=pageHint(d,state.project.search_history)
     $('[data-act=queryPrev]').disabled=d.page<=1
@@ -394,13 +388,13 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(!delta&&row.kind==='doi') return openDoi(row.dois.join('\n'),row.sources?.[0]||'crossref')
     const saved=savedSearch(row,state.project.selected_plan_id,providers)
     if(!saved||!validPage(saved.page+delta)) throw Error('历史检索条件不完整，无法恢复。')
-    replaceQuery(queryDraft({...saved,page:saved.page+delta}))
+    replaceQuery(projectDraft({...saved,page:saved.page+delta}))
     if(delta) $('#query-page').focus()
   }
   function editQuery(seconds=10,owner=drafts) {
     const previousTrigger=trigger||retry.trigger
     dialog(owner.title||(owner===state?'扩展候选文献':'按来源补查'),`<div class="stack">${owner.notice||''}
-      ${queryEditor(owner.query||queryDraft(),owner.undoQuery,state.boot.cnjournals,seconds)}
+      ${queryEditor(owner.query||projectDraft(),owner.undoQuery,state.boot.cnjournals,seconds)}
       <div id="query-preview" class="stack">${noPreview()}</div></div>`,'discovery')
     trigger=previousTrigger
     drafts=owner
@@ -420,7 +414,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const data=await api(endpoint('/literature/restore'),request,false,op.signal)
       if(!current()) return
       const options=checkedRecovery(p,request,data,providers)
-      const query={...queryDraft(options),period:'custom'}
+      const query={...projectDraft(options),period:'custom'}
       editQuery(10,{query,undoQuery:null,notice:recoveryNotice(p.search_history[index],data,providers)})
       $('#terms').focus({preventScroll:true})
     } catch {
@@ -433,7 +427,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     }
   }
   function reuseReturns(options,index,first,button) {
-    const query={...queryDraft(options),period:'custom'}
+    const query={...projectDraft(options),period:'custom'}
     const notice=`<div class="article-restored" id="sr-restored">
       <div class="row between wrap"><strong>来自记录 #${index+1} · 第 ${options.page} 页</strong>
         ${btn('sourceBack','返回原草稿','back','text')}</div>
@@ -444,7 +438,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     $('#terms').focus({preventScroll:true})
   }
   function replaceQuery(next) {
-    drafts.undoQuery=drafts.query||queryDraft()
+    drafts.undoQuery=drafts.query||projectDraft()
     drafts.query=next
     editQuery()
   }
@@ -471,7 +465,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
         throw Error('本机返回的查询预览不完整，请重新预览。')
       const mode=alexMode(data,data.sources,use)
       if(reset&&drafts.query) drafts.undoQuery=drafts.query
-      drafts.query=queryDraft(data)
+      drafts.query=projectDraft(data)
       if(options.date_from) drafts.query.period=previous.period
       editQuery(data.wait_seconds??10)
       $('#query-preview').innerHTML=queryPreview(data,state.boot.cnjournals,mode)
@@ -481,7 +475,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   function openSearch(project,terms,index) {
     if(project!==state.project||state.step!==4||state.query) return
-    state.query=queryDraft({terms})
+    state.query=projectDraft({terms})
     state.guided=true
     trigger=$('[data-act=lookup]')
     editQuery(10,state)
@@ -678,7 +672,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
         if(el.value==='custom'&&$('#date-from').value==='1000-01-01') $('#date-from').value=''
       }
       if(el.id==='query-period'&&el.value!=='custom') {
-        const range=dateRange(el.value)
+        const range=dateRange(el.value,reviewDay(state.project))
         $('#date-from').value=range.date_from
         $('#date-to').value=range.date_to
       }
@@ -781,7 +775,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       const chosen=$$('[name=suggestion]:checked').map(el=>answer().terms[Number(el.value)])
       if(chosen.length) {
         drafts.queryEdited=true
-        replaceQuery({...drafts.query||queryDraft(),text:chosen.join('\n')})
+        replaceQuery({...drafts.query||projectDraft(),text:chosen.join('\n')})
       }
     },
     forgetAi:()=>{

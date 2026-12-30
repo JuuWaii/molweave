@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import suppress
-from datetime import date
 from hashlib import sha256
 from typing import Literal
 
@@ -12,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import checklist, lithium, project_indexes, storage, workflow
+from . import checklist, lithium, project_indexes, reference_day, storage, workflow
 from .assistant._protocol import decode
 from .literature import rank_changes
 from .models import PlanChoice, Scheme
@@ -95,7 +94,7 @@ def _respond(store, previews, p, q):
         # A replacement attempt retires the old editor, even if the new CSV is invalid.
         previews.discard_scope(scope)
     lithium.verify_project(store, p)
-    day = date.today()
+    day = reference_day.current()
     snapshot = _revision(store, p["id"], p)
     updated, view = _simulate(p, q, day)
     proof = {
@@ -105,7 +104,7 @@ def _respond(store, previews, p, q):
     }
 
     def current():
-        if _revision(store, p["id"]) != snapshot or date.today() != day:
+        if _revision(store, p["id"]) != snapshot or reference_day.local_day() != day:
             raise Conflict(_STALE)
 
     if not isinstance(q, Download):

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date
 from hashlib import sha256
 
 from fastapi import Request, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import checklist, project_indexes, workflow
+from . import checklist, project_indexes, reference_day, workflow
 from .assistant._protocol import decode
 from .literature import comparison, doi
 from .literature.checklist import issue
@@ -181,7 +180,7 @@ def register(app, route, store, jobs, previews):
         if download and not query.confirmed:
             raise Forbidden("请先核对分享范围，再确认下载全部项目的完整对照。")
         with project_indexes.claim(jobs, ids):
-            today = date.today()
+            today = reference_day.current()
             result, hashes, binding = _snapshot(store, query.projects, today)
             anchor = {
                 "id": pid,
@@ -194,7 +193,7 @@ def register(app, route, store, jobs, previews):
                     raise Missing("这些方案还没有可对照的题录，请先检索或导入。")
                 archive = comparison.download(result)
             project_indexes.recheck(store, query.projects, hashes)
-            if date.today() != today:
+            if reference_day.local_day() != today:
                 raise Conflict(_STALE)
             if download:
                 previews.verify(KIND, anchor, binding, query.preview_id)

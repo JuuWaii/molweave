@@ -12,7 +12,7 @@ from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
-from .literature import reference_view
+from . import literature, reference_day
 from .literature.byline import check_reference
 
 ID = re.compile("[a-f0-9]{32}")
@@ -108,7 +108,20 @@ def _grid_index(item):
     return result
 
 
-def public_project(p):
+def public_project(p, *, as_of=None):
+    """Reassess the public view without writing today's decisions back into the project."""
+    if not p.get("literature") or not p.get("selected_plan_id"):
+        return project_fields(p)
+    day = as_of or reference_day.current()
+    rows = literature.apply_rankings(p["literature"], p["rankings"], as_of=day)
+    return {
+        **project_fields({**p, "literature": rows}),
+        "reference_window": reference_day.window(day),
+    }
+
+
+def project_fields(p):
+    """Project data shared by the live view and the separately evaluated report snapshot."""
     return {
         **{
             k: v
@@ -116,6 +129,7 @@ def public_project(p):
             if k
             not in {
                 "rankings",
+                "reference_window",
                 "review_originals",
                 "saved_bibliographies",
                 "model_question_sha256",
@@ -125,7 +139,7 @@ def public_project(p):
         },
         **{k: [_grid_index(row) for row in p[k]] for k in GRID_INDEXES if p.get(k)},
         **{kind: [r["header"] for r in p[kind]] for kind in HEADER_INDEXES if p.get(kind)},
-        "literature": reference_view(p),
+        "literature": literature.reference_view(p),
         "ranking_counts": {k: len(v) for k, v in p["rankings"].items()},
     }
 

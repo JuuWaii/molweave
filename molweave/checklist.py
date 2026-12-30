@@ -15,7 +15,7 @@ from fastapi import Request, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, literature, lithium, workflow
+from . import __version__, literature, lithium, reference_day, workflow
 from .attribution import ATTRIBUTION
 from .literature.search import window_start
 from .models import RANKS, PlanChoice, References
@@ -174,7 +174,7 @@ def register(app, route, store, jobs):
         with jobs.writing(pid) as p:
             workflow.same_plan(p, request)
             lithium.verify_project(store, p)
-            today = date.today()
+            today = reference_day.current()
             try:
                 view = build(p, today)
                 digest = snapshots.signature(p, view)
@@ -185,7 +185,7 @@ def register(app, route, store, jobs):
                     data = literature.export_checklist(view, format=request.format)
                     if not data:
                         raise Conflict(_BAD_DATA)
-                if date.today() != today or store.load(pid) != p:
+                if reference_day.local_day() != today or store.load(pid) != p:
                     raise Conflict(_EXPIRED)
             except (
                 ValueError,

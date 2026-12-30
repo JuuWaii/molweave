@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from datetime import date
 from http.client import HTTPConnection
 from pathlib import Path
 from zipfile import ZipFile
@@ -177,14 +178,70 @@ def launch(root, name, *args, xtb_python=None, audit=False, deny_second=False):
             raise
 
 
+# Run only in our installed copy, independently of the server. Each view uses
+# every field of one on-disk revision, with no response values substituted.
+_REPLAY = """
+import json, os, sys
+from datetime import date
+sys.path.insert(0, os.getcwd())
+from molweave.storage import Store, public_project
+project = Store(os.environ["MOLWEAVE_HOME"]).load(sys.argv[1])
+views = [public_project(project, as_of=date.fromisoformat(d)) for d in sys.argv[2:]]
+print(json.dumps(views, ensure_ascii=True, allow_nan=False))
+"""
+
+
+def comparison_view(root, payload, observed, baseline):
+    """Keep all native exercise assertions on one day, after checking the actual day in full."""
+    if (
+        not isinstance(payload, dict)
+        or not payload.get("literature")
+        or "schema_version" not in payload
+    ):
+        return payload
+    day = payload["reference_window"]["as_of"]
+    assert day in {d.isoformat() for d in observed}
+    end = date.fromisoformat(day)
+    start = date(end.year - 2, end.month, 28 if (end.month, end.day) == (2, 29) else end.day)
+    assert payload["reference_window"] == {"as_of": day, "window_start": start.isoformat()}
+    if end == baseline:
+        return payload
+    print(f"Local day changed to {day}. Checking both complete views against {baseline}.", flush=True)
+    checked, earlier = json.loads(
+        subprocess.check_output(
+            [
+                runtime(root),
+                "-IB",
+                "-X",
+                "utf8",
+                "-c",
+                _REPLAY,
+                payload["id"],
+                day,
+                baseline.isoformat(),
+            ],
+            cwd=root / "MolWeave",
+            env=environment(root),
+            timeout=60,
+        )
+    )
+    assert json.dumps(payload, sort_keys=True, allow_nan=False) == json.dumps(
+        checked, sort_keys=True, allow_nan=False
+    )
+    return earlier
+
+
 class Client:
-    def __init__(self, port):
+    def __init__(self, port, root=None, comparison_day=None):
+        self.root = root
+        self.comparison_day = comparison_day
         self.port = port
         self.origin = f"http://127.0.0.1:{port}"
         self.state = self.request("/api/bootstrap")
 
     def request(self, path, payload=None, expected=200, origin=None, *, filename=None, private=False):
         assert path.startswith("/") and not path.startswith("//")
+        started = date.today()
         http = HTTPConnection("127.0.0.1", self.port, timeout=60)
         try:
             if payload is None:
@@ -222,14 +279,19 @@ class Client:
             if filename:
                 assert response.getheader("Content-Disposition") == f'attachment; filename="{filename}"'
             if response.getheader("Content-Type", "").startswith("application/json"):
-                return json.loads(body)
+                data = json.loads(body)
+                if self.comparison_day is not None:
+                    return comparison_view(
+                        self.root, data, (started, date.today()), self.comparison_day
+                    )
+                return data
             return body
         finally:
             http.close()
 
 
 @contextmanager
-def service(root, name, xtb_python=None, *, audit=False, deny_second=False):
+def service(root, name, xtb_python=None, *, audit=False, deny_second=False, comparison_day=None):
     with launch(
         root,
         name,
@@ -246,7 +308,7 @@ def service(root, name, xtb_python=None, *, audit=False, deny_second=False):
             if match:
                 port = int(match[1])
                 # The server already owns its listening socket when it prints this URL.
-                client = Client(port)
+                client = Client(port, root, comparison_day)
                 client.audited = audit and b"QA_SOCKET_AUDIT_ACTIVE" in log.read_bytes()
                 client.credits = None
                 if release_series(client.state["version"]) >= (0, 8):
@@ -545,7 +607,10 @@ def exercise(root, version, xtb_python):
         assert proc.wait(timeout=150) == 0
         assert b"SHA-256 OK" in log.read_bytes()
         print(log.read_bytes().decode("utf-8", errors="replace").strip(), flush=True)
-    with service(root, "start") as first:
+    # Only this extended exercise compares projects through several application restarts.
+    # Actual responses and clocks remain untouched on the server.
+    comparison_day = date.today() if release_series(version) >= (0, 111) else None
+    with service(root, "start", comparison_day=comparison_day) as first:
         assert first.state["version"] == version
         with launch(root, "lock", "--no-browser", "--port", "0") as (proc, log):
             assert proc.wait(timeout=45) != 0 and "已有机理谱工作台运行" in log.read_text("utf-8")
@@ -575,7 +640,9 @@ def exercise(root, version, xtb_python):
         import xtb_distance as distance
     if series >= (0, 8):
         import xtb_alpb as alpb
-    with service(root, "restart", xtb_python, audit=batch is not None) as second:
+    with service(
+        root, "restart", xtb_python, audit=batch is not None, comparison_day=comparison_day
+    ) as second:
         assert first.state["token"] != second.state["token"]
         assert [p["id"] for p in second.state["projects"]] == [completed["id"]]
         restored = second.request("/api/projects/" + completed["id"])
@@ -687,6 +754,10 @@ def exercise(root, version, xtb_python):
         if series >= (0, 109):
             view = (root / "MolWeave" / "web" / "assets" / "metal-compare.js").read_bytes()
             assert view and second.request("/assets/metal-compare.js") == view
+        if series >= (0, 111):
+            view = (root / "MolWeave" / "web" / "assets" / "reference-day.js").read_bytes()
+            assert view and second.request("/assets/reference-day.js") == view
+            assert set(second.request("/api/reference-day")) == {"as_of", "window_start"}
         if series >= (0, 110):
             view = (root / "MolWeave" / "web" / "assets" / "journal-retry.js").read_bytes()
             assert view and second.request("/assets/journal-retry.js") == view
@@ -941,7 +1012,7 @@ def exercise(root, version, xtb_python):
         openalex_privacy.check_files(root, reading)
     if xtb_python or relax:
         # Reopen and verify that a historical result exports without an installed engine.
-        with service(root, "recover") as third:
+        with service(root, "recover", comparison_day=comparison_day) as third:
             assert not third.state["capabilities"]["xtb"]["available"]
             restored = third.request("/api/projects/" + glyme["id"])
             assert restored == glyme

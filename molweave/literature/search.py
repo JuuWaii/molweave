@@ -10,6 +10,8 @@ from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
+from .. import reference_day
+from ..reference_day import window_start
 from . import _openalex, matching
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve, validate_article_wait
@@ -44,20 +46,23 @@ def _catalog():
     return json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
 
 
-def window_start(today: date) -> date:
-    try:
-        return today.replace(year=today.year - 2)
-    except ValueError:  # 29 February, two years earlier was not a leap year.
-        return date(today.year - 2, 2, 28)
-
-
 def _dated(ref, today):
     start = window_start(today)
-    raw = ref["date"]
-    ref["year"] = int(raw[:4])
-    ref["in_window"] = len(raw) == 10 and start <= date.fromisoformat(raw) <= today
-    label = "日期不完整" if len(raw) != 10 else "窗口内" if ref["in_window"] else "窗口外"
-    ref["date_status"] = f"发表 {raw}，{label}（{start} 至 {today}，含两端）"
+    raw = ref.get("date")
+    if raw is None:
+        raw = ""
+    if not isinstance(raw, str):
+        raise TypeError("请核对原题录的发表日期。")
+    if raw:
+        suffix = {4: "-01-01", 7: "-01", 10: ""}.get(len(raw))
+        if suffix is None or date.fromisoformat(raw + suffix).isoformat() != raw + suffix:
+            raise ValueError("请核对原题录的发表日期。")
+        ref["year"] = int(raw[:4])
+    else:
+        ref["date"] = ""
+    first, last = start.isoformat(), today.isoformat()
+    ref["in_window"] = len(raw) == 10 and first <= raw <= last
+    ref["date_status"] = reference_day.date_status(raw, first, last)
 
 
 def _normalize(s):
@@ -460,7 +465,7 @@ def apply_rankings(references: list[dict], rankings: dict, *, as_of: date | None
     if not isinstance(rankings, dict) or not isinstance(references, list):
         raise ValueError("文献列表或分区表格式错误")  # noqa: TRY004 - public API contract
     results = References()
-    today = as_of or date.today()
+    today = as_of or reference_day.current()
     directory = domestic_directory()
     # Multiple records may refer to one journal in a large institutional CSV.
     try:
@@ -559,7 +564,7 @@ def preview_search(
     ):
         raise ValueError("请提供有效的项目与方案")  # noqa: TRY004 - public API contract
     validate_article_wait(wait_seconds, sources)
-    today = as_of or date.today()
+    today = as_of or reference_day.current()
     topics = _topics(plan)
     view = build_preview(
         project,
@@ -795,7 +800,7 @@ def search_literature(
         raise ValueError("指定页码须先预览公开检索词与来源，并单独授权本次联网。")
     topics = _topics(plan)
     method = _method(plan, topics)
-    today = as_of or date.today()
+    today = as_of or reference_day.current()
     start = window_start(today)
     refs = {}
     warnings = []

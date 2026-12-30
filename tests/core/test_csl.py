@@ -3,10 +3,9 @@
 import io
 import json
 from datetime import date
-from functools import partial
 from zipfile import ZipFile
 
-from molweave import literature
+from molweave import reference_day
 from molweave.consent import Previews
 from molweave.storage import Store
 from tests.core.test_discovery import Desk
@@ -171,9 +170,8 @@ def test_selections_and_archives_are_independent_and_legacy_formats_unchanged(se
                 assert d.read("/bibliography." + ext) == z.read("bibliography/bibliography." + ext)
                 assert d.read("/candidates." + ext)
     # A current download cannot reuse an expired verification. An existing ZIP is a dated snapshot.
-    monkeypatch.setattr(
-        literature, "apply_rankings", partial(literature.apply_rankings, as_of=date(2100, 1, 1))
-    )
+    monkeypatch.setattr(reference_day, "local_day", lambda: date(2100, 1, 1))
+    assert json.loads(d.read())["reference_window"]["as_of"] == "2100-01-01"
     d.read(path("references"), 422)
     d.send("/export", {}, 422)
     assert d.client.get(snapshots["references"]["url"]).content == old

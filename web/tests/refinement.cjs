@@ -8,7 +8,7 @@ module.exports=async function refinement({page,el,click,go,wait,shot,resize,post
     await el(selector).scrollIntoViewIfNeeded()
     await shot(name)
   }
-  const project=async id=>(await page.request.get(base+'/api/projects/'+id)).json()
+  const capture=action=>require('./project-comparison.cjs').checkpoint({page,base,env,python},action)
   const provider=id=>`[name=provider][value="${id}"]`
   const close=async()=>{
     await page.keyboard.press('Escape')
@@ -154,7 +154,7 @@ module.exports=async function refinement({page,el,click,go,wait,shot,resize,post
     assert.equal(await page.inputValue('#relax-steps'),'80')
     await previewStart()
     await page.check('#relax-consent')
-    const initial=await job(p,'relaxRun')
+    const initialCheck=await capture(()=>job(p,'relaxRun')),initial=initialCheck.project
     const parent=initial.results.at(-1)
     assert.equal(parent.precision,'standard')
     assert.equal(parent.accuracy,.1)
@@ -169,7 +169,7 @@ module.exports=async function refinement({page,el,click,go,wait,shot,resize,post
     assert.equal(fineView.source,'relaxed')
     await page.check('#relax-consent')
     await close()
-    assert.deepEqual(await project(p.id),initial)
+    await initialCheck.verify()
     await resize(390)
     await page.emulateMedia({colorScheme:'dark'})
     await click(act('refineRelax'))
@@ -204,7 +204,7 @@ module.exports=async function refinement({page,el,click,go,wait,shot,resize,post
     assert.equal(v.force_threshold_eh_bohr,.0005)
     await shot('frequency-source')
     await page.check('#frequency-consent')
-    const done=await job(refined,'frequencyRun')
+    const doneCheck=await capture(()=>job(refined,'frequencyRun')),done=doneCheck.project
     const r=done.results.at(-1)
     assert.equal(r.source_precision,'tight')
     assert.equal(r.source_run_id,child.run_id)
@@ -219,7 +219,8 @@ module.exports=async function refinement({page,el,click,go,wait,shot,resize,post
     await click(act('forgetAi'))
     await scrollShot('.frequency-report','frequency-result')
     await go(4)
-    const [file]=await Promise.all([page.waitForEvent('download'),click(act('export'))])
+    const [file,receipt]=await Promise.all([page.waitForEvent('download'),
+      require('./project-comparison.cjs').requestReport({page,click,act,wait,base})])
     const target=path.join(work,type+'-chain.zip')
     await file.saveAs(target)
     await wait()
@@ -229,6 +230,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     m=json.loads(z.read("manifest.json"))
     assert m["xtb_tight_count"] == 1 and m["xtb_refinement_count"] == 1
     assert m["xtb_relax_count"] == 2 and m["xtb_frequencies_count"] == 1`,target],{env})
+    await doneCheck.expectReport(receipt,target)
     console.log('PASS archived both relaxations and one frequency calculation')
     await go(3)
     await page.selectOption('[data-mode-list]','1')
@@ -249,7 +251,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.equal(direct.precision,'tight')
     await page.check('#relax-consent')
     const displ=await job(selected,'relaxRun')
-    assert.deepEqual(await project(p.id),done)
+    await doneCheck.verify()
     assert.notEqual(displ.id,p.id)
     assert.equal(displ.results.at(-1).precision,'tight')
     assert.equal(await page.locator(act('refineRelax')).count(),0)

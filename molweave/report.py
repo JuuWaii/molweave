@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+from datetime import date
 from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -36,6 +37,7 @@ from . import (
     neutral_cp,
     neutral_report,
     records,
+    reference_day,
     relaxation,
     sdf_origin,
     search_returns,
@@ -58,7 +60,7 @@ from .attribution import (
 from .literature.records import partial_date_note
 from .models import RelaxStructure
 from .rendering import COMPARISON
-from .storage import encode, public_project, safe_path, timestamp, uid
+from .storage import encode, project_fields, safe_path, timestamp, uid
 from .workflow import matching_references, reference_state, selected
 
 STYLE = """
@@ -336,6 +338,13 @@ def _topic_result(provider):
     return summary
 
 
+def _calendar_date(value):
+    try:
+        return isinstance(value, str) and date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
 def history_item(hit):
     sources = " + ".join(records.PROVIDERS.get(s, s) for s in hit["sources"])
     if hit.get("kind") == "import":
@@ -364,11 +373,15 @@ def history_item(hit):
             detail += f" · 每来源至多 {hit['limit']} 条"
         if hit.get("wait_seconds") in (10, 30):
             detail += f" · 每入口本机等待上限 {hit['wait_seconds']} 秒"
-        start = hit.get("date_from")
-        if start == "1000-01-01":
-            dates = f"全部年份至 {hit['date_to']}"
+        start, end = hit.get("date_from"), hit.get("date_to")
+        if not start or not end:
+            dates = "原检索起止日期未记全"
+        elif not (_calendar_date(start) and _calendar_date(end) and start <= end):
+            dates = "原检索起止日期有误，范围待核"
+        elif start == "1000-01-01":
+            dates = f"全部年份（不限起始年份，至 {end}）"
         else:
-            dates = f"{start} 至 {hit['date_to']}" if start else "近两年"
+            dates = f"{start} 至 {end}"
     stamp = hit["time"][:19].replace("T", " ") + " UTC"
     counts = f"新增 {hit['added']} 条 · 累计 {hit['total']} 条"
     if hit.get("kind") == "import" and hit.get("review_items"):
@@ -1117,6 +1130,15 @@ def introduction(p, plan, refs, time, version=__version__):
     return doc
 
 
+def reference_note(window):
+    day = window["as_of"]
+    return (
+        f"文献核对日 {day}（生成报告时的本机日期）。严格引用的发表范围为 "
+        f"{window['window_start']} 至 {day}，含首尾两天，须有完整发表日。"
+        "历史检索沿用当时的起止日期。跨日重开时，严格引用资格可能变化。"
+    )
+
+
 def documents(
     p,
     plan,
@@ -1297,6 +1319,7 @@ def documents(
             doc.line("关联记录 " + fig["run_id"], "small")
             doc.figure(fig)
     doc.line("04　文献与分区证据", "h2")
+    doc.line(reference_note(p["reference_window"]), "small")
     scope = p["reference_filter"]
     label = "JCR JIF" if scope["scheme"] == "jcr" else "中科院大类"
     doc.line(f"筛选条件为 {label} {' / '.join(scope['ranks'])}。{RANK_NOTE}")
@@ -1396,8 +1419,8 @@ def documents(
     return doc.finish()
 
 
-def snapshot(p, refs, time):
-    data = public_project(p)
+def snapshot(p, refs, time, *, as_of=None):
+    data = project_fields(p)
     # Parent project identity is only a local navigation hint.
     if data.pop("model_origin", None) is not None:
         data["events"] = [
@@ -1413,6 +1436,7 @@ def snapshot(p, refs, time):
     data.pop("xrd_runs", None)
     data.update(
         literature=refs,
+        reference_window=reference_day.window(as_of or reference_day.current()),
         candidate_count=len(records.unverified(p)),
         retrieved_count=len(p["literature"]),
         exported_at=time,
@@ -1517,15 +1541,16 @@ def manifest(p, software, ordinary_count, csl_counts, line_count, paths):
 
 def make_archive(store, p):
     """Never zip a whole directory. Re-validate the recorded selection and every declared file."""
+    day = reference_day.current()
     plan = selected(p)
     conformers, gaussian_reviews, torsions, media, frontiers, surfaces, lines, basis_runs = (
         verified_records(store, p)
     )
     time = timestamp()
-    p = reference_state(p)
+    p = reference_state(p, as_of=day)
     refs = matching_references(p)
     reading = records.selected_bibliography(p)
-    data = snapshot(p, refs, time)
+    data = snapshot(p, refs, time, as_of=day)
     destination = store.exports(p["id"])
     key = uid()
     software = {f"software/{name}": content for name, content in software_files().items()}

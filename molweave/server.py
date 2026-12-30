@@ -55,7 +55,6 @@ from . import (
     li_basis_receive,
     li_comparison,
     library,
-    literature,
     lithium,
     media,
     merged_library,
@@ -73,6 +72,7 @@ from . import (
     ranking_impact,
     reading,
     records,
+    reference_day,
     reference_trace,
     relaxation,
     report_check,
@@ -530,7 +530,12 @@ def create_app(home=None):
         response = guard(req, token)
         if response is None:
             try:
-                response = await call_next(req)
+                with reference_day.operation() as day:
+                    expected = req.headers.getlist(reference_day.HEADER)
+                    if expected and expected != [day.isoformat()]:
+                        response = error(409, reference_day.STALE)
+                    else:
+                        response = await call_next(req)
             except Exception:  # noqa: BLE001
                 # No traceback, file locations, request content or environment in browser responses.
                 response = error(500, "本地处理失败，请检查输入、依赖和数据目录权限")
@@ -670,6 +675,10 @@ def create_app(home=None):
     async def suggest_terms(req: Request):
         return await run_in_threadpool(term_helper.suggest, await req.body())
 
+    @app.get("/api/reference-day")
+    def reference_window():
+        return reference_day.window(reference_day.current())
+
     @app.get("/api/bootstrap")
     def bootstrap():
         batch_example = chemistry.xtb_batch_example()
@@ -758,8 +767,6 @@ def create_app(home=None):
         torsion_records.verified(store, p)
         torsion_followup.verify_project(store, p)
         gaussian_records.verified(store, p)
-        if p["literature"]:
-            p["literature"] = literature.apply_rankings(p["literature"], p["rankings"])
         return public_project(p)
 
     def change(pid, op, data):

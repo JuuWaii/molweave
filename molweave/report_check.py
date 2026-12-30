@@ -8,7 +8,7 @@ import re
 import threading
 import zipfile
 import zlib
-from datetime import datetime
+from datetime import date, datetime
 from urllib.parse import quote
 
 from fastapi import Request
@@ -19,6 +19,7 @@ from . import (
     __version__,
     literature,
     records,
+    reference_day,
     report,
     schema_versions,
     search_returns,
@@ -68,6 +69,7 @@ VERSIONS = (
     "0.108.0",
     "0.109.0",
     "0.110.0",
+    "0.111.0",
 )
 _SHA = re.compile("[a-f0-9]{64}")
 _RID = re.compile("[0-9a-f]{12}")
@@ -77,7 +79,7 @@ _FILES = "报告的实际条目、登记文件或来源摘要不一致。请重�
 _RESULT = "计算、导入或轨迹记录与方案、运行索引或附件不符。请核对原项目。"
 _BOOKS = "严格引用、普通书目或候选的选集、计数和导出文件不符。请重新导出。"
 _HISTORY = "检索历史、逐次返回清单或计数不符。请重新导出。"
-_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0 或 0.110.0 导出的原始完整 ZIP。"
+_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0 或 0.111.0 导出的原始完整 ZIP。"
 _POLICY = "仅核对包内清单、摘要和可交叉检查的记录。无法证明作者、真伪、授权、计算正确性或论文结论。"
 _ARTIFACT_TYPES = frozenset(
     [
@@ -193,9 +195,26 @@ def _document(z, p, paths):
         require(data.startswith((sep.join(lines) + sep).encode()) and data.endswith(end), _METADATA)
         return data
 
-    verify("md", intro.m, "\n\n", b"\n")
+    markdown = verify("md", intro.m, "\n\n", b"\n")
     page = verify("html", intro.h, "\n", b"</main></body></html>")
     require(table in page and doc.h[-1].encode() in page, _METADATA)
+    if p["exported_by_version"] in schema_versions(111):
+        # A received report is a dated snapshot, never reassess it against the recipient's clock.
+        window = p["reference_window"]
+        last = window["as_of"]
+        require(_same(window, reference_day.window(date.fromisoformat(last))), _METADATA)
+        first = window["window_start"]
+        doc.line(report.reference_note(window), "small")
+        require(doc.h[-1].encode() in page and doc.m[-1].encode() in markdown, _METADATA)
+        for ref in p["literature"]:
+            raw = ref["date"]
+            require(
+                date.fromisoformat(raw).isoformat() == raw
+                and first <= raw <= last
+                and ref["in_window"] is True
+                and ref["date_status"] == reference_day.date_status(raw, first, last),
+                _BOOKS,
+            )
     pos = 0
     for header in headers:
         line = header.encode()
@@ -829,7 +848,7 @@ def verified(z):
     version = m["version"]
     require(
         version in VERSIONS,
-        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0 与 0.110.0 导出的常规完整报告。可用新版从原项目重新导出。",
+        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0 与 0.111.0 导出的常规完整报告。可用新版从原项目重新导出。",
     )
     require(m["files"] == sorted(z.entries) and m["software"] == "MolWeave", _FILES)
     software = check_software(z, version)
