@@ -1,4 +1,5 @@
-// The service re-reads the saved XYZ. Nothing here changes the plan or starts a job.
+// The worksheet stays read-only. A separate permit is needed for a local trial.
+import {pairChoice,pairRecords,trialActions} from './metal-pair.js'
 import {$,$$,btn,esc,option,warnings} from './ui.js'
 import {Scene,sceneHTML} from './scene.js'
 import {digest,sha} from './precision.js'
@@ -22,9 +23,13 @@ const check=(ok,message='返回内容与当前原件或选项不一致。请重�
 export function metalEntry(p,plan) {
   if(!metalPlan(plan?.id)) return ''
   const valid=p.systems?.length===1&&p.systems[0].format==='xyz'
+  const trial=valid&&plan.id==='metal-dft',selected=trial&&p.selected_plan_id===plan.id
   return `<div class="ms-entry row wrap">
     ${valid?btn('metalOpen','配位与自旋准备单','cube','outline','aria-haspopup="dialog"'):''}
-    <span>${valid?'单中心 Sc–Zn · 在同一几何下选供体、量夹角、核对两种总自旋。仅准备，不生成计算输入或能量。':
+    ${selected?btn('metalHistory','两态计算记录','','outline','aria-haspopup="dialog"'):''}
+    <span>${trial?(selected?'先核对配位与电子数。仅六水合铁(II) 可在准备单中另行授权 PySCF 试算，记录可离线重核。':
+      '单中心 Sc–Zn 可先做准备单。若要试算六水合铁(II) 两态，请先选定此 DFT 方案。'):
+      valid?'单中心 Sc–Zn · 在同一几何下选供体、量夹角、核对两种总自旋。仅准备，不生成计算输入或能量。':
       '配位与自旋准备单需一个气相单中心 XYZ。可从「体系与机理 → 示例库 → 六水合铁(II)」练习。'}</span></div>`
 }
 
@@ -105,7 +110,7 @@ function model(s) {
   return `<div class="ms-overview row wrap">
     <strong>${esc(s.formula)} · ${s.atom_count} 原子</strong>
     <span>总电荷 ${signed(s.charge)} · ${s.electrons} 电子 · 原填 M ${s.multiplicity??'未知'}</span>
-    <span class="badge neutral">气相 · 固定结构 · 不运行</span></div>
+    <span class="badge neutral">气相 · 固定结构</span></div>
     <div class="ms-columns">
       <section class="ms-left">
         ${sceneHTML()}
@@ -155,7 +160,7 @@ function editor(s) {
   </div>`
 }
 
-function summary(s,v) {
+function summary(s,v,q,plan) {
   const a=v.selection
   return `<div id="ms-summary">
     <div class="row wrap between"><h3 tabindex="-1">两态同一几何</h3>${act('Edit','修改选择','text','','edit')}</div>
@@ -167,6 +172,7 @@ function summary(s,v) {
         <td>${r.n_alpha}</td><td>${r.n_beta}</td><td>${r.s2}</td></tr>`).join('')}</tbody>
     </table>
     <small>Nα + Nβ = ${s.electrons}，Nα − Nβ = M − 1。S(S+1) 为目标值（单位 ℏ²），未求波函数或能量。</small>
+    ${pairChoice(q,center(s).element,plan)}
     <h3>供体距离 · ${name(center(s))} 为中心</h3>
     <div class="ms-picks" aria-label="选择夹角的第一端" role="group">
       ${v.distances.map(r=>act('First',atomKey(r),'',`data-index="${r.index}" aria-pressed="false"`)).join('')}
@@ -200,7 +206,7 @@ const focus=node=>{
   node.focus({preventScroll:true})
   node.scrollIntoView({block:'nearest'})
 }
-const waitText={inspect:'正在核对原始 XYZ…',preview:'正在核对供体、距离和自旋…',export:'正在重读原件并生成准备包…'}
+const waitText={trial:'正在核对水配体、原件和引擎，尚未启动计算…',run:'正在提交，关闭窗口不会取消已启动的计算…',inspect:'正在核对原始 XYZ…',preview:'正在核对供体、距离和自旋…',export:'正在重读原件并生成准备包…'}
 
 function highlight(c,indices,label,rays=false) {
   const m=c.s.metal_index
@@ -276,16 +282,20 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
   let current
   const live=c=>c&&c===current&&c.root.isConnected&&state.project===c.p&&state.step===c.step&&
     c.p.updated_at===c.q.updated_at&&c.p.selected_plan_id===c.q.plan_id
+  const records=pairRecords({state,api,dialog,endpoint})
+  const trial=trialActions({api,live,ready,start,fail,readForm,records})
   const revoke=(c,id)=>{
     if(ticket(id)) api(c.url+'revoke',{preview_id:id}).catch(()=>{})
   }
   function drop(c) {
+    trial.discard(c)
     clearTimeout(c.timer)
     revoke(c,c.view?.preview_id)
     c.op?.abort()
     c.op=c.view=c.body=c.first=c.second=null
   }
   function destroy() {
+    records.destroy()
     if(current) {
       drop(current)
       current.scene?.destroy()
@@ -336,7 +346,8 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
   }
   function change(c,el) {
     if(!live(c)||c.op||!c.s) return
-    if(el.id==='ms-confirm'&&c.view) {
+    if(c.view&&el.id.startsWith('mp-')) return trial.change(c,el)
+    if(el.id==='ms-confirm'&&c.view&&!c.trial) {
       $('[data-act=metalExport]',c.root).disabled=!el.checked
       return
     }
@@ -405,7 +416,7 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
         if(live(c)&&c.view===v) edit(c,'准备单已过期，请重新预览。',true)
       },c.expires-Date.now())
       $('#ms-form',c.root).hidden=true
-      $('#ms-result',c.root).innerHTML=summary(c.s,v)
+      $('#ms-result',c.root).innerHTML=summary(c.s,v,c.q,c.plan)+'<div id="mp-panel"></div>'
       pickAngle(c,...q.donors.slice(0,2))
       ready(c)
       focus($('#ms-summary h3',c.root))
@@ -438,7 +449,8 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
       <div class="row wrap between"><span id="ms-note" role="status" tabindex="-1"></span>${act('Stop','取消等待','text','hidden')}</div>
       <div id="ms-work"></div></div>`,'ms-modal')
     const root=$('#ms-root')
-    const c=current={root,p,step:state.step,trigger,q:{updated_at:p.updated_at,plan_id:p.selected_plan_id},
+    const plan=state.step===1?p.plans[state.focus]?.id:p.selected_plan_id
+    const c=current={root,p,step:state.step,trigger,plan,q:{updated_at:p.updated_at,plan_id:p.selected_plan_id},
       url:endpoint('/metal-spin/'),notice:$('#ms-note',root),work:$('#ms-work',root),stop:$('[data-act=metalStop]',root)}
     root.oninput=e=>change(c,e.target)
     return inspect(c)
@@ -446,6 +458,8 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
   function action(button) {
     const {act:kind,index}=button.dataset
     if(kind==='metalOpen') return open(button)
+    if(kind==='metalHistory') return records.open(button)
+    if(records.trigger) return records.act(button)
     const c=current
     if(!live(c)||!c.root.contains(button)) return
     if(c.op) {
@@ -453,6 +467,7 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
       return
     }
     if(kind==='metalRetry'&&!c.s) return inspect(c)
+    if(kind==='metalPanel'&&c.trial) return focus($('#mp-panel h3',c.root))
     if(kind==='metalPanel') return focus(c.view?($('[data-act=metalSecond][aria-pressed=true]',c.root)||
       $('[data-act=metalFirst]',c.root)):$('#ms-center',c.root))
     if(kind==='metalScene') return focus(c.scene.canvas)
@@ -462,10 +477,16 @@ export function metalSpin({state,api,endpoint,dialog,downloadPath}) {
     }
     if(kind==='metalPreview'&&!c.view) return preview(c)
     if(!c.view) return
+    if(c.trial) {
+      if(kind==='metalRunBack') return trial.back(c)
+      if(kind==='metalRun') return trial.run(c)
+      return
+    }
+    if(kind==='metalRunPreview') return trial.preview(c)
     if(kind==='metalEdit') return edit(c)
     if(kind==='metalExport') return download(c)
     if(kind==='metalFirst') return pickAngle(c,Number(index))
     if(kind==='metalSecond') return pickAngle(c,c.first,Number(index))
   }
-  return {act:action,destroy,get trigger(){return current?.trigger}}
+  return {act:action,destroy,get trigger(){return current?.trigger||records.trigger}}
 }

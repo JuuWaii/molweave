@@ -17,6 +17,7 @@ _WORKERS = {
     "pyscf": "_worker.py",
     "pyscf-conformer": "_conformer_worker.py",
     "pyscf-neutral-cp": "_neutral_worker.py",
+    "pyscf-metal-pair": "_metal_worker.py",
     "pyscf-li-basis": "_li_basis_worker.py",
     "pyscf-frontier": "_frontier_worker.py",
     "pyscf-esp": "_esp_worker.py",
@@ -59,7 +60,7 @@ def capabilities() -> dict:
         elif engine == "xtb":
             detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛与谐振频率核验，可独立导出输入。"
         else:
-            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。"
+            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。六水合铁(II) 两态试算也需 2.15.0，独立授权。"
         result[engine] = {"available": present, "detail": detail}
     return result
 
@@ -100,6 +101,8 @@ def _environment(work, engine):
     env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
     if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
         env["OMP_THREAD_LIMIT"] = "1"
+    if engine == "pyscf-metal-pair":
+        env.update(PYSCF_MAX_MEMORY="1152", OMP_THREAD_LIMIT="1")
     if engine == "pyscf-li-basis":
         env["PYSCF_MAX_MEMORY"] = "1024"
     return env

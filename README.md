@@ -18,7 +18,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.107.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.108.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -36,7 +36,7 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 | --- | --- |
 | 想先做一次本机计算 | “示例库”选丁烷，生成方案后选 ETKDGv3 + MMFF94s。在“计算与导入”核对并授权本次内置 RDKit 筛查，再到“结果图谱”[选代表构象出图](MANUAL.md#从计算结果出图)。力场势能差不能代替自由能差。 |
 | 有结构，想准备计算输入 | “导入文件”选 XYZ、CIF 或 POSCAR，或用 [MOL / SDF](MANUAL.md#从-mol-或-sdf-挑选三维结构)。核对原子、坐标单位、电子态或晶胞。选择条件已齐的方案后检查生成的输入。只有公开名称或 CID 时可另行确认 [PubChem 查询](MANUAL.md#从名称或-cid-找-pubchem-结构)。 |
-| 想比较单中心配合物的两种自旋 | “示例库”选六水合铁(II)，生成方案后打开[配位与自旋准备单](MANUAL.md#配位与自旋准备单)，选 Fe1 和六个 O，核对 M=1、5 的电子分配。准备包不含能量。 |
+| 想比较单中心配合物的两种自旋 | 用“示例库 → 六水合铁(II)”生成方案，选“比较交换比例与自旋分裂”。在[配位与自旋准备单](MANUAL.md#配位与自旋准备单)核对 Fe1、六个氧和 M=1、5。另行授权后可[本机试算两态](MANUAL.md#六水合铁的两态垂直试算)。 |
 | 想比较晶面上的吸附位点 | 填“铂 (111) 表面的 CO”和“比较不同位点的吸附能和红外频移”，核对[三份参照](MANUAL.md#晶面吸附的三份参照)，再选方案查论文。 |
 | 想算水与乙醇的相互作用 | “搭建双片段”填入水与乙醇示例，核对两片段，预览后带入新草稿，选择[双中性片段反平衡](MANUAL.md#双中性片段反平衡)。生成输入与运行分开。五次单点另需本机 PySCF 和本次授权。 |
 | 已有输出或同事发来的 ZIP | 展开“文件工具”，可[读 Gaussian 连算](MANUAL.md#读取-gaussian-连算)、[看 CUBE](MANUAL.md#在本机读三维体数据)、[测周期轨迹](MANUAL.md#周期轨迹径向分布)或[核对报告 ZIP](MANUAL.md#核对报告-zip)。核对包内一致性不能证明来源和科学结论。 |

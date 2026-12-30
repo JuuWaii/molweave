@@ -26,7 +26,18 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
 
 @pytest.mark.parametrize(
     "version",
-    ["0.4.0", "0.100.0", "0.101.0", "0.102.0", "0.103.0", "0.104.0", "0.105.0", "0.106.0", __version__],
+    [
+        "0.4.0",
+        "0.100.0",
+        "0.101.0",
+        "0.102.0",
+        "0.103.0",
+        "0.104.0",
+        "0.105.0",
+        "0.106.0",
+        "0.107.0",
+        __version__,
+    ],
 )
 def test_match_all_targets_and_reject_stale_receipts(tmp_path, monkeypatch, version):
     commit = "1" * 40
@@ -100,7 +111,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "tests/core/sibling_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
         assert (cwd / "tests/compute/g09_synthetic.py").is_file()
-        for name in ("li_basis_packet.py", "evidence/li-basis-water.json"):
+        for name in ("li_basis_packet.py", "metal_fixture.py", "evidence/li-basis-water.json"):
             path = Path("tests/compute") / name
             assert (cwd / path).read_bytes() == (xtb.HERE.parents[1] / path).read_bytes()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
@@ -208,6 +219,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SIBLING_ENERGY",
             "MW_WEB_SIBLING_AXIS",
             "MW_WEB_METAL_STATES",
+            "MW_WEB_METAL_PAIR",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -283,6 +295,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "sibling-energy.cjs",
         "sibling-geometry.cjs",
         "metal-spin.cjs",
+        "metal-pair.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -402,6 +415,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SIBLING_ENERGY": "1"}),
         ("workflows.cjs", {"MW_WEB_SIBLING_AXIS": "1"}),
         ("workflows.cjs", {"MW_WEB_METAL_STATES": "1"}),
+        ("workflows.cjs", {"MW_WEB_METAL_PAIR": "1"}),
     ]
 
 

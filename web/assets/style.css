@@ -6318,3 +6318,26 @@ dialog.ms-modal {width:min(1030px,96vw)}
 @media (max-width:740px) {
   .ms-jump {display:inline-flex}
 }
+
+/* Local, separately authorized vertical spin trial and its read-only history. */
+dialog.mp-modal {width:min(740px,96vw)}
+#mp-history,#mp-panel,.mp-callout {overflow-wrap:anywhere;min-width:0}
+.mp-callout {padding:12px 14px;border-radius:var(--r);background:var(--aqua);margin:12px 0}
+.mp-callout strong,#mp-delta {color:var(--active)}
+.mp-callout .row {gap:8px;margin-top:9px}
+.mp-callout select {flex:1 1 140px;min-width:0;max-width:100%;overflow:hidden}
+.mp-callout small,.mp-states small {color:var(--body)}
+#mp-feedback:not(:empty) {padding-top:8px}
+#mp-panel:empty {display:none}
+#mp-panel .check {margin:12px 0}
+#mp-panel button.primary {width:100%}
+#mp-proof li {margin:5px 0}
+#mp-delta {font-size:1.45rem;font-weight:700;line-height:1.35;margin:5px 0}
+.mp-states {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:10px;margin:12px 0}
+.mp-states section,.mp-record {min-width:0;background:var(--bg);border-radius:var(--r);padding:12px 14px;margin-top:6px}
+.mp-states h3 {margin-top:0}
+.mp-states,#mp-delta {font-variant-numeric:tabular-nums}
+@media (max-width:480px) {
+  .mp-callout .row button {width:100%}
+  #mp-history h3 {font-size:15px}
+}

@@ -58,6 +58,7 @@ from . import (
     lithium,
     media,
     merged_library,
+    metal_pair_api,
     metal_spin_api,
     method_reader,
     molfile_import,
@@ -350,6 +351,7 @@ def guard(req, token):
                 *frame_energies.ACTIONS,
                 *sibling_energy.ACTIONS,
                 *metal_spin_api.ACTIONS,
+                *metal_pair_api.ACTIONS,
                 *frame_project.ACTIONS,
                 *complete_model.ACTIONS,
                 *periodic_neighbors.ACTIONS,
@@ -395,6 +397,7 @@ def guard(req, token):
                     frame_energies,
                     sibling_energy,
                     metal_spin_api,
+                    metal_pair_api,
                     frame_project,
                     complete_model,
                     periodic_neighbors,
@@ -450,6 +453,7 @@ def guard(req, token):
                     complete_model,
                     sibling_energy,
                     metal_spin_api,
+                    metal_pair_api,
                     site_grid,
                     site_grid_compare,
                     site_grid_local,
@@ -693,6 +697,7 @@ def create_app(home=None):
     frame_energies.register(app, route, store, jobs, previews)
     sibling_energy.register(app, route, store, jobs, previews)
     metal_spin_api.register(app, route, store, jobs, previews)
+    metal_pair_api.register(app, route, store, jobs, previews)
     frame_project.register(app, route, store, jobs, previews)
     complete_model.register(app, route, store, jobs, previews)
     periodic_neighbors.register(app, route, store, jobs, previews)

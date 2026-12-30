@@ -90,6 +90,7 @@ BROWSER_FIXTURES = (
     "tests/solid/volume_fixture.py",
     "tests/compute/g09_synthetic.py",
     "tests/compute/li_basis_packet.py",
+    "tests/compute/metal_fixture.py",
     "tests/compute/evidence/li-basis-water.json",
 )
 
@@ -272,6 +273,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SIBLING_ENERGY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SIBLING_AXIS": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_METAL_STATES": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_METAL_PAIR": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

@@ -529,3 +529,8 @@ python -I -B tests/release/native.py dist/bundles
 - `python -B -m pytest -q tests/core/test_metal_spin.py tests/chemistry/test_complexes.py` 检查教学 XYZ、手输和旧版本号、原件篡改、配体假设、同一直线、角度、容量上限、取消及重启后的单次授权。准备流程不运行 PySCF。
 - 第 104 项 `MW_WEB_METAL_STATES=1 node web/tests/workflows.cjs chromium webkit`。在有配套浏览器的隔离目录用本机服务做六水合铁与手输单中心练习。预览、摆动视图、核对两态和几何、下载并复读 ZIP，再验改选和撤销。另执行 `node --test web/tests/metal-spin.test.mjs`。
 - 便携启动自检核对内置例的 84 电子、局部 d⁶、五重态的 40 个 β 电子与 15 个夹角，并确认前端入口可读。包内不放测试文件。原金属规划保留手动状态，不能把准备单当成执行授权或算过的能量。
+
+## 0.108.0 六水合铁垂直两态
+
+- `python -B -m pytest -q tests/core/test_metal_spin.py tests/core/test_metal_pair.py tests/compute/test_metal_evidence.py`。仅合成数值和教学几何。第 105 项 `MW_WEB_METAL_PAIR=1 node web/tests/workflows.cjs chromium webkit` 默认临时载入测试夹具，重启移除，核对 320px、键盘、两张独立许可、取消及损坏。原第 104 项继续覆盖准备单。
+- 真机核对前由用户指定受信任的 `MOLWEAVE_PYSCF_PYTHON`（绝对路径，PySCF 2.15.0），确认可使用单线程、每态 90 轮、两态合计 30 分钟。`MW_TEST_METAL_PAIR=1 MW_TEST_METAL_METHOD=pbe python -B -m pytest -s -q tests/core/test_metal_pair.py::test_real_pyscf_vertical_pair` 仅跑一对。方法可另选 `pbe0`。也可选浏览器路径 `MW_WEB_METAL_PAIR=1 MW_WEB_PYSCF_PYTHON="$MOLWEAVE_PYSCF_PYTHON" MW_WEB_METAL_METHOD=pbe0 node web/tests/workflows.cjs chromium`。真机模式不进默认 CI，不把测试项目打包。核对记录与能量算法，勿用固定答案代替实算。

@@ -147,6 +147,7 @@ function enginePanel(p,caps,engine) {
 }
 export function runView({project:p,boot,job,advice}) {
   const plan=selected(p)
+  const metal=plan.id==='metal-dft'&&p.systems.length===1&&p.systems[0].format==='xyz'
   const pair=plan.id===pairEngine,li=plan.id===lithiumPlan,cp=plan.id===liCpId,neutral=plan.id===neutralCpId
   const records=p.files.filter(f=>!['conformer','gaussian','torsion'].includes(f.scope)&&!['ris','enw'].includes(f.kind))
     .sort((a,b)=>Number(b.scope==='plan')-Number(a.scope==='plan'))
@@ -206,6 +207,7 @@ export function runView({project:p,boot,job,advice}) {
       ${transportPlan(plan)?rdfEntry():''}
       ${study?surfaceCard(study)+(plan.ready?'':`<p>当前仅供规划。到「文献与导出」点「检索文献」，可预览公开词或按方案选词。补充模型前请核对以下条件。</p>${warnings(plan.blockers)}`):
         planning?`<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。${p.systems.some(s=>s.format==='description')?'有模型后点「补充结构」，预览新方案。':'要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。'}</p>`:
+        metal?'<p>上方规划方法仅供参考。六水合铁(II) 试算单独采用 def2-SVP，不含 D3。</p>':
         !plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${engines.includes('cp2k')&&plan.ready&&p.systems.length>1?'<small class="site-next">同一批至少两个同计量、同晶胞单点成功后，可在「结果图谱 → 位点能量对照」核对每胞 E(B) − E(A)。可另选同批基底和两份同盒客体。已有完整记录无需重算。</small>':''}
@@ -218,7 +220,7 @@ export function runView({project:p,boot,job,advice}) {
         <h2>本机软件</h2>
         <p>每次启动前需单独确认。已配置仅代表本机设置，未验证许可证。</p>
         ${job?`<p class="job">${esc(job.message)}</p>`:''}
-        ${neutral?neutralCpPanel(p,boot):cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||'<p>当前方案没有可直接运行的引擎。</p>'}
+        ${neutral?neutralCpPanel(p,boot):cp?liCpPanel(p,boot):li?lithiumPanel(boot):engines.map(e=>enginePanel(p,boot.capabilities,e)).join('')||(metal?'<p>可从上方准备单核对六水合铁(II) 的本机试算条件，预览不启动计算。</p>':'<p>当前方案没有可直接运行的引擎。</p>')}
         ${cp?liBasisEntry(p):''}
         ${engines.includes('xtb')&&plan.ready&&!boot.capabilities.xtb?.available?xtbSetup:''}
         ${plan.ready&&records.some(x=>x.scope==='plan')?btn('files','查看方案输入文件','download','text'):''}

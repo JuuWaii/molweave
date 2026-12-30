@@ -27,6 +27,10 @@ SITE_DIRECTORY = "site-grid-local"
 SITE_LIMIT = 8
 SITE_RESERVE = 16 * 1024**2
 SITE_FILES = 25
+METAL_DIRECTORY = "metal-spin-local"
+METAL_LIMIT = 16
+METAL_RESERVE = 2 * 1024**2
+METAL_FILES = 5
 
 
 class Missing(Exception):
@@ -194,15 +198,28 @@ def site_capacity(project, batches):
     )
 
 
-def _check_reservation(root, project):
-    # A later ordinary transaction cannot consume storage already committed to
-    # independent site-grid batches. Do not read their private headers or logs.
-    if os.path.lexists(root / SITE_DIRECTORY):
-        folder = safe_path(root, SITE_DIRECTORY, regular=False)
-        if not folder.is_dir() or not site_capacity(
-            project, sum(1 for _ in islice(folder.iterdir(), SITE_LIMIT + 1))
+def check_private_capacity(root, project, *, extra_metal=0):
+    # Independent records reserve their full envelope, including failures.
+    def batches(name, limit):
+        if not os.path.lexists(root / name):
+            return 0
+        folder = safe_path(root, name, regular=False)
+        if not folder.is_dir():
+            raise Conflict("本机记录目录异常，无法核对项目余量。")
+        return sum(1 for _ in islice(folder.iterdir(), limit + 1))
+
+    sites = batches(SITE_DIRECTORY, SITE_LIMIT)
+    metals = batches(METAL_DIRECTORY, METAL_LIMIT) + extra_metal
+    if sites and not site_capacity(project, sites):
+        raise Conflict("位点网格记录已占用项目余量，请核对本机目录或另建项目。")
+    if metals:
+        size, count = usage(project)
+        if (
+            metals > METAL_LIMIT
+            or size + sites * SITE_RESERVE + metals * METAL_RESERVE > MAX_TOTAL
+            or count + sites * SITE_FILES + metals * METAL_FILES > MAX_FILES
         ):
-            raise Conflict("位点网格记录已占用项目余量，请核对本机目录或另建项目。")
+            raise Conflict("本机两态试算每项目最多 16 批，且与原项目共享容量。请检查余量或另建项目。")
 
 
 class Store:
@@ -330,7 +347,7 @@ class Store:
             with tempfile.TemporaryDirectory(prefix=".work-", dir=root) as tmp:
                 bundle = Bundle(p, Path(tmp))
                 yield bundle
-                _check_reservation(root, p)
+                check_private_capacity(root, p)
                 active = {check_id(f["bundle"]) for f in p["files"]}
                 for name in BATCH_INDEXES:
                     active.update(check_id(r["bundle"]) for r in p.get(name, ()))

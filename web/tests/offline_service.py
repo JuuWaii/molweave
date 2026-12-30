@@ -1093,6 +1093,9 @@ def synthetic_pubchem():
 
 def serve():
     sys.addaudithook(block_remote)
+    if os.getenv("MW_WEB_METAL_PAIR") == "1" and os.getenv("MW_WEB_METAL_FAKE") == "1":
+        assert not os.getenv("MOLWEAVE_PYSCF_PYTHON")
+        runpy.run_path("tests/compute/metal_fixture.py")["install"]()
     if os.getenv("MW_WEB_CSL") == "1":
         # Match tests/core/conftest.py. Exercise the shipped strict sample without aging out.
         for name in ("search_literature", "apply_rankings", "normalize_references"):
