@@ -61,6 +61,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,out],{env,input:JSON.stringify([v,n])})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})=>{
   const open=act('g09CombinedOpen')
   const press=(selector,key='Enter')=>el(selector).press(key)
@@ -118,6 +119,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     const r=await fetch(base+download,{method:'POST',headers:{'Content-Type':'application/json',
       'X-MolWeave-Token':boot.token,Origin:base},body:JSON.stringify(reopen)})
     assert.equal(r.status,409)
+    await revealFileTool(page,open)
     await press(open)
     const v=await picked()
     await press(action('freq'))
@@ -266,6 +268,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await page.keyboard.press('Escape')
   await page.waitForSelector(act('g09PairOpen')+':focus')
 
+  await revealFileTool(page,open)
   await press(open)
   await page.route(base+view,r=>r.fulfill({status:409,json:{error:'busy'}}),{times:1})
   await press(action('matched'))
@@ -340,6 +343,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   try {
     await other.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
     await other.goto(base)
+    await revealFileTool(other,open)
     await other.click(open)
     await other.click(action('matched'))
     await other.waitForSelector('#gopt-step')
@@ -361,6 +365,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await go(2)
   await wait()
   await page.selectOption('#log-engine','cp2k')
+  await revealFileTool(page,open)
   await press(open)
   const preview=await picked()
   await press(action('freq'))

@@ -52,6 +52,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
                 pos=1024+4*((z*ny+y)*nx+x)
                 assert m[pos:pos+4]==struct.pack("<f",source[(x*ny+y)*nz+z])
 `
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,plan,writes,act,base,boot,type,python,env,work})=>{
   const preview='/api/mrc/preview',download='/api/mrc/download',entry=act('mrcOpen')
   const press=(s,key='Enter')=>el(s).press(key)
@@ -80,6 +81,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,plan,writes,act,bas
     assert.ok(!await el('#mrc-local').isChecked())
   }
   const open=async()=>{
+    await revealFileTool(page,entry)
     await press(entry)
     await seen('#mrc-choose')
     assert.ok(await focused('#mrc-choose'))

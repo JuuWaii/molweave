@@ -94,6 +94,7 @@ def test_local_previews_need_no_network_or_engine(launcher, monkeypatch, tmp_pat
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     launcher.check_local_previews()
+    launcher.check_text_planning()
     launcher.check_distance_and_journal()
     launcher.check_solvent_preview()
     launcher.check_software_citation()

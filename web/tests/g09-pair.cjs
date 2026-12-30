@@ -60,6 +60,7 @@ with zipfile.ZipFile(out) as z:
 `,out],{env,input:JSON.stringify(v)})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,plan,shot,resize,post,latest,writes,act,base,boot,type,python,env,work,reopen})=>{
   const a=k=>act('g09Pair'+k),api='/api/gaussian/pair/',view=api+'view'
   const press=(s,key='Enter')=>el(s).press(key)
@@ -112,6 +113,7 @@ module.exports=async({page,el,click,go,wait,plan,shot,resize,post,latest,writes,
     const r=await fetch(base+api+'download',{method:'POST',headers:{'Content-Type':'application/json',
       'X-MolWeave-Token':boot.token,Origin:base},body:JSON.stringify(reopen)})
     assert.equal(r.status,409)
+    await revealFileTool(page,a('Open'))
     await press(a('Open'))
     await save(await read('Rotated'),'restarted')
     console.log('PASS service restart rejects old pair, accepts new preview and explicit download')
@@ -350,6 +352,7 @@ module.exports=async({page,el,click,go,wait,plan,shot,resize,post,latest,writes,
   try {
     await other.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
     await other.goto(base)
+    await revealFileTool(other,a('Open'))
     await other.click(a('Open'))
     await other.click(a('Different'))
     await other.waitForSelector('#gp-title')
@@ -373,11 +376,13 @@ module.exports=async({page,el,click,go,wait,plan,shot,resize,post,latest,writes,
   await go(2)
   await wait()
   await page.selectOption('#log-engine','cp2k')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   const replay=await save(await read('Rotated'),'project')
   assert.notEqual(replay.preview_id,ticket.preview_id)
   await page.keyboard.press('Escape')
   assert.equal(await page.inputValue('#log-engine'),'cp2k')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   const stopped=await hold(view,{status:200,json:rotated})
   await press(a('Rotated'))
@@ -385,6 +390,7 @@ module.exports=async({page,el,click,go,wait,plan,shot,resize,post,latest,writes,
   await page.keyboard.press('Escape')
   await go(0)
   await stopped.release()
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   assert.equal(await page.locator('#gp-title').count(),0)
   await page.keyboard.press('Escape')

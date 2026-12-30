@@ -7,6 +7,7 @@ const {createHash}=require('node:crypto')
 const {searchRounds}=require('./search-summary.cjs')
 const hash=buffer=>createHash('sha256').update(buffer).digest('hex')
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,shot,resize,post,latest,plan,writes,act,base,type,work,reopen})=>{
   const entry=act('screeningReceive'),endpoint='/api/screening/check',url=base+endpoint
   const press=(s,key='Enter')=>el(s).press(key)
@@ -26,6 +27,7 @@ module.exports=async({page,el,click,go,shot,resize,post,latest,plan,writes,act,b
     await page.waitForSelector('dialog',{state:'hidden'})
   }
   async function open() {
+    await revealFileTool(page,entry)
     await press(entry)
     await focus(key('zip'))
     assert.equal(await count('#rx-filters'),0)

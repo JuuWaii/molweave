@@ -13,6 +13,11 @@ from molweave.literature import export_bibliography, export_candidates, export_e
 def test_module_examples_follow_the_software_being_distributed():
     readme = Path(software.__file__).with_name("README.md").read_text(encoding="utf-8")
     assert all(f"> {line}" in readme for line in software.credit_lines().values())
+    root = Path(__file__).resolve().parents[2]
+    for name in ("README.md", "README_AI.md", "MANUAL.md", "AI_MANUAL.md"):
+        assert __version__ in (root / name).read_text(encoding="utf-8")
+    manual = (root / "MANUAL.md").read_text(encoding="utf-8")
+    assert all(f"> {line}" in manual for line in software.credit_lines().values())
 
 
 def test_credits_are_fixed_public_text_and_require_no_input(monkeypatch, tmp_path):

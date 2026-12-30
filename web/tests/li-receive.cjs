@@ -40,6 +40,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,output],{env,input:JSON.stringify({result,sha256,compared,distances,hashes,plane})})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,shot,resize,post,writes,act,base,boot,type,env,work,python})=>{
   const dir=path.join(work,type+'-packets')
   execFileSync(python,['-IB','tests/compute/li_basis_packet.py',dir],{env,stdio:'inherit'})
@@ -270,6 +271,7 @@ module.exports=async({page,el,click,shot,resize,post,writes,act,base,boot,type,e
   assert.equal(counts(),before)
   await absent()
   await page.reload()
+  await revealFileTool(page,entry)
   await seen(entry)
   await key(entry)
   await absent()

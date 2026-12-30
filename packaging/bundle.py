@@ -35,13 +35,14 @@ MODULES = (
 PROJECT_URL = "https://github.com/JuuWaii/molweave"
 LICENSE_ID = "LicenseRef-MolWeave-NC-Attribution-1.0"
 PUBLIC_FILES = ("LICENSE", "NOTICE", "CITATION.cff")
-ROOT_READMES = ("README.md", "README_AI.md")
+ROOT_READMES = ("README.md", "README_AI.md", "MANUAL.md", "AI_MANUAL.md")
 CATALOG = "molweave/literature/catalog.json"
 METHOD_READER = "molweave/literature/method_clues.mjs"
 IR_COMPARE = "molweave/compute/ir_compare.mjs"
 TASK_FINDER = "molweave/task_finder.mjs"
 STUDY_ROUTES = "molweave/study_routes.mjs"
 FINDER_IMAGE = "docs/finder.png"
+GUIDE_IMAGES = (FINDER_IMAGE, "docs/first-project.png", "docs/workbench.png")
 LOCAL_MODULES = {
     "/assets/method-clues.mjs": METHOD_READER,
     "/assets/ir-compare.mjs": IR_COMPARE,
@@ -52,7 +53,7 @@ REQUIRED = {
     *ROOT_READMES,
     *PUBLIC_FILES,
     *LOCAL_MODULES.values(),
-    FINDER_IMAGE,
+    *GUIDE_IMAGES,
     "web/assets/finder.js",
     "web/assets/study-routes.js",
     "web/assets/report-check.js",
@@ -510,7 +511,7 @@ def selected(name):
         return p.suffix in {".js", ".css", ".png", ".svg", ".webp", ".woff2", ".txt", ".md"}
     return name in {
         *ROOT_READMES,
-        FINDER_IMAGE,
+        *GUIDE_IMAGES,
         *PUBLIC_FILES,
         "LICENSE.md",
         "LICENSE.txt",
@@ -580,7 +581,6 @@ DEV_FILES = {
     "pyproject.toml",
     "requirements-dev.txt",
     ".github/workflows/ci.yml",
-    "docs/workbench.png",
     FREQUENCY_FIXTURES + "geometry.xyz",
     FREQUENCY_FIXTURES + "s1-xtb-frequencies-job.json",
     FREQUENCY_FIXTURES + "s1-xtb-frequencies.out",
@@ -660,7 +660,7 @@ def snapshot(preview=False, *, development=None):
                 "--",
                 "molweave",
                 "web",
-                FINDER_IMAGE,
+                *GUIDE_IMAGES,
                 *(["packaging", "tests", *sorted(DEV_FILES)] if development is not None else []),
                 "requirements.txt",
                 *PUBLIC_FILES,
@@ -815,7 +815,7 @@ def validate_app(app):
         for name in ("LICENSE", "NOTICE", *ROOT_READMES)
         for token in (LICENSE_ID, PROJECT_URL)
     ):
-        raise ValueError("请检查 LICENSE、NOTICE、README.md 和 README_AI.md 的非商业署名许可与来源")
+        raise ValueError("请检查 LICENSE、NOTICE、首页和两份手册的非商业署名许可与来源")
     check_catalog(app[CATALOG])
     inputs.check_requirements(app["requirements.txt"])
     for name, data in app.items():
@@ -996,20 +996,41 @@ def blocked_runtime(name):
     )
 
 
+def guide_anchors(text):
+    """Our guides use ATX headings and named anchors for old README bookmarks."""
+    # Omit fenced examples (including shell comments) and strip inline link targets.
+    body = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$", "", text, flags=re.MULTILINE | re.DOTALL)
+    anchors = set(re.findall(r'<a (?:name|id)="([^"]+)">', body))
+    for title in re.findall(r"^#{1,6}[ \t]+(.+)$", body, flags=re.MULTILINE):
+        label = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", title)
+        slug = re.sub(r"[^\w -]", "", label.strip().lower()).replace(" ", "-")
+        anchors.add(slug)
+    return anchors
+
+
 def check_readme_links(archive, manifest):
-    """Resolve inline Markdown file links against this ZIP, never the build machine."""
-    for name in manifest:
-        if posixpath.basename(name) not in ROOT_READMES or name.startswith("runtime/"):
-            continue
-        text = archive.read("MolWeave/" + name).decode("utf-8")
+    """Resolve guide links against this ZIP only, including offline chapter links."""
+    guides = {
+        name: archive.read("MolWeave/" + name).decode("utf-8")
+        for name in manifest
+        if posixpath.basename(name) in ROOT_READMES and not name.startswith("runtime/")
+    }
+    anchors = {name: guide_anchors(text) for name, text in guides.items()}
+    for name, text in guides.items():
         for link in re.findall(r"\]\(([^)\s]+)\)", text):
             address = urlsplit(link)
-            if address.scheme or address.netloc or not address.path:
+            if address.scheme or address.netloc:
                 continue
             relative = unquote(address.path)
-            dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), relative))
+            dest = (
+                posixpath.normpath(posixpath.join(posixpath.dirname(name), relative))
+                if relative
+                else name
+            )
             if dest not in manifest:
                 raise ValueError(f"包内 README 链接没有对应文件 {name} → {link}")
+            if dest in anchors and address.fragment and unquote(address.fragment) not in anchors[dest]:
+                raise ValueError(f"包内 README 链接没有对应章节 {name} → {link}")
 
 
 def verify(path):

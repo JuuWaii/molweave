@@ -28,7 +28,7 @@
 
 ## Web of Science 核心合集
 
-`format="wos"` 支持有权使用的 Plain Text 全记录的期刊子集。参看 [Clarivate 标记列表导出说明](https://webofscience.zendesk.com/hc/en-us/articles/20135824927505-Saving-and-Exporting-Marked-Lists) 与[字段标签帮助存档](https://www.bibliometrix.org/documents/Field_Tags_bibliometrix.pdf)。教学示例及单元测试均为自写虚构题录，不分发数据库内容。可用[工作台步骤](../../README.md#导入-web-of-science-纯文本)离线练习。
+`format="wos"` 支持有权使用的 Plain Text 全记录的期刊子集。参看 [Clarivate 标记列表导出说明](https://webofscience.zendesk.com/hc/en-us/articles/20135824927505-Saving-and-Exporting-Marked-Lists) 与[字段标签帮助存档](https://www.bibliometrix.org/documents/Field_Tags_bibliometrix.pdf)。教学示例及单元测试均为自写虚构题录，不分发数据库内容。可用[工作台步骤](../../MANUAL.md#导入-web-of-science-纯文本)离线练习。
 
 - 识别 `FN Clarivate Web of Science` 等已知文件头、`VR 1.0`、成对 `PT … ER`、一次终止 `EF`。接受 LF、CRLF 或 CR。字段续行缩进三个半角空格。标签错位、缺失终止、制表符、拼接或超限整批拒绝。文件最多 800 万字节，正文最多 200 万字符、500 条（含跳过项），每条纳入解析的题录字段和续行合计不超过 2,048 行。
 - 每条要求 `PT J`，`DT` 限 Article 或 Review，可后接 `; Early Access`。要求 `TI`、`SO` 和独立有效的 `PY`。折行处一般用空格连接，两边都是汉字时直接连接。只给年精度，不用 `PD`、`EA/EY`、`DA` 推算。会议混合类型、会议标记、明确的团体或图书作者及同一单值字段冲突均提示跳过。

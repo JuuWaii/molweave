@@ -256,7 +256,7 @@ python -I -B tests/release/native.py dist/bundles
 
 ## 0.20.0 CP2K 结果跨机复核
 
-`cp2k_grid.exercise` 在无引擎实包中验证只接收原生结果、拒绝输入包与损坏包、隔离运行票据和导入票据。`MW_WEB_GRID_IMPORT=1` 通过独立的合成批次覆盖用户选包、核验、保存与派生档下载，测试数据不作为 CP2K 实测。源码回归 `tests/core/test_grid_import.py` 检查版本、同一结构、授权、只读预览、重启、归档和异常回滚。`tests/solid/test_grid_replay.py` 和 `tests/solid/test_grid_cell.py` 覆盖科学记录重建和含 B/C 原子的晶格校验。跨机实测请另用本机成功运行的四点结果，按 [换机复核步骤](../../README.md#换机复核四点结果) 比较来源、各点总能和同序力向量。
+`cp2k_grid.exercise` 在无引擎实包中验证只接收原生结果、拒绝输入包与损坏包、隔离运行票据和导入票据。`MW_WEB_GRID_IMPORT=1` 通过独立的合成批次覆盖用户选包、核验、保存与派生档下载，测试数据不作为 CP2K 实测。源码回归 `tests/core/test_grid_import.py` 检查版本、同一结构、授权、只读预览、重启、归档和异常回滚。`tests/solid/test_grid_replay.py` 和 `tests/solid/test_grid_cell.py` 覆盖科学记录重建和含 B/C 原子的晶格校验。跨机实测请另用本机成功运行的四点结果，按 [换机复核步骤](../../MANUAL.md#换机复核四点结果) 比较来源、各点总能和同序力向量。
 
 ## 0.21.0 单篇参考文献追溯
 
@@ -286,9 +286,9 @@ python -I -B tests/release/native.py dist/bundles
 
 ## 0.27.0 CP2K k 点采样
 
-0.36 起，`cp2k_grid.exercise` 还核对[七点体积扫描](../../README.md#cp2k-体积扫描)的两种硅方案、固定整数网格、七份输入摘要、100% 中心与基准的字节一致性、跨实验授权拒绝和重启后重新预览。`MW_WEB_VOLUME=1` 使用 `tests/solid/volume_fixture.py` 合成日志验证网页。本地回放只说明软件行为，真实数值另用 CP2K 2025.1 完整批次核验。
+0.36 起，`cp2k_grid.exercise` 还核对[七点体积扫描](../../MANUAL.md#cp2k-体积扫描)的两种硅方案、固定整数网格、七份输入摘要、100% 中心与基准的字节一致性、跨实验授权拒绝和重启后重新预览。`MW_WEB_VOLUME=1` 使用 `tests/solid/volume_fixture.py` 合成日志验证网页。本地回放只说明软件行为，真实数值另用 CP2K 2025.1 完整批次核验。
 
-`cp2k_grid.exercise` 及 `restored` 从便携版晶体硅的 PBE 和 PBE-D3 入口核对三档采样、独立授权、输入校验和、重启复现和未装引擎的执行拦截。`MW_WEB_KPOINTS=1` 使用合成日志测试工作台。`tests/solid/kpoint_fixture.py` 仅随源码测试，打包验收在临时隔离区复用。真实 CP2K 2025.1 的执行与跨机核验另按[三档步骤](../../README.md#cp2k-k-点采样敏感性)进行，合成测试不提供数值精度证据。
+`cp2k_grid.exercise` 及 `restored` 从便携版晶体硅的 PBE 和 PBE-D3 入口核对三档采样、独立授权、输入校验和、重启复现和未装引擎的执行拦截。`MW_WEB_KPOINTS=1` 使用合成日志测试工作台。`tests/solid/kpoint_fixture.py` 仅随源码测试，打包验收在临时隔离区复用。真实 CP2K 2025.1 的执行与跨机核验另按[三档步骤](../../MANUAL.md#cp2k-k-点采样敏感性)进行，合成测试不提供数值精度证据。
 
 ## 0.28.0 多问题规划
 
@@ -435,4 +435,10 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_neutral_cp.py` 离线使用合成回执，覆盖三套原位结构、独立授权、隔离输入、取消、失败、重启和报告核对。不能以合成回执代替 PySCF 验收。
 - `MW_WEB_NEUTRAL_CP=1 node web/tests/workflows.cjs chromium webkit` 为第 86 项，保留之前 85 项。检查水与乙醇、手输、草稿撤回和三个确认框。默认无引擎，用拦截响应检查授权失效与取消交互。
-- 实算在另行指定的 PySCF 2.15.0 环境中按 README 的水与乙醇示例核验全部五点。核对 AB 36 电子、A 10 电子、B 26 电子，虚中心不改变电子数。检查图、表、回执与两份参照，去掉引擎配置后重开并核对完整报告 ZIP。
+- 实算在另行指定的 PySCF 2.15.0 环境中按[水与乙醇示例](../../MANUAL.md#双中性片段反平衡)核验全部五点。核对 AB 36 电子、A 10 电子、B 26 电子，虚中心不改变电子数。检查图、表、回执与两份参照，去掉引擎配置后重开并核对完整报告 ZIP。
+
+## 0.90.0 从文字开始
+
+- `MW_WEB_FIRST_PROJECT=1 node web/tests/workflows.cjs chromium webkit` 为第 87 项。用无坐标的体系名与方向建项目，比较方案，再手选一条进入文献页。保留之前全部场景。
+- “体系与机理”中的“文件工具”默认折叠。看到 `#start-tools:not([open])` 时，点击 `#start-tools > summary` 或聚焦它按 Enter，再用原按钮。找工具和研究路线定位时直接聚焦目标，不执行该工具。
+- 便携包与源码包应都能在无网环境读取 [用户手册](../../MANUAL.md)、[AI 复核手册](../../AI_MANUAL.md) 和三张工作台截图。

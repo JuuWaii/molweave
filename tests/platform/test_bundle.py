@@ -24,7 +24,7 @@ def app():
     citation = (ROOT / "CITATION.cff").read_bytes()
     files["CITATION.cff"] = re.sub(rb'(?m)^version: "[^"]+"', b'version: "0.0.0-test"', citation)
     files["LICENSE"] = files["NOTICE"] = f"{bundle.LICENSE_ID} {bundle.PROJECT_URL}".encode()
-    files["README.md"] = files["README_AI.md"] = files["NOTICE"]
+    files.update(dict.fromkeys(bundle.ROOT_READMES, files["NOTICE"]))
     files["requirements.txt"] = (ROOT / "requirements.txt").read_bytes()
     files["web/index.html"] = b'<script src="/assets/app.js"></script>'
     files[bundle.CATALOG] = (ROOT / bundle.CATALOG).read_bytes()
@@ -169,12 +169,29 @@ def test_wrong_citation_version_rejected_even_with_updated_manifest(app, tmp_pat
 def test_ai_guide_in_preview_and_manual(monkeypatch):
     def list_docs(*args):
         assert args[0] == "ls-files"
-        return b"\0".join(name.encode() for name in ("README.md", "README_AI.md") if name in args)
+        return b"\0".join(
+            name.encode() for name in bundle.ROOT_READMES + bundle.GUIDE_IMAGES if name in args
+        )
 
     monkeypatch.setattr(bundle, "git", list_docs)
     _, app = bundle.snapshot(preview=True)
     assert b"](README_AI.md)" in app["README.md"]
-    assert app["README_AI.md"] == (ROOT / "README_AI.md").read_bytes()
+    for name in (*bundle.ROOT_READMES, *bundle.GUIDE_IMAGES):
+        assert app[name] == (ROOT / name).read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("entrance", "manual", "existing"),
+    [("README.md", "MANUAL.md", 101), ("README_AI.md", "AI_MANUAL.md", 75)],
+)
+def test_original_chapter_bookmarks_link_to_the_same_manual_section(entrance, manual, existing):
+    home = (ROOT / entrance).read_text(encoding="utf-8")
+    chapters = bundle.guide_anchors((ROOT / manual).read_text(encoding="utf-8"))
+    # The 0.89 home pages' other headings are native headings on the short pages.
+    aliases = re.findall(r'<a name="([^"]+)"></a>\[[^]]+\]\(([^)]+)\)', home)
+    assert len({anchor for anchor, _ in aliases}) == len(aliases) >= existing
+    for anchor, target in aliases:
+        assert anchor in chapters and target == f"{manual}#{anchor}"
 
 
 def test_current_guides_resolve_with_only_portable_files():
@@ -195,7 +212,9 @@ def test_current_guides_resolve_with_only_portable_files():
 
 
 def test_readme_links_use_this_zip_only(app, tmp_path):
-    app["README.md"] += b" [guide](README_AI.md) [heading](#here) [upstream](https://example.invalid/)"
+    app["README.md"] += (
+        b"\n## Here\n\n [guide](README_AI.md) [heading](#here) [upstream](https://example.invalid/)"
+    )
     app["README_AI.md"] += b" [license](LICENSE) [manual](README.md)"
     app["molweave/compute/README.md"] = b"[notice](../../NOTICE) [data](../../tests/data%20set.py#x)"
     source = tmp_path / "with-docs.zip"
@@ -213,6 +232,20 @@ def test_readme_links_use_this_zip_only(app, tmp_path):
     bundle.write_zip(broken, app, "source", "TEST", development={"tests/data set.py": b"# fixture"})
     with pytest.raises(ValueError, match="README_AI.md"):
         bundle.verify(broken)
+
+
+def test_archive_checks_local_heading_targets_instead_of_only_files(app, tmp_path):
+    app["MANUAL.md"] += " \n## [从 XYZ 开始](README.md)\n```sh\n# Missing\n```\n".encode()
+    app["README.md"] += ' [go](MANUAL.md#从-xyz-开始) <a name="old"></a>'.encode()
+    app["AI_MANUAL.md"] += b" [old bookmark](README.md#old)"
+    good = tmp_path / "guide.zip"
+    bundle.write_zip(good, app, "source", "TEST")
+    bundle.verify(good)
+    app["AI_MANUAL.md"] += b" [typo](MANUAL.md#missing)"
+    bad = tmp_path / "typo.zip"
+    bundle.write_zip(bad, app, "source", "TEST")
+    with pytest.raises(ValueError, match=r"章节 AI_MANUAL.md.*MANUAL.md#missing"):
+        bundle.verify(bad)
 
 
 def test_frontend_and_dependency_drift(app):
@@ -288,7 +321,7 @@ def test_method_reader_has_one_local_mount_and_no_module_dependencies():
 def test_task_finder_uses_a_local_only_module_and_scoped_guide_asset():
     assert bundle.selected(bundle.TASK_FINDER)
     assert not bundle.selected("molweave/other.mjs")
-    assert bundle.selected(bundle.FINDER_IMAGE)
+    assert all(bundle.selected(image) for image in bundle.GUIDE_IMAGES)
     assert not bundle.selected("docs/private.png")
     assert bundle.developer_file("tests/core/task_finder.test.mjs")
     app = {"web/assets/finder.js": b"import('/assets/task-finder.mjs')"}
@@ -623,6 +656,10 @@ def test_release_reads_committed_files_only(monkeypatch, tmp_path):
         "web/README.md",
         "README.md",
         "README_AI.md",
+        "MANUAL.md",
+        "AI_MANUAL.md",
+        "docs/first-project.png",
+        "docs/workbench.png",
     ],
 )
 def test_shipping_incomplete_module_fails(app, name):
@@ -675,7 +712,7 @@ def test_v02_modules_and_attribution_required(app, name):
 
 
 def test_attribution_applies_to_every_archive(app):
-    for name in ("LICENSE", "NOTICE", "README.md", "README_AI.md"):
+    for name in ("LICENSE", "NOTICE", *bundle.ROOT_READMES):
         for invalid in (b"MIT", bundle.PROJECT_URL.encode(), bundle.LICENSE_ID.encode()):
             with pytest.raises(ValueError, match="NOTICE"):
                 bundle.validate_app({**app, name: invalid})

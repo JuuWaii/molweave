@@ -14,6 +14,7 @@ const makeCube=(f,{nx=4,ny=3,nz=5,atoms=['3 3 -2 1 -3','8 8 -1.25 1.5 0']}={})=>
     lines.push(Array.from({length:nz},(_,z)=>f(x,y,z)).join(' '))
   return Buffer.from(lines.join('\r\n')+'\r\n')
 }
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,plan,writes,act,base,boot,type,python,env,work})=>{
   const preview='/api/mrc/preview',view='/api/mrc/view',zip='/api/mrc/download',revoke='/api/mrc/revoke'
   const entry=act('mrcOpen'),vol='#mv-volume',slice='#mv-slice',show='#mrc-view'
@@ -38,6 +39,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,plan,writes,act,bas
     assert.ok(await el(slice).isVisible())
   }
   const start=async()=>{
+    await revealFileTool(page,entry)
     await press(entry)
     await seen('#mrc-choose')
     assert.equal(await page.locator('#mv-value').count(),0)

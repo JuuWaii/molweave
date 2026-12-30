@@ -51,7 +51,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
     'gaussian-pair':['Gaussian 优化与频率','G09 Opt Freq','末步结构','核对优化与频率','频率输入'],
     'gaussian-thermo':['Gaussian 热化学','G09 频率热化学','ZPE','吉布斯自由能','Gibbs','热校正'],
     'gaussian-opt':['Gaussian 09 Opt','高斯优化','dvb_gopt.log','G09 优化诊断','步数耗尽'],
-    plan:['无结构先提方案','只有研究问题','没有结构文件'],gaussian:['G 09 .LOG','我有 Gaussian 的 log 想看振动','benZene_freq.OUT','高斯拉曼'],
+    plan:['无结构先提方案','只有研究问题','没有结构文件','从文字开始','文字起步','纯文字'],gaussian:['G 09 .LOG','我有 Gaussian 的 log 想看振动','benZene_freq.OUT','高斯拉曼'],
     'ir-compare':['把透过率对照红外','％Ｔ','吸光度.CSV','FT-IR','tSv'],xyz:['XYZ 多帧测量','多 帧 ＸＹＺ','二面角','RMSD'],
     sdf:['.SDF 选构型','mol 选构象'],lithium:['锂离子配位','Li⁺配位'],frontier:['HOMO/LUMO',' ｈＯＭＯ　lumo '],
     difference:['差分密度','电子密度差'],esp:['分子表面静电势','ESP'],isotope:['同位素','氘代'],

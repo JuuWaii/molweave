@@ -1,6 +1,13 @@
 # MolWeave · 工作台接口契约
 
-沿用 schema_version=1。以下按版本从新到旧排列，0.89.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+沿用 schema_version=1。以下按版本从新到旧排列，0.90.0 优先。旧项目在读取时不做破坏性迁移。浏览器只接受已声明的输入文本、指定的原生 ZIP、本机追溯清单和选项，不能覆盖服务器生成的计划、证据、程序路径或执行参数。
+
+## 0.90.0 · 从名称和研究方向开始
+
+- “体系与机理”保留明确标出的水二聚体示例。“从文字开始”在浏览器内准备一份空白文字草稿，已有实际输入先确认，编辑前可撤销。“新建”沿用离开保护。清除示例结构、片段、溶剂和电子态，不把未知解释为中性单重态。不自动提交或更改已存项目。
+- `POST /api/projects` 仍可仅接收 `{"name":"水与乙醇","direction":"气相分子间相互作用与氢键如何分析"}`。不提供 systems 时按名称准备一个 `role=primary`、`format=description` 的体系。表单也可显式传入该体系，`text` 留空时沿用它的名称。未知 `charge` 和 `multiplicity` 保持 `null`，无片段用 `[]`，溶剂留空。项目名称与研究方向分别上限 128、1200 字。服务器保留结构缺项，缺条件的方案不能生成计算作业。
+- 手动选择方案后可继续按原合同预览检索。预览不外发，联网、执行、重选和导出各走原有检查。文件工具分为 Gaussian、周期轨迹与体数据、ZIP 核对。查找和路线定位只展开并聚焦。没有新增服务端授权、字段或存储。
+- [用户手册](MANUAL.md#从示例开始)与 [AI 复核手册](AI_MANUAL.md#帮研究者选方案)保留详细操作。两个 README 为入口，继续保留既有书签。四份文档与配图随各平台包分发，新增任务细则放入手册。
 
 ## 0.89.0 · 双中性片段固定几何与反平衡校正
 
@@ -48,7 +55,7 @@
 
 ## 0.85.0 · 复核换基组结果
 
-独立只读，不改 0.84.0 原包和项目合同。仅接受 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 的 `MolWeave-li_basis.zip`，计算版本不得晚于打包版本。本机工作台令牌、同源、明确长度。二进制请求为 `application/zip`，原字节 ≤2 MiB，传 `X-MolWeave-Check: confirm`，可另传 `X-MolWeave-SHA256` 64 位十六进制。不带查询、文件名或外部凭据。
+独立只读，不改 0.84.0 原包和项目合同。仅接受 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0 的 `MolWeave-li_basis.zip`，计算版本不得晚于打包版本。本机工作台令牌、同源、明确长度。二进制请求为 `application/zip`，原字节 ≤2 MiB，传 `X-MolWeave-Check: confirm`，可另传 `X-MolWeave-SHA256` 64 位十六进制。不带查询、文件名或外部凭据。
 
 | POST 路径 | 参数和结果 |
 |---|---|
@@ -90,7 +97,7 @@
 ## 0.83.0 · 核对检索与筛读
 
 - 单包只读 `POST /api/screening/check`，无项目。沿用同源与单会话令牌、固定 Content-Length、二进制 `application/zip` 与 `X-MolWeave-Check: confirm`。禁查询、文件名和上游凭据。可选 `X-MolWeave-SHA256` 另行取得的整包摘要。私人包必须另有 `X-MolWeave-Private: confirm`，检查目录后、展开任何成员前先验证该项。比较 B 时另传 `X-MolWeave-Summary` 指定 A 的公开汇总摘要，必需私人许可。两个摘要均为 64 位十六进制。
-- 仅接受 0.80.0–0.89.0 公开汇总 14 项与 0.81.0–0.89.0 私人筛读 16 项原包。每份 ZIP 32 MiB、展开 64 MiB，公开和私人正文分别限 16、18 MiB。沿用报告的受限目录、文件头、压缩流、CRC 和 `SHA256SUMS` 核对，另验完整成员集合、软件署名、许可、清单与版本。按原绝对日期、公开词、页码和入口在本机构造请求条件，不联网。按每处原位置复核 2–12 轮、最多 4,200 处记录，重建公开汇总、各路及上游统计、CSV 与提示。私人包还核对逐行状态、理由、位置与计数。只认原格式，不接受重新保存的 CSV。
+- 仅接受 0.80.0–0.90.0 公开汇总 14 项与 0.81.0–0.90.0 私人筛读 16 项原包。每份 ZIP 32 MiB、展开 64 MiB，公开和私人正文分别限 16、18 MiB。沿用报告的受限目录、文件头、压缩流、CRC 和 `SHA256SUMS` 核对，另验完整成员集合、软件署名、许可、清单与版本。按原绝对日期、公开词、页码和入口在本机构造请求条件，不联网。按每处原位置复核 2–12 轮、最多 4,200 处记录，重建公开汇总、各路及上游统计、CSV 与提示。私人包还核对逐行状态、理由、位置与计数。只认原格式，不接受重新保存的 CSV。
 - 成功返回 `version, package_version, kind, bytes, sha256, compared, summary_sha256, file_count, summary, screening`。`compared` 表示已用另行提供的整包摘要比对通过。`kind=summary` 时 `screening=null`。`kind=screening` 时另含 `counts, status_labels, reason_labels, entries`，逐行 `row_number, status, reason`，行号从 1 开始。比较只收与 A 完全相同 `summary.json` 字节摘要的私人包。页面另验 A 未更换、轮次和逐行数据相同，逐项比较状态与理由。无 DOI 各占原行。两项可同时不同，不判定作者身份或谁正确。
 - 摘要失配、不同批或正忙返回 409，体积越限 413，格式或授权不符 422，媒体类型不符 415。只在内存核对，一次一份，服务不留 A，不保存或回写任何决定，不生成回执文件。更换 A 或关窗清理两侧，退出对照只保留 A。原汇总、私人筛读及项目报告导出合同不变。
 
@@ -140,7 +147,7 @@
 ## 0.77.0 · 核对报告 ZIP
 
 - 无项目、无引擎可用。用户选单份原始完整报告、勾选本次本机核对并提交后才向回环服务 `POST /api/report/check`。沿用工作台来源、会话 `X-MolWeave-Token` 和长度检查，单个 `Content-Type: application/zip`、`X-MolWeave-Check: confirm`、二进制正文，可选 `X-MolWeave-SHA256` 64 位十六进制。禁止 URL 参数、凭据、文件名头和传输编码。每次只在内存核对当次字节，未绑定项目，不留服务器回执或后续票据。
-- 仅 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 与 0.89.0 常规完整报告。限制 ZIP 256 MiB、展开 512 MiB、8,192 项，连续普通 DEFLATE 成员、安全相对路径、无注释或扩展目录。限制清单 4 MiB、项目快照 64 MiB、候选及逐次检索各 48 MiB、两种报告正文各 32 MiB，另限 JSON 结构量与嵌套。核对目录与本地头、长度、CRC、逐项 SHA-256、清单、来源、登记资产、方案和结果标题、检索索引、选集及题录输出。没有执行权，不做签名认证、逐字正文比对或科学复算。原有报告字段和导出范围不变。
+- 仅 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 与 0.90.0 常规完整报告。限制 ZIP 256 MiB、展开 512 MiB、8,192 项，连续普通 DEFLATE 成员、安全相对路径、无注释或扩展目录。限制清单 4 MiB、项目快照 64 MiB、候选及逐次检索各 48 MiB、两种报告正文各 32 MiB，另限 JSON 结构量与嵌套。核对目录与本地头、长度、CRC、逐项 SHA-256、清单、来源、登记资产、方案和结果标题、检索索引、选集及题录输出。没有执行权，不做签名认证、逐字正文比对或科学复算。原有报告字段和导出范围不变。
 - 成功返回 `version/report_version/created_at/sha256/compared/bytes/expanded_bytes/file_count/checked_count`、`plan`、`systems`、`results`、`counts`、`ranking`、`csl_counts`、`highlights/notes/suggestions/files/receipt`。浏览器核对本地 SHA、长度、版本及计数再展示。`files` 为实际包内相对名、用途、字节数和实算摘要，`suggestions` 只定位已列文件。`checked_count` 为文件总数减一。`compared` 仅指另行提供的摘要相符。回执为受控纯文本，不打包正文、项目名或题录。摘要冲突或并发忙返回 409，超限 413，错误格式或内部不一致 422。换源、编辑、取消及退出废弃旧结果，迟到响应不恢复旧界面。
 - 导航 `report-check` 和两处 `reportCheck` 控件，独立实包场景 `MW_WEB_REPORT_CHECK=1`。原项目、草稿、授权与检索均不变。
 
@@ -232,7 +239,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 
 - `POST /api/periodic-rdf/view` 以完整主图 `view` 请求加 `preview_id,detail:{frame,shell,center_row}` 请求明细。原帧、壳和中心行均为从 1 起的整数，原帧必须在选段内，中心行必须属于 A。首次打开可省略 `center_row`，返回首个 A 的实际行号。稳定行号指 XYZ 原子行或 dump 按 ID 升序排列后的行。无 ID、步号返回 null，步号 0 保留。
 - 响应 `preview_id,detail_id,expires_in,source_sha256,center,neighbor,centers[{row,id}],center_row,center_id,frame,step,shell,lo,hi,count,cumulative,mean,frames,members`。`frames[]` 为该中心逐原帧 `frame,step,count,cumulative`，`mean` 为全部中心和选段在本壳上沿的 N。`members[]` 含除自身外全部目标 `row,id,symbol,distance,delta,shift,half,region,local_row`，按精确距离平方、稳定行排序。位移、距离和壳边界用 Å，三轴整数平移加给目标。`half` 标记恰半盒的轴，取原差同号的像。`region` 取 `inner/shell/outside`，`local_row` 对外层为 null，内层及本壳从 2 起。
-- `POST /api/periodic-rdf/download` 传同一明细请求（须含实际中心行），另加 `detail_id,include_coordinates:true`。返回 `MolWeave-rdf-neighbors.zip`。仅授权本帧中心及上沿内局部坐标、全部目标位移、逐帧计数、编号、映射、来源和解释，不含整段轨迹。详见[交接范围](README.md#从壳层回到原子)。
+- `POST /api/periodic-rdf/download` 传同一明细请求（须含实际中心行），另加 `detail_id,include_coordinates:true`。返回 `MolWeave-rdf-neighbors.zip`。仅授权本帧中心及上沿内局部坐标、全部目标位移、逐帧计数、编号、映射、来源和解释，不含整段轨迹。详见[交接范围](MANUAL.md#从壳层回到原子)。
 - 每个编辑器仅保留最新主图和明细的短期核对凭据。服务只缓存摘要及主图至多 500 个累计计数，无轨迹、注释或原子表。按进程限 256 个编辑器，最长 600 秒，换主图、重新读取或重启失效。切帧、壳和中心时清空旧显示与下载确认，重验原输入和主图绑定，只遍历一个中心。新明细替换同窗口旧明细，不延长主图期限。下载先核对两层、重算主图和明细，打包后再次核对。跨窗口、选择或来源错配与过期拒绝。
 
 ## 0.67.0 · LAMMPS dump custom 接入周期轨迹
@@ -246,7 +253,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `view` 返回 | 0.66 的帧数、元素与结果表按选段计算，另给 `format` 和 `dump`。后者含原始 `frames,steps,stride,origin,box,columns,scaled,types,rounded_box,rounded_coordinates,outside`，确认的 `units,mapping,first,last` 及转换后 `xyz_sha256`。`blocks` 的帧号相对选段从 1 起。 |
 | `download` | 原 `view` 请求加 `preview_id,include_coordinates:true`。重读整份文件，检查预览摘要和转换依据，生成前后核对时效。原 ZIP 格式附 `dump.json`，载明声明单位、输入盒边界、步号与 `selected_steps`、行号和 ID 对应、舍入和来源。`trajectory.xyz` 仅含选用帧的完整坐标。`shells.csv` 追加 `source_first_frame,source_last_frame,first_step,last_step`。 |
 
-只收 [LAMMPS 约定子集](README.md#从-lammps-轨迹开始)。UTF-8 可带起始 BOM，数字和标题均为 ASCII，LF 或 CRLF，每行不超过 256 字符（含规范化换行）。非负步号和正整数 ID 不超过 2⁵³−1，正整数类型不超过 2³¹−1。个数、类型、ID、列序、逐轴上下界、严格等步号及所有坐标均在取选段前检查。有限十进制可用 e/E，数值词 ≤48 字符，十进制表示的有效指数绝对值 ≤100，边界与坐标绝对值 ≤100000 Å。先换算后取偶，原值和转换值都须通过周期重合检查。原始 dump 和所选 XYZ 分别最多 8 MiB，前者按整份文件执行 0.66 的帧、位置和原子对预算。
+只收 [LAMMPS 约定子集](MANUAL.md#从-lammps-轨迹开始)。UTF-8 可带起始 BOM，数字和标题均为 ASCII，LF 或 CRLF，每行不超过 256 字符（含规范化换行）。非负步号和正整数 ID 不超过 2⁵³−1，正整数类型不超过 2³¹−1。个数、类型、ID、列序、逐轴上下界、严格等步号及所有坐标均在取选段前检查。有限十进制可用 e/E，数值词 ≤48 字符，十进制表示的有效指数绝对值 ≤100，边界与坐标绝对值 ≤100000 Å。先换算后取偶，原值和转换值都须通过周期重合检查。原始 dump 和所选 XYZ 分别最多 8 MiB，前者按整份文件执行 0.66 的帧、位置和原子对预算。
 
 ## 0.66.0 · 周期轨迹径向分布
 
@@ -259,7 +266,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `download` | 原 `view` 请求加 `preview_id, include_coordinates:true` | 重算并核对来源、参数和结果，交付 `MolWeave-periodic-rdf.zip`。坐标含全部原帧，原注释清空。 |
 
 - `source_type` 为 `example`（内置构造，按序列数值识别）、`test`（教学或测试）或 `md`（用户声明等间隔等权模拟轨迹）。`confirmed` 须明确确认使用权、非生物范围、Å、固定三向周期正交盒、编号与来源。嵌入盒或扩展字段、变盒、额外列、帧间元素序不一致及重合会被拒绝。格式核对无法代替采样声明。
-- 数值与规模见[周期径向分布](README.md#周期轨迹径向分布)。输入为 UTF-8，LF 或 CRLF，允许起始 BOM。头行 ≤64、原子行 ≤256 字符（含换行），注释 ≤2048 字符。坐标为 ≤48 字符的十进制数，可用 E/D 指数，按展开后精度校验。XYZ ≤8 MiB，整个请求 ≤16 MiB + 4096 字节。单实例同一时刻只处理一份。超出请求大小 413，输入或条件错误 422，忙、过期或来源错配 409。
+- 数值与规模见[周期径向分布](MANUAL.md#周期轨迹径向分布)。输入为 UTF-8，LF 或 CRLF，允许起始 BOM。头行 ≤64、原子行 ≤256 字符（含换行），注释 ≤2048 字符。坐标为 ≤48 字符的十进制数，可用 E/D 指数，按展开后精度校验。XYZ ≤8 MiB，整个请求 ≤16 MiB + 4096 字节。单实例同一时刻只处理一份。超出请求大小 413，输入或条件错误 422，忙、过期或来源错配 409。
 - `rows` 以 `index` 从 1 起。`lo,hi,mid` 单位 Å，`shell_volume` 单位 Å³，`count,cumulative` 为本壳及累计有向对总数，`g` 无量纲，`n` 为严格小于 `hi` 的每中心平均数。`blocks` 以 `floor(F/2)` 拆为前、后段，`first,last` 为一基含端点的帧号，分别按本段 `frames` 归一，`rows` 同构。
 - 预览摘要与作用域有效期 600 秒，0.68 起另保留上述短期累计计数。新核对或计算废止同一编辑器旧预览。下载须再次传原输入和坐标分享确认，打包前后分别验证，重启失效。界面编辑、切换、关闭或取消要清除旧读数并忽略晚到响应。
 
@@ -285,7 +292,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 
 ## 0.63.0 · 红外曲线手动对照
 
-同源 `GET /assets/ir-compare.mjs` 提供独立纯数值模块。`inspectCurve(bytes)` 只拆列预览。`parseCurve(bytes,{x_column,y_unit,header})` 要求列号 1/2、单位 A/T/%T 和布尔表头，核对整表后等待用户确认。`makeSource('g09',view)` 与 `makeSource('xtb',view,side)` 只从原有已核对的棒谱视图提取 IR，side 分别为 0 或 1。`compare(curve,source,marks)` 与 `report(curve,source,marks)` 只接受本次解析的对象。最多 32 项 `{line,index}`，原行号唯一，计算原编号或同一步长组号从 1 起，null 保留未配对。参见[单位和边界](README.md#对照红外曲线)。
+同源 `GET /assets/ir-compare.mjs` 提供独立纯数值模块。`inspectCurve(bytes)` 只拆列预览。`parseCurve(bytes,{x_column,y_unit,header})` 要求列号 1/2、单位 A/T/%T 和布尔表头，核对整表后等待用户确认。`makeSource('g09',view)` 与 `makeSource('xtb',view,side)` 只从原有已核对的棒谱视图提取 IR，side 分别为 0 或 1。`compare(curve,source,marks)` 与 `report(curve,source,marks)` 只接受本次解析的对象。最多 32 项 `{line,index}`，原行号唯一，计算原编号或同一步长组号从 1 起，null 保留未配对。参见[单位和边界](MANUAL.md#对照红外曲线)。
 
 下载前的同源 POST 只复核计算来源。`/api/gaussian/vibrations/verify` 接收该入口原 `download` 的字段但不收 `mode_index`，核对示例或原日志字节并重新解析。`/api/projects/{pid}/xtb/infrared/verify` 复用该入口原 `download` 请求字段和锁，重验频率原件、松弛、修订与步长。两者复用原预览时效与授权边界，仅返回 `{ok:true,preview_id,source_sha256}`。回执错配、过期或条件变化时取消交付。两接口均不接受曲线、文件名、标记或用户提供的计算值。
 
@@ -295,7 +302,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 
 同源、带工作台令牌的只读 POST，路径前缀 `/api/gaussian/vibrations`。请求为严格 JSON，≤5,600,000 字节，最多同时处理两份。无项目或文件路径参数，文件只在本机内存中处理。独立于既有项目导入和 xTB 频率。
 
-- `/view` 仅收 `{"example":true}` 或 `{"content_base64":"…"}`。标准 Base64 原文 1–4,194,304 字节，UTF-8，LF 或 CRLF。详见[支持范围](README.md#读取-gaussian-振动)。返回 `version, example, preview_id, expires_in, source_sha256`、理论层级、电子态、元素、标准取向 `xyz`、行号、计数、警告和 `modes`。每项含 `index, symmetry, frequency_cm1, ir_km_mol, raman_a4_amu, reduced_mass_u, force_constant_mdyne_a, displacements, near_indices, line, first_atom_line, last_atom_line`。编号、原始文本行号从 1 起。Raman 缺列为 null。
+- `/view` 仅收 `{"example":true}` 或 `{"content_base64":"…"}`。标准 Base64 原文 1–4,194,304 字节，UTF-8，LF 或 CRLF。详见[支持范围](MANUAL.md#读取-gaussian-振动)。返回 `version, example, preview_id, expires_in, source_sha256`、理论层级、电子态、元素、标准取向 `xyz`、行号、计数、警告和 `modes`。每项含 `index, symmetry, frequency_cm1, ir_km_mol, raman_a4_amu, reduced_mass_u, force_constant_mdyne_a, displacements, near_indices, line, first_atom_line, last_atom_line`。编号、原始文本行号从 1 起。Raman 缺列为 null。
 - `/download` 重发相同来源，另加 `preview_id, source_sha256, mode_index`。核对示例标志和原始字节，重新解析后按整数编号生成 `MolWeave-G09-vibrations.zip`。同一预览可另选振型再下载。服务重启、来源变更或 600 秒过期后需重新读取。不同预览各自绑定原件。仅在内存保留临时凭据与摘要，不保存上传文件或导入历史，不触发 AI 或计算。
 
 ## 0.61.0 · 气相谐振红外棒谱
@@ -313,7 +320,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 
 响应含请求三项、版本 `version`、当前进程绑定 `binding`、`method`、`basis`、`targets[{kind,label}]`、`limitations` 和 `citation{doi,year}`。绑定关联本项目、修订时间、方案与可选题录快照，不授予写入权限。分析、下载笔记与转人工核对各自重取上下文，换项目、旧响应或绑定不一致不能沿用。重启不恢复原文和阅读状态。
 
-`/assets/method-clues.mjs` 为随包同源模块。仅在浏览器调用 `analyze(text,ctx)` 和 `note(result,ctx)`。上限 6,000 UTF-16 单位、64 个带线索分句、160 处不重叠词项，超限拒绝。每条 `segments[].hits[]` 含原文字段的绝对位置 `[start,end)`、类别、规范标签、单项关系和提示。显式下载 `molweave.method-clues.v1` JSON 仅保留必要语境、术语及位置、版本与说明，无原文、标题、内部编号或票据。无分析上传端点、项目迁移、自动勾选或核验写入。完整流程见[读方法段](README.md#读方法段)。
+`/assets/method-clues.mjs` 为随包同源模块。仅在浏览器调用 `analyze(text,ctx)` 和 `note(result,ctx)`。上限 6,000 UTF-16 单位、64 个带线索分句、160 处不重叠词项，超限拒绝。每条 `segments[].hits[]` 含原文字段的绝对位置 `[start,end)`、类别、规范标签、单项关系和提示。显式下载 `molweave.method-clues.v1` JSON 仅保留必要语境、术语及位置、版本与说明，无原文、标题、内部编号或票据。无分析上传端点、项目迁移、自动勾选或核验写入。完整流程见[读方法段](MANUAL.md#读方法段)。
 
 ## 0.59.0 · 粉末衍射
 
@@ -326,7 +333,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `result` | `run_id` 12 位小写十六进制 | 重读原件、摘要、事件与该次记录，按原有 f₀ 复算，返回新视图和凭证 |
 | `download` | 同一组参数、`mode`、`run_id`（预览为 null）、`preview_id` | 重验后取 `MolWeave-xrd.zip`，含完整晶胞、坐标与核对资料。下载不写入项目 |
 
-`molweave.xrd.v1` 视图含原子、晶胞、来源摘要、逐项 `reflections`、按组 `peaks`、数量及说明。`phase` 按 `elements` 首现顺序给实虚部，`cancelled_count` 计反射条数。组角与 d 取首条，正负指标都计入。几何阶段 `f0`、`f`、`f2`、`sum_f2`、`relative` 为 null。IT92 仅使用 `MOLWEAVE_GEMMI_PYTHON` 指定的可信本机绝对路径，隔离运行固定脚本一次，15 秒内核对 0.7.5、元素和 s² 上的原始数值。操作范围与物理口径见[粉末衍射](README.md#粉末衍射)。
+`molweave.xrd.v1` 视图含原子、晶胞、来源摘要、逐项 `reflections`、按组 `peaks`、数量及说明。`phase` 按 `elements` 首现顺序给实虚部，`cancelled_count` 计反射条数。组角与 d 取首条，正负指标都计入。几何阶段 `f0`、`f`、`f2`、`sum_f2`、`relative` 为 null。IT92 仅使用 `MOLWEAVE_GEMMI_PYTHON` 指定的可信本机绝对路径，隔离运行固定脚本一次，15 秒内核对 0.7.5、元素和 s² 上的原始数值。操作范围与物理口径见[粉末衍射](MANUAL.md#粉末衍射)。
 
 `xrd_runs` 可缺省，公开项目仅列头信息。以结构为准保存，切换或重置计算路线不清除，不写入主计算、文献或 AI。一次新预览或历史查阅取代该项目上一次衍射凭证。修订、换项目、参数改变或过期须重新预览。非法输入 422、未确认 403、失效或记录不一致 409。
 
@@ -638,7 +645,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `/preview` | `doi,date_from,date_to,work_type,page,limit` 及可选布尔 `use_openalex_key`。日期 YYYY-MM-DD，1800–2099 含起止日。类型 `article/review/all`，页码 1–10，每页 1–20。返回规范 DOI、条件、`queries` 两步预览、`warnings`、授权方式、`preview_id,expires_in`。预览不收密钥。 |
 | 前缀本身 | 同上参数、`preview_id,consent:true` 和仅自选时填写的 `openalex_api_key`。按项目版本、计划、参数和访问方式核验，600 秒一次有效。OpenAlex `GET /works/doi:{doi}` 核原工作，再按 `cites:{W编号}`、日期、可选类型、`publication_date:desc` 和页信息取一页。只用固定 HTTPS 主机。失败不重试、不降级。 |
 | `/example` | 只传计划。返回 `demo=true` 的合成演示，不可补录或重开。 |
-| `/restore` | 另传 `text`，单份真实 JSON 原文 ≤128 KiB，请求 ≤256 KiB。仅本机校验，重建同一页。支持 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0，保留生成时版本与摘要。拒绝其他版本、错来源、重复键、摘要不符、条目或选择矛盾。 |
+| `/restore` | 另传 `text`，单份真实 JSON 原文 ≤128 KiB，请求 ≤256 KiB。仅本机校验，重建同一页。支持 0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0，保留生成时版本与摘要。拒绝其他版本、错来源、重复键、摘要不符、条目或选择矛盾。 |
 
 `citing-works` 清单 `schema_version=1`。`software,queried_at,source,demo`、源 `doi,work_id`、查询条件、`total`（可空）、`provided,counts,items,warnings` 与 `snapshot_sha256,selected_dois`。摘要覆盖除摘要本身与选中数组以外的完整对象，按键排序、无额外空白的 UTF-8 JSON 取 SHA-256，不能认证来源。原页内顺序从 1 起。每项仅 `index,status,reason,work_id,doi,title,journal,date,work_type`。`verified/pending/skipped` 计数按行互斥，只有非演示的 `verified` 可选入 1–8 个不同 DOI 另行补录。空选也可保存清单。该结果不授予原文、SCIE、分区或方法证据。
 
@@ -662,7 +669,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 - 工作台在 `/api/projects/{pid}/cp2k/kpoints/` 下使用 POST。只接受当前已选且就绪的 `cp2k-pbe` 或 `cp2k-pbe-d3`。限 1–32 原子、体积 (0,1000] Å³、三维中性单重态小晶胞，同 0.19 的非磁性、整数占据和输入边界。`preview` 仅传 `{plan_id}`。服务端用原结构和规范主输入重建三档，每组仅一次授权，参数和路径不能由客户端覆盖。
 - 响应含 `experiment="kpoints"`、`points`、`decks`（a/b/c 输入文本，只在预览返回）、`ready`、`detail`、`warnings`、`preview_id`。`points` 依次含 `id, cutoff_ry, rel_cutoff_ry, target_spacing_inv_a, spacing_inv_a, k_mesh, nominal_points`。按 `chemistry.periodic.mesh` 将倒格矢模长除以 0.40、0.32、0.24 Å⁻¹ 分别向上取整，间距在确定格数后舍入到 12 位小数。重复网格或单档乘积超过 512 即拒绝。顶层 `k_mesh` 为默认中档。固定 500/60 Ry。`inputs` 加 `preview_id` 可离线取 ZIP。`run` 再加 `consent:true`，逐次核对计划、项目、输入及程序数据摘要。三档串行，单档 300 秒、合计 900 秒。`cancel` 传 `{plan_id,job_id}`。
 - 项目 `kpoint_runs` 可缺省。与 `grid_runs` 共用任务锁和项目配额，目录、票据和历史独立。`result` 传 `{plan_id,run_id}`，验证收据及原件并重建汇总，返回 `status,points,comparisons,run_id,created_at,snapshot_id` 等，档位行含状态及可用原始数。仅完整成功时按 a→b、b→c、a→c 给 `parameter="KPOINTS"`、`delta_mev_per_atom,max_force_delta_ev_a,element,atom`。失效或不一致拒绝复用。`download` 再传 `snapshot_id` 取独立 ZIP。一般报告与 AI 不混入实验。
-- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 或 0.89.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志。`List of Kpoints` 声明须与坐标表行数相符，核对每个格点坐标及倒反对的权重覆盖。校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.53.0、0.54.0 的完整版本序列。
+- `import/preview`、`import/save` 沿用 0.20 的二进制请求头、限制和单次确认。只接受 0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 或 0.90.0 原生成功的 `cp2k-kpoints-results`。逐档重建输入、复算日志。`List of Kpoints` 声明须与坐标表行数相符，核对每个格点坐标及倒反对的权重覆盖。校验 `kpoints.json`、数值与附件。重启可再验。`cp2k-kpoints-review` 含外部 `origin` 且不能再导入。与 `cp2k-grid-*` 严格分离，旧四点包覆盖 0.19.0 到 0.53.0、0.54.0 的完整版本序列。
 
 ## 0.26.0 · 本机期刊引用文本
 
@@ -680,7 +687,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 
 ## 0.24.0 · 单锂簇两片段反平衡校正
 
-- 新计划 `li-cp-pbe0-svp`，任务 `pyscf-li-cp`，只用 PySCF。单一非周期 XYZ 主体系或复合物 s1，+1 单重态、气相、无已有分片，4–24 原子及至多 80 个偶数电子。A 为唯一 Li⁺（+1，1），B 为其余全部水或饱和醚（0，1）。原序 1 起，`plan.cp_fragments` 两项含 `label,atoms,charge,multiplicity,electrons`。筛查范围见[示例](README.md#计算单锂簇相互作用能)。`li-pbe0-svp` 和中性水路线独立保留。
+- 新计划 `li-cp-pbe0-svp`，任务 `pyscf-li-cp`，只用 PySCF。单一非周期 XYZ 主体系或复合物 s1，+1 单重态、气相、无已有分片，4–24 原子及至多 80 个偶数电子。A 为唯一 Li⁺（+1，1），B 为其余全部水或饱和醚（0，1）。原序 1 起，`plan.cp_fragments` 两项含 `label,atoms,charge,multiplicity,electrons`。筛查范围见[示例](MANUAL.md#计算单锂簇相互作用能)。`li-pbe0-svp` 和中性水路线独立保留。
 - 在 `/select` 后，`POST /api/projects/{pid}/pyscf/li-cp/preview` 只收 `{"plan_id":"li-cp-pbe0-svp"}`。返回单锂整簇预览同类字段，另含 `cp_fragments, scf_count=5, timeout=600`。无引擎 `ready=false`。`/pyscf/li-cp/run` 只收同一 `plan_id`、`preview_id`、独立 `confirm_fragments=true` 与 `consent=true`，均为严格布尔。两条 POST 限 4 KiB JSON，不收重复键、额外参数或密钥。仅当前项目、选择、输入和执行条件匹配的一次预览可提交。拒绝经 `/run` 或 `/pyscf/li/run` 发起。作业沿用 `/api/jobs/{jid}`。
 - `compute.li_cp_input(project, plan)` 以原 XYZ、几何、方案和两个片段生成任务，落在 `inputs/li-cp-pbe0-svp/s1-pyscf-job.json`。RKS PBE0/def2-SVP，单线程，3 级积分格，每步 SCF 阈值 10⁻¹⁰、至多 80 轮。完整成功要求 `system,fragment_1,ghost_1,fragment_2,ghost_2` 同一固定几何并各自收敛。A、B 自有基组与全簇基组分别作参照。结果字段 `interaction_kj_mol, interaction_cp_kj_mol, bsse_kj_mol` 为未校正、CP、CP 减未校正。保留每步 `energy_eh` 与 `eh_to_kj_mol`。
 - 沿用下节 `/pyscf/difference` 只读切片与核验，另含 `cp_fragments`。推荐层靠近最近的 Li–O 中点。差分证据 `molweave.li-cp-density.v1` 绑定原任务、矩阵、65³ CUBE 与另两份 49³ 预览。全簇基组上用 AB 减 A 和 B。报告附 `fields/s1-difference/cp-energies.csv` 和推荐层。原单点对照、外部导入、批量轨迹、AI 结果解释不接收此作业。
@@ -692,11 +699,11 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 - 已核对结果的 `density_difference` 含 `grid, unit, fragment_count, basis_functions, origin_bohr, step_bohr, bohr_angstrom, margin_bohr, trace_delta, cube_sha256, evidence_sha256`。额外原件 `results/<rid>/output/s1-pyscf-difference.{cube,json}`。图表在 `results/<rid>/fields/s1-difference/`。`events[].difference_sha256` 绑定本项目、原输入、结构、方案、记录、文件索引及静态图。更换项目或方案、旧无场记录与残缺原件均不接受。原项目和旧 ZIP 不补写。
 - 只读 `POST /api/projects/{pid}/pyscf/difference` 需同源会话，JSON ≤ 4096 字节，必填 `plan_id, run_id, system_id`，其中 `system_id="s1"`。可选 `axis` 为 `x|y|z`，只在指定轴时接受整数 `index` 1–65。不传轴或层时自动按最近跨片 H、O 及 H 所属片的 O 选推荐截面。非法参数 422，过大 413，缺场、错配或原件校验失败 409。仅由本机索引读取文件，不接受客户端网格、路径、密钥、查询串或执行参数。
 - `compute.verify_density_difference(project, plan, *, system_id, files)` 在无引擎环境重建作业输入、重叠矩阵与全场，检查记录、轨道基组、单点收敛、摘要和正负值。服务返回 `plan_id, run_id, system_id, method, basis, grid, fragment_count, trace_delta, unit, cube_sha256, input_sha256, axis, axes, index, coordinate_angstrom, origin_angstrom, step_angstrom, atoms, minimum, maximum, values, slice_min, slice_max, software`。`atoms` 给出 `index, element, fragment, xyz_angstrom`。全场极值含 `indices, value, xyz_angstrom`。坐标 Å，Δρ 为 e/bohr³，Tr(ΔD S) 为 e。各轴从 1 起，法向 X、Y、Z 的 `axes` 分别为 YZ、XZ、XY。`values[v-1][u-1]` 中 u 向右、v 向上。
-- 交互图表只在本机生成，下载前重验本层。报告保留推荐层，`difference.vmd` 仅供手动使用。切片不会启动引擎、写入项目或调用 AI。核对只能发现不一致，不能认证执行环境或证明成键、迁移路径、强度或机理。详见[水簇示例](README.md#查看水簇差分电子密度)。
+- 交互图表只在本机生成，下载前重验本层。报告保留推荐层，`difference.vmd` 仅供手动使用。切片不会启动引擎、写入项目或调用 AI。核对只能发现不一致，不能认证执行环境或证明成键、迁移路径、强度或机理。详见[水簇示例](MANUAL.md#查看水簇差分电子密度)。
 
 ## 0.22.0 · 在浏览器比对追溯清单
 
-不增加服务端路由，不上传文件。`web/assets/trace-files.js` 暴露四个入口，浏览器仅在当前界面保留源数据。原件格式见下节“单篇参考文献追溯”，操作见[使用步骤](README.md#离线比对参考文献)。
+不增加服务端路由，不上传文件。`web/assets/trace-files.js` 暴露四个入口，浏览器仅在当前界面保留源数据。原件格式见下节“单篇参考文献追溯”，操作见[使用步骤](MANUAL.md#离线比对参考文献)。
 
 | 调用 | 数据与限制 |
 | --- | --- |
@@ -705,7 +712,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `traceSelection(view, ids)` | 仅接受本次核对创建的只读对象和独立的 DOI 集合。按首次出现顺序返回 0–8 个可查 DOI。空集不能补录，转交后必须独立预览和授权 |
 | `traceReport(view, ids)` | 本机生成 `MolWeave-reference-comparison.json`。不携带文件名、题名、刊名、原始提示、项目或凭据。该派生文件不可再当作单篇清单导入 |
 
-- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 或 0.89.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
+- `trace-compare.js` 的 `compareTraces(texts)` 只接受 0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 或 0.90.0 工作台的 `reference-trace` 下载格式，含原 `selected`。拒绝重复键、未知字段、嵌套超限、来源或软件信息异常、无效时间、非规范 DOI、不安全文本、编号或计数矛盾和选择错配。在本机重建提示。来源元数据及摘要不代表真实性验证。
 - 内存 `view.sources` 保持输入顺序，`view.rows` 按规范 DOI 的首次出现顺序合并 `unique` 和 `duplicate`，各 `hits` 指向**从 0 起**的数组位置 `source` 和从 1 起的原编号 `index`。`view.original` 为原选并集，不截断。超过 8 个不同原选时，保留全部供查看，本次选择初始化为空。
 - 导出 `kind=reference-comparison`，`schema_version=1`，含 `software, created_at, example, notes, sources, references, selected`。**导出编号均从 1 起**。`sources[]` 记录 `source, provider, doi, queried_at, software_version, sha256`（合成示例为 null）、原始列表状态与统计、原勾选 `selected:[{index,doi}]` 和不可比对的 `excluded:[{index,status}]`。`references[]` 逐 DOI 列出 `parent_count` 和 `hits:[{source,index,status,duplicate_of}]`，重复原编号仍展示，每个父 DOI 仅计一次。顶层 `selected` 是当前所选 DOI 字符串数组。显示筛选不改变导出范围。
 - 网格结果兼容 0.19.0 至 0.22.0 的四点原生成功包。既有项目、追溯、授权、题录和分区规则保留。
@@ -733,8 +740,8 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 | `import/preview` | 不保存。返回当前 `source` 各字段、`system_name`、重建的成功摘要 `status,message,warnings,points,comparisons`、`origin` 与 `preview_id`。无新记录编号，不探测引擎 |
 | `import/save` | 用户确认后再发同一包，补 `X-Grid-Preview` 和 `X-Grid-Consent: true`。10 分钟单次票据绑定当前项目内容、方案和原包摘要。重验后原子保存，返回 `run_id,plan_id,origin`。刷新项目，按新增记录单独复核 |
 
-- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0 或 0.89.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
-- 重建全部输入、逐点日志证据、数值文件、图和说明，核查文件清单和校验和。仅规范输入、已核验日志、重算表和来源收据进入独立事务，原始 ZIP 不落盘。原包不含 POSCAR/CIF，原始结构文本 SHA-256 不同会提示，四份规范输入仍须逐字节一致。内容一致性不能证明身份和外部执行。用户操作与边界见 [换机复核](README.md#换机复核四点结果)。
+- 只接收 0.19.0、0.20.0、0.21.0、0.22.0、0.23.0、0.24.0、0.25.0、0.26.0、0.27.0、0.28.0、0.29.0、0.30.0、0.31.0、0.32.0、0.33.0、0.34.0、0.35.0、0.36.0、0.37.0、0.38.0、0.39.0、0.40.0、0.41.0、0.42.0、0.43.0、0.44.0、0.45.0、0.46.0、0.47.0、0.48.0、0.49.0、0.50.0、0.51.0、0.52.0、0.53.0、0.54.0、0.55.0、0.56.0、0.57.0、0.58.0、0.59.0、0.60.0、0.61.0、0.62.0、0.63.0、0.64.0、0.65.0、0.66.0、0.67.0、0.68.0、0.69.0、0.70.0、0.71.0、0.72.0、0.73.0、0.74.0、0.75.0、0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0 或 0.90.0 的 `cp2k-grid-results` 完整成功原包。压缩和展开分别 ≤ 48 MiB，至多 32 个固定成员。逐点日志 ≤ 10 MiB、标准错误 ≤ 1 MiB，其余单件 ≤ 256 KiB。拒绝歧义目录、重复、链接、越界与不完整数据。并发上传只收一份，读入最多 30 秒。校验票据、权限、格式、大小、内容或来源冲突分别按场景返回 403、409、413、415、422。
+- 重建全部输入、逐点日志证据、数值文件、图和说明，核查文件清单和校验和。仅规范输入、已核验日志、重算表和来源收据进入独立事务，原始 ZIP 不落盘。原包不含 POSCAR/CIF，原始结构文本 SHA-256 不同会提示，四份规范输入仍须逐字节一致。内容一致性不能证明身份和外部执行。用户操作与边界见 [换机复核](MANUAL.md#换机复核四点结果)。
 - 仅外部记录的 `grid_runs[]` 和 `result` 增 `origin`，含 `kind=external,archive_sha256,archive_version,run_version,run_id,created_at,cp2k_version,source_sha256`。其中 `origin.run_id,origin.created_at` 属于原批次，顶层两项属于本地记录。拒绝同项目同原包或同原批次重复保存。重启、`result` 和 `download` 均不沿用旧授权。读取和下载都重核原件。派生包 `MolWeave-grid-review.zip` 的 `manifest.json` 标 `kind=cp2k-grid-review`，与 `summary.json` 均保留 `origin`，禁止循环导入。
 - 三维晶格轴仅由 `&SUBSYS / &CELL` 的唯一 A、B、C 行定义。含硼或碳的旧失败批次只保留原有失败证据。
 
@@ -754,7 +761,7 @@ node --input-type=module -e "import {version,studyRoutes,exercises} from './molw
 - 限一个中性单重态、非磁性、非金属、固定整数占据的三维体相 POSCAR 或 CIF，`primary` 或 `bulk`，1–32 原子，体积 ≤ 1000 Å³，初始 k 网格积 ≤ 512。执行需配置 CP2K 程序及数据目录。串行四个独立 ENERGY_FORCE，每点 ≤ 300 秒，总计 ≤ 1200 秒。共享项目任务锁和文件数、体积配额。一次实验至少预留 32 个文件及 48 MiB 的配额。
 - `points` 的 `id,cutoff_ry,rel_cutoff_ry` 按 a 500/60、b 650/60、c 500/80、d 650/80 排列。结果另含 `status,energy_eh,energy_eh_printed,scf_steps,message`。复核小量应使用日志的十进制能量。仅 `status=success` 有完整 `comparisons`，依次 a→b、c→d、a→c、b→d。`delta_mev_per_atom` 为后减前，`max_force_delta_ev_a` 为同序原子逐一计算三分量向量差后的最大二范数，`atom,element` 指示首个最大值，编号从 1 开始。
 - 可选 `project.grid_runs` 只公开 `id,plan_id,status,created_at` 记录索引，新到旧。核验以 result 为准。每批文件位于独立事务目录，不进入主 `results/files`、AI、常规 ZIP 或普通日志导入。确认重置后移除，旧项目无需迁移。独立 ZIP 保留软件署名、许可与 SHA256SUMS，成功时附全表及 `comparison.svg`，输入和日志分享前需复核隐私。
-- 预览及下载快照有效期 10 分钟，绑定项目和方案。过期、重启、改动或原件不符需重新核对（409）。未确认执行 403，参数或类型错误 422。详细条件见 [README](README.md#cp2k-网格敏感性)。
+- 预览及下载快照有效期 10 分钟，绑定项目和方案。过期、重启、改动或原件不符需重新核对（409）。未确认执行 403，参数或类型错误 422。详细条件见 [README](MANUAL.md#cp2k-网格敏感性)。
 
 ## 0.18.0 · 文献核对清单
 

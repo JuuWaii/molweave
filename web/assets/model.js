@@ -120,6 +120,36 @@ function numeric(field,title,value,min) {
     <input type="number" data-system="${field}" min="${min}" max="999" value="${esc(value)}" placeholder="未知" aria-label="${title}">
     ${tool('decrease','减少'+title,'minus')}${tool('increase','增加'+title,'plus')}</span></label>`
 }
+// These tools are independent of project creation. A native disclosure keeps
+// every original button discoverable to both the finder and study routes.
+const fileTools=`<details id="start-tools">
+    <summary>文件工具 <span>Gaussian、轨迹、CUBE、核对 ZIP</span></summary>
+    <section><h2>Gaussian 输入与日志</h2>
+      <div class="rdf-direct">
+        ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}
+        ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
+        ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
+        ${btn('g09CombinedOpen','读取 Gaussian 连算','next','text','aria-haspopup="dialog" title="一份 Opt Freq 日志"')}
+        ${btn('g09PairOpen','核对优化与频率','swap','text','aria-haspopup="dialog"')}
+        ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}
+      </div>
+    </section>
+    <section><h2>周期轨迹与体数据</h2>
+      <div class="rdf-direct">
+        ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
+        ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
+        ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}
+      </div>
+    </section>
+    <section><h2>只读核对收到的 ZIP</h2>
+      <div class="report-tools rdf-direct">
+        ${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="只读核对收到的机理谱完整报告，无需项目"')}
+        ${btn('screeningReceive','核对检索与筛读','book','text','aria-haspopup="dialog" title="只读核对公开汇总或获准查看的私人筛读 ZIP"')}
+        ${btn('liReceive','复核换基组结果','layers','text','aria-haspopup="dialog" title="打开单锂换基组复算独立 ZIP，核对两档能量与 Li–O 距离"')}
+      </div>
+    </section>
+  </details>`
+
 export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,example}) {
   const s=draft.systems[active],multi=draft.systems.length>1
   const format=s.format
@@ -127,37 +157,31 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
   <form class="sidebar" id="input">
     <div class="fields">
       <div class="row between wrap gm-entry"><h1 tabindex="-1">体系与机理</h1>
-        <div class="row wrap report-tools">${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="只读核对收到的机理谱完整报告，无需项目"')}
-          ${btn('screeningReceive','核对检索与筛读','book','text','aria-haspopup="dialog" title="只读核对公开汇总或获准查看的私人筛读 ZIP"')}
-          ${btn('liReceive','复核换基组结果','layers','text','aria-haspopup="dialog" title="打开单锂换基组复算独立 ZIP，核对两档能量与 Li–O 距离"')}
-          ${btn('examples','示例库'+icon('down',14),'layers','text')}</div></div>
-      <div class="row rdf-direct">
-        ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}
-        ${btn('g09OptOpen','读取 Gaussian 优化','layers','text','aria-haspopup="dialog"')}
-        ${btn('g09ModesOpen','读取 Gaussian 振动','profile','text','aria-haspopup="dialog"')}
-        ${btn('g09CombinedOpen','读取 Gaussian 连算','next','text','aria-haspopup="dialog" title="一份 Opt Freq 日志"')}
-        ${btn('g09PairOpen','核对优化与频率','swap','text','aria-haspopup="dialog"')}
-        ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}
-        ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
-        ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
-        ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}
+        <div class="row start-actions">
+          ${btn('textStart','从文字开始','edit','text','title="用空白表单填写体系名称和研究方向"')}
+          ${btn('examples','示例库'+icon('down',14),'','text','aria-haspopup="dialog"')}
+        </div>
       </div>
+      <small class="start-guide">${example?'示例含结构。生成方案可比较方法与基组。':format==='description'&&!multi?'仅填体系名称和研究方向即可比较方法与基组。':'核对体系和研究方向，再比较方法与基组。'}</small>
+      ${undo?`<div class="row between undo-row" role="status"><small>${esc(undo.label)}</small>${btn('undoSystem','撤销','reset','text')}</div>`:''}
       ${draftOrigin?`<small class="shared-source">${esc(draftOrigin.label)} · 原项目保留，尚未新建</small>`:''}
       ${multi||draftOrigin||draft.name!==s.name?`<label>项目名称<input data-field="name" maxlength="128" placeholder="默认采用首个体系名称" value="${esc(draft.name)}"></label>`:''}
       ${multi?systemTabs(draft.systems,active,true):''}
       <div class="row between">
-        <strong>分子或材料体系</strong>
+        <label for="system-name">分子或材料体系</label>
         <div class="row editor-actions">${btn('manage','管理体系','layers','text muted')}
           ${multi?btn('remove','移除','trash','text danger'):btn('add','添加体系','plus','text muted')}</div>
       </div>
-      ${undo?`<div class="row between undo-row"><small>${esc(undo.label)}</small>${btn('undoSystem','撤销','reset','text')}</div>`:''}
       <div class="line name-line">
-        <input data-system="name" maxlength="128" value="${esc(s.name)}" aria-label="体系名称" placeholder="体系名称" required>
+        <input id="system-name" data-system="name" maxlength="128" value="${esc(s.name)}" aria-label="体系名称" placeholder="体系名称，如水与乙醇" required>
         <select aria-label="体系角色" data-system="role">${opts(roles,s.role)}</select>
       </div>
+      <div class="row between"><label for="direction">研究方向</label>${btn('directions','常见方向'+icon('down',14),'','text')}</div>
+      <textarea id="direction" data-field="direction" maxlength="1200" rows="2" required placeholder="写下想研究的机理或目标性质">${esc(draft.direction)}</textarea>
+      ${example&&draft.name==='二甘醇二甲醚与锂离子'?btn('direction','改为 Li⁺ 相互作用能与差分密度','layers','text','data-i="'+directions.indexOf(liCpDirection)+'" data-cp-direction'):''}
       <div class="row between wrap pc-entrance">
         ${btn('assembly','搭建双片段','layers','text','aria-haspopup="dialog" title="两份 XYZ 保持片段内部几何，预览后另建气相草稿"')}
-        <span>只有名称或 CID？</span>
+        <span>名称或 CID</span>
         ${btn('pubchem','PubChem 找结构','globe','text','aria-haspopup="dialog" title="预览并确认联网后，查询公开化合物并获取 3D SDF"')}
       </div>
       <div class="editor">
@@ -175,23 +199,20 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
         <input data-system="fragments" value="${esc(s.fragments)}" aria-label="片段原子序号" placeholder="1,2,3 | 4,5,6">
         <small>按原子顺序从 1 起算，支持连续范围，如 1-6 | 7-9,11。更改结构后请核对。进行刚性距离比较时，单份 XYZ 请填写两个完整片段，例如 1-3 | 4-6。片段 1 固定，片段 2 平移，不得切断共价键。</small>
       </details>
-      <div class="separator"></div>
-      <div class="row between"><label for="direction">研究方向</label>${btn('directions','常见方向'+icon('down',14),'','text')}</div>
-      <textarea id="direction" data-field="direction" maxlength="1200" rows="2" required placeholder="写下想研究的机理或目标性质">${esc(draft.direction)}</textarea>
-      ${example&&draft.name==='二甘醇二甲醚与锂离子'?btn('direction','改为 Li⁺ 相互作用能与差分密度','layers','text','data-i="'+directions.indexOf(liCpDirection)+'" data-cp-direction'):''}
-      <label for="project-solvent">溶剂环境 <span class="optional">可选</span></label>
       <div class="solvent-fields">
-        <input id="project-solvent" data-field="solvent" maxlength="100" list="solvents" placeholder="可输入溶剂名称" value="${esc(draft.solvent)}">
+        <label for="project-solvent">溶剂环境</label>
+        <input id="project-solvent" data-field="solvent" maxlength="100" list="solvents" placeholder="可选溶剂名称" value="${esc(draft.solvent)}">
         <datalist id="solvents"><option>水</option><option>乙醇</option><option>甲醇</option><option>乙腈</option><option>气相</option></datalist>
         ${boot?.alpb_solvents?`<select id="alpb-solvent" aria-label="选填 ALPB 溶剂">
           <option value="">ALPB 溶剂</option>
           ${Object.entries(boot.alpb_solvents).map(([id,zh])=>`<option value="${esc(id)}" title="${esc(id)}">${esc(zh)}</option>`).join('')}
         </select>`:''}
       </div>
+      ${fileTools}
     </div>
     <div class="submit-area">
       <button class="primary" id="generate" type="submit">${project&&!dirty?'查看分析方案':project||draftOrigin?'新建项目并生成方案':'生成分析方案'}${icon('next')}</button>
-      <small>${icon('shield',15)}仅在本机处理，生成方案不会运行计算</small>
+      <small>${icon('shield',15)}生成时在本机保存项目，不自动计算或联网</small>
     </div>
   </form></main>`
 }
@@ -206,7 +227,7 @@ export function showDraft(scene,{draft,active,project,example}) {
   const description=s.format==='description',xyz=s.format==='xyz'
   const empty=`${icon(description?'layers':'cube',52)}
     <h2>${description?'先规划，再补充结构':parsed?'未获取可用几何':xyz?'暂时无法预览':'等待解析结构'}</h2>
-    <p>${description?'输入体系名称和研究方向即可比较方案。':parsed?'请检查项目提示与限制。可编辑输入后另建项目。':xyz?'请核对 XYZ 原子数、注释行和坐标。即时预览最多支持一万原子。':'生成方案时会在本机解析结构，成功后可查看三维预览。'}</p>
+    <p>${description?'无需坐标或计算引擎。选定规划方案后，可查看方法依据、检索文献和导出报告。':parsed?'请检查项目提示与限制。可编辑输入后另建项目。':xyz?'请核对 XYZ 原子数、注释行和坐标。即时预览最多支持一万原子。':'生成方案时会在本机解析结构，成功后可查看三维预览。'}</p>
     ${btn('structureFile','导入结构文件','upload','outline')}`
   const pair=example&&s.format==='xyz'&&data?.atoms?.length===6&&data.atoms.map(a=>a.element).join('')==='OHHOHH'?[1,3]:[]
   scene.set(data,title,legend(data?.atoms),empty,pair)

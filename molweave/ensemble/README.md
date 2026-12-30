@@ -11,11 +11,11 @@
 
 ## 独立周期轨迹
 
-`molweave.ensemble.rdf.parse` 核对等权、同序的普通 XYZ 结构，保留 10⁻¹² Å 整数坐标。`analyze` 另收用户核对的轴向正交盒、元素对、半径、分箱及来源，按最小镜像统计半开壳，用有向计数直接计算累计近邻数。只有显式分享坐标时才生成去注释快照。输入、公式、有限尺寸及跨工具注意事项见[使用说明](../../README.md#周期轨迹径向分布)。此入口无项目参数，不改变原有非周期轨迹及近邻统计。
+`molweave.ensemble.rdf.parse` 核对等权、同序的普通 XYZ 结构，保留 10⁻¹² Å 整数坐标。`analyze` 另收用户核对的轴向正交盒、元素对、半径、分箱及来源，按最小镜像统计半开壳，用有向计数直接计算累计近邻数。只有显式分享坐标时才生成去注释快照。输入、公式、有限尺寸及跨工具注意事项见[使用说明](../../MANUAL.md#周期轨迹径向分布)。此入口无项目参数，不改变原有非周期轨迹及近邻统计。
 
-`molweave.ensemble.lammps_dump.parse(text)` 先对单文件全帧核对 ID、步号、类型、盒与坐标，`summary()` 不回传原子位置。`Dump.analyze` 接受本人确认的单位、类型映射、连续原帧首末和普通 RDF 参数，构建按数值 ID 排列的选段，与普通 XYZ 共用 `rdf.analyze`。仅用户单独确认导出时交付含完整坐标的 ZIP 和映射回执。见[转换与精度](../../README.md#从-lammps-轨迹开始)。不调用 LAMMPS，不据此判断平衡或化学配位。
+`molweave.ensemble.lammps_dump.parse(text)` 先对单文件全帧核对 ID、步号、类型、盒与坐标，`summary()` 不回传原子位置。`Dump.analyze` 接受本人确认的单位、类型映射、连续原帧首末和普通 RDF 参数，构建按数值 ID 排列的选段，与普通 XYZ 共用 `rdf.analyze`。仅用户单独确认导出时交付含完整坐标的 ZIP 和映射回执。见[转换与精度](../../MANUAL.md#从-lammps-轨迹开始)。不调用 LAMMPS，不据此判断平衡或化学配位。
 
-`rdf_neighbors.resolve` 仅用于已复验的原图和源选段。复用 `rdf.selection` 与 `rdf.squared_edges`，按单个 A 统计选段内各帧，另对指定原帧列出每个 B 的带符号最小镜像、整盒平移和边界标记。同元素只排除自身。原子位置以 10⁻¹² Å 整数计算，半盒平局保留原差符号。单帧局部快照、全体目标的相对位置以及 VMD 查看说明见[从壳层回到原子](../../README.md#从壳层回到原子)。
+`rdf_neighbors.resolve` 仅用于已复验的原图和源选段。复用 `rdf.selection` 与 `rdf.squared_edges`，按单个 A 统计选段内各帧，另对指定原帧列出每个 B 的带符号最小镜像、整盒平移和边界标记。同元素只排除自身。原子位置以 10⁻¹² Å 整数计算，半盒平局保留原差符号。单帧局部快照、全体目标的相对位置以及 VMD 查看说明见[从壳层回到原子](../../MANUAL.md#从壳层回到原子)。
 
 ### LAMMPS 均方位移
 
@@ -23,7 +23,7 @@
 
 边界绝对值 ≤100000 Å，盒长 1–1000 Å。坐标数值与展开位置绝对值均 ≤4000000（分数坐标无量纲，展开后用 Å），镜像整数绝对值 ≤1000000。每行最多 256 字符，数值最多 48 字符，允许科学记数。按打印十进制先展开，再以 10⁻¹² Å 取最近整数（中点取偶），报告发生舍入的分量数。两位置相差不超过 8×10¹⁸ 个整数单位，在有符号 64 位范围内。先求整数差再转浮点 Å，减少大偏移量的消减误差，随后双精度平方与平均。无法恢复输出时已损失的有效位。
 
-`msd.analyze(source, units=..., timestep=..., first=..., last=..., atom_type=...)` 接收明确的 [real 或 metal](https://docs.lammps.org/units.html)，每积分步时长为 1e−9 至 1e6 fs 或 ps 的十进制字符串。按 1 起原帧号取连续闭区间，`atom_type=None` 表示全部。等权、保留平移。窗口算法逐滞后 k 对全部有效起点取同一 ID 在各轴的位置差，逐分量求平方均值，再将三轴相加。首帧对照用相同的差值数组只取第一个起点。工作量 O(MF²)，临时数组 O(MF)，完整输入最多 20 万个位置，选段最多 2,000 万个非零滞后样本对。窗口定义参照 [MDAnalysis](https://docs.mdanalysis.org/stable/documentation_pages/analysis/msd.html)，首帧参照 [LAMMPS compute msd](https://docs.lammps.org/compute_msd.html) 的 `com no average no`。使用和复查步骤见[跨盒示例](../../README.md#lammps-均方位移)。
+`msd.analyze(source, units=..., timestep=..., first=..., last=..., atom_type=...)` 接收明确的 [real 或 metal](https://docs.lammps.org/units.html)，每积分步时长为 1e−9 至 1e6 fs 或 ps 的十进制字符串。按 1 起原帧号取连续闭区间，`atom_type=None` 表示全部。等权、保留平移。窗口算法逐滞后 k 对全部有效起点取同一 ID 在各轴的位置差，逐分量求平方均值，再将三轴相加。首帧对照用相同的差值数组只取第一个起点。工作量 O(MF²)，临时数组 O(MF)，完整输入最多 20 万个位置，选段最多 2,000 万个非零滞后样本对。窗口定义参照 [MDAnalysis](https://docs.mdanalysis.org/stable/documentation_pages/analysis/msd.html)，首帧参照 [LAMMPS compute msd](https://docs.lammps.org/compute_msd.html) 的 `com no average no`。使用和复查步骤见[跨盒示例](../../MANUAL.md#lammps-均方位移)。
 
 ## 筛查口径
 
@@ -116,7 +116,7 @@
 - `render_frequency_mode(project, plan, out_dir, *, xyz, result, mode_index)` 只为所选模式生成 `mode.xyz`、`mode.vmd`、`s1-mode.csv`、`s1-mode.png/.svg` 与 `s1-mode-info.txt`。在独立 VMD 会话中手动 `source mode.vmd`，以中心帧打开，按播放往返查看。21 帧按同一方向等距插值，VMD 帧号 0、10、20 分别对应负端、中心、正端。箭头是正相位的正交投影，另行缩放。完整方向及两端位移以 CSV 的输入坐标轴为准。
 - `displace_frequency_mode(project, plan, *, xyz, result, mode_index, sign)` 返回规范单帧 XYZ。整数符号 `-1` 或 `+1` 分别得到中心坐标减去或加上 0.10 Å 乘以原振型方向，与所选模式两个端点逐字节相同。位移不改变质心和原子序号，检查间距不低于 0.50 Å。相位可整体翻转，负波数不改变正负方向。示意幅度独立于差分步长，不代表温度、时间或反应方向。下游计算需另行核对草稿并授权。
 
-主步长 0.005 Å，对照步长 0.010 Å。负波数表示虚频。主波数绝对值小于 100 cm⁻¹ 记为低频，计数可与负频重叠。两组各自按有符号波数升序对照，简并与换序时不保证振型一一对应。任一组低频、含零或两组异号，或绝对差大于 `max(5 cm⁻¹, 0.01 × |主波数|)` 时标记复核。步长差不能作为统计置信区间。波数图不编码强度。另从含总偶极的核验打开[红外棒谱](../../README.md#红外棒谱)。需结合振型、残余力和其他独立证据判断驻点性质。
+主步长 0.005 Å，对照步长 0.010 Å。负波数表示虚频。主波数绝对值小于 100 cm⁻¹ 记为低频，计数可与负频重叠。两组各自按有符号波数升序对照，简并与换序时不保证振型一一对应。任一组低频、含零或两组异号，或绝对差大于 `max(5 cm⁻¹, 0.01 × |主波数|)` 时标记复核。步长差不能作为统计置信区间。波数图不编码强度。另从含总偶极的核验打开[红外棒谱](../../MANUAL.md#红外棒谱)。需结合振型、残余力和其他独立证据判断驻点性质。
 
 ## 导入统计
 

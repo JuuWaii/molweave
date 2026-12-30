@@ -915,6 +915,30 @@ def check_geometry():
         raise RuntimeError("结果构型出图入口自检失败，请核对便携包。")
 
 
+def check_text_planning():
+    """A name and a question must not inherit an example geometry or spin."""
+    from molweave import chemistry, workflow
+    from molweave.models import NewProject
+
+    project = workflow.prepare(
+        NewProject(name="水与乙醇", direction="气相分子间相互作用与氢键如何分析")
+    )
+    (system,) = project["systems"]
+    choices = chemistry.project_plans(project)
+    if (
+        system["format"] != "description"
+        or system["text"] != project["name"]
+        or system["charge"] is not None
+        or system["multiplicity"] is not None
+        or system["fragments"]
+        or project["solvent"]
+        or project["structures"]
+        or len(choices) < 2
+        or any(p["ready"] or not p["blockers"] for p in choices)
+    ):
+        raise RuntimeError("纯文字规划的输入或待补条件不符，请核对安装包。")
+
+
 def check_questions():
     """One in-memory preparation, two questions, no project or engine."""
     from molweave import question_report, questions, workflow
@@ -1229,6 +1253,7 @@ def check():
     check_research_doc()
     check_ranking_impact()
     check_grid()
+    check_text_planning()
     check_questions()
     check_geometry()
     check_conformer()

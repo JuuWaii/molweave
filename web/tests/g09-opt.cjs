@@ -81,6 +81,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,file],{env,input:JSON.stringify([v,n])})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})=>{
   const a=k=>act('g09Opt'+k),view='/api/gaussian/optimization/view',save='/api/gaussian/optimization/download'
   const press=(s,key='Enter')=>el(s).press(key)
@@ -155,6 +156,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     const r=await fetch(base+save,{method:'POST',headers:{'Content-Type':'application/json',
       'X-MolWeave-Token':boot.token,Origin:base},body:JSON.stringify(reopen)})
     assert.equal(r.status,409)
+    await revealFileTool(page,a('Open'))
     await press(a('Open'))
     const v=await sample('Exhausted')
     assert.notEqual(v.preview_id,reopen.preview_id)
@@ -331,6 +333,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   try {
     await other.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
     await other.goto(base)
+    await revealFileTool(other,a('Open'))
     await other.click(a('Open'))
     await other.click(a('Exhausted'))
     await other.waitForSelector('#gopt-step')
@@ -355,10 +358,12 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await go(2)
   await wait()
   await page.selectOption('#log-engine','cp2k')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   const replay=await zip(await sample('Exhausted'),3,'stored')
   await page.keyboard.press('Escape')
   assert.equal(await page.inputValue('#log-engine'),'cp2k')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   const stopped=await hold(view,{status:200,json:v})
   await press(a('Converged'))
@@ -366,6 +371,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await page.keyboard.press('Escape')
   await go(0)
   await stopped.release()
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   assert.equal(await page.locator('#gopt-step').count(),0)
   await page.keyboard.press('Escape')
@@ -383,6 +389,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   const logged=await post(act('confirm'),'/import')
   assert.notEqual(logged.results.at(-1).status,'success')
   const snapshot=await saved(),requests=writes.length
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   await page.waitForSelector('#gopt-start')
   assert.equal(await page.locator('#gopt-step').count(),0)

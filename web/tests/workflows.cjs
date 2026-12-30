@@ -341,6 +341,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await page.goto(base)
     await page.waitForSelector('#generate')
     await keyboard()
+    if(env.MW_WEB_FIRST_PROJECT==='1') {
+      await require('./first-project.cjs')({page,el,click,go,wait,shot,resize,post,latest,writes,act,base,boot,type,work,python,env})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_LI_PAIR==='1') {
       await require('./li-pair.cjs')({page,el,click,wait,shot,resize,post,latest,writes,act,base,boot,type,env,work,python})
       assert.deepEqual(failures,[])

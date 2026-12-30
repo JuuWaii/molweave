@@ -6,7 +6,7 @@
 
 ## 接口
 
-- `stored_view(reference)` 只比较已存普通候选的同 DOI 来源。`apply_stored(row, snapshot, index)` 将经服务端核实的单份来源、字段摘要与手工改动记入新副本，作者不能按位置拆分拼接。`check_stored(row)` 在导出与复用前核对该副本内部的一致性。实际流程见[本机校补](../../README.md#校补与本机复用)。
+- `stored_view(reference)` 只比较已存普通候选的同 DOI 来源。`apply_stored(row, snapshot, index)` 将经服务端核实的单份来源、字段摘要与手工改动记入新副本，作者不能按位置拆分拼接。`check_stored(row)` 在导出与复用前核对该副本内部的一致性。实际流程见[本机校补](../../MANUAL.md#校补与本机复用)。
 
 - `compare(reference, *, options)` 接收同一 DOI 的 Crossref 和 OpenAlex 独立题录，`options` 的键为 `crossref` 和 `openalex`。某来源缺失可传 `None`。结果包含原题录、两份独立字段、差异字段名和提示。遇到 DOI 或来源不一致会拒绝。作者姓名和排列顺序按来源保留，请对照原文判断。
 - `make_record(fields, *, plan_id, reference=None, comparison=None, basis)` 手填或校补普通书目。新建至少提供 `title`、`authors`、`journal` 和 `date`。可补 `doi`、`volume`、`issue`、`pages`、`article_number`、`issn`、`document_type`、`language`、`keywords` 和 `classifications`。只允许校补普通未核实候选，已有 DOI 不可更换或清空。无 DOI 可离线校补。保存的 `curation` 含校补前字段、可用的比对结果及人工依据。

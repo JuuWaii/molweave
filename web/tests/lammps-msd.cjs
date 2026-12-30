@@ -67,6 +67,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
                 assert float(row[origin+'_'+axis+'_a2'])==src[origin][axis]
 `
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base,boot,type,python,env,work,reopen})=>{
   const prefix='/api/lammps-msd/',inspect=prefix+'inspect',view=prefix+'view',download=prefix+'download'
   const button=act('lammpsMsdOpen'),btn=k=>'[data-msd="'+k+'"]'
@@ -87,6 +88,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base
   }
   const open=async()=>{
     const before=writes.length
+    await revealFileTool(page,button)
     await press(button)
     await seen(btn('file'))
     assert.equal(await focus(btn('file')),1)
@@ -423,6 +425,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base
   try {
     secondary.setDefaultTimeout(12000)
     await secondary.goto(base)
+    await revealFileTool(secondary,button)
     await secondary.locator(button).first().click()
     await secondary.click(btn('walk'))
     await secondary.fill('#msd-dt','0.001')

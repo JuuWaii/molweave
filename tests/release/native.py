@@ -648,6 +648,12 @@ def exercise(root, version, xtb_python):
         if series >= (0, 85):
             script = (root / "MolWeave" / "web" / "assets" / "li-receive.js").read_bytes()
             assert script and second.request("/assets/li-receive.js") == script
+        if series >= (0, 90):
+            form = (root / "MolWeave" / "web" / "assets" / "model.js").read_bytes()
+            assert b"textStart" in form and b"start-tools" in form
+            assert second.request("/assets/model.js") == form
+            for guide in ("README.md", "README_AI.md", "MANUAL.md", "AI_MANUAL.md"):
+                assert (root / "MolWeave" / guide).is_file()
         if series >= (0, 89):
             asset = (root / "MolWeave" / "web" / "assets" / "neutral-cp.js").read_bytes()
             assert asset and second.request("/assets/neutral-cp.js") == asset

@@ -66,6 +66,7 @@ with ZipFile(sys.argv[1]) as z:
 `
   execFileSync(python,['-B','-c',script,file],{env,input:JSON.stringify(expected)})
 }
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,wait,shot,resize,post,latest,plan,job,writes,act,base,type,python,env,work,calculate})=>{
   const press=(s,key='Enter')=>el(s).press(key)
   const count=s=>page.locator(s).count()
@@ -130,6 +131,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,plan,job,writes
       frequency_line:gas?v.modes[0].line:null})
   }
   const gOpen=async()=>{
+    await revealFileTool(page,act('g09ModesOpen'))
     await press(act('g09ModesOpen'))
     const v=await post(act('g09ModesExample'),g09+'view')
     await seen('#gm-mode')
@@ -206,6 +208,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,plan,job,writes
       return r.continue()
     })
     await other.goto(base)
+    await revealFileTool(other,act('g09ModesOpen'))
     await other.click(act('g09ModesOpen'))
     const log=Buffer.from(require('./g09-modes.cjs').fixture(2400))
     const [resp]=await Promise.all([other.waitForResponse(base+g09+'view'),

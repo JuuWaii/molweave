@@ -5,6 +5,7 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {createHash}=require('node:crypto')
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,writes,act,base,boot,type,work})=>{
   const entry=act('reportCheck'),url=base+'/api/report/check'
   const zip='#report-zip',expected='#report-expected',consent='#report-consent',run='#report-run'
@@ -20,6 +21,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,writes,act,base,boo
     assert.equal(await read('#report-result'),'')
   }
   const open=async()=>{
+    await revealFileTool(page,entry)
     await press(entry)
     await seen(zip)
     assert.ok(await focused(zip))
@@ -190,6 +192,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,writes,act,base,boo
 
   // Receiver opens the tool on the first page without a selected project.
   await page.reload()
+  await revealFileTool(page,entry)
   await seen(entry)
   await page.fill('#direction',secret+' 保留的草稿')
   await page.emulateMedia({colorScheme:'dark'})
@@ -290,6 +293,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,writes,act,base,boo
   await choose(first.buffer)
   await verify(first)
   await page.reload()
+  await revealFileTool(page,entry)
   await seen(entry)
   await open()
   await close()

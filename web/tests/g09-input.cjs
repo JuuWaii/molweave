@@ -37,6 +37,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,out],{env,input:JSON.stringify(v)})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,base,boot,type,python,env,work,reopen})=>{
   const open=act('g09InputOpen')
   const press=(s,key='Enter')=>el(s).press(key)
@@ -120,6 +121,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
     assert.ok(restored.systems[0].text.includes(hash(ammonium.buffer)))
     assert.equal(restored.systems[0].charge,1)
     hidden(JSON.stringify(restored))
+    await revealFileTool(page,open)
     await press(open)
     await save(await selected(),'reopened')
     console.log('PASS',type,'real restart rejects previous ticket, project has anonymous source SHA, file can be reviewed again')
@@ -210,6 +212,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   console.log('PASS',type,'320px dark, .COM BOM CRLF with D exponent, real ZIP proof, generic and mixed batch protection')
 
   // Real invalid inputs and recovery. Continue on the existing draft.
+  await revealFileTool(page,open)
   await press(open)
   const tryFile=async(f,pattern)=>{
     await choose(gi('choose'),f)
@@ -242,6 +245,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   try {
     await other.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
     await other.goto(base)
+    await revealFileTool(other,open)
     await other.click(open)
     await other.click(gi('water'))
     await other.waitForSelector('#gi-summary')
@@ -321,6 +325,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   await old.sent
   await close()
   await page.waitForSelector(open+':focus')
+  await revealFileTool(page,open)
   await press(open)
   await water()
   await old.release()
@@ -331,6 +336,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
 
   // Simulate an independent form edit in flight. Even a valid response
   // belongs to the previous draft, which must not receive a new system.
+  await revealFileTool(page,open)
   await press(open)
   const preview=await water()
   const switching=await delay(select,{status:200,json:preview})
@@ -349,6 +355,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   assert.equal(await page.locator('.systems').count(),0)
   for(let i=1;i<8;i++) await click('#input '+act('add'))
   assert.equal(await page.locator('.systems '+act('system')).count(),8)
+  await revealFileTool(page,open)
   await press(open)
   await post(gi('water'),view)
   await page.waitForSelector('#gi-summary')
@@ -362,6 +369,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   await click(act('new'))
   await click(act('confirm'))
   await page.fill('#direction','几何优化与振动频率')
+  await revealFileTool(page,open)
   await press(open)
   const fresh=await selected()
   await add(fresh)
@@ -386,6 +394,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,writes,act,b
   await shot('gi-regenerated')
   await go(0)
   await wait()
+  await revealFileTool(page,open)
   await press(open)
   const rt=await selected(file('second.gjf',deck))
   assert.deepEqual(rt.atoms.map(a=>a.element),['N','H','H','H','H'])

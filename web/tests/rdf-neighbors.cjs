@@ -73,6 +73,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 const assert=require('node:assert/strict')
 const {execFileSync}=require('node:child_process')
 const path=require('node:path')
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,shot,resize,post,latest,writes,act,base,boot,type,python,env,work,reopen})=>{
   const prefix='/api/periodic-rdf/',inspect=prefix+'inspect',view=prefix+'view'
   const entry=act('periodicRdfOpen')
@@ -87,6 +88,7 @@ module.exports=async({page,el,click,shot,resize,post,latest,writes,act,base,boot
   const downloads=[]
   page.on('download',d=>downloads.push(d.suggestedFilename()))
   async function open(dump=false) {
+    await revealFileTool(page,entry)
     await press(entry)
     await seen('#rdf-text')
     assert.equal(await val('text'),'')

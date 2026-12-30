@@ -1,6 +1,6 @@
 // Static reading material shared by the workbench and offline readers. A target
 // is only a task-finder id. Resolve it again at the moment of navigation.
-export const version = '0.89.0'
+export const version = '0.90.0'
 
 // These are the original exercise numbers. The 0.42 collection has no new number.
 export const exercises = Object.freeze({
@@ -32,7 +32,7 @@ export const studyRoutes = Object.freeze([
     '只有体系名称时，先选要核查的方法，再找对应步骤的论文。',
     '一个体系和一个问题，如“水二聚体的氢键相互作用怎样比较”。无需坐标或计算引擎。',
     step('把问题写成可比较的量',
-      '在新草稿选“文字描述”，填体系名称和研究方向，点“生成分析方案”。已有草稿先保留。',
+      '先保留已有草稿。点“从文字开始”，填体系名称和研究方向，点“生成分析方案”。',
       '看问题指向相互作用能、几何还是振动。多个问题可以在方案页分开规划。',
       '只有名称时先做规划。实算还需要具体构型、电荷和自旋多重度。',
       target('plan', '填写研究方向')),

@@ -116,6 +116,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,out],{env,input:JSON.stringify(v)})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work,reopen})=>{
   const api='/api/gaussian/thermo/',view=api+'view',download=api+'download',a=k=>act('g09Thermo'+k)
   const press=(selector,key='Enter')=>el(selector).press(key)
@@ -156,6 +157,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     const r=await fetch(base+download,{method:'POST',headers:{'Content-Type':'application/json',
       'X-MolWeave-Token':boot.token,Origin:base},body:JSON.stringify(reopen)})
     assert.equal(r.status,409)
+    await revealFileTool(page,a('Open'))
     await press(a('Open'))
     await save(await lesson(),'restarted')
     console.log('PASS service restart rejects previously active preview, new lesson and explicit ZIP verified')
@@ -283,6 +285,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
     },{times:1})
     return {sent,release:async()=>{resume();await finished}}
   }
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   await page.route(base+view,r=>r.fulfill({status:200,json:{...lessonView,terms:lessonView.terms.slice(0,3)}}),{times:1})
   await press(a('Lesson'))
@@ -338,6 +341,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   try {
     await other.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort())
     await other.goto(base)
+    await revealFileTool(other,a('Open'))
     await other.click(a('Open'))
     await other.click(a('Lesson'))
     await other.waitForSelector('#gt-heading')
@@ -359,6 +363,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await go(2)
   await wait()
   await page.selectOption('#log-engine','cp2k')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   const v=await lesson()
   const replay={...latest(view),preview_id:v.preview_id,source_sha256:v.source_sha256,confirm_export:true}

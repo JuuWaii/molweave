@@ -378,6 +378,7 @@ function render(keep=false) {
   if(!locked) notice.replaceChildren()
   const y=window.scrollY
   const side=$('.fields')?.scrollTop
+  const toolsOpen=keep&&$('#start-tools')?.open
   clearTimeout(previewTimer)
   scene?.destroy()
   scene=null
@@ -390,6 +391,11 @@ function render(keep=false) {
   if(!state.step) {
     scene=new Scene($('.scene'))
     showDraft(scene,state)
+    const tools=$('#start-tools')
+    if(toolsOpen) tools.open=true
+    tools.querySelector('summary').onclick=()=>requestAnimationFrame(()=>{
+      if(tools.isConnected&&tools.open) tools.scrollIntoView({block:'nearest'})
+    })
     if(keep) $('.fields').scrollTop=side||0
     $('.systems .active')?.scrollIntoView({inline:'nearest',block:'nearest'})
   }
@@ -406,11 +412,11 @@ function resetDiscovery() {
   importUI.forget()
   Object.assign(state,{bookDrafts:new Map(),query:null,guided:false,queryEdited:false,doiDraft:null,doiSource:null,undoQuery:null,advice:null,resultAdvice:new Map(),batchText:null,batchRep:null,distanceDraft:null})
 }
-function fresh(example=null,fromResult=false,draftOrigin=null) {
+function fresh(example=null,fromResult=false,draftOrigin=null,undo=null) {
   questionsUI.forget()
   resetDiscovery()
   Object.assign(state,{project:null,search:null,draftOrigin,step:0,active:0,focus:0,figure:0,draft:draftFrom(example),
-    example:Boolean(example)&&!fromResult,dirty:fromResult,archive:null,job:null,undo:null})
+    example:Boolean(example)&&!fromResult,dirty:fromResult,archive:null,job:null,undo})
   render()
 }
 function keepSelection(p,merged=false) {
@@ -460,6 +466,10 @@ function load(p,step,keep=false,retain=false,figure=initialFigure(p)) {
 function dirty() {
   state.undo=null
   $('.undo-row')?.remove()
+  if(state.example&&$('.start-guide')) {
+    $('.start-guide').textContent='正在编辑示例。请核对下方结构和电子态。'
+    $('.scene-title .badge')?.remove()
+  }
   state.example=false
   $('[data-cp-direction]')?.remove()
   state.dirty=true
@@ -474,8 +484,11 @@ function updateText(key,value) {
   if(key==='name'&&$('.systems .active')) $('.systems .active').textContent=value||`体系 ${active+1}`
   if(key==='fragments') $('.fragments summary span').textContent=value.trim()?value.split(/[|｜;；]/).length+' 个片段':'可选'
   dirty()
-  clearTimeout(previewTimer)
-  previewTimer=setTimeout(()=>{if(scene) showDraft(scene,state)},200)
+  if(key==='name') $('.scene-title h2',root).textContent=value||'未命名体系'
+  if(key==='text'&&sys.format!=='description') {
+    clearTimeout(previewTimer)
+    previewTimer=setTimeout(()=>{if(scene) showDraft(scene,state)},200)
+  }
 }
 async function init() {
   try {
@@ -550,9 +563,29 @@ function pickFile(accept,fn,multiple=false) {
   picker.onchange=()=>{if(picker.files[0]) Promise.resolve(fn(multiple?[...picker.files]:picker.files[0])).catch(report)}
   picker.click()
 }
+function previousInput(label) {
+  const {draft,active,dirty,example,draftOrigin}=state
+  return {label,draftOrigin,draft:{...draft,systems:draft.systems.slice()},active,dirty,example}
+}
+// Replacing the form never edits the saved project. While a project is open,
+// keep its library/search drafts and require the usual separate create action.
+function textStart(fromFormat=false) {
+  const {draft,project,dirty,example,draftOrigin}=state
+  const name=()=>$('[data-system=name]',root).focus()
+  if((!project||dirty)&&!draftOrigin&&draft.systems.length===1&&!draft.direction&&!draft.name&&!draft.solvent&&
+    Object.entries(blankSystem()).every(([k,v])=>draft.systems[0][k]===v)) return name()
+  const apply=()=>{
+    const undo=previousInput('已切到空白表单，编辑前可撤销')
+    Object.assign(state,{draft:draftFrom(),draftOrigin:null,active:0,example:false,dirty:Boolean(project),undo})
+    render()
+    name()
+  }
+  if(!fromFormat&&example&&!dirty&&!project) return apply()
+  confirmAction('从空白文字表单开始？',`<p>将替换当前 ${draft.systems.length} 套输入及研究方向。不会沿用结构、片段、电荷、多重度或溶剂。开始编辑前可以撤销。</p>
+    <p>${project?'原项目保留。生成方案时另建项目。':'取消可继续编辑原草稿。'}</p>`,'替换为文字表单',apply)
+}
 function editSystems(label,fn) {
-  const {draft,active,dirty:wasDirty,example}=state
-  const undo={label,draftOrigin:state.draftOrigin,draft:{...draft,systems:draft.systems.slice()},active,dirty:wasDirty,example}
+  const undo=previousInput(label)
   fn()
   dirty()
   state.undo=undo
@@ -601,7 +634,8 @@ function structureFile(trigger) {
       if(draft.systems.length===1&&draft.name===s.name) draft.name=next.name
       draft.systems[active]={...next,role:s.role}
     })
-    if(s.text.trim()) confirmAction('替换当前结构？',`<p>载入 ${esc(file.name)}，将替换体系名称与结构，并重置电荷、自旋和片段划分。</p>`,'替换',apply)
+    if(s.name.trim()||s.text.trim()||s.fragments.trim()||s.charge||s.multiplicity)
+      confirmAction('替换当前结构？',`<p>载入 ${esc(file.name)}，将替换体系名称与结构，并重置电荷、自旋和片段划分。</p>`,'替换',apply)
     else apply()
   })
 }
@@ -892,7 +926,12 @@ async function act(button) {
       closeModal()
       return fn?.()
     }
-    case 'new': return replaceDraft(()=>fresh())
+    case 'textStart': return textStart()
+    case 'new': return replaceDraft(()=>{
+      const undo=state.step===0&&state.dirty?previousInput('已准备新表单，编辑前可撤销'):null
+      fresh(null,false,null,undo)
+      $('[data-system=name]',root).focus()
+    })
     case 'history': return busy('正在读取本机项目…',async()=>{
       state.boot=await api('/api/bootstrap')
       if(!state.boot.projects.length) return dialog('历史项目','<p>尚无本机项目。生成方案时将自动保存输入。</p>')
@@ -907,7 +946,8 @@ async function act(button) {
       <div class="row wrap">${btn('studyGuide','研究路线','book','outline','aria-haspopup="dialog"')}<span>从手头材料出发，逐步定位到操作、读数与限制。</span></div>
       <h3>从结构或文字开始</h3>
       <p>点顶栏「找工具」，或在编辑框外按 Ctrl / ⌘ K。用文件后缀、方法名或研究问题查找，按 ↑ ↓ 选择、回车定位、Esc 退出。查找不执行操作。</p>
-      <p>用示例库快速体验，或新建空白项目。从管理体系批量导入，按体系选择格式、角色、电荷和自旋。未知项可留空。大分子仅限常规非操作性物化分析。</p>
+      <p>只有问题时点「从文字开始」。填体系名称和研究方向，生成方案后比较方法与基组，选择规划方案即可去「文献与导出」。坐标和电子态未知可留空。</p>
+      <p>「示例库」可载入教学数据。「管理体系」可批量导入结构，逐项核对角色、电荷和自旋。「文件工具」集中读取 Gaussian 文件、周期轨迹、CUBE 和收到的 ZIP。</p>
       <p>三维 MOL 或多记录 SDF 可用「MOL / SDF」在本机逐条查看。选一条下载原序 XYZ 和来源 JSON，或加入独立的 XYZ 草稿后手动核对电荷与自旋。同一体系的 SDF 可按选取顺序核对构型组，用首帧另建项目，选定方案后再用整组测量。</p>
       <p>XYZ 预览按距离示意连线，水二聚体虚线标注输入坐标的原子间距。其他格式将在生成方案时解析。初猜构型和测距不能证明结合或稳定性。</p>
       <h3>方案、文件与计算</h3>
@@ -920,7 +960,7 @@ async function act(button) {
       <p>点「核对 Gaussian 热化学」，选独立 Freq 日志，对照零点能、热能、焓和吉布斯自由能的校正及打印总量。先用虚构示例练习读数，看看重复加零点能会出现什么问题。</p>
       <p>点「核对优化与频率」，选一份完成优化的 Gaussian 09 日志准备独立 Freq 输入，或再选一份频率日志，检查结构是否对应优化末步。可用两组合成示例练习。</p>
       <p>点「读取 Gaussian 优化」，选常规 G09 Opt 日志，或用「步数耗尽」合成示例看能量为何下降但仍未收敛。点曲线逐步查判据和结构，确认坐标后可下载供 VMD 查看。</p>
-      <p>有 Gaussian 09 的独立 Freq 日志时，在「体系与机理」或「计算与导入 → 计算日志」点「读取 Gaussian 振动」。可先用合成水分子示例试读。只在本机查看和下载，不关联当前项目。点「对照红外曲线」可查看本地两列数据，或用合成曲线练习标记。</p>
+      <p>有 Gaussian 09 的独立 Freq 日志时，在「体系与机理 → 文件工具」或「计算与导入 → 计算日志」点「读取 Gaussian 振动」。可先用合成水分子示例试读。只在本机查看和下载，不关联当前项目。点「对照红外曲线」可查看本地两列数据，或用合成曲线练习标记。</p>
       <p>想看相对红外棒谱，可选「线性二氧化碳」或「四水合锂离子」的 GFN2-xTB 方案。若用「水分子」，先把研究方向改为「GFN2-xTB 几何松弛与谐振模式核验」。分别授权气相松弛与频率核验，在本次频率结果点「红外棒谱」。也可点「对照红外曲线」按步长逐组核对。选峰组看位移，两种步长分别核对；旧记录若缺总偶极，需从原松弛末点重新授权核验。</p>
       <p>选「线性二氧化碳」或「四水合锂离子」的气相 GFN2-xTB 方案，先在本机分别授权局部松弛与谐振频率核验。频率结果下点「同位素重算」，可试 ¹³C 或把氢换为氘。沿用已存力常数，换质量时无需引擎。</p>
       <p>用「聚醚锂与乙腈溶剂对照」示例选择 ALPB 配对方案。可按原设定做气相与乙腈两次单点，也可在「多介质对照」点「选择介质」，试填水与乙腈。两种操作独立，均可先预览，另行授权后才运行。</p>
@@ -960,7 +1000,8 @@ async function act(button) {
     </div>`);return
     case 'examples': dialog('选择示例',`<div class="choices">${boot.examples.map((e,n)=>
       btn('example',`<span>${esc(e.name)} <em>${formats[e.systems[0].format]}</em>${e.name==='单水合锂'?' <span class="badge">可试换基组复算</span>':e.name==='晶体硅'?' <span class="badge">可试粉末衍射</span>':e.name==='水分子'?' <span class="badge">可试前线轨道与静电势</span>':e.name==='聚醚锂与乙腈溶剂对照'?' <span class="badge">可选多介质</span>':['四水合锂离子','线性二氧化碳'].includes(e.name)?' <span class="badge">可试同位素</span>':''}${['线性二氧化碳','四水合锂离子'].includes(e.name)?' <span class="badge">可试红外棒谱</span>':''}<small>${esc(e.description)}</small></span>${icon('right')}`,'molecule','',`data-i="${n}"`)).join('')}</div>`);return
-    case 'example': return replaceDraft(()=>fresh(boot.examples[index]))
+    case 'example': return replaceDraft(()=>fresh(boot.examples[index],false,null,
+      state.dirty?previousInput('已载入示例，编辑前可撤销'):null))
     case 'directions': choices('常见研究方向',directions.map((x,n)=>btn('direction',x,'','',`data-i="${n}"`)).join(''));return
     case 'direction':
       draft.direction=directions[index]
@@ -986,6 +1027,7 @@ async function act(button) {
       const {draft,active,dirty,example,draftOrigin}=state.undo
       Object.assign(state,{draft,active,dirty,example,draftOrigin,undo:null})
       render(true)
+      if(keyboard) $('[data-system=name]',root).focus()
     } return
     case 'remove': confirmAction('移除此体系？',`<p>将从当前输入移除「${esc(sys.name||'未命名体系')}」。</p>`,'移除',()=>
       editSystems('已移除一套体系',()=>{
@@ -1218,6 +1260,13 @@ document.addEventListener('input',e=>{
     dirty()
   }
   if(el.dataset.system) {
+    if(el.dataset.system==='format'&&el.value==='description'&&state.draft.systems.length===1) {
+      const s=state.draft.systems[0]
+      if(s.format!=='description'&&(s.text||s.fragments||s.charge||s.multiplicity||state.draft.solvent)) {
+        el.value=s.format
+        return textStart(true)
+      }
+    }
     updateText(el.dataset.system,el.value)
     if(el.dataset.system==='format') render(true)
   }

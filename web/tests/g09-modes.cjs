@@ -91,6 +91,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,file],{env,input:JSON.stringify([view,index])})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})=>{
   const a=k=>act('g09Modes'+k),press=(s,key='Enter')=>el(s).press(key)
   const count=s=>page.locator(s).count()
@@ -152,6 +153,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   }
   const start=writes.length
   await page.fill('#direction','合成测试 / 未保存的原草稿')
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   assert.ok(await count(a('Choose')+':focus'))
   await el('#gm-file').dispatchEvent('cancel',{bubbles:true,cancelable:false})
@@ -302,6 +304,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   const original=await saved()
   await go(2)
   await wait()
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   assert.equal(await count('#gm-mode'),0)
   await press(a('Example'))
@@ -313,12 +316,14 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   await loaded()
   await page.keyboard.press('Escape')
   const delayed=await hold(view,{status:200,json:v})
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   await press(a('Example'))
   await delayed.sent
   await page.keyboard.press('Escape')
   await go(0)
   await delayed.release()
+  await revealFileTool(page,a('Open'))
   await press(a('Open'))
   assert.equal(await count('#gm-mode'),0)
   await page.keyboard.press('Escape')

@@ -3979,9 +3979,54 @@ dialog.ir-modal {width:min(1056px,96vw);font-variant-numeric:tabular-nums;scroll
   .ir-delivery .primary {width:100%}
 }
 
+/* First project and grouped file tools. */
+.fields>.gm-entry:first-child {gap:6px;margin-bottom:4px}
+.start-actions {gap:6px}
+.fields>.start-guide {margin-top:0;color:var(--body)}
+.fields:has(>.undo-row)>.start-guide {display:none}
+.fields>.undo-row {margin-top:0;padding-block:4px}
+.fields #direction {min-height:58px}
+.fields .solvent-fields {margin-top:var(--space);align-items:center}
+.solvent-fields label {white-space:nowrap;flex:none}
+.fields .solvent-fields select {max-width:35%}
+#start-tools {border-top:1px solid var(--line);padding-top:6px;color:var(--body)}
+@media (min-width:901px) and (max-height:970px) {
+  .fields {padding-block:clamp(14px,2.2vh,20px) 10px}
+  .sidebar {--space:clamp(10px,calc(3vh - 14px),14px)}
+  .editor textarea {height:clamp(93px,calc(34vh - 177px),153px)}
+}
+@media (max-width:450px) {
+  .fields .solvent-fields {display:grid;grid-template-columns:1fr auto}
+  .fields .solvent-fields label {grid-column:1/-1}
+  .fields .solvent-fields select {max-width:132px}
+}
+#start-tools > summary {font-weight:600;min-height:32px;flex-wrap:wrap}
+#start-tools > summary span {color:var(--dim);font-size:13px;font-weight:400}
+#start-tools > section+section {margin-top:10px}
+#start-tools h2 {font-size:14px;margin-block:4px;color:var(--ink)}
+#start-tools .rdf-direct button {min-height:32px;white-space:normal;text-align:left}
+#start-tools .rdf-direct {container-type:inline-size;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px}
+@media (max-width:900px) {
+  .workspace .scene.empty:not(.expanded) {height:235px}
+  .workspace .scene.empty .scene-empty {padding:65px 14px 8px;gap:6px}
+  .workspace .scene.empty .scene-empty>svg {display:none}
+  #start-tools,.fields :is(input,textarea,button,summary,select) {scroll-margin-bottom:94px}
+}
+@media (max-width:540px) {
+  .workspace .scene:not(.expanded,.empty) {height:clamp(240px,31dvh,320px)}
+  .workspace .scene.empty:not(.expanded) {height:245px}
+  .workspace .scene.empty .scene-empty h2 {font-size:17px}
+  .fields>.gm-entry:first-child .text {padding:6px 8px}
+  .fields .start-actions {gap:5px}
+  #start-tools .rdf-direct .text {min-height:38px}
+}
+@media (max-width:390px) {
+  .start-actions .i-edit {display:none}
+  #start-tools > summary span {margin-left:16px}
+}
+
 /* Read-only Gaussian 09 viewer. It shares the scene and spectrum controls,
    never the xTB normalization, thresholds or project actions. */
-.fields>.gm-entry:first-child {gap:6px;margin-bottom:7px}
 .gm-shortcut {border-top:1px solid var(--line);padding-top:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
 .gm-modal {font-variant-numeric:tabular-nums;--ir-peak:#5d4cc2}
 .gm-modal.gm-wide {width:min(1100px,96vw)}
@@ -4382,7 +4427,6 @@ dialog.em-modal.em-wide {width:min(1160px,96vw)}
 }
 
 /* Standalone constant-box radial distribution. */
-.fields>.rdf-direct {container-type:inline-size;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px}
 .rdf-direct .text {min-height:28px;justify-content:flex-start;font-size:13px;padding-inline:0}
 .rdf-modal {width:min(660px,96vw);font-variant-numeric:tabular-nums;--rdf-blue:#475db6}
 .rdf-modal.rdf-wide {width:min(1000px,96vw)}

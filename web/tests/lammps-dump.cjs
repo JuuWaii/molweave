@@ -19,6 +19,7 @@ const fixture=()=>{
 const sampleMapping=[{type:4,symbol:'Ar'},{type:9,symbol:'Ne'}]
 const actualMapping=[{type:3,symbol:'Ne'},{type:9,symbol:'Ne'},{type:11,symbol:'Ar'}]
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base,boot,type,python,env,work,reopen})=>{
   const prefix='/api/periodic-rdf/',inspect=prefix+'inspect',view=prefix+'view',download=prefix+'download'
   const button=act('periodicRdfOpen')
@@ -42,6 +43,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base
   }
   const open=async()=>{
     const before=writes.length
+    await revealFileTool(page,button)
     await press(button)
     await seen('#rdf-text')
     assert.equal(await val('text'),'')
@@ -449,6 +451,7 @@ module.exports=async({page,el,click,wait,shot,resize,post,latest,writes,act,base
   try {
     secondary.setDefaultTimeout(10000)
     await secondary.goto(base)
+    await revealFileTool(secondary,button)
     await secondary.locator(button).first().click()
     await secondary.click(btn('dump'))
     assert.equal(await secondary.inputValue('#rdf-text'),'')

@@ -43,6 +43,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         assert not any(word.encode() in z.read(file) for word in v['secret'])
 `
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,act,base,boot,type,python,env,work})=>{
   const prefix='/api/periodic-rdf/',inspect=prefix+'inspect',view=prefix+'view',download=prefix+'download'
   const openButton=act('periodicRdfOpen')
@@ -56,6 +57,7 @@ module.exports=async({page,el,click,go,wait,shot,resize,post,latest,plan,writes,
   page.on('download',d=>downloads.push(d.suggestedFilename()))
   const open=async()=>{
     const n=writes.length
+    await revealFileTool(page,openButton)
     await press(openButton)
     await seen('#rdf-text')
     assert.equal(await page.inputValue('#rdf-text'),'')

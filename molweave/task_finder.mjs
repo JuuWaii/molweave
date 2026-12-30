@@ -7,7 +7,7 @@ const series = '构型与轨迹', solid = '周期材料', books = '文献与证�
 // index rather than putting spelling variants and file extensions in every title.
 const catalog = [
   ['plan', start, '先提方案，不用坐标', '体系名称和研究方向', '比较方法、基组和计算成本',
-    '无结构 没有结构 没有文件 只有名称 没有坐标 无坐标 无结构先提方案 只有研究问题 只有问题 没有结构文件 提方案 制定方案 先规划 建项目 方法选择 选方法 选基组 研究方向 生成方案 文字描述 分子式 怎么开始 planning'],
+    '无结构 没有结构 没有文件 只有名称 没有坐标 无坐标 无结构先提方案 只有研究问题 只有问题 没有结构文件 提方案 制定方案 先规划 建项目 方法选择 选方法 选基组 研究方向 生成方案 从文字开始 纯文字 文字起步 文字描述 分子式 怎么开始 planning'],
   ['gaussian', files, '读 Gaussian 振动', '单个 G09 常规 Freq 的 log / out，或合成示例', '按峰看振型、位移和原始行',
     'gaussian gaussian09 高斯 g09 freq frequencies log out 日志 振动 振型 频率 虚频 拉曼 raman 红外 高斯振动 振动动画'],
   ['gaussian-opt', files, '读取 Gaussian 优化', '单个 G09 常规 Opt 的 log / out，或合成示例', '逐步查能量、四项判据与几何，导出 VMD 多帧 XYZ',
@@ -482,7 +482,7 @@ function navigator(s, options) {
       case 'study-routes': return direct(button(step,'studyRoutes','研究路线'),'打开后按手头材料挑选步骤。定位不会执行操作，读过的步骤可自行标记。')
       case 'history': return direct(button(step,'history','历史项目'),'可按方法、名称或短号查找。手动打开前请处理未保存修改。')
       case 'credit': return direct(button(step,'about','机理谱 · 关于'),'从软件标识查看来源与授权，论文引用另行核对。')
-      case 'plan': return direct(direction,'选「文字描述」，填体系名称和研究方向，再生成方案。无需先安装引擎。')
+      case 'plan': return direct(direction,'只有名称时点「从文字开始」。填体系名称和研究方向，再生成方案。无需先安装引擎。')
       case 'examples': return direct(examples,'不装引擎也能比较方案、测量轨迹或看衍射峰位。选择示例前请核对草稿。')
       case 'lammps-msd': return direct(button(0,'lammpsMsdOpen','LAMMPS 均方位移'),'选 dump 或跨盒示例，核对原子类型、单位和每步时长。比较两种起算方式，不自动拟合扩散系数。')
       case 'periodic-rdf': return direct(button(0,'periodicRdfOpen','周期径向分布'),'可读 LAMMPS dump 并核对类型，或为 XYZ 手填固定盒边长。用手工示例计算后展开近邻明细，可取 VMD 快照。')

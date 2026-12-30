@@ -172,7 +172,10 @@ export function runView({project:p,boot,job,advice}) {
       ${transportPlan(plan)?'':rdfEntry()}
     </div>
   </section>`
-  return page(p,'计算与导入',xrdEntry(p)+periodicEntry(p)+aiButton(boot.assistant,advice)+go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"'),`
+  const planning=!plan.ready&&!p.structures.length&&!p.results.length
+  const next=planning?go(3,'查看结果图谱')+primary('go','文献与导出','data-i="4"')
+    :go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"')
+  return page(p,'计算与导入',xrdEntry(p)+periodicEntry(p)+aiButton(boot.assistant,advice)+next,`
     ${originPanel(p,2,plan.id)}
     ${frameOriginPanel(p,download)}
     ${sdfBanner(p,2,p.sdf_group&&trajectorySystems(p).some(st=>st.id==='s1'),download)}
@@ -184,7 +187,8 @@ export function runView({project:p,boot,job,advice}) {
       ${liCpNext(p)}
       ${pair?pairPlan(p,plan):''}
       ${transportPlan(plan)?rdfEntry():''}
-      ${!plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
+      ${planning?'<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。</p>':
+        !plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。单个代表可从「扭转扫描」选点另建松弛项目。</p>':''}

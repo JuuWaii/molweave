@@ -47,6 +47,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,output],{env,input:JSON.stringify(expected)})
 }
 
+const revealFileTool=require('./file-tools.cjs')
 module.exports=async({page,el,click,shot,resize,post,writes,act,base,boot,type,env,work,python})=>{
   const dir=path.join(work,type+'-packets')
   // Reuse the bounded test writer, with two extra synthetic receipts only
@@ -421,6 +422,7 @@ if sys.argv[2]=="synthetic":
   assert.ok(writes.slice(start).every(w=>w.path===endpoint+'discard'?Object.keys(w.body).join()==='preview_id':
     ['check','pair','pair-download'].some(s=>w.path===endpoint+s)&&w.body.binary))
   await page.reload()
+  await revealFileTool(page,entry)
   await seen(entry)
   await key(entry)
   await absent()

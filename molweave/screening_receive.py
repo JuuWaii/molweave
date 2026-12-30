@@ -37,6 +37,7 @@ PUBLIC = (
     "0.87.0",
     "0.88.0",
     "0.89.0",
+    "0.90.0",
 )
 PRIVATE = PUBLIC[1:]
 _LIMIT = "检索或筛读包过大。ZIP 限 32 MiB、展开限 64 MiB，请联系发送者减少轮次。"
@@ -222,7 +223,7 @@ def _inspect(z, comparing):
     version = manifest["version"]
     require(
         version in (PRIVATE if z.private else PUBLIC),
-        "不支持该版本。可核对 0.80.0 至 0.89.0 的汇总，以及 0.81.0 至 0.89.0 的私人筛读原包。",
+        "不支持该版本。可核对 0.80.0 至 0.90.0 的汇总，以及 0.81.0 至 0.90.0 的私人筛读原包。",
     )
     kind = screening_export.FORMAT if z.private else search_summary_export._FORMAT
     require(manifest["kind"] == kind, _LAYOUT)
