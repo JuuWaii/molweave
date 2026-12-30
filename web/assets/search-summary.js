@@ -7,6 +7,7 @@ import { referenceLocation } from './evidence.js'
 import { outcomes, returnLinks, states } from './search-returns.js'
 import { resultHistory } from './search-pages.js'
 import { decisionRow, screeningController, screeningFilter } from './screening-decisions.js'
+import { screeningLibrary, updateLibraryEntry } from './screening-library.js'
 
 const pageSize=8, maxRounds=12, filename='MolWeave-Search-Summary.zip'
 const upstream=s=>({cn_crossref:'crossref',cnjournals:'openalex',cn_doaj:'doaj'})[s]||s
@@ -131,11 +132,11 @@ const scope=r=>[esc(r.date_from)+' 至 '+esc(r.date_to),'第 '+esc(r.page)+' 页
   r.journal_issn&&'ISSN '+esc(r.journal_issn),r.include_partial_dates&&'含日期待核',r.openalex_journals_only&&'OpenAlex 限期刊'].filter(Boolean).join(' · ')
 const focus=el=>{el.focus({preventScroll:true});el.scrollIntoView({block:'start'})}
 
-function pager(count,page) {
+function pager(count,page,action='ssPage') {
   const pages=Math.ceil(count/pageSize)
   if(pages<2) return ''
-  return `<div class="row">${btn('ssPage','上一页','back','text',`data-step="-1" ${page?'':'disabled'}`)}
-    <small>${page+1} / ${pages}</small>${btn('ssPage','下一页','next','text',`data-step="1" ${page===pages-1?'disabled':''}`)}</div>`
+  return `<div class="row">${btn(action,'上一页','back','text',`data-step="-1" ${page?'':'disabled'}`)}
+    <small>${page+1} / ${pages}</small>${btn(action,'下一页','next','text',`data-step="1" ${page===pages-1?'disabled':''}`)}</div>`
 }
 function updateChoice(c) {
   const n=c.picked.size
@@ -286,6 +287,7 @@ export function summaryRow(r,checked,filter,screen) {
 }
 
 function dock(c) {
+  updateLibraryEntry(c)
   const n=c.pending.size
   for(const b of $$('[data-act=ssLocate],[data-act=ssCorrect],[data-act=ssBack]',c.root)) b.disabled=!!n
   $('#ss-dock').hidden=!n
@@ -336,9 +338,12 @@ function failure(error) {
 export function summaryController({state,api,endpoint,dialog,downloadPath,render,review,correct}) {
   let active
   const screening=screeningController({current:()=>active,valid,api,endpoint,downloadPath,draw,visible,pageSize})
+  const library=screeningLibrary({current:()=>active,valid,draft:()=>state.search.library.ids,api,review,locate,pager,historyItem,
+    fail(c,note){library.reset(c);screening.finish(c,note,true)}})
   const current=c=>c===active&&c?.root.isConnected&&state.step===4&&state.project===c.project&&
     c.project.id===c.pid&&c.project.updated_at===c.revision&&c.project.selected_plan_id===c.plan
   function reset(c) {
+    library.reset(c)
     screening.reset(c)
     clearTimeout(c.timer)
     c.op?.abort()
@@ -423,7 +428,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     }
   }
   function input(c,el) {
-    if(!valid(c)||c.op||!el.isConnected||screening.input(c,el)) return
+    if(!valid(c)||c.op||!el.isConnected||library.input(c,el)||screening.input(c,el)) return
     if(!c.data) {
       if(el.id==='ss-history') {
         c.historyQuery=el.value
@@ -466,7 +471,7 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
   }
   const action=(when,fn)=>b=>{
     const c=active
-    if(!c?.root.contains(b)||!valid(c)||screening.blocked(c)) return
+    if(!c?.root.contains(b)||!valid(c)||c.transfer||screening.blocked(c)) return
     if((c.op?'busy':c.data?'rows':'pick')!==when&&!(when==='page'&&!c.op)) return
     return fn(c,b)
   }
@@ -476,8 +481,25 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
     c.page=0
     showChoices(c)
   }
+  function locate(c,index,correction) {
+    const row=c.rows[index],ref=row?.ref
+    if(c.pending.size||!ref) return
+    if(correction) {
+      if(!row.curated&&!row.exportable&&editable(ref)) correct(c.project.literature.indexOf(ref),c.trigger)
+      return
+    }
+    const target=referenceLocation(c.project,state.search,ref)
+    check(target)
+    Object.assign(state.search,target)
+    render(true)
+    const card=$(`[data-reference="${c.project.literature.indexOf(ref)}"]`)
+    if(card) {
+      card.tabIndex=-1
+      focus(card)
+    }
+  }
   const actions={
-    ...screening.actions,
+    ...screening.actions,...library.actions,
     summaryOpen:open,
     ssLatest:action('pick',c=>select(c,maxRounds)),
     ssClearRounds:action('pick',c=>select(c,0)),
@@ -515,23 +537,8 @@ export function summaryController({state,api,endpoint,dialog,downloadPath,render
       check(ids.every(id=>eligible.has(id)&&!c.checked.has(id)))
       review(ids)
     }),
-    ssCorrect:action('rows',(c,b)=>{
-      const r=c.rows[b.dataset.i]
-      if(!c.pending.size&&r&&!r.curated&&!r.exportable&&editable(r.ref)) correct(c.project.literature.indexOf(r.ref),c.trigger)
-    }),
-    ssLocate:action('rows',(c,b)=>{
-      const ref=c.rows[b.dataset.i]?.ref
-      if(c.pending.size||!ref) return
-      const target=referenceLocation(c.project,state.search,ref)
-      check(target)
-      Object.assign(state.search,target)
-      render(true)
-      const card=$(`[data-reference="${c.project.literature.indexOf(ref)}"]`)
-      if(card) {
-        card.tabIndex=-1
-        focus(card)
-      }
-    })
+    ssCorrect:action('rows',(c,b)=>locate(c,b.dataset.i,true)),
+    ssLocate:action('rows',(c,b)=>locate(c,b.dataset.i,false))
   }
-  return {actions,destroy,back:()=>screening.back(active),get trigger(){return active?.trigger}}
+  return {actions,destroy,back:()=>active?.transfer?library.back(active):screening.back(active),get trigger(){return active?.trigger}}
 }

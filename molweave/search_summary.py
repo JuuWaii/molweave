@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
 from html import unescape
@@ -300,7 +301,25 @@ def _navigation(project, data, originals, ordered):
     return {**data, "rows": rows, "rounds": rounds}
 
 
+@dataclass(frozen=True, repr=False)
+class ReviewedPages:
+    """The public bytes and their local evidence, decoded from a single project snapshot."""
+
+    public: bytes
+    ordered: list[str]
+    data: dict
+    hashes: list[str]
+    project: dict
+    originals: list[dict]
+
+
 def read_selection(raw, key, selection, *, navigation=False):
+    """Keep the existing four-part interface free of project and original record objects."""
+    pages = review_pages(raw, key, selection, navigation=navigation)
+    return pages.public, pages.ordered, pages.data, pages.hashes
+
+
+def review_pages(raw, key, selection, *, navigation=False) -> ReviewedPages:
     """Check original receipts once. Public data never contains local navigation or receipt IDs."""
     try:
         project = decode(raw.decode("utf-8"))
@@ -318,7 +337,8 @@ def read_selection(raw, key, selection, *, navigation=False):
         public = search_summary_export.document(data)
         if navigation:
             data = _navigation(project, data, originals, ordered)
-        return public, ordered, data, [project["search_returns"][k]["sha256"] for k in ordered]
+        hashes = [project["search_returns"][k]["sha256"] for k in ordered]
+        return ReviewedPages(public, ordered, data, hashes, project, originals)
     except (ValueError, TypeError, IndexError, AttributeError, KeyError, OverflowError, RecursionError):
         raise Conflict(_STALE) from None
 

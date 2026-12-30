@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections import Counter
 from hashlib import sha256
+from typing import Annotated
 
 from fastapi import Request, Response
 from pydantic import Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from . import project_indexes, screening_export, screening_store, search_summary
+from . import project_indexes, screening_export, screening_library, screening_store, search_summary
 from .assistant._protocol import decode
 from .screening_store import Decision, Digest, PrivateFile, fingerprint
 from .storage import Conflict, check_id
@@ -28,6 +29,30 @@ class Open(search_summary.Selection):
 class Action(Open):
     preview_id: search_summary.Ticket
     revision: Digest
+
+
+class LibraryPreview(Action):
+    draft_ids: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]] = Field(
+        max_length=screening_library.LIMIT
+    )
+
+    @model_validator(mode="after")
+    def unique(self):
+        if len(self.draft_ids) != len(set(self.draft_ids)):
+            raise ValueError
+        return self
+
+
+class LibraryAdd(LibraryPreview):
+    library_preview_id: search_summary.Ticket
+    row_numbers: list[Annotated[int, Field(ge=1, le=4200)]] = Field(min_length=1, max_length=4200)
+    confirm_add: bool
+
+    @model_validator(mode="after")
+    def confirmed(self):
+        if not self.confirm_add or self.row_numbers != sorted(set(self.row_numbers)):
+            raise ValueError
+        return self
 
 
 class Save(Action, Decision):
@@ -92,7 +117,8 @@ def _review(store, private, previews, scope, pid, q):
     binding = {"snapshot": digest.hex(), **base}
     if isinstance(q, Action):
         previews.verify(KIND, project, {**binding, "revision": q.revision}, q.preview_id)
-    public, ordered, summary, hashes = search_summary.read_selection(raw, key, q)
+    pages = search_summary.review_pages(raw, key, q)
+    public, ordered, summary = pages.public, pages.ordered, pages.data
     if ordered != q.return_ids or sha256(public).hexdigest() != q.summary_sha256:
         raise Conflict(_CHANGED)
     if not summary["rows"]:
@@ -102,7 +128,7 @@ def _review(store, private, previews, scope, pid, q):
     # searches can change. Bind persistence to the receipts and their original
     # order, not to a presentation hash or the current position in a filter.
     batch = fingerprint(["molweave.screening.v1", pid, q.plan_id, ordered])
-    receipts = fingerprint(hashes)
+    receipts = fingerprint(pages.hashes)
     keys = []
     for n, row in enumerate(summary["rows"], 1):
         first = row["occurrences"][0]
@@ -126,6 +152,30 @@ def _review(store, private, previews, scope, pid, q):
         recheck()
         private.verify(previous)
         previews.consume(KIND, project, {**binding, "revision": previous.sha256}, q.preview_id)
+
+    if isinstance(q, LibraryPreview):
+        # Leave the original screening ticket intact. Each window can review
+        # its own draft, and only a separately confirmed addition spends its ticket.
+        base = q.model_dump(include=set(LibraryPreview.model_fields))
+        kind = screening_library.KIND
+        expected = {**base, "snapshot": digest.hex()}
+        adding = isinstance(q, LibraryAdd)
+        if adding:
+            previews.verify(kind, project, expected, q.library_preview_id)
+        result = screening_library.review(
+            pages, keys, choices, q.draft_ids, q.row_numbers if adding else None
+        )
+        recheck()
+        private.verify(previous)
+        if adding:
+            previews.consume(kind, project, expected, q.library_preview_id)
+        previews.verify(KIND, project, {**binding, "revision": previous.sha256}, q.preview_id)
+        if not adding:
+            ticket = previews.issue(kind, project, expected, scope=scope)
+            result.update(library_preview_id=ticket["preview_id"], expires_in=previews.TTL)
+        else:
+            result.update(library_preview_id=q.library_preview_id, row_numbers=q.row_numbers)
+        return {**base, "project_id": pid, **result}
 
     if isinstance(q, Download):
         if not choices:
@@ -166,28 +216,37 @@ def register(app, route, store, jobs, previews):
         check_id(pid)
         scope = (KIND, pid)
         if isinstance(q, search_summary.Revoke):
-            previews.revoke(q.preview_id, scope=scope)
+            try:
+                previews.revoke(q.preview_id, scope=scope)
+            except Conflict:
+                previews.revoke(q.preview_id, scope=(screening_library.KIND, pid))
             return {"revoked": True}
+        if isinstance(q, LibraryPreview):
+            scope = (screening_library.KIND, pid)
         with project_indexes.claim(jobs, [pid]):
             try:
                 private = PrivateFile(store.root, identity, pid)
                 return _review(store, private, previews, scope, pid, q)
             finally:
-                if isinstance(q, Action):
+                if isinstance(q, LibraryAdd):
+                    previews.discard(q.library_preview_id, scope=scope)
+                elif isinstance(q, Action) and not isinstance(q, LibraryPreview):
                     previews.discard(q.preview_id, scope=scope)
 
-    def endpoint(model):
+    def endpoint(model, limit=MAX_BYTES, invalid=INVALID):
         async def respond(pid: str, request: Request):
             body = await request.body()
             try:
-                if len(body) > MAX_BYTES:
+                if len(body) > limit:
                     raise ValueError
                 query = model.model_validate(decode(body.decode("utf-8")))
             except (ValueError, TypeError, RecursionError, OverflowError):
-                raise ValueError(INVALID) from None
+                raise ValueError(invalid) from None
             return await run_in_threadpool(handle, pid, query)
 
         return respond
 
     for path, model in zip(ACTIONS, (Open, Save, Clear, Download, search_summary.Revoke), strict=True):
         app.post(route + path)(endpoint(model))
+    for path, model in zip(screening_library.ACTIONS, (LibraryPreview, LibraryAdd), strict=True):
+        app.post(route + path)(endpoint(model, screening_library.MAX_BYTES, screening_library.INVALID))

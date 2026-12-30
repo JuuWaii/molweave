@@ -199,8 +199,13 @@ class ImportBibliography(ImportPreview):
     consent: bool = False
 
 
+BIBLIOGRAPHY_LIMIT = 5000
+
+
 class BibliographyChoice(PlanChoice):
-    ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(max_length=5000)
+    ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        max_length=BIBLIOGRAPHY_LIMIT
+    )
     updated_at: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("ids")

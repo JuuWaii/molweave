@@ -524,7 +524,8 @@ def article_page(args):
 
 
 def _summary_enabled():
-    return any(os.getenv(key) == "1" for key in ("MW_WEB_SEARCH_SUMMARY", "MW_WEB_SCREENING_DECISIONS"))
+    flags = ("MW_WEB_SEARCH_SUMMARY", "MW_WEB_SCREENING_DECISIONS", "MW_WEB_SCREENING_LIBRARY")
+    return any(os.getenv(key) == "1" for key in flags)
 
 
 def return_articles(params):

@@ -1,6 +1,7 @@
 // Private decisions for one verified summary. A no-DOI occurrence has
 // its own row. Never identify an item by page, title or library selection.
 import { $, $$, btn, esc, option } from './ui.js'
+import { libraryEntry } from './screening-library.js'
 
 const states={unread:'未处理',review:'待核',keep:'拟保留',exclude:'排除'}
 const reasons={'':'未选理由',method:'方法或基组相关',system:'体系不同',metadata:'缺题录资料',fulltext:'需原文核对',goal:'目标不符',other:'其他'}
@@ -70,6 +71,7 @@ function panel(c,s) {
     </div>
     <small>只在本机单独保存。重选相同轮次可续读，增减轮次另计。同一 DOI 共用标记，无 DOI 逐次处理。</small>
     <small>标记不改变书目勾选，不证明方法适用、SCIE、JCR JIF 或中科院分区。EndNote 仍需另选普通书目。</small>
+    ${libraryEntry(v.counts.keep)}
     ${marked?`<div class="row between wrap sd-manage">
       <details id="sd-export"><summary>单独下载筛读 ZIP · 含我的决定</summary>
         <p>全部 ${v.entries.length} 条（含未处理），不受当前筛选影响。CSV 与 JSON 含公开检索条件、题录、来源位置和本机状态及理由。分享前请核对。</p>
@@ -310,7 +312,7 @@ export function screeningController({current,valid,api,endpoint,downloadPath,dra
   }
   const handle=(when,fn)=>b=>{
     const c=current()
-    if(!c?.root.contains(b)||b.disabled||!valid(c)||c.op||!c.rows?.length) return
+    if(!c?.root.contains(b)||b.disabled||!valid(c)||c.op||c.transfer||!c.rows?.length) return
     const s=c.screen
     const phase=!s?'closed':s.op?'busy':s.edit?s.edit.i===undefined?'clear':'edit':'ready'
     if(phase!==when&&!(when==='open'&&['closed','ready','edit'].includes(phase))) return
@@ -357,5 +359,5 @@ export function screeningController({current,valid,api,endpoint,downloadPath,dra
       return request(c,s,'download',{confirm_private:true})
     })
   }
-  return {actions,back,input,blocked,reset,setFilter}
+  return {actions,back,input,blocked,reset,setFilter,finish}
 }

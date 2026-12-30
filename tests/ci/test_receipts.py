@@ -170,6 +170,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_MRC_VIEW",
             "MW_WEB_SEARCH_SUMMARY",
             "MW_WEB_SCREENING_DECISIONS",
+            "MW_WEB_SCREENING_LIBRARY",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -205,6 +206,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "mrc-view.cjs",
         "search-summary.cjs",
         "screening-decisions.cjs",
+        "screening-library.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -297,6 +299,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_MRC_VIEW": "1"}),
         ("workflows.cjs", {"MW_WEB_SEARCH_SUMMARY": "1"}),
         ("workflows.cjs", {"MW_WEB_SCREENING_DECISIONS": "1"}),
+        ("workflows.cjs", {"MW_WEB_SCREENING_LIBRARY": "1"}),
     ]
 
 

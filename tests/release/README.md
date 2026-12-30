@@ -394,3 +394,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SCREENING_DECISIONS=1 node web/tests/workflows.cjs chromium webkit` 用隔离本机项目和合成题录，在多轮汇总中显式打开筛读。核对同一 DOI 的不同题名、无 DOI 同名位置、明确保存和恢复、筛选后导出范围、重新打开及书目暂选。Linux x64 Chrome 保留原 77 项并独立执行第 78 项。
 - `python -B -m pytest -q tests/core/test_screening.py tests/core/test_search_summary.py tests/core/test_search_returns.py` 覆盖离线检索替身、原清单与独立文件校验、并发失效、旧项目、导出隔离、撤回和条件确认。无线上平台、外部引擎或 EndNote 客户端验收含义。
+
+## 0.82.0 核对拟保留书目
+
+- `MW_WEB_SCREENING_LIBRARY=1 node web/tests/workflows.cjs chromium webkit` 用隔离项目和合成上下游题录走本机筛读、原勾选和取消、跨页勾取、核对后加入、单独保存、重启及收件方核查。确认普通书目、公开汇总和报告不含筛读信息。Linux x64 Chrome 保留原 78 组，新增本场景为第 79 组。
+- `python -B -m pytest -q tests/core/test_screening_library.py` 核对跨窗口改动、过期、无 DOI 来源、题名冲突、校补、容量、三种书目文件读回及常规报告。这里仅用本机测试替身提供上游元数据，不证明真实平台收录或 EndNote 桌面端互操作。
