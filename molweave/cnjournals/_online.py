@@ -48,6 +48,7 @@ class Records(list):
         unsafe_response=False,
         denied_status=None,
         date_stats=None,
+        page_stats=None,
     ):
         super().__init__(rows)
         self.status = status
@@ -58,6 +59,7 @@ class Records(list):
         self.unsafe_response = unsafe_response
         self.denied_status = denied_status
         self.date_stats = date_stats
+        self.page_stats = page_stats
 
 
 class _PageMismatch(Exception):
@@ -455,16 +457,22 @@ def _filter_page(items, parse_item, query, start, end, include_partial_dates):
         unique[key] = (partial, row)
     rows = [row for _, row in unique.values()]
     reason = "在范围外" if include_partial_dates else "在范围外或精度不足"
+    # Keep two counts, never the discarded records. An empty filtered
+    # page need not have been empty at the index.
+    evidence = {
+        "date_stats": stats,
+        "page_stats": {"received": len(items), "title_misses": unmatched},
+    }
     if not rows and stats["excluded"]:
         return Records(
             status="empty",
             message=f"本页有 {stats['excluded']} 条发表日期{reason}，未请求下一页。",
-            date_stats=stats,
+            **evidence,
         )
     if not rows and items and not unmatched:
         return Records(status="error", message="本次返回的记录均未通过主刊、日期或题录完整性检查。")
     if not rows:
-        return Records(status="empty", date_stats=stats)
+        return Records(status="empty", **evidence)
     skipped = len(items) - len(rows) - unmatched
     prefer_zh = any(_CJK.search(t) for t in query["topics"])
     if query["topics"]:
@@ -480,5 +488,5 @@ def _filter_page(items, parse_item, query, start, end, include_partial_dates):
         note = f"本页已跳过 {skipped} 条记录。"
         if stats["excluded"]:
             note += f"其中 {stats['excluded']} 条发表日期{reason}。"
-        return Records(rows, status="partial", message=note, date_stats=stats)
-    return Records(rows, date_stats=stats)
+        return Records(rows, status="partial", message=note, **evidence)
+    return Records(rows, **evidence)

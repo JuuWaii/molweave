@@ -1161,6 +1161,19 @@ def check_text_planning():
     ):
         raise RuntimeError("两态结果的复核与交付模块不完整，请核对安装包。")
 
+    from molweave import journal_retry
+    from molweave.literature.terms import suggest_terms
+
+    retry_rows = suggest_terms(["自旋", "spin", "Co"], words_only=True)["rows"]
+    if (
+        journal_retry.ROUTE != "/literature/journal-retry"
+        or retry_rows[0]["suggestions"][0]["text"] != "spin"
+        or retry_rows[1]["suggestions"][0]["text"] != "自旋"
+        or retry_rows[2]["suggestions"]
+        or b"export function journalEntry(" not in (WEB / "assets" / "journal-retry.js").read_bytes()
+    ):
+        raise RuntimeError("同刊换词模块、词表或检索界面不完整，请核对安装包。")
+
     for name, terms in (
         ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),
         ("铂 (111) 表面的 CO", ["Pt(111)", "carbon monoxide"]),

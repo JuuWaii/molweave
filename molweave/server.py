@@ -50,6 +50,7 @@ from . import (
     infrared,
     isotopes,
     journal_lookup,
+    journal_retry,
     lammps_msd,
     li_basis_receive,
     li_comparison,
@@ -289,7 +290,8 @@ def guard(req, token):
                 return error(422, molfile_import.INVALID)
             if int(length) > molfile_import.MAX_REQUEST:
                 return error(413, molfile_import.LIMIT)
-        if req.url.path.endswith(search_returns.ROUTE):
+        if req.url.path.endswith((search_returns.ROUTE, journal_retry.ROUTE)):
+            history = journal_retry if req.url.path.endswith(journal_retry.ROUTE) else search_returns
             if (
                 req.scope["query_string"]
                 or "authorization" in headers
@@ -297,9 +299,9 @@ def guard(req, token):
                 or len(headers.getlist("content-type")) != 1
                 or len(headers.getlist("x-molweave-token")) != 1
             ):
-                return error(422, search_returns.INVALID)
-            if int(length) > search_returns.MAX_REQUEST:
-                return error(413, search_returns.INVALID)
+                return error(422, history.INVALID)
+            if int(length) > history.MAX_REQUEST:
+                return error(413, history.INVALID)
         if local_terms and int(length) > term_helper.MAX_BYTES:
             return error(413, term_helper.INVALID)
         if req.url.path.endswith(citing_works.ACTIONS):
@@ -815,6 +817,21 @@ def create_app(home=None):
                 search_returns.verified(project, request.index)
             previews.discard_scope(("literature", pid))
             return form
+
+    @app.post(route + journal_retry.ROUTE)
+    async def retry_journal(pid: str, request: Request):
+        query = journal_retry.parse(await request.body())
+
+        def read():
+            with jobs.writing(pid) as project:
+                view = journal_retry.review(project, query)
+                if store.load(pid) != project:
+                    raise Conflict("项目已变更，请刷新后重新核对。")
+                if query.apply:
+                    previews.discard_scope(("literature", pid))
+                return view
+
+        return await run_in_threadpool(read)
 
     @app.post(route + search_returns.ROUTE)
     async def returns(pid: str, request: Request):

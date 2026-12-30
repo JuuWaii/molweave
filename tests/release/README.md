@@ -539,3 +539,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_metal_compare.py tests/core/test_metal_pair.py tests/compute/test_metal_evidence.py`。合成电子记录配合真实回环 HTTP，核对 0.108 写入版本、无引擎重启、原件变更、反序、拒绝跨项目和异质环境、单次许可与可复现导出。真实 PySCF 仍需上节的独立选择。
 - 第 106 项 `MW_WEB_METAL_COMPARE=1 node web/tests/workflows.cjs chromium webkit`。使用两份合成配对，重开后检查单份及双份交付。解压下载件，核对 `index.html` 与 `comparison.svg`、表格和 `SHA256SUMS`，无需运行脚本或联网。
+
+## 0.110.0 同刊换词
+
+- `python -B -m pytest -q tests/core/test_journal_retry.py tests/core/test_article_recovery.py tests/core/test_search_returns.py tests/literature/test_terms.py tests/cnjournals`。使用合成页验证国内三入口、日期筛选、同刊别名、失败或未发送、旧清单、修改和回环服务重启。
+- 第 107 项 `MW_WEB_JOURNAL_RETRY=1 node web/tests/workflows.cjs chromium webkit`，另跑 `node --test web/tests/journal-retry.test.mjs`。从单刊中文空页换成英文，先核对条件再授权，用“与原轮两次对照”回看位置。核对取消、键盘和窄屏。仅连接隔离工作台，不能据此声称实际索引的收录量。

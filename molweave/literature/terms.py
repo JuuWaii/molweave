@@ -77,18 +77,22 @@ def term_catalog() -> dict:
     }
 
 
-def _lookup(text):
+def _lookup(text, words_only):
+    # A journal retry replaces an existing slot. Do not offer to reinterpret
+    # a formula, symbol or short abbreviation there, even inside a word pair.
+    if words_only and not _HAN.search(text):
+        return _WORDS.get(text.lower()) if text.isascii() else None
     return _EXACT.get(text) or (_WORDS.get(text.lower()) if text.isascii() else None)
 
 
-def _match(text):
+def _match(text, words_only):
     """Prefer a full entry, otherwise require a unique, approved two-term split."""
-    if entry := _lookup(text):
+    if entry := _lookup(text, words_only):
         return (entry,)
     matches = []
     for boundary in re.finditer(" ", text):
         left, right = text[: boundary.start()], text[boundary.end() :]
-        first, second = _lookup(left), _lookup(right)
+        first, second = _lookup(left, words_only), _lookup(right, words_only)
         if (
             first
             and second
@@ -107,12 +111,12 @@ def _option(entries, language, kind):
     }
 
 
-def _row(index, term):
+def _row(index, term, words_only):
     text = " ".join(term.split()).translate(_SPELLING)
     row = {"index": index, "reason": "", "suggestions": []}
     if match_journal(text) or _ISSN.fullmatch(text) or text.startswith("《"):
         row["reason"] = "期刊名或刊号条件，请保留原词。"
-    elif entries := _match(text):
+    elif entries := _match(text, words_only):
         target = "en" if _HAN.search(text) else "zh"
         row["suggestions"].append(_option(entries, target, "equivalent"))
         if len(entries) == 1:
@@ -125,13 +129,13 @@ def _row(index, term):
     return row
 
 
-def suggest_terms(terms: list[str]) -> dict:
+def suggest_terms(terms: list[str], *, words_only=False) -> dict:
     """Return only catalog-backed options, in positions of the original public lines."""
     # Validate the entire batch first. Deliberately discard query normalization:
     # duplicate lines and case-sensitive symbols must keep their original indices.
     _validate_terms(terms, {}, ["cn_crossref"])
     return {
         "version": _VERSION,
-        "rows": [_row(index, term) for index, term in enumerate(terms)],
+        "rows": [_row(index, term, words_only) for index, term in enumerate(terms)],
         "warnings": list(_WARNINGS),
     }

@@ -784,6 +784,19 @@ def byline_articles(params, *, domestic=False):
     ]
 
 
+def retry_articles(params):
+    """Synthetic pages only. Exercise the real journal filter and date diagnostics."""
+    assert "issn:0253-2786" in params["filter"]
+    if params.get("query.title") == "自旋" or params.get("offset"):
+        return []
+    items = sample_dates(params)
+    if params.get("query.title") == "spin":
+        for item in items:
+            item["title"][0] += " · Spin"
+        items[0]["author"] = []
+    return items
+
+
 def sample_dates(params):
     """Replace only the upstream page, leaving domestic date and title checks intact."""
     topic = params.get("query.title", "")
@@ -1158,6 +1171,7 @@ def serve():
 
         focus_test = os.getenv("MW_WEB_FOCUS_SCREEN") == "1"
         chemical_test = os.getenv("MW_WEB_CHEMICAL_HITS") == "1"
+        retry_test = os.getenv("MW_WEB_JOURNAL_RETRY") == "1"
         byline_test = os.getenv("MW_WEB_BYLINE_REVIEW") == "1"
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
@@ -1219,8 +1233,12 @@ def serve():
             else nullcontext(),
             patch.object(journals, "_request_sources", side_effect=sample_sources),
             patch.object(online, "_request_openalex", side_effect=sample_search),
-            patch.object(cnjournals, "search", side_effect=sample_domestic),
-            patch.object(
+            patch.object(domestic, "_request", return_value=[])
+            if retry_test
+            else patch.object(cnjournals, "search", side_effect=sample_domestic),
+            patch.object(domestic, "_request_crossref", side_effect=retry_articles)
+            if retry_test
+            else patch.object(
                 domestic, "_request_crossref", side_effect=partial(byline_articles, domestic=True)
             )
             if byline_test

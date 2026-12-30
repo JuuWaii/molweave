@@ -41,7 +41,13 @@ function reportRow(row,record) {
   const valid=[checked,excluded,partial].every(n=>Number.isSafeInteger(n)&&n>=0)&&
     excluded+partial<=checked&&(!partial||record.include_partial_dates===true)
   if(!valid) return row.status==='empty'?'本页无可用结果':'未提供日期统计'
-  if(!checked&&row.status==='empty') return '本页未命中'
+  if(!checked&&row.status==='empty') {
+    if(row.page_stats?.received===0) return '本页未命中 · 上游本页为空'
+    const n=row.page_stats?.title_misses
+    if(Number.isSafeInteger(n)&&n>0&&n<=row.page_stats.received)
+      return '本页未命中 · '+n+' 条题名未含首个中文主题'
+    return '本页未保留题录，无法区分空页与本机筛除'
+  }
   return `核对 ${checked} 条 · 日期筛除 ${excluded} 条${record.include_partial_dates?' · 边界保留 '+partial+' 条':''}${row.status==='empty'?' · 本页未保留题录':''}`
 }
 export function dateReport(record,sourceName) {
@@ -51,7 +57,9 @@ export function dateReport(record,sourceName) {
   const title=queries.find(q=>q?.source==='cn_crossref')
   const suggest=rows.some(row=>row.source==='cn_crossref'&&row.status==='empty'&&row.date_stats?.excluded===0)&&
     /\p{Script=Han}/u.test(title?.title_phrase||title?.topics?.[0]||title?.params?.['query.title']||'')
-  return `<div class="date-report">${datePolicy(record)}
+  const policy=record.include_partial_dates===undefined?
+    '<small>原记录未注明国内日期待核选项，请重新核对。</small>':datePolicy(record)
+  return `<div class="date-report">${policy}
     ${rows.map(row=>`<small><b>${esc(sourceName(row.source))}</b> · ${reportRow(row,record)}</small>`).join('')}
     ${rows.some(r=>r.date_stats?.checked)?'<small>按来源列出去重前的条数，可能与新增数不同。</small>':''}
     ${suggest?'<small>中文题名未命中时，可在「中英检索词助手」查英文主题词，或按 DOI 补录。不会自动翻译或重试。</small>':''}

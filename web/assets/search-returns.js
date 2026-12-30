@@ -4,6 +4,7 @@ import { $, $$, btn, esc, option, tool } from './ui.js'
 import { accepts, hitFilters, hitEvidence, hitTools, validHits } from './chemical-hits.js'
 import { ordinaryRecords } from './library.js'
 import { editable } from './curation.js'
+import { journalEntry } from './journal-retry.js'
 import { savedSearch, resultHistory } from './search-pages.js'
 import { providers, sourceName } from './discovery.js'
 
@@ -153,7 +154,7 @@ function summary(e,plan,side,pair) {
         return q.issns.length>4?`<details><summary>${name} · ${q.issns.length} 个目录 ISSN</summary><small>${codes}</small></details>`:
           `<small>${name} · 国内目录 ISSN　${codes}</small>`
       }).join('')}
-      ${r.sources.some(domestic)?`<small>国内日期条件 · ${r.include_partial_dates?'保留可能在范围内的候选':'仅保留日期完全在范围内的题录'}</small>`:''}
+      ${r.sources.some(domestic)?`<small>国内日期条件 · ${typeof r.include_partial_dates!=='boolean'?'原记录未注明':r.include_partial_dates?'保留可能在范围内的候选':'仅保留日期完全在范围内的题录'}</small>`:''}
       ${r.sources.includes('openalex')?`<small>OpenAlex · ${r.openalex_journals_only||r.journal_issn?'仅期刊论文和综述':'常规类型范围'}</small>`:''}
       ${r.wait_seconds?`<small>本机每路等待上限 ${esc(r.wait_seconds)} 秒</small>`:''}
       ${details.map(v=>`<small>${esc(v.message)}</small>`).join('')}
@@ -162,6 +163,7 @@ function summary(e,plan,side,pair) {
       ${r.terms.length>1?`<select id="sr-first-${side}" aria-label="编辑${pair?' '+letter:''}时移到首行">
         ${option(0,'调整首行 · 保留词序',0)}${r.terms.slice(1).map((t,i)=>option(i+1,'置首 · '+t,0)).join('')}</select>`:''}
       ${btn('returnsReuse',pair?'编辑 '+letter+' 条件':'复用条件再编辑','edit','text',`data-side="${side}"`)}
+      ${journalEntry(r,e.index,side)}
     </div>`:'<small>条件不全，请另行填写。</small>'}
   </section>`
 }
@@ -305,7 +307,7 @@ function dock(c) {
     input.disabled=index!==undefined&&!input.checked
     input.nextElementSibling.textContent=input.disabled?'同一文库项已暂选':'选入普通书目'
   }
-  for(const el of $$('#sr-a,#sr-b,.sr-reuse select,[data-act=returnsSwap],[data-act=returnsReuse],[data-act=returnsCorrect]',c.root)) el.disabled=!!n
+  for(const el of $$('#sr-a,#sr-b,.sr-reuse select,[data-act=returnsSwap],[data-act=returnsReuse],[data-act=returnsRetitle],[data-act=returnsCorrect]',c.root)) el.disabled=!!n
 }
 function draw(c,scroll=false) {
   const group=$('[data-act=returnsGroup][aria-pressed=true]',c.root)
@@ -356,7 +358,7 @@ function render(c) {
   draw(c)
 }
 
-export function returnsController({state,api,endpoint,dialog,reuse,correct,review}) {
+export function returnsController({state,api,endpoint,dialog,reuse,correct,review,retitle}) {
   let active
   function destroy() {
     active?.abort?.abort()
@@ -401,6 +403,12 @@ export function returnsController({state,api,endpoint,dialog,reuse,correct,revie
     const e=entries.find(e=>e.index===Number(button.dataset.i)),pair=button.dataset.act==='returnsCompare'
     check(e&&(!pair||entries.length>1))
     const ids=pair?[entries.find(x=>x!==e).row.return_id,e.row.return_id]:[e.row.return_id]
+    return view(ids,button,entries)
+  }
+  function view(ids,button,entries=resultHistory(state.project,providers)) {
+    if(active||state.step!==4||!button?.isConnected) return
+    const project=state.project,pair=ids.length===2
+    check((pair||ids.length===1)&&new Set(ids).size===ids.length&&ids.every(id=>entries.some(e=>e.row.return_id===id)))
     dialog(pair?'两次对照':'本次返回','<div id="sr-root"></div>','returns-modal')
     const c=active={project,entries,trigger:button,plan:project.selected_plan_id,revision:project.updated_at,pid:project.id,
       root:$('#sr-root'),pending:new Map(),checked:new Set(state.search.library.ids)}
@@ -410,7 +418,7 @@ export function returnsController({state,api,endpoint,dialog,reuse,correct,revie
     const c=active
     if(!current(c)||!b.isConnected||!c.root.contains(b)) return
     if(!c.rows&&!['returnsRetry','returnsSwap'].includes(b.dataset.act)) return
-    if(c.pending.size&&['returnsSwap','returnsReuse','returnsCorrect'].includes(b.dataset.act)) return
+    if(c.pending.size&&['returnsSwap','returnsReuse','returnsRetitle','returnsCorrect'].includes(b.dataset.act)) return
     return fn(c,b)
   }
   const actions={
@@ -445,6 +453,10 @@ export function returnsController({state,api,endpoint,dialog,reuse,correct,revie
       const r=c.rows[Number(b.dataset.i)]
       if(!c.pending.size&&r&&!r.curated&&editable(r.ref)) correct(c.project.literature.indexOf(r.ref),c.trigger)
     }),
+    returnsRetitle:action((c,b)=>{
+      const entry=c.active.find(e=>e.index===Number(b.dataset.i))
+      if(entry) return retitle(entry.index,c.trigger)
+    }),
     returnsReuse:action((c,b)=>{
       if(c.pending.size) return
       const side=b.dataset.side,entry=c.active[side==='a'?0:1]
@@ -460,5 +472,5 @@ export function returnsController({state,api,endpoint,dialog,reuse,correct,revie
       review(ids)
     })
   }
-  return {actions,destroy,get trigger(){return active?.trigger}}
+  return {actions,view,destroy,get trigger(){return active?.trigger}}
 }

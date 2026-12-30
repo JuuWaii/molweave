@@ -798,6 +798,17 @@ def _fetch(
         scope = {}
         if date_stats is not None and status in ("ok", "partial", "empty"):
             scope["date_stats"] = date_stats
+            page_stats = getattr(data, "page_stats", None)
+            if isinstance(page_stats, dict):
+                seen, missed = page_stats.get("received"), page_stats.get("title_misses")
+                if (
+                    type(seen) is int
+                    and type(missed) is int
+                    and 0 <= missed <= seen <= requested_limit
+                    and missed + date_stats["checked"] <= seen
+                    and (not missed or query.get("title_phrase"))
+                ):
+                    scope["page_stats"] = {"received": seen, "title_misses": missed}
             detail += f" 本页去重前核对日期 {date_stats['checked']} 条，按日期筛除 {date_stats['excluded']} 条。"
             if include_partial_dates:
                 detail += f" 仅部分重叠、日期不确定的候选 {date_stats['partial']} 条。"

@@ -6365,3 +6365,32 @@ dialog.mp-modal {width:min(740px,96vw)}
   .mc-choice button {width:100%}
   .mc-bar {grid-template-columns:42px 1fr 80px}
 }
+
+/* Domestic journal retries live in the regular article search flow. */
+.last-query:has(~.search-history[open]) :is([data-act=journalRetry],.jr-note) {display:none}
+.jr-caption {color:var(--ink)}
+.jr-note {display:block;color:var(--dim)}
+.sr-reuse:has([data-act=returnsRetitle]) {flex-wrap:wrap;gap:4px 10px}
+.sr-reuse:has([data-act=returnsRetitle]) select {flex-basis:100%;min-width:0;max-width:100%;overflow:hidden}
+#jr-root {overflow-wrap:anywhere;line-height:1.5}
+#jr-root :is(p,small) {display:block;margin:5px 0}
+#jr-root details {margin:6px 0}
+#jr-root .row {gap:5px 10px}
+#jr-form,#jr-fields,#jr-review {min-width:0}
+#jr-checked,#jr-original {padding:12px 14px;border-radius:var(--r)}
+#jr-checked {background:var(--bg);margin-top:12px}
+#jr-checked b,#jr-original strong {color:var(--active)}
+#jr-review [role=alert] {color:var(--warning)}
+.jr-field {padding:12px 0 6px;border-block-end:1px solid var(--line)}
+.jr-field input {display:block;margin:6px 0;width:100%;min-width:0}
+.jr-field button {white-space:normal;min-height:34px;padding:5px 11px;overflow-wrap:anywhere}
+.jr-field button[aria-pressed=true] {color:var(--active);background:var(--aqua);border-color:currentColor}
+.jr-actions {margin-top:10px}
+#jr-history article {border-bottom:1px solid var(--line);padding:10px 0}
+#jr-history strong {font-size:14px}
+@media(max-width:480px) {
+  .jr-modal .modal-body {padding:13px}
+  #jr-root button {white-space:normal;min-height:40px}
+  #jr-root .primary {width:100%}
+  #jr-original .badge {display:none}
+}

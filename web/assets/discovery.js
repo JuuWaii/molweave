@@ -4,6 +4,7 @@ import { guideButton, guideHost, guideController } from './search-guide.js'
 import { termAssistant, termEntry } from './terms.js'
 import { domesticSources, dateEditor, syncDates, dateOption, validDateOption, datePolicy, dateReport } from './domestic-dates.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, alexIssue } from './openalex.js'
+import { journalCaption, journalEntry, journalRetry, appliedNotice } from './journal-retry.js'
 import { journalFinder } from './journals.js'
 import { validJournalOption, journalOption, journalScope, journalReport, chooseCompatible, issnError, issnPanel, matchesISSN, normalizeISSN, syncISSN } from './issn.js'
 import { validPage, savedSearch, pmcBlocked, pageControls, pageHint, pageMatches, historyActions, pageStats, resultHistory, returnControls } from './search-pages.js'
@@ -187,9 +188,9 @@ export function historyPanel(p) {
   const latest=saved(last),issue=alexIssue(last)
   const entries=resultHistory(p,providers),available=new Set(entries.map(e=>e.index))
   return `${returnControls(entries,last)}${latest?`<div class="row between wrap last-query">
-    <small>${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
+    <small>${journalCaption(last)}${pageStats(last)}${last.warnings?.length?' · 详见来源提示':''}</small>
     ${paused(last)?btn('repeatQuery','调整检索条件','edit','text',`data-i="${records.length-1}"`):historyActions(records.length-1,latest,true)}
-    ${sourceResults(last,records.length-1,providers,latest)}
+    ${journalEntry(last,records.length-1,'',available.has(records.length-1))}${sourceResults(last,records.length-1,providers,latest)}
     ${journalReport(last)}${dateReport(last,sourceName)}</div>`:''}
     ${issue}<details class="search-history">
     <summary>检索与导入记录（${records.length}）${latest?' · 恢复条件与来源提示':' · 最近一次新增 '+esc(last.added??'—')+' 篇'}</summary>
@@ -205,7 +206,7 @@ export function historyPanel(p) {
           r.kind==='import'&&r.format==='gb-journal'?`<small>收到 ${esc(r.received)} 条 · 跳过 ${esc(r.skipped)} 条 · 合并时按已有记录去重</small>`:''}
         ${r.kind==='import'?'':r.kind==='doi'?`<p>DOI 精确补录　${esc((Array.isArray(r.dois)?r.dois:[]).join(' · '))}</p>`:`<p>${esc((Array.isArray(r.terms)?r.terms:[]).join(' · '))}</p>
         ${settings?`<small>${dateSummary(r)} · 每源每页最多 ${r.limit} 条</small>`:'<small>缺少完整检索条件，仅供查阅。</small>'}`}
-        ${available.has(i)?btn('returnsOpen','查看返回 · '+r.return_count+' 行','book','text',`data-i="${i}" aria-haspopup="dialog"`):
+        ${journalEntry(r,i,'',settings&&available.has(i))}${available.has(i)?btn('returnsOpen','查看返回 · '+r.return_count+' 行','book','text',`data-i="${i}" aria-haspopup="dialog"`):
           r.kind==='online'?'<small>无可核对的逐次记录，不能从当前文库推断当时返回。</small>':''}
         ${sourceResults(r,i,providers,settings)}${i===records.length-1?'':alexIssue(r)}${journalScope(r)}${journalReport(r)}${dateReport(r,sourceName)}${historyStatus(r)}</article>`
     }).reverse().join('')}
@@ -287,7 +288,7 @@ function aiAnswer(answer,p) {
   </div>`
 }
 
-export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
+export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection,compare}) {
   let ticket=null,activeRun=null,restoring=null,trigger=null
   // A single-source editor has its own scratchpad and undo track. Closing it
   // (including normal completion) leaves the main search draft intact.
@@ -344,6 +345,14 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       el.focus()
     }
   })
+  const retry=journalRetry({
+    state,api,endpoint,providers,dialog,compare,
+    edit(v) {
+      const query={...queryDraft(v.options),period:'custom'}
+      editQuery(10,{query,undoQuery:null,notice:appliedNotice(v),title:'同刊换词 · 临时检索'})
+      $('#terms').focus({preventScroll:true})
+    }
+  })
   function invalidate() {
     guide.destroy()
     finder.destroy()
@@ -354,6 +363,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(key) key.value=''
   }
   function dismiss() {
+    retry.destroy()
     invalidate()
     restoring?.abort()
     restoring=null
@@ -388,7 +398,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(delta) $('#query-page').focus()
   }
   function editQuery(seconds=10,owner=drafts) {
-    const previousTrigger=trigger
+    const previousTrigger=trigger||retry.trigger
     dialog(owner.title||(owner===state?'扩展候选文献':'按来源补查'),`<div class="stack">${owner.notice||''}
       ${queryEditor(owner.query||queryDraft(),owner.undoQuery,state.boot.cnjournals,seconds)}
       <div id="query-preview" class="stack">${noPreview()}</div></div>`,'discovery')
@@ -781,7 +791,7 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       render(true)
     }
   }
-  return {actions,input,dismiss,restoreOne,openSearch,reuseReturns,get trigger(){return trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
+  return {actions,input,dismiss,restoreOne,openSearch,reuseReturns,retry,get trigger(){return trigger||retry.trigger},openCitingDoi:value=>openDoi(value,'crossref','citing'),
     openTracedDoi:value=>openDoi(value,'crossref','trace'),
     openImportedDoi:value=>openDoi(value,'crossref','journal')}
 }

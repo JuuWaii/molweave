@@ -154,7 +154,8 @@ const solventUI=solventsController({state,api,endpoint,busy,dialog,load,toast,do
 const liUI=liCompareController({state,api,endpoint,busy,dialog,replaceDraft,fresh,toast,downloadPath})
 const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pickFile,readFile,downloadPath,formatValue})
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
-const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
+const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection,
+  compare:(ids,button)=>returnsUI.view(ids,button)})
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
 const bookActions={
   correct:booksUI.actions.bookCorrect,review(ids) {
@@ -169,7 +170,7 @@ const bookActions={
     toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
   }
 }
-const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.reuseReturns,...bookActions})
+const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.reuseReturns,retitle:discoveryUI.retry.open,...bookActions})
 const summaryUI=summaryController({state,api,endpoint,dialog,downloadPath,render,...bookActions})
 const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,updated:rankingUpdated})
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
@@ -930,6 +931,7 @@ async function act(button) {
   if(Object.hasOwn(pairUI.actions,action)) return pairUI.actions[action]()
   if(Object.hasOwn(liUI.actions,action)) return liUI.actions[action](button)
   if(Object.hasOwn(batchUI.actions,action)) return batchUI.actions[action](index)
+  if(action==='journalRetry'||action.startsWith('jr')) return discoveryUI.retry.act(button)
   if(action==='sourceRestore') return discoveryUI.restoreOne(button)
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {

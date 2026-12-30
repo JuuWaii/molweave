@@ -76,7 +76,19 @@ def suggest(body: bytes):
         if len(body) > MAX_BYTES:
             raise ValueError
         terms = json.loads(body.decode("utf-8"), object_pairs_hook=_read_terms)["terms"]
-        result = literature.suggest_terms(terms)
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
+        raise ValueError(INVALID) from exc
+    return checked_terms(terms)
+
+
+def checked_terms(terms, *, words_only=False):
+    """Verify that every local suggestion is backed by the shipped vocabulary."""
+    try:
+        result = (
+            literature.suggest_terms(terms, words_only=True)
+            if words_only
+            else literature.suggest_terms(terms)
+        )
     except (ValueError, TypeError, KeyError, RecursionError) as exc:
         # Do not include field names, request content or validation traces.
         raise ValueError(INVALID) from exc
