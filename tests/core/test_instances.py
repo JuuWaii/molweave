@@ -137,6 +137,9 @@ def test_portable_check_does_not_contend_with_running_service(tmp_path):
         shutil.copyfile(ROOT / name, bundle / name)
     (bundle / "web").mkdir()
     shutil.copyfile(ROOT / "web/index.html", bundle / "web/index.html")
+    # The real --check reads shipped JS to verify the UI and backend agree.
+    # Stage the same asset tree before hashing, without bundling web tests.
+    shutil.copytree(ROOT / "web/assets", bundle / "web/assets")
     manifest = {
         p.relative_to(bundle).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in bundle.rglob("*")
@@ -146,6 +149,7 @@ def test_portable_check_does_not_contend_with_running_service(tmp_path):
     root = tmp_path / "projects"
     with exclusive_home(root):
         command = [sys.executable, "-IB", "-X", "utf8", str(bundle / "start.py"), "--check"]
-        check = subprocess.run(command, check=True, stdout=subprocess.PIPE, timeout=40, **config(root))
+        check = subprocess.run(command, check=False, stdout=subprocess.PIPE, timeout=40, **config(root))
+        assert check.returncode == 0, check.stdout.decode("utf-8", errors="replace")[-2000:]
         assert b"SHA-256 OK" in check.stdout and b"No server" in check.stdout
         assert not list(root.iterdir())
