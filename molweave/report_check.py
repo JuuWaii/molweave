@@ -52,6 +52,7 @@ VERSIONS = (
     "0.92.0",
     "0.93.0",
     "0.94.0",
+    "0.95.0",
 )
 _SHA = re.compile("[a-f0-9]{64}")
 _RID = re.compile("[0-9a-f]{12}")
@@ -61,7 +62,7 @@ _FILES = "报告的实际条目、登记文件或来源摘要不一致。请重�
 _RESULT = "计算、导入或轨迹记录与方案、运行索引或附件不符。请核对原项目。"
 _BOOKS = "严格引用、普通书目或候选的选集、计数和导出文件不符。请重新导出。"
 _HISTORY = "检索历史、逐次返回清单或计数不符。请重新导出。"
-_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0 或 0.94.0 导出的原始完整 ZIP。"
+_INVALID = "无法读取常规完整报告。请选择机理谱 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0 或 0.95.0 导出的原始完整 ZIP。"
 _POLICY = "仅核对包内清单、摘要和可交叉检查的记录。无法证明作者、真伪、授权、计算正确性或论文结论。"
 _ARTIFACT_TYPES = frozenset(
     [
@@ -782,12 +783,38 @@ def _receipt(v):
     )
 
 
-def _inspect(z):
+def site_runs(p):
+    """Candidate identifiers only. Checking the originals requires a separate confirmation."""
+    plan = p["selected_plan_id"]
+    if plan not in ("cp2k-pbe", "cp2k-pbe-d3") or p["exported_by_version"] not in schema_versions(91):
+        return []
+    batches = {}
+    for r in p["results"]:
+        if (
+            r["source"] == r.get("engine") == "cp2k"
+            and r["status"] == "success"
+            and r.get("run_type") == "ENERGY_FORCE"
+            and type(r.get("atom_count")) is int
+            and 1 <= r["atom_count"] <= 512
+            and re.fullmatch("s[1-8]", r["system_id"])
+        ):
+            batches.setdefault(r["run_id"], []).append(
+                {"system_id": r["system_id"], "atom_count": r["atom_count"]}
+            )
+    return [
+        {"run_id": rid, "plan_id": plan, "systems": sorted(rows, key=lambda x: x["system_id"])}
+        for rid, rows in batches.items()
+        if len(rows) >= 2 and len({r["system_id"] for r in rows}) == len(rows)
+    ]
+
+
+def verified(z):
+    """Check the entire archive before exposing its metadata to a second, local replay."""
     m = z.json("manifest.json", 4 * MIB)
     version = m["version"]
     require(
         version in VERSIONS,
-        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0 与 0.94.0 导出的常规完整报告。可用新版从原项目重新导出。",
+        "仅支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0 与 0.95.0 导出的常规完整报告。可用新版从原项目重新导出。",
     )
     require(m["files"] == sorted(z.entries) and m["software"] == "MolWeave", _FILES)
     software = check_software(z, version)
@@ -855,6 +882,7 @@ def _inspect(z):
             highlights.insert(0, f"反平衡 {len(batches)} 组，每组 5 次收敛 SCF")
     return {
         "report_version": version,
+        "site_runs": site_runs(p),
         "created_at": p["exported_at"],
         "expanded_bytes": z.total,
         "file_count": len(paths),
@@ -872,7 +900,7 @@ def _inspect(z):
             {"path": k, "purpose": _purpose(k), "size": z.size(k), "sha256": z.hashes[k]}
             for k in m["files"]
         ],
-    }
+    }, p
 
 
 class Mismatch(Invalid):
@@ -884,7 +912,7 @@ def check(source, expected=None):
         actual = digest(raw)
         if expected is not None and actual != expected.lower():
             raise Mismatch("整包 SHA-256 与另行提供的值不符。请重新确认文件和摘要来源。")
-        value = _inspect(Archive(source, raw))
+        value, _ = verified(Archive(source, raw))
         value.update(sha256=actual, compared=expected is not None, version=__version__, bytes=len(raw))
         value["receipt"] = _receipt(value)
         return value
@@ -914,7 +942,7 @@ def register(app, error):
     register_reader(app, error, ROUTE, receive, _INVALID)
 
 
-def register_reader(app, error, route, receive, invalid):
+def register_reader(app, error, route, receive, invalid, *, authorize=None):
     """One bounded in-memory reader per endpoint. The app guard checks lengths first."""
     busy = threading.Lock()
 
@@ -923,6 +951,7 @@ def register_reader(app, error, route, receive, invalid):
         if not busy.acquire(blocking=False):
             return error(409, "正在核对另一份 ZIP。请稍后重新确认。")
         try:
+            handler = authorize(req) if authorize else receive
             length = int(req.headers["content-length"])
             with io.BytesIO() as source:
                 async for block in req.stream():
@@ -931,7 +960,7 @@ def register_reader(app, error, route, receive, invalid):
                     source.write(block)
                 if source.tell() != length:
                     return error(400, "未能完整读取 ZIP，请重新选择原件。")
-                return await run_in_threadpool(receive, source, req.headers)
+                return await run_in_threadpool(handler, source, req.headers)
         except ClientDisconnect:
             return error(400, "上传已取消。")
         except Mismatch as exc:

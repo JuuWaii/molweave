@@ -9,8 +9,11 @@ from datetime import datetime
 from hashlib import sha256
 
 from . import frame_energies, schema_versions
+from ._report_zip import Archive
 from .chemistry import writers
+from .chemistry.context import context as chemical_context
 from .chemistry.periodic import cp2k_text
+from .chemistry.planning import plans
 from .compute import _frame_point
 from .sdf_group import fingerprint
 from .solid import _grid_log, _kpoints, _run
@@ -97,7 +100,14 @@ def _structure(store, p, sid, periodic):
         else:
             # _frame_point regenerates and checks XYZ/PDB as part of the xTB recipe.
             _require(fmt in {"xyz", "pdb"})
-    verify_files(store, p, st, original, st["xyz"].encode("ascii"), require_project_url=True)
+    verify_files(
+        store,
+        p,
+        st,
+        original,
+        st["xyz"].encode("ascii"),
+        require_project_url=not isinstance(store, Archive),
+    )
     return st
 
 
@@ -105,6 +115,17 @@ def _file(store, p, sid, path, rid=None):
     (entry,) = (f for f in p["files"] if f["path"] == path)
     kind = path.rsplit(".", 1)[1]
     _require(entry["kind"] == ("log" if kind == "out" else kind))
+    if isinstance(store, Archive):
+        _require(
+            entry["scope"] == ("result" if rid else "plan")
+            and entry.get("run_id") == rid
+            and entry["system_id"] == sid
+            and type(entry["size"]) is int
+            and 0 < entry["size"] <= 16 * 1024**2
+            and store.size(path) == entry["size"]
+            and store.hashes[path] == entry["sha256"]
+        )
+        return store.read(path, entry["size"])
     return frame_energies._checked_file(store, p, entry, rid=rid, sid=sid)
 
 
@@ -142,10 +163,38 @@ def _gas(store, p, plan, row, result):
     return job["positions_angstrom"], [], result["versions"]["tblite"]
 
 
+def _report_recipe(p, plan):
+    # A project title can change the planner's keywords, warnings and explanatory
+    # text. Rebuild the versioned physical recipe, not those prose fields. This
+    # path cannot issue a job or authorize a project operation.
+    context = chemical_context(p)
+    (recipe,) = (r for r in plans(context) if r["id"] == plan["id"])
+    keys = (
+        "recipe_version",
+        "id",
+        "method",
+        "basis",
+        "system_ids",
+        "ready",
+        "engines",
+        "blockers",
+        "task",
+        "solvent_model",
+    )
+    _require(
+        recipe["ready"] is True
+        and "cp2k" in recipe["engines"]
+        and all(encode(plan[k]) == encode(recipe[k]) for k in keys)
+    )
+    return context, recipe
+
+
 def _crystal(store, p, plan, row, result):
     sid, rid = row["system_id"], row["run_id"]
     stem = sid + "-" + plan["id"]
-    context, recipe = writers.selected(p, plan, "cp2k")
+    context, recipe = (
+        _report_recipe(p, plan) if isinstance(store, Archive) else writers.selected(p, plan, "cp2k")
+    )
     (system,) = (s for s in context.systems if s["id"] == sid)
     payload = _file(store, p, sid, "inputs/cp2k/" + stem + ".inp")
     _require(
@@ -156,7 +205,7 @@ def _crystal(store, p, plan, row, result):
     outputs = [f for f in p["files"] if f["path"].startswith(prefix) and f.get("system_id") == sid]
     names = {f["path"].removeprefix(prefix + stem) for f in outputs}
     _require(
-        len({f["bundle"] for f in outputs}) == 1
+        (isinstance(store, Archive) or len({f["bundle"] for f in outputs}) == 1)
         and {".out", "-result.json"} <= names <= {".out", "-result.json", "-stderr.txt"}
     )
     log = _file(store, p, sid, prefix + stem + ".out", rid)
@@ -266,9 +315,15 @@ def _read(store, p, q):
         and row["input_sha256"] == q.input_sha256
         and row["output_sha256"] == q.output_sha256
     )
-    digest = binding(p, plan, row)
-    if "force_bindings" in event or p["version"] in schema_versions(49):
-        _require(event["force_bindings"][sid] == digest)
+    if isinstance(store, Archive):
+        # report.snapshot removed private bundle IDs. The original local receipt
+        # is an opaque input to the portable binding, never a verification shortcut.
+        digest = event["force_bindings"][sid]
+        _require(periodic and re.fullmatch("[a-f0-9]{64}", digest))
+    else:
+        digest = binding(p, plan, row)
+        if "force_bindings" in event or p["version"] in schema_versions(49):
+            _require(event["force_bindings"][sid] == digest)
     if "point_binding" in event or ("frame_origin" in p and p["version"] in schema_versions(45)):
         _require(event["point_binding"] == frame_energies.point_binding(p, plan, row))
     st = _structure(store, p, sid, periodic)

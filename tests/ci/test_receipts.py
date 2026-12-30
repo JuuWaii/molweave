@@ -186,6 +186,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_BYLINE_REVIEW",
             "MW_WEB_CHEMICAL_HITS",
             "MW_WEB_SITE_ENERGY",
+            "MW_WEB_SITE_RECEIVE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -233,6 +234,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "byline-review.cjs",
         "chemical-hits.cjs",
         "site-energy.cjs",
+        "site-receive.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -339,6 +341,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_BYLINE_REVIEW": "1"}),
         ("workflows.cjs", {"MW_WEB_CHEMICAL_HITS": "1"}),
         ("workflows.cjs", {"MW_WEB_SITE_ENERGY": "1"}),
+        ("workflows.cjs", {"MW_WEB_SITE_RECEIVE": "1"}),
     ]
 
 

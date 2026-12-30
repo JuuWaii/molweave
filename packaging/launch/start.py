@@ -272,6 +272,7 @@ def check_csl():
 
 def check_site_inputs():
     """Exercise the five-cell teaching geometry without starting an engine."""
+    from molweave import __version__, site_receive, site_report
     from molweave.chemistry.periodic import cp2k_text
     from molweave.examples import EXAMPLES
     from molweave.site_energy import ACTIONS
@@ -285,6 +286,8 @@ def check_site_inputs():
             raise RuntimeError("位点示例的单点输入不一致，请检查发行包。")
     if (
         not ACTIONS
+        or __version__ not in site_report.VERSIONS
+        or "/api/report/site/check" not in site_receive.ROUTES
         or not a.cell == b.cell == s.cell == ga.cell == gb.cell
         or len(s.atoms) != 8
         or len(ga.atoms) != 6

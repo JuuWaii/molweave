@@ -1,9 +1,10 @@
-// This view owns exactly one transient File, request and reply. Never attach
-// the archive or the sender's checksum to any project or literature form.
+// Hold the report and optional site attachment only in this dialog. Never
+// attach either ZIP or its checksum to any project or literature form.
 import {$,esc,icon} from './ui.js'
 import {sha} from './precision.js'
 import {formats} from './model.js'
 import {supportedFrom} from './releases.js'
+import {receiveEntry,siteReceiver} from './site-receive.js'
 
 const mib=1024*1024,maxBytes=256*mib,perPage=15
 const versions=supportedFrom('0.76.0')
@@ -60,8 +61,8 @@ export function validateReport(v,{bytes,hash,expected,version}) {
 function picker() {
   return `<div id="report-check">
     <div id="report-intro">
-      <p>核对收到的机理谱完整报告，了解算了什么、附了哪些题录，以及先看哪些文件。</p>
-      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0 和 0.94.0「文献与导出 → 导出 ZIP」的原包。单项结果、练习册和 Word 方案包不适用。</small>
+      <p>先选机理谱完整报告，核对结果和题录。另有位点对照 ZIP？先核含同批 CP2K 单点的完整报告，再点「复核位点能量」。</p>
+      <small>支持 0.76.0、0.77.0、0.78.0、0.79.0、0.80.0、0.81.0、0.82.0、0.83.0、0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0 和 0.95.0「文献与导出 → 导出 ZIP」的原包。仅有单项结果、练习册或 Word 方案包时，请索取完整报告。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="report-label">选择报告 ZIP</span>
@@ -131,6 +132,7 @@ export function reportSummary(v) {
     </div>
     <small role="status" id="report-copy-status"></small>
     <small>导出时间 ${esc(v.created_at)} · 展开后 ${size(v.expanded_bytes)}</small>
+    ${receiveEntry(v)}
     <div class="report-columns">${coverage(v)}</div>
     <div class="report-receipt">
       <small>回执含本次所读字节的摘要、计数和核对范围，不含原文件、路径或坐标。</small>
@@ -217,6 +219,7 @@ export function reportChecker({state,dialog,downloadPath}) {
   const get=(c,id)=>$('#report-'+id,c.root)
   function destroy() {
     if(!active) return
+    active.site?.()
     active.op?.abort()
     active.file=active.view=null
     active.input.value=active.expected.value=''
@@ -237,10 +240,14 @@ export function reportChecker({state,dialog,downloadPath}) {
     get(c,'edit').hidden=!c.view
     get(c,'options').hidden=get(c,'intro').hidden=!!c.view
     c.modal.classList.toggle('report-wide',!!c.view)
-    get(c,'label').textContent=file?'换一份 ZIP':'选择报告 ZIP'
+    get(c,'clear').textContent=c.site?'清除全部':'清除'
+    get(c,'edit').textContent=c.site?'改报告摘要':'修改摘要并重核'
+    get(c,'label').textContent=c.site?'换完整报告':file?'换一份 ZIP':'选择报告 ZIP'
     get(c,'source').textContent=file?'已选 1 份 · '+size(c.file.size):'每次 1 份，最多 256 MiB'
   }
   function reset(c,{remove=false,message='',error=''}={}) {
+    c.site?.()
+    c.site=null
     c.op?.abort()
     c.view=c.op=null
     c.panel.replaceChildren()
@@ -295,7 +302,7 @@ export function reportChecker({state,dialog,downloadPath}) {
     if(!current()) return
     try {
       c.view=validateReport(data,{bytes:file.size,hash,expected,version:c.boot.version})
-      c.panel.innerHTML=reportSummary(c.view)
+      c.panel.innerHTML=`<div id="report-overview">${reportSummary(c.view)}</div><section id="sr-work" hidden></section>`
       list(c,0)
     } catch {
       reset(c,{error:invalid})
@@ -349,6 +356,23 @@ export function reportChecker({state,dialog,downloadPath}) {
     } catch {get(c,'saved').textContent='无法创建回执，请检查浏览器下载设置后重试。'}
     finally {if(url) setTimeout(()=>URL.revokeObjectURL(url),30000)}
   }
+  function inspectSite(c) {
+    if(c.site) return
+    const root=$('#sr-work',c.panel),summary=get(c,'overview')
+    summary.hidden=true
+    root.hidden=false
+    c.modal.scrollTop=0
+    const back=()=>{
+      c.site()
+      c.site=null
+      root.hidden=true
+      summary.hidden=false
+      controls(c)
+      $('#sr-open',summary).focus()
+    }
+    c.site=siteReceiver({root,report:c.view,file:c.file,token:c.boot.token,hashFile:fileHash,downloadPath,back})
+    controls(c)
+  }
   function listen(c) {
     c.input.addEventListener('cancel',()=>{
       if(live(c)&&c.file) reset(c,{remove:true,message:'已取消选择，原核对结果已清除。'})
@@ -382,6 +406,7 @@ export function reportChecker({state,dialog,downloadPath}) {
         return c.input.focus()
       }
       if(!c.view) return
+      if(b.id==='sr-open') return inspectSite(c)
       if(b.id==='report-edit') {
         reset(c)
         return c.expected.focus()

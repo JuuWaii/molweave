@@ -462,3 +462,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SITE_ENERGY=1 node web/tests/workflows.cjs chromium webkit` 为第 91 项。以五体系输入和受控合成 CP2K 输出检查结果图谱、选择、交换、错配恢复和 ZIP。此项不启用求解器。
 - `python -B -m pytest -q tests/core/test_site_energy.py tests/core/test_forces.py` 检查十进制末位、元素与坐标逐号映射、旧项目、跨批和原件损坏、重启、并发与一次性预览。实算回读另用授权项目隔离副本验证，不把计算文件加入仓库。
+
+## 0.95.0 收件复核位点能量
+
+- `MW_WEB_SITE_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 为第 92 项。用教学合成输出形成常规报告与位点附件，经过本机确认、重核和另存，另查单报告、撤销、错包和恢复。没有启动 CP2K。
+- `python -B -m pytest -q tests/core/test_site_receive.py tests/core/test_site_energy.py tests/core/test_report_check.py` 检查二、三、五体系、换序、伪造并重写清单、不同运行和方法、一次授权、并发、重启与旧合同。版本化合成夹具只验证读写分支，历史实算原包另在隔离环境验收。

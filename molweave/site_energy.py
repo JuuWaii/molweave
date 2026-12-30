@@ -14,6 +14,7 @@ from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
 from . import force_records, forces, site_energy_export
+from ._report_zip import Archive
 from .assistant._protocol import decode
 from .models import Payload
 from .sdf_group import fingerprint
@@ -224,7 +225,7 @@ def _compare(points):
     }
 
 
-def _batch(p, q):
+def _batch(p, q, *, from_report):
     # A complete original registration is required. The selected systems may
     # differ in size, but not in the batch that produced their outputs.
     chosen = {s.system_id for s in q.records}
@@ -238,20 +239,65 @@ def _batch(p, q):
         if (
             len(members) != len(chosen)
             or {f["system_id"] for f in members} != chosen
-            or len({f["bundle"] for f in members}) != 1
+            or (not from_report and len({f["bundle"] for f in members}) != 1)
         ):
             raise Conflict("输入或输出的批次登记不一致，请选择同一项目、方案和运行的完整原件。")
 
 
-def _inspect(store, p, q):
+def _registration(p, q, points):
+    # No storage key, title, export date, bibliography or global project revision.
+    # Bind selected public provenance and the same per-point receipt as the project.
+    ids = {s.system_id for s in q.records}
+    (event,) = (e for e in p["events"] if e.get("run_id") == q.run_id)
+    times = {
+        r["system_id"]: r["recorded_at"]
+        for r in p["results"]
+        if r["run_id"] == q.run_id and r["system_id"] in ids
+    }
+    entries = sorted(
+        (
+            f["path"],
+            f["id"],
+            f["system_id"],
+            f["scope"],
+            f.get("run_id"),
+            f["kind"],
+            f["size"],
+            f["sha256"],
+        )
+        for f in p["files"]
+        if f.get("system_id") in ids
+        and (
+            (f["scope"] == "plan" and f["kind"] == "inp")
+            or (f["scope"] == "result" and f.get("run_id") == q.run_id and "/output/" in f["path"])
+            or (f["scope"] == "structure" and f["kind"] in {"xyz", "csv", "poscar", "cif"})
+        )
+    )
+    return fingerprint(
+        [
+            "site-records-v1",
+            p["id"],
+            p["version"],
+            q.plan_id,
+            q.run_id,
+            event["time"],
+            times,
+            [[point.record["system_id"], point.binding] for point in points],
+            entries,
+        ]
+    )
+
+
+def inspect_points(store, p, q):
     if p["updated_at"] != q.updated_at or p["selected_plan_id"] != q.plan_id:
         raise Conflict("项目或方案已变化，请重新打开结果并选择同批体系。")
-    _batch(p, q)
+    _batch(p, q, from_report=isinstance(store, Archive))
     points = [_point(store, p, q, role, selection) for role, selection in zip(_ROLES, q.records)]
     with localcontext() as ctx:
         # Accepted CP2K decimals have magnitude ≤ 1e10 and exponent ≥ −350.
         ctx.prec = 400
         data = _compare(points)
+    data["registration_sha256"] = _registration(p, q, points)
     return data, {"binding": fingerprint([[point.binding for point in points], data])}
 
 
@@ -266,7 +312,7 @@ def register(app, route, store, jobs, previews):
             if not download:
                 previews.discard_scope(scope)
             try:
-                data, proof = _inspect(store, p, q)
+                data, proof = inspect_points(store, p, q)
                 if download:
                     previews.consume(_SCOPE, p, proof, q.preview_id)
                 else:

@@ -39,7 +39,7 @@ def _map(data):
                 yield side.upper(), index, "remainder", ""
 
 
-def _svg(data):
+def _svg(data, version):
     a, b = data["records"][:2]
     rows = [("整胞 B − A", data["delta"])]
     if f := data["frozen"]:
@@ -74,14 +74,14 @@ def _svg(data):
     parts.extend(
         [
             f'<text x="30" y="{height - 62}" font-size="16">{note}微小差异须核对收敛与打印精度，不能据此判断稳定性或自由能。</text>',
-            f'<text x="30" y="{height - 29}" font-size="15">MolWeave 机理谱 {__version__}　·　来源与完整数值见 site-energy.json 和已核对的本机原件。</text>',
+            f'<text x="30" y="{height - 29}" font-size="15">MolWeave 机理谱 {version}　·　来源与完整数值见 site-energy.json 和已核对的本机原件。</text>',
             "</g></svg>",
         ]
     )
     return "\n".join(parts).encode()
 
 
-def _guide(data):
+def _guide(data, version):
     roles = "、".join(f"{r['role']}={r['system_id']}" for r in data["records"])
     detail = ""
     if data["substrate"]:
@@ -97,7 +97,7 @@ GA 为 A′，GB 为 B′。两侧各自与 S 不交且并集恰为完整体系�
 同盒周期客体包括其自身相互作用，不能代替独立孤立分子的能量。
 """
     warnings = "\n".join(data["warnings"])
-    return f"""机理谱 MolWeave {__version__} · 固定晶胞位点对照
+    return f"""机理谱 MolWeave {version} · 固定晶胞位点对照
 项目版本 {data["project_version"]}，运行号 {data["run_id"]}，{roles}
 CP2K {data["version"]} · {data["method"]} · {data["basis"]} · ENERGY_FORCE
 三维周期 XYZ，RKS，GPW，Monkhorst-Pack {data["k_mesh"]}，网格 {data["cutoff_ry"]}/{data["rel_cutoff_ry"]} Ry。
@@ -117,7 +117,7 @@ differences.csv 与图中的单位见表头。表格软件可能舍入，复算�
 """.encode()
 
 
-def archive(data):
+def files(data, version):
     files = {
         "site-energy.json": encode(data),
         "systems.csv": _csv(
@@ -149,13 +149,21 @@ def archive(data):
                 for label, value in _differences(data)
             ),
         ),
-        "comparison.svg": _svg(data),
-        "README.txt": _guide(data),
+        "comparison.svg": _svg(data, version),
+        "README.txt": _guide(data, version),
     }
     if data["substrate"]:
         files["mapping.csv"] = _csv(
             "side original_index_1based reference reference_index_1based", _map(data)
         )
+    return files
+
+
+def archive(data):
     return review_zip(
-        files, "site-energy", commit=build_commit(), plan_id=data["plan_id"], run_id=data["run_id"]
+        files(data, __version__),
+        "site-energy",
+        commit=build_commit(),
+        plan_id=data["plan_id"],
+        run_id=data["run_id"],
     )

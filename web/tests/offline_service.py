@@ -709,7 +709,7 @@ def sample_dates(params):
 @contextmanager
 def synthetic_site():
     """Replace the CP2K process only. The deck, saved files and comparison are real."""
-    if os.getenv("MW_WEB_SITE_ENERGY") != "1":
+    if os.getenv("MW_WEB_SITE_ENERGY") != "1" and os.getenv("MW_WEB_SITE_RECEIVE") != "1":
         yield
         return
     from molweave import solid

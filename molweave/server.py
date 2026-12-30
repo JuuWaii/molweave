@@ -79,6 +79,7 @@ from . import (
     search_returns,
     search_summary,
     site_energy,
+    site_receive,
     solvation,
     term_helper,
     torsion,
@@ -213,6 +214,9 @@ def guard(req, token):
         if req.url.path == report_check.ROUTE:
             if problem := report_check.headers(req, error):
                 return problem
+        elif req.url.path in site_receive.ROUTES:
+            if problem := site_receive.headers(req, error):
+                return problem
         elif req.url.path == screening_receive.ROUTE:
             if problem := screening_receive.headers(req, error):
                 return problem
@@ -233,6 +237,8 @@ def guard(req, token):
             if int(length) > report_check.MAX_UPLOAD:
                 return error(413, "请选择不超过 256 MiB 的原始完整报告 ZIP。")
             return None
+        if req.url.path in site_receive.ROUTES:
+            return site_receive.check_size(req.url.path, int(length), error)
         if req.url.path == screening_receive.ROUTE:
             if int(length) > screening_receive.MAX_UPLOAD:
                 return error(413, "请选择不超过 32 MiB 的原始汇总或筛读 ZIP。")
@@ -478,6 +484,12 @@ def create_app(home=None):
             except Exception:  # noqa: BLE001
                 # No traceback, file locations, request content or environment in browser responses.
                 response = error(500, "本地处理失败，请检查输入、依赖和数据目录权限")
+        if (
+            req.url.path == site_receive.CHECK
+            and response.status_code >= 400
+            and response.status_code != 403
+        ):
+            retire_site(req)
         if req.url.path in li_basis_receive.EXPORTS and response.status_code >= 400:
             retire_li_export(req, response.status_code)
         response.headers.update(
@@ -593,6 +605,7 @@ def create_app(home=None):
     app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 
     report_check.register(app, error)
+    retire_site = site_receive.register(app, error)
     screening_receive.register(app, error)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)

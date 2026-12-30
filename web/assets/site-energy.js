@@ -69,12 +69,10 @@ export function siteQuery(p,run,ids) {
     records:selected.map(({system_id,input_sha256,output_sha256})=>({system_id,input_sha256,output_sha256}))}
 }
 
-// Reject a response for a different selection, including a reversed pair.
-export function validSite(p,q,v) {
-  if(!q||!Array.isArray(q.records)||!same(q,siteQuery(p,q.run_id,q.records.map(r=>r.system_id)))||
-    !validID(v?.preview_id)||!Number.isInteger(v.expires_in)||v.expires_in<=0||v.expires_in>600||
-    v.plan_id!==q.plan_id||v.run_id!==q.run_id||v.project_version!==p.version||
-    !Array.isArray(v.records)||v.records.length!==q.records.length||!triple(v.delta)||
+// Both project and report views consume the same service-side reconstruction.
+// Only the enclosing transaction knows the selected run and the five file bindings.
+export function validSiteData(v) {
+  if(!v||!Array.isArray(v.records)||![2,3,5].includes(v.records.length)||!triple(v.delta)||
     v.units?.energy!=='Eh'||v.units.cell!=='Å'||v.units.force!=='Eh/bohr'||!same(v.units.delta,['Eh','eV','kJ/mol'])||
     !Array.isArray(v.warnings)||v.warnings.some(s=>typeof s!=='string')||
     ![v.ev_per_eh,v.kj_mol_per_eh].every(s=>decimal(s,Number(s))&&Number(s)>0&&Number.isFinite(Number(s)))||
@@ -86,24 +84,16 @@ export function validSite(p,q,v) {
   if(controls?.run_type!=='ENERGY_FORCE'||controls.periodic!=='XYZ'||controls.scheme!=='MONKHORST-PACK'||
     !controls.qs||!controls.algorithm||!Number.isFinite(controls.eps_scf)||controls.eps_scf<=0||
     !Number.isInteger(controls.max_scf)||controls.max_scf<1) return false
+  if(!v.records.every((item,i)=>item?.role===roles[i]&&/^s[1-8]$/.test(item.system_id)&&
+    Number.isInteger(item.atom_count)&&item.atom_count>0&&item.atom_count<=512&&
+    item.charge===0&&item.multiplicity===1&&Number.isInteger(item.scf_steps)&&item.scf_steps>0&&
+    Number.isFinite(item.energy_eh)&&decimal(item.energy_printed,item.energy_eh)&&
+    Number.isFinite(item.max_force)&&item.max_force>=0&&
+    ['energy','forces'].every(k=>Number.isSafeInteger(item.evidence_lines?.[k])&&item.evidence_lines[k]>0)&&
+    Array.isArray(item.max_atoms)&&item.max_atoms.length>0&&new Set(item.max_atoms).size===item.max_atoms.length&&
+    item.max_atoms.every(n=>Number.isInteger(n)&&n>0&&n<=item.atom_count)&&
+    ['source','structure','input','output','result'].every(k=>sha(item[k+'_sha256'])))) return false
   const [a,b,s,ga,gb]=v.records,f=v.frozen
-  if(!v.records.every((item,i)=>{
-    const selected=q.records[i],id=selected.system_id
-    const r=p.results.find(row=>row.run_id===q.run_id&&row.system_id===id)
-    const st=p.structures.find(x=>x.id===id)
-    const bound=(scope,hash,path)=>sha(hash)&&p.files.some(x=>x.scope===scope&&x.system_id===id&&
-      x.sha256===hash&&x.path===path&&(scope!=='result'||x.run_id===q.run_id))
-    return item?.role===roles[i]&&Object.keys(selected).every(key=>item[key]===selected[key])&&
-      v.method===r.method&&v.basis===r.basis&&v.version===r.version&&
-      ['atom_count','charge','multiplicity','scf_steps','energy_eh'].every(key=>item[key]===r[key])&&
-      decimal(item.energy_printed,r.energy_eh)&&Number.isFinite(item.max_force)&&item.max_force>=0&&
-      ['energy','forces'].every(k=>Number.isInteger(item.evidence_lines?.[k])&&item.evidence_lines[k]>0&&item.evidence_lines[k]===r.evidence_lines?.[k])&&
-      composition(item,st)&&Array.isArray(item.max_atoms)&&item.max_atoms.length>0&&
-      new Set(item.max_atoms).size===item.max_atoms.length&&item.max_atoms.every(n=>Number.isInteger(n)&&n>0&&n<=r.atom_count)&&
-      item.source_format===st.format&&sha(item.source_sha256)&&forcesMatch(item,r)&&
-      cellMatches(v.cell,st)&&bound('structure',item.structure_sha256,`structures/${id}/${id}.xyz`)&&
-      bound('result',item.result_sha256,`results/${q.run_id}/output/${id}-${q.plan_id}-result.json`)
-  })) return false
   if(a.atom_count!==b.atom_count) return false
   if(!s) return v.substrate===null&&f===null
   if(v.substrate?.atom_count!==s.atom_count||v.substrate.guest_count!==a.atom_count-s.atom_count) return false
@@ -116,6 +106,28 @@ export function validSite(p,q,v) {
   if(!ga) return f===null
   return ga.atom_count===gb.atom_count&&ga.atom_count===v.substrate.guest_count&&
     [f?.a,f?.b,f?.guest_delta,f?.delta].every(triple)
+}
+
+// Reject a response for a different selection, including a reversed pair.
+export function validSite(p,q,v) {
+  if(!q||!Array.isArray(q.records)||!same(q,siteQuery(p,q.run_id,q.records.map(r=>r.system_id)))||
+    !validID(v?.preview_id)||!Number.isInteger(v.expires_in)||v.expires_in<=0||v.expires_in>600||
+    v.plan_id!==q.plan_id||v.run_id!==q.run_id||v.project_version!==p.version||
+    !validSiteData(v)||v.records.length!==q.records.length) return false
+  return v.records.every((item,i)=>{
+    const selected=q.records[i],id=selected.system_id
+    const r=p.results.find(row=>row.run_id===q.run_id&&row.system_id===id)
+    const st=p.structures.find(x=>x.id===id)
+    const bound=(scope,hash,path)=>sha(hash)&&p.files.some(x=>x.scope===scope&&x.system_id===id&&
+      x.sha256===hash&&x.path===path&&(scope!=='result'||x.run_id===q.run_id))
+    return item?.role===roles[i]&&Object.keys(selected).every(key=>item[key]===selected[key])&&
+      v.method===r.method&&v.basis===r.basis&&v.version===r.version&&
+      ['atom_count','charge','multiplicity','scf_steps','energy_eh'].every(key=>item[key]===r[key])&&
+      ['energy','forces'].every(k=>item.evidence_lines[k]===r.evidence_lines?.[k])&&
+      composition(item,st)&&item.source_format===st.format&&forcesMatch(item,r)&&
+      cellMatches(v.cell,st)&&bound('structure',item.structure_sha256,`structures/${id}/${id}.xyz`)&&
+      bound('result',item.result_sha256,`results/${q.run_id}/output/${id}-${q.plan_id}-result.json`)
+  })
 }
 
 function number(x) {
@@ -147,7 +159,7 @@ function difference(v) {
       <div>E(B) − E(S) − E(B′)${measures(f.b)}</div>
     </div>`:''}`
 }
-export function siteResult(p,v) {
+export function siteResult(p,v,locations=null) {
   const f=v.frozen,s=v.substrate
   const proof=s?`已逐原子核对共有基底 S（${s.atom_count} 个原子），两侧各余 ${s.guest_count} 个原子。${f?'同盒客体分别对应各侧余下的冻结坐标，其电子能之差可能不为零。':'尚未扣除客体能量。'}`:
     '已核对组成与计算条件，未核对共有基底。不能只凭体系名认定差值来自吸附位点。'
@@ -157,17 +169,17 @@ export function siteResult(p,v) {
     <p>${proof}</p>
     ${v.warnings.length>3?warnings(v.warnings.slice(0,-3)):''}
     <div class="site-records">${v.records.map(item=>{
-      const id=item.system_id,atoms=p.structures.find(x=>x.id===id).atoms
+      const id=item.system_id,atoms=p?.structures.find(x=>x.id===id).atoms
       return `<div data-site-row="${item.role}">
-        <span><b>${labels[item.role]} · ${id}</b>「${esc(name(p,id))}」</span>
+        <span><b>${labels[item.role]} · ${id}</b>${p?`「${esc(name(p,id))}」`:` · ${item.atom_count} 原子`}</span>
         <span>${esc(item.energy_printed)} Eh</span>
-        <small>最大力 ${item.max_force} Eh/bohr · ${item.max_atoms.map(i=>esc(atoms[i-1].element)+i).join('、')}</small></div>`
+        <small>最大力 ${item.max_force} Eh/bohr · ${item.max_atoms.map(i=>(atoms?esc(atoms[i-1].element):'#')+i).join('、')}</small></div>`
     }).join('')}</div>
     <small>能量沿用 FORCE_EVAL 打印精度。最大力按单原子力的模，原子从 1 编号，并列全列。固定三维周期单点不等同于孤立气相参照、几何优化或吸附自由能，未消除周期镜像或 BSSE。</small>
-    <div class="row between wrap">
+    ${p?`<div class="row between wrap">
       <small>含数值、体系编号、运行与文件摘要，不含坐标、名称或原日志。</small>
-      ${btn('siteDownload','复核并下载 ZIP','download','primary')}</div>
-    <details><summary>晶胞、计算参数与原件 SHA-256</summary>
+      ${btn('siteDownload','复核并下载 ZIP','download','primary')}</div>`:''}
+    <details><summary>晶胞、计算参数与原件${locations?'位置及':''} SHA-256</summary>
       <p>项目版本 ${esc(v.project_version)} · 运行 #${v.run_id} · CP2K ${esc(v.version)} · ${esc(v.method)} / ${esc(v.basis)}</p>
       <p>ENERGY_FORCE · ${esc(v.controls.qs)} · ${esc(v.controls.algorithm)} · EPS_SCF ${v.controls.eps_scf} · 最多 ${v.controls.max_scf} 步</p>
       <p>XYZ 周期 · Monkhorst–Pack k 点 ${v.k_mesh.join(' × ')} · 截断 / 相对截断 ${v.cutoff_ry} / ${v.rel_cutoff_ry} Ry</p>
@@ -175,14 +187,47 @@ export function siteResult(p,v) {
       <p>能量换算 · 1 Eh = ${esc(v.ev_per_eh)} eV，对应 ${esc(v.kj_mol_per_eh)} kJ/mol。</p>
       <p>晶格向量（Å） ${v.cell.map(row=>'('+row.join(', ')+')').join('　')}</p>
       ${s?['a','b'].map(k=>`<p>${k.toUpperCase()} 中的原子编号 · 按 S 的顺序为 ${s[k].substrate_indices.join('、')}，${f?'按对应客体的顺序为':'其余原子为'} ${s[k].guest_indices.join('、')}</p>`).join(''):''}
-      ${v.records.map(t=>`<div class="site-hashes"><b>${labels[t.role]} · ${t.system_id} · ${t.atom_count} 原子 · 电荷 ${t.charge} · 多重度 ${t.multiplicity} · SCF ${t.scf_steps} 步</b>
+      ${v.records.map((t,i)=>`<div class="site-hashes"><b>${labels[t.role]} · ${t.system_id} · ${t.atom_count} 原子 · 电荷 ${t.charge} · 多重度 ${t.multiplicity} · SCF ${t.scf_steps} 步</b>
         <small>元素计数 · ${Object.entries(t.elements).map(([e,n])=>esc(e)+' × '+n).join('、')}</small>
         <small>原日志 · 能量第 ${esc(t.evidence_lines.energy)} 行 · 力表第 ${esc(t.evidence_lines.forces)} 行</small>
-        <small>原结构（${esc(t.source_format)} · UTF-8）　${t.source_sha256}</small>
-        ${['生成 XYZ','CP2K 输入','输出','解析'].map((title,i)=>`<small>${title}　${[t.structure_sha256,t.input_sha256,t.output_sha256,t.result_sha256][i]}</small>`).join('')}</div>`).join('')}
+        ${['source','structure','input','output','result'].map((key,j)=>{
+          const title=[`原结构（${esc(t.source_format)} · UTF-8）`,'生成 XYZ','CP2K 输入','输出','解析'][j]
+          return `<small>${title}　${locations?`<bdi>${esc(locations[i][key])}</bdi><br>`:''}${t[key+'_sha256']}</small>`
+        }).join('')}</div>`).join('')}
       ${warnings(v.warnings.slice(-3))}
     </details>
   </section>`
+}
+
+const siteField=(root,i)=>$('#site-'+roles[i],root)
+export function siteSelection(root) {
+  return roles.slice(0,Number($('#site-mode',root).value)).map((_,i)=>siteField(root,i).value)
+}
+export function siteChoices(root,list,project=null) {
+  const mode=$('#site-mode',root)
+  if(list) {
+    mode.innerHTML=option(2,'2 份 · 整胞差',2)+
+      (list.length>=3?option(3,'3 份 · 加核共有基底',2):'')+
+      (list.length>=5?option(5,'5 份 · 再扣同盒客体',2):'')
+    const choices=list.map(r=>option(r.system_id,`${r.system_id} · ${r.atom_count} 原子${project?` · ${name(project,r.system_id)}`:''}`,'')).join('')
+    $('#site-choices',root).innerHTML=fields.slice(0,5).map((title,i)=>
+      `<label>${title}<select id="site-${roles[i]}">${choices}</select></label>`).join('')
+    list.slice(0,5).forEach((r,i)=>siteField(root,i).value=r.system_id)
+  }
+  const size=Number(mode.value)
+  roles.forEach((_,i)=>siteField(root,i).parentElement.hidden=i>=size)
+  $('#site-help',root).textContent=size===5?'A′、B′ 分别取两侧去掉 S 后的原位客体，保持同盒与原坐标。交换时客体一同换向。':
+    size===3?'S 需按原位元素和坐标同时嵌入 A、B。此处仍比较整胞，未扣除客体。':
+    '仅核对组成、同一晶胞和计算设置。要核对共同基底，需同批另有该基底的单点。'
+  for(let i=0;i<size;i++) siteField(root,i).title=siteField(root,i).selectedOptions[0].textContent
+}
+export function swapSites(root) {
+  for(const i of siteSelection(root).length===5?[0,3]:[0]) {
+    const a=siteField(root,i),b=siteField(root,i+1)
+    const before=a.value
+    a.value=b.value
+    b.value=before
+  }
 }
 
 function chooser(runs) {
@@ -209,9 +254,7 @@ function chooser(runs) {
 export function siteController({state,api,endpoint,dialog,downloadPath}) {
   let active
   const live=c=>active===c&&c.root.isConnected&&state.project===c.p&&state.step===3
-  const field=(c,i)=>$('#site-'+roles[i],c.root)
-  const read=c=>roles.slice(0,+c.mode.value).map((_,i)=>field(c,i).value)
-  const query=c=>siteQuery(c.p,c.run.value,read(c))
+  const query=c=>siteQuery(c.p,c.run.value,siteSelection(c.root))
   function note(c,text,error=false) {
     c.status.hidden=!text
     c.status.textContent=text
@@ -246,31 +289,10 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
     if(resetRun) {
       const run=list[0]
       $('#site-run-time',c.root).textContent=run.method+' · '+(run.recorded_at?.slice(0,16).replace('T',' ')||'')
-      c.mode.innerHTML=option(2,'2 份 · 整胞差',2)+
-        (list.length>=3?option(3,'3 份 · 加核共有基底',2):'')+
-        (list.length>=5?option(5,'5 份 · 再扣同盒客体',2):'')
-      const choices=list.map(r=>option(r.system_id,`${r.system_id} · ${r.atom_count} 原子 · ${name(c.p,r.system_id)}`,'')).join('')
-      $('#site-choices',c.root).innerHTML=fields.slice(0,5).map((title,i)=>
-        `<label>${title}<select id="site-${roles[i]}">${choices}</select></label>`).join('')
-      list.slice(0,5).forEach((r,i)=>field(c,i).value=r.system_id)
     }
-    const size=Number(c.mode.value)
-    roles.forEach((_,i)=>field(c,i).parentElement.hidden=i>=size)
-    $('#site-help',c.root).textContent=size===5?'A′、B′ 分别取两侧去掉 S 后的原位客体，保持同盒与原坐标。交换时客体一同换向。':
-      size===3?'S 需按原位元素和坐标同时嵌入 A、B。此处仍比较整胞，未扣除客体。':
-      '仅核对组成、同一晶胞和计算设置。要核对共同基底，需同批另有该基底的单点。'
-    for(let i=0;i<size;i++) field(c,i).title=field(c,i).selectedOptions[0].textContent
+    siteChoices(c.root,resetRun?list:null,c.p)
     c.check.disabled=!query(c)
     note(c,c.check.disabled?'每个位置需选不同体系，请调整重复项。':prior?'选择已变，旧对照已清除。请重新核对。':'',c.check.disabled)
-  }
-  function swap(c) {
-    for(const i of Number(c.mode.value)===5?[0,3]:[0]) {
-      const a=field(c,i),b=field(c,i+1)
-      const before=a.value
-      a.value=b.value
-      b.value=before
-    }
-    changed(c)
   }
   async function request(c,save) {
     if(c.op) return
@@ -359,7 +381,7 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
       note(c,'已取消等待，未更改项目。')
       c.check.focus()
     }
-    if(action==='siteSwap') swap(c)
+    if(action==='siteSwap') {swapSites(c.root);changed(c)}
     if(action==='siteCheck'||action==='siteDownload') return request(c,action==='siteDownload')
   }
   return {act,destroy,get trigger(){return active?.trigger}}

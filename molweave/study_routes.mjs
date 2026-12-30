@@ -1,6 +1,6 @@
 // Static reading material shared by the workbench and offline readers. A target
 // is only a task-finder id. Resolve it again at the moment of navigation.
-export const version = '0.94.0'
+export const version = '0.95.0'
 
 // These are the original exercise numbers. The 0.42 collection has no new number.
 export const exercises = Object.freeze({

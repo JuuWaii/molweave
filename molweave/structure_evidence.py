@@ -5,6 +5,7 @@ import io
 import re
 from hashlib import sha256
 
+from ._report_zip import Archive
 from .storage import Conflict
 
 
@@ -42,8 +43,14 @@ def verify_files(store, project, st, original, xyz, *, require_project_url=False
             and f["size"] == len(expected)
             and f["sha256"] == sha256(expected).hexdigest()
         )
-        # Store.file checks regular files, containment, byte count and SHA-256.
-        store.file(project, f)
-        files.append((f["bundle"], f["id"], f["sha256"]))
+        if isinstance(store, Archive):
+            # The public inventory has scope and logical path, never private storage keys.
+            _require(store.read(f["path"], len(expected)) == expected)
+            group = f["scope"]
+        else:
+            # Store.file checks regular files, containment, byte count and SHA-256.
+            store.file(project, f)
+            group = f["bundle"]
+        files.append((group, f["id"], f["sha256"]))
     _require(len({row[0] for row in files}) == 1 and len({row[1] for row in files}) == len(files))
     return files
