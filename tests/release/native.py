@@ -645,6 +645,9 @@ def exercise(root, version, xtb_python):
             project_guards.check_lithium(
                 second, archive_for, cp=series >= (0, 24), basis=series >= (0, 84)
             )
+        if series >= (0, 85):
+            script = (root / "MolWeave" / "web" / "assets" / "li-receive.js").read_bytes()
+            assert script and second.request("/assets/li-receive.js") == script
         if series >= (0, 15):
             project_guards.check_terms(second, reading)
         if series >= (0, 16):

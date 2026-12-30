@@ -5398,3 +5398,64 @@ dialog.lb-wide {width:min(800px,95vw)}
   .lb-modal tbody td:before {content:attr(data-label);color:var(--body);font-weight:400;text-align:left}
   .lb-modal .lb-points {font-size:13px}
 }
+
+/* Independent Li basis review. Keep the projection separate from the energy
+   comparison so changing the measured pair never implies a new CP energy. */
+dialog.lb-modal.lr-modal {width:min(590px,95vw)}
+dialog.lb-modal.lr-wide {width:min(1130px,95vw)}
+#lr [hidden],#lr-error:empty,#lr-notice:not(:has(#lr-progress:not(:empty))) {display:none}
+#lr-zip {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+#lr-source {font-size:13px;color:var(--body);flex:1 1 auto}
+#lr-expected {font-size:14px;margin-block:6px 3px;font-family:ui-monospace,monospace}
+#lr-expected[aria-invalid=true]+small,#lr-error {color:var(--warning)}
+#lr-error,#lr-notice {margin-top:10px}
+#lr-error {font-weight:500;padding:8px;background:var(--bg);border-radius:8px}
+#lr-progress {flex:1 1 150px}
+#lr-verdict {display:flex;align-items:center;gap:5px;color:var(--active);outline:none}
+.lr-wide .report-pick {padding:0 0 10px}
+.lr-grid {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start;margin-block:16px}
+.lr-grid .lb-brief {background:var(--bg)}
+.lr-grid summary {min-height:30px}
+.lr-provenance code {display:block;font-size:13px;word-break:break-all;margin-bottom:6px}
+#lr-geometry {display:grid;gap:8px;align-content:start}
+#lr-oxygen,.lr-planes {display:flex;gap:6px;flex-wrap:wrap}
+#lr-oxygen label,.lr-planes label {display:flex;align-items:center;gap:6px;color:var(--body);padding:6px 9px;min-height:36px;
+  font-size:13px;font-weight:500;border-radius:8px;border:1px solid var(--edge);cursor:pointer}
+#lr-oxygen label:has(:checked),.lr-planes label:has(:checked) {background:var(--aqua);color:var(--active);border-color:var(--teal)}
+#lr-map {border:1px solid var(--line);border-radius:11px;width:100%;background:var(--bg);display:block}
+#lr-map text {fill:currentColor;font-size:19px;font-weight:650}
+#lr-map text.lr-axes {font-size:16px;font-weight:500;color:var(--body)}
+#lr-map [data-lr-o] {cursor:pointer}
+#lr-map [data-lr-o]:hover circle:last-child {stroke:var(--ink);stroke-width:2}
+.lr-legend {display:flex;gap:9px;font-weight:600;font-size:13px}
+.lr-legend .lr-H {color:var(--body)}
+.lr-Li {color:#075c9e}
+.lr-O {color:#bc4524}
+.lr-C {color:var(--body)}
+.lr-H {color:var(--dim)}
+#lr-measure {font-weight:650;font-size:16px;color:var(--active)}
+#lr:has(#lb-full:checked) #lb-table {font-size:13px}
+#lr:has(#lb-full:checked) #lb-table td {padding-inline:3px}
+@media(max-width:375px) {
+  #lr:has(#lb-full:checked) #lb-table td {grid-template-columns:minmax(0,1fr);gap:0}
+}
+@media(prefers-color-scheme:dark) {
+  .lr-Li {color:#8fc7ff}
+  .lr-O {color:#ff956f}
+}
+@media(min-width:1021px) and (min-height:860px) {
+  .lr-grid #lr-geometry {position:sticky;top:76px}
+}
+@media(max-width:1020px) {
+  dialog.lb-modal.lr-wide {width:min(680px,95vw)}
+  .lr-grid {grid-template-columns:minmax(0,1fr);gap:15px}
+  #lr-geometry {border-top:1px solid var(--line);padding-top:10px}
+  #lr-drawing {width:min(100%,460px);justify-self:center}
+}
+@media(max-width:640px) {
+  #lr .report-pick {gap:4px 8px}
+  #lr .report-verdict {padding:8px}
+  .lr-grid {margin-block:10px}
+  #lr-oxygen label,.lr-planes label {padding:6px}
+  #lr .lb-footer button {width:100%}
+}

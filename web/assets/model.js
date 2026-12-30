@@ -114,6 +114,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
       <div class="row between wrap gm-entry"><h1 tabindex="-1">体系与机理</h1>
         <div class="row wrap report-tools">${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="只读核对收到的机理谱完整报告，无需项目"')}
           ${btn('screeningReceive','核对检索与筛读','book','text','aria-haspopup="dialog" title="只读核对公开汇总或获准查看的私人筛读 ZIP"')}
+          ${btn('liReceive','复核换基组结果','layers','text','aria-haspopup="dialog" title="打开单锂换基组复算独立 ZIP，核对两档能量与 Li–O 距离"')}
           ${btn('examples','示例库'+icon('down',14),'layers','text')}</div></div>
       <div class="row rdf-direct">
         ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}

@@ -134,6 +134,8 @@ def browser_checks(root, bundles, commit, interpreter):
         Path("tests/solid/kpoint_fixture.py"),
         Path("tests/solid/volume_fixture.py"),
         Path("tests/compute/g09_synthetic.py"),
+        Path("tests/compute/li_basis_packet.py"),
+        Path("tests/compute/evidence/li-basis-water.json"),
     ]
     for fixture in fixtures:
         (app / fixture.parent).mkdir(parents=True, exist_ok=True)
@@ -229,6 +231,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SCREENING_LIBRARY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_SCREENING_RECEIVE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_LI_BASIS": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_LI_RECEIVE": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

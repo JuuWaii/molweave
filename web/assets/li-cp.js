@@ -53,7 +53,9 @@ export function liCpNext(p) {
 }
 
 export function groupPair(p,groups) {
-  const a=p.structures[0].atoms
+  return fragmentCards(p.structures[0].atoms,groups)
+}
+export function fragmentCards(a,groups) {
   return `<div class="cp-groups">${groups.map((g,i)=>`<div>
     <strong>${i?'B':'A'}　${g.label}</strong>
     <small>电荷 ${i?'0':'+1'} · 多重度 1 · ${g.electrons} 电子</small>

@@ -91,6 +91,9 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
         assert (cwd / "tests/compute/g09_synthetic.py").is_file()
+        for name in ("li_basis_packet.py", "evidence/li-basis-water.json"):
+            path = Path("tests/compute") / name
+            assert (cwd / path).read_bytes() == (xtb.HERE.parents[1] / path).read_bytes()
         assert env["MW_WEB_XTB_PYTHON"] == str(tmp_path / "interpreter")
         flags = (
             "MW_WEB_FIXTURE",
@@ -173,6 +176,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_SCREENING_LIBRARY",
             "MW_WEB_SCREENING_RECEIVE",
             "MW_WEB_LI_BASIS",
+            "MW_WEB_LI_RECEIVE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -210,6 +214,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "screening-decisions.cjs",
         "screening-library.cjs",
         "screening-receive.cjs",
+        "li-receive.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
         "esp.cjs",
@@ -305,6 +310,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_SCREENING_LIBRARY": "1"}),
         ("workflows.cjs", {"MW_WEB_SCREENING_RECEIVE": "1"}),
         ("workflows.cjs", {"MW_WEB_LI_BASIS": "1"}),
+        ("workflows.cjs", {"MW_WEB_LI_RECEIVE": "1"}),
     ]
 
 

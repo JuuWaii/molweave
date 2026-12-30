@@ -152,6 +152,8 @@ const catalog = [
     'endnote ris enw 导出ris 导出enw ris导出 enw导出 导出csljson 导出题录 导出文献 书目 导出参考文献 参考文献格式 zotero pandoc csljson'],
   ['merge', write, '跨项目合并书目', '2–8 个本机项目已选的普通书目', '只读预览同 DOI 重复和冲突，手选版本',
     '合并书目 合并文献 文献合并 合并题录 跨项目 跨项目合并 合并endnote 书目去重 去重 合并文库'],
+  ['li-receive', write, '复核换基组结果', '单锂换基组复算的独立结果 ZIP，可另备 SHA-256', '从十项单点能重算两档反平衡结果，按原编号量取 Li–O 距离',
+    '核对换基组zip 复核换基组 收到换基组结果 换基组结果包 换基组收件 核对单锂结果 复核单锂 zip换基组 换基组zip libasiszip 单锂收件 锂氧距离'],
   ['screening-receive', write, '核对检索与筛读', '多轮汇总 ZIP 或获准分享的筛读 ZIP，可另备 SHA-256', '回查原检索位置，核对一份筛读或比较同批两份选择',
     '收到筛读包 核对筛读 筛读收件 筛读包 核对检索与筛读 检索收件 汇总包 核对汇总 核对检索 对照筛读 筛读差异 筛读对照 筛读zip 汇总zip screeningzip searchsummaryzip'],
   ['report-check', write, '核对报告 ZIP', '常规完整报告原始 ZIP，可另备对方提供的 SHA-256', '检查文件和摘要，对照方案、结果、图与三组题录',
@@ -469,6 +471,7 @@ function navigator(s, options) {
     // No project state is required for the independent file reader or input editor.
     switch (key) {
       case 'mrc-handoff': return direct(button(0,'mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL'),'选择单场 CUBE 或教学示例，预览后打开三维与截面。无需项目或 PyMOL。')
+      case 'li-receive': return direct(button(0,'liReceive','复核换基组结果'),'核对一份单锂换基组结果原包。无须项目或 PySCF，导出标注图和坐标需另行确认。')
       case 'screening-receive': return direct(button(0,'screeningReceive','核对检索与筛读'),'只在本机核对原包，私人决定需另行授权。不导入项目，不改筛读。')
       case 'report-check': return direct(button(0,'reportCheck','核对报告 ZIP'),'选择完整报告包，另行确认后只在本机核对。不导入项目，不运行包内文件。')
       case 'study-routes': return direct(button(step,'studyRoutes','研究路线'),'打开后按手头材料挑选步骤。定位不会执行操作，读过的步骤可自行标记。')

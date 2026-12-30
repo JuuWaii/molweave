@@ -274,9 +274,9 @@ def change_version(data, version):
 
 def test_exact_version_ranges_and_cross_version_comparison(desk, packages):
     public_zip, private_zip, _ = packages
-    assert reader.PUBLIC == ("0.80.0", "0.81.0", "0.82.0", "0.83.0", __version__)
+    assert reader.PUBLIC == ("0.80.0", "0.81.0", "0.82.0", "0.83.0", "0.84.0", __version__)
     assert reader.PRIVATE == reader.PUBLIC[1:]
-    for version in ("0.79.0", *reader.PUBLIC, "0.83.1", "0.84.1", "1.0.0"):
+    for version in ("0.79.0", *reader.PUBLIC, "0.83.1", "0.84.1", "0.85.1", "1.0.0"):
         for package, supported in ((public_zip, reader.PUBLIC), (private_zip, reader.PRIVATE)):
             raw = change_version(package, version)
             if version not in supported:

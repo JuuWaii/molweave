@@ -5,6 +5,7 @@ import {liCpId} from '../assets/li-cp.js'
 import {verifyLiBasis,liBasisEntry,liBasisHistory,basisPreview,basisViewer} from '../assets/li-basis.js'
 import {digest,kjMolPerEh} from '../assets/precision.js'
 import {verifyJob} from '../assets/pyscf-task.js'
+import {validateLiReceipt,liReading} from '../assets/li-receive.js'
 import {switchPrompt} from '../assets/switch.js'
 
 const bases=['def2-SVP','def2-TZVP'],run='abc123456789'
@@ -121,4 +122,40 @@ test('Li basis jobs and plan replacement protect existing batches independently 
   assert.match(switchPrompt(p,target,view,false),/换基组复算 1 批/)
   assert.throws(()=>switchPrompt(p,target,{...view,requires_confirmation:false},false),/换基组/)
   assert.throws(()=>switchPrompt(p,target,{...view,counts:{...counts,li_basis_runs:0}},false),/换基组/)
+})
+
+test('Li receiver binds the ten validated points to this digest, version, atom order and distance',async()=>{
+  const {p,result}=await fixture()
+  const atoms=p.structures[0].atoms.map((a,i)=>({...a,index:i+1}))
+  const members=['job.json','geometry.xyz','done.json','run.txt','output.log','receipt.json','points.csv',
+    'comparison.csv','summary.json','manifest.json','README.txt','NOTICE','LICENSE','software/ATTRIBUTION.txt',
+    'software/CITATION.cff','software/MolWeave.ris','software/MolWeave.enw','software/MolWeave.bib']
+  const hashes=Object.fromEntries(members.map(name=>[name,'e'.repeat(64)]))
+  hashes['job.json']=result.input_sha256
+  hashes['geometry.xyz']=result.geometry_sha256
+  const request={hash:'a'.repeat(64),bytes:4567,expected:'a'.repeat(64),version:'0.85.0'}
+  const data={sha256:request.hash,compared:true,bytes:request.bytes,version:request.version,commit:null,
+    package_version:'0.84.0',preview_id:'b'.repeat(32),expires_in:600,kind:'li_basis',checked_count:18,file_count:19,
+    result:{...result,task:'pyscf-li-basis',schema:'molweave.li-basis.v1'},warnings:['<script>'],
+    atoms,hashes,lithium:2,distances:[{oxygen:1,distance_angstrom:1.95}]}
+  const html=liReading(validateLiReceipt(data,request))
+  assert.match(html,/不能据此证明作者/)
+  assert.match(html,/CP 差值为/)
+  assert.match(html,/&lt;script&gt;/)
+  assert.doesNotMatch(html,/<script>|<x>|<a>| checked|http:|https:/)
+  assert.match(html,/id="lr-download" disabled/)
+  for(const edit of [x=>x.version='0.84.0',x=>x.package_version='0.85.1',x=>x.result.producer_version='0.85.0',
+    x=>x.commit='not a commit',x=>x.compared=false,x=>x.sha256='9'.repeat(64),x=>x.bytes++,
+    x=>x.expires_in=0,x=>x.preview_id='?',x=>x.file_count++,x=>delete x.hashes['NOTICE'],x=>x.hashes['job.json']=request.hash,
+    x=>x.result.geometry_sha256=request.hash,x=>x.result.run_id='../../',x=>x.result.system_id='s2',
+    x=>x.result.charge=0,x=>x.result.electrons++,x=>x.lithium=3,x=>x.atoms[0].index=2,x=>x.atoms[1].x+=1,
+    x=>x.atoms[0].element='He',x=>x.atoms[2].y=NaN,x=>x.distances[0].oxygen=2,x=>x.distances[0].distance_angstrom=2,
+    x=>x.distances=[],x=>x.result.cp_fragments.reverse(),x=>x.result.levels[0].points[3].ghost=[1,3],
+    x=>x.result.levels[1].points[4].converged=false,x=>x.result.delta.cp_eh*=-1,x=>x.result.levels[1].points[0].energy_eh-=.01]) {
+    const bad=structuredClone(data)
+    edit(bad)
+    assert.throws(()=>validateLiReceipt(bad,request),String(edit))
+  }
+  assert.throws(()=>validateLiReceipt(data,{...request,expected:'4'.repeat(64)}))
+  assert.throws(()=>validateLiReceipt(data,{...request,expected:''}))
 })

@@ -1,4 +1,5 @@
 import { mrcHandoff } from './mrc-handoff.js'
+import { liReceiver } from './li-receive.js'
 import { reportChecker } from './report-check.js'
 import { screeningReceiver } from './screening-receive.js'
 import { studyGuide } from './study-routes.js'
@@ -172,6 +173,7 @@ const finderUI=toolFinder({state,root,modal,steps,views,toast,
     gridUI.running||conformerUI.running||torsionUI.running),
   go:step=>{state.step=step;render()}})
 const mrcUI=mrcHandoff({state,api,dialog,downloadPath})
+const liReceiveUI=liReceiver({state,dialog,api,downloadPath})
 const reportCheckUI=reportChecker({state,dialog,downloadPath})
 const receiveUI=screeningReceiver({state,dialog})
 const studyUI=studyGuide({state,root,modal,dialog,closeModal,steps,finder:finderUI,downloadPath})
@@ -249,7 +251,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -259,6 +261,7 @@ function closeModal() {
   frameUI.destroy()
   mrcUI.destroy()
   reportCheckUI.destroy()
+  liReceiveUI.destroy()
   receiveUI.destroy()
   studyUI.destroy()
   g09InputUI.destroy()
@@ -833,6 +836,7 @@ async function act(button) {
   if(Object.hasOwn(discoveryUI.actions,action)) return discoveryUI.actions[action](index)
   switch(action) {
     case 'mrcOpen': return mrcUI.open(button)
+    case 'liReceive': return liReceiveUI.open(button)
     case 'reportCheck': return reportCheckUI.open(button)
     case 'screeningReceive': return receiveUI.open(button)
     case 'studyRoutes':case 'studyGuide': return studyUI.open(button)

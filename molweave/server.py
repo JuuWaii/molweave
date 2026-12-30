@@ -48,6 +48,7 @@ from . import (
     isotopes,
     journal_lookup,
     lammps_msd,
+    li_basis_receive,
     li_comparison,
     library,
     literature,
@@ -211,6 +212,9 @@ def guard(req, token):
         elif req.url.path == screening_receive.ROUTE:
             if problem := screening_receive.headers(req, error):
                 return problem
+        elif req.url.path in li_basis_receive.ROUTES:
+            if problem := li_basis_receive.headers(req, error):
+                return problem
         elif grid_upload:
             if headers.getlist("content-type") != ["application/zip"]:
                 return error(415, "请选择 MolWeave 导出的原始 CP2K 实验结果 ZIP。")
@@ -229,6 +233,8 @@ def guard(req, token):
             if int(length) > screening_receive.MAX_UPLOAD:
                 return error(413, "请选择不超过 32 MiB 的原始汇总或筛读 ZIP。")
             return None
+        if req.url.path in li_basis_receive.ROUTES:
+            return li_basis_receive.check_size(req.url.path, int(length), error)
         if req.url.path in molfile_import.ROUTES or req.url.path.endswith("/trajectory/sdf"):
             if (
                 req.scope["query_string"]
@@ -440,6 +446,8 @@ def create_app(home=None):
             except Exception:  # noqa: BLE001
                 # No traceback, file locations, request content or environment in browser responses.
                 response = error(500, "本地处理失败，请检查输入、依赖和数据目录权限")
+        if req.url.path == li_basis_receive.DOWNLOAD and response.status_code >= 400:
+            retire_li_export(req, response.status_code)
         response.headers.update(
             {
                 "Content-Security-Policy": POLICY,
@@ -554,6 +562,7 @@ def create_app(home=None):
 
     report_check.register(app, error)
     screening_receive.register(app, error)
+    retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
 
     @app.get("/api/terms")

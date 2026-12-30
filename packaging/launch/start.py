@@ -495,6 +495,7 @@ def check_li_basis():
     from molweave.compute import _li_basis_worker as worker
     from molweave.examples import EXAMPLES
     from molweave.frontier_records import LI_BASIS, describe
+    from molweave.li_basis_receive import geometry
     from molweave.server import WEB
 
     example = next(p for p in EXAMPLES if p["name"] == "单水合锂")
@@ -504,12 +505,18 @@ def check_li_basis():
     view = describe(data, LI_BASIS)
     points = list(worker.points(data, "0" * 12))
     script = (WEB / "assets" / "li-basis.js").read_bytes()
+    received = geometry(atoms)
+    receiver = (WEB / "assets" / "li-receive.js").read_bytes()
     if (
         view["electrons"] != 12
         or view["scf_count"] != 10
         or [p["basis_functions"] for p in points] != [33, 9, 24, 33, 33, 57, 14, 43, 57, 57]
         or [p["electrons"] for p in points] != [12, 2, 10, 2, 10] * 2
         or b"liBasisController" not in script
+        or received["lithium"] != 2
+        or received["distances"] != [{"oxygen": 1, "distance_angstrom": 1.95}]
+        or b"/api/li-basis/" not in receiver
+        or b"liReceiver" not in receiver
     ):
         raise RuntimeError("单锂换基组复算输入或前端模块自检失败，请核对便携包。")
 

@@ -11,13 +11,13 @@ from hashlib import sha256
 
 import pytest
 
-from molweave import frontier_records, lithium, report_check
+from molweave import __version__, frontier_records, lithium, report_check
 from molweave.compute import _li_basis as calc
 from molweave.compute import _process
 from molweave.compute._li_basis import execute
 from molweave.consent import Previews
 from molweave.storage import Store
-from tests.compute.test_li_basis import replay
+from tests.compute.li_basis_packet import replay
 from tests.core import test_research_doc as research
 from tests.core.test_frontier import ENV, package, wait
 from tests.core.test_report_check import inspect, original, pack, unpack
@@ -168,6 +168,16 @@ def test_history_and_report_are_independent(offline, monkeypatch, tmp_path):
     assert "换基组" not in report_check._purpose("conformer-g09/abc/comparison.csv")
     for name in ("comparison.csv", "summary.json", "output.log", "receipt.json", "README.txt"):
         inspect(c, pack({**raw, prefix + name: raw[prefix + name] + b" "}), 422)
+    # Simulate the prior report version. Both versions ship the same standalone guide.
+    prior = {
+        k: v.replace(__version__.encode(), b"0.84.0").replace(
+            __version__.replace(".", "_").encode(), b"0_84_0"
+        )
+        for k, v in raw.items()
+    }
+    assert inspect(c, pack(prior))["report_version"] == "0.84.0"
+    prior[prefix + "README.txt"] += b" "
+    inspect(c, pack(prior), 422)
     snapshot = json.loads(raw["metadata/project.json"])
     snapshot["structures"][0]["atoms"][0]["x"] += 1e-6
     inspect(c, pack({**raw, "metadata/project.json": json.dumps(snapshot).encode()}), 422)

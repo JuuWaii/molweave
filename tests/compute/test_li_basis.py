@@ -4,49 +4,15 @@ The coordinates and path-free SCF records in li-basis-water.json come from
 the built-in teaching guess. No calculation is substituted in the application.
 """
 
-import json
 import math
-from pathlib import Path
 
 import pytest
 
 from molweave.compute import _li_basis as calc
 from molweave.compute import _li_basis_worker as worker
 from molweave.compute import _process
-from molweave.compute._li_basis_worker import digest, encode
-
-FIXTURE = Path(__file__).parent / "evidence" / "li-basis-water.json"
-RID = "0123456789ab"
-
-
-def job():
-    return worker.job(json.loads(FIXTURE.read_bytes())["atoms"], "0" * 64, "b" * 64)
-
-
-def replay(data, rid=RID, *, cancelled=None, deadline=None, progress=None, change=None):
-    fixture = json.loads(FIXTURE.read_bytes())
-    assert data["atoms"] == fixture["atoms"]
-    points = list(worker.points(data, rid))
-    logs, rows = [], []
-    for point, record in zip(points, fixture["points"], strict=True):
-        logs.append(("\n".join(record.pop("transcript")) + "\n").encode())
-        assert record["basis"] == point["basis"] and record["key"] == point["key"]
-        rows.append(dict(point, **record, converged=True))
-    if change:
-        change(rows, logs)
-    # Re-pack modified data even in negative tests. Consistent hashes alone are insufficient.
-    done = encode({"schema": data["schema"], "points": rows})
-    log = b"".join(
-        worker.heading(p) + body + b"result_sha256=" + digest(encode(r)).encode() + b"\n"
-        for p, body, r in zip(points, logs, rows, strict=False)
-    )
-    return {
-        "job.json": encode(data),
-        "run.txt": rid.encode(),
-        "geometry.xyz": worker.base.xyz(data["atoms"]),
-        "output.log": log + b"done_sha256=" + digest(done).encode() + b"\n",
-        "done.json": done,
-    }
+from molweave.compute._li_basis_worker import digest
+from tests.compute.li_basis_packet import RID, job, replay
 
 
 def test_energy_signs_and_ghost_basis():

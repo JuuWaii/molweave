@@ -409,3 +409,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_li_basis.py tests/compute/test_li_basis.py` 核对四原子单水合锂和 24 原子二甘醇二甲醚锂的输入、独立预览授权、档位互换、缺片段、取消与重试、无引擎历史和完整报告。默认用留存的教学小簇迭代读数做回放。仅显式设置 `MOLWEAVE_TEST_PYSCF=1` 和 `MOLWEAVE_PYSCF_PYTHON`（PySCF 2.15.0 的独立解释器）时在此组另跑四原子 10 个单点。
 - `MW_WEB_LI_BASIS=1 node web/tests/workflows.cjs chromium webkit` 检查分片和预算、无引擎取输入、旧任务仍独立、切换、失效和键盘路径。另给 `MW_WEB_PYSCF_PYTHON` 可选跑四原子实算，去掉引擎配置重启复查结果包和报告。实际比较 CP 行的 TZVP 减 SVP，勿用跨基组整簇总能差。24 原子案例在此仅预览。
+
+## 0.85.0 复核换基组结果
+
+- `python -B -m pytest -q tests/core/test_li_basis_receive.py tests/core/test_li_basis.py tests/compute/test_li_basis.py` 核对两版原包及旧记录重导、独立摘要、重打清单、错分片、混用坐标、未收敛、并发撤销、失效和重启。默认仅回放既有单水合锂教学读数。
+- `MW_WEB_LI_RECEIVE=1 node web/tests/workflows.cjs chromium webkit` 覆盖入口、授权、切换与导出。CI 保留此前 81 组，Chromium 新增第 82 项。使用获准的 0.84.0 独立结果原件时，可另设 `MW_WEB_LI_RECEIVE_ZIP`。核对导出 XYZ 和原件一致，Li2 与 O1 在 VMD 分别为 index 1 和 0。无 VMD 时注明仅检查脚本。

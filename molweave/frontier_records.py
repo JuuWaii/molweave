@@ -302,18 +302,22 @@ def _replay(store, p, data, index, viewer, field):
     receipt = read("receipt.json", 16384)
     require(digest(receipt) == index["sha256"])
     files = {k: read(k, n) for k, n in field.calc.limits(data).items()}
-    row = index["header"]
-    version = json.loads(receipt)["version"]
-    require(
-        version in schema_versions(field.first_version) and receipt == _receipt(row, version, files)
-    )
     require(
         index["size"] == len(receipt) + sum(map(len, files.values()))
         and index["count"] == len(files) + 1
     )
+    return replay_record(data, index["header"], files, receipt, field, project=p, viewer=viewer)
+
+
+def replay_record(data, row, files, receipt, field, *, project=None, viewer=False):
+    """Verify the receipt and reconstruct results identically from disk or a bounded reader."""
+    version = json.loads(receipt)["version"]
+    require(
+        version in schema_versions(field.first_version) and receipt == _receipt(row, version, files)
+    )
     result = field.calc.verify(data, row["run_id"], files, viewer=viewer)
     require(encode(row) == encode(_header(data, row["run_id"], row["created_at"], result, field)))
-    return {**describe(data, field, p), **row, **result, "producer_version": version}, dict(
+    return {**describe(data, field, project), **row, **result, "producer_version": version}, dict(
         files, **{"receipt.json": receipt}
     )
 
