@@ -6111,7 +6111,7 @@ dialog.cm-modal:has(.scene.expanded) {width:100vw;height:100dvh;max-height:100dv
 .rd-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
 .rd-fields textarea {display:block;width:100%;margin:6px 0 0;font-size:14px;line-height:1.45;resize:vertical;min-height:78px}
 .rd-fields label,.rd-source {display:block}
-#reading-round {display:block;width:100%;text-overflow:ellipsis;margin-top:5px}
+#reading-round {display:block;width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;margin-top:5px}
 .rd-round {font-size:13px;margin-top:9px;padding:2px 11px;border-inline-start:3px solid var(--active)}
 .rd-round .row {gap:4px 15px;margin:5px 0}
 .rd-round p {margin:4px 0}
@@ -6210,4 +6210,47 @@ dialog.se-modal {width:min(1000px,96vw);scroll-padding-bottom:86px}
 }
 @media(max-height:540px) {
   #se-sequence,#se-footer {position:static;max-height:none}
+}
+
+/* Optional geometry axis inside the verified single-point comparison. */
+#sa-edit .sa-kind {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:12px 0}
+#sa-edit select {max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sa-kind select {width:min(100%,300px)}
+.sa-roles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sa-roles label {font-size:14px}
+.sa-roles select {display:block;width:100%;margin-top:5px}
+#sa-inputs {background:var(--bg);border-radius:var(--r);padding:14px}
+#sa-inputs .se-hint {margin:10px 0 0}
+.sa-actions {margin:14px 0;border-bottom:1px solid var(--edge);padding-bottom:14px}
+.sa-table-wrap {max-height:38dvh;overflow:auto;margin:6px 0 8px;border:1px solid var(--edge);border-radius:var(--r);background:var(--paper)}
+.sa-coords {width:100%;border-collapse:collapse;text-align:right;font-size:14px;white-space:nowrap}
+.sa-coords caption {background:var(--bg);padding:8px;text-align:left;color:var(--body)}
+.sa-coords :is(th,td) {padding:7px;border-bottom:1px solid var(--line)}
+.sa-coords th:first-child {text-align:left}
+.sa-coords thead {position:sticky;top:0;background:var(--bg);z-index:1}
+.sa-coords tbody th {position:sticky;left:0;background:var(--paper)}
+.sa-coords .sa-picked :is(th,td) {color:var(--active);background:var(--aqua)}
+.sa-results .se-headings,.sa-results .se-point>summary {grid-template-columns:1.02fr 1fr 1fr 1.15fr}
+.sa-results .se-point.sa-on>summary {box-shadow:inset 3px 0 var(--teal)}
+.sa-chart [data-sa-dot] {cursor:pointer}
+.sa-chart .sa-halo {visibility:hidden}
+.sa-chart .sa-on .sa-halo,.sa-chart [data-sa-dot]:hover .sa-halo {visibility:visible}
+.sa-label {text-align:center;font-weight:600;font-size:14px;margin-bottom:6px}
+.sa-readout {margin-top:12px;padding-top:10px;border-top:1px solid var(--edge);font-size:14px}
+#sa-current {flex:1 1 320px}
+#sa-current small {font-size:14px}
+#sa-figure {scroll-margin-block:6px}
+@media(max-width:800px) {
+  .sa-roles {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sa-results .se-headings {display:none}
+  .sa-results .se-point>summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #se-root .sa-results .se-point>summary small {display:block}
+}
+@media(max-width:540px) {
+  #sa-inputs {padding:10px}
+  .sa-roles label {font-size:13px}
+  .sa-results .se-point>summary {grid-template-columns:minmax(0,1fr);padding-inline:9px}
+  .sa-readout .row {gap:5px}
+  .sa-readout button {padding-inline:8px}
+  .sa-coords :is(th,td) {padding:6px 4px}
 }

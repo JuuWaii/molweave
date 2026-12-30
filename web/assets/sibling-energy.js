@@ -3,6 +3,8 @@
 import {$,$$,btn,esc,warnings} from './ui.js'
 import {sha} from './precision.js'
 import {shortIds} from './frame-energy.js'
+import {atomTable,axisEditor,axisInputs,axisMetric,axisReading,checkAxis,checkAxisAtoms,defaultMetric,
+  markPoint,siblingAxis} from './sibling-geometry.js'
 
 const maximum=12,perPage=6,filename='MolWeave-sibling-energy.zip'
 const pid=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s)
@@ -81,10 +83,10 @@ function differenceMatches(total,ref,delta) {
   const places=Math.max(total.places,ref.places,delta.places-5)
   return (scaled(total,places)-scaled(ref,places))*262549964n===scaled(delta,places+5)
 }
-export function siblingPreview(list,picks,reference,v) {
+export function siblingPreview(list,picks,reference,v,atoms,metric) {
   const req=siblingRequest(list,picks,reference)
   check(keys(v,['preview_id','expires_in','reference','method','basis','grid_level','charge','multiplicity','formula',
-    'atom_count','versions','factor','rows','warnings'])&&ticket(v.preview_id)&&Number.isSafeInteger(v.expires_in)&&
+    'atom_count','versions','factor','rows','warnings',...(metric?['geometry']:[])])&&ticket(v.preview_id)&&Number.isSafeInteger(v.expires_in)&&
     v.expires_in>0&&v.expires_in<=600&&req.reference===v.reference&&v.method==='PBE0'&&v.basis==='def2-SVP'&&
     v.grid_level===3&&v.charge===0&&v.multiplicity===1&&v.factor===2625.49964&&notes(v.warnings)&&
     keys(v.versions,['pyscf','numpy','scipy','libxc'])&&Object.values(v.versions).every(s=>plain(s,100)&&s)&&
@@ -97,6 +99,7 @@ export function siblingPreview(list,picks,reference,v) {
       sha(r.input_sha256)&&sha(r.output_sha256)&&sha(r.result_sha256)&&
       differenceMatches(decimal(r.energy_eh),ref,decimal(r.relative_kj_mol)))
   })
+  if(metric) checkAxis(checkAxisAtoms(list,picks,atoms),metric,v.geometry)
   return v
 }
 
@@ -224,27 +227,36 @@ export function siblingPlot(v,compact=false) {
     aria-hidden="true" focusable="false">${ticks}${dots}</svg>`
 }
 
-function output(c) {
-  const v=c.view,versions=v.versions
+function handPlot(v) {
   const same=v.rows.every(r=>Number(r.relative_kj_mol)===0)
-  return `<div id="se-result" tabindex="-1">
-    <div class="row between wrap"><strong>${esc(v.formula)} · ${v.rows.length} 个固定构型</strong>
-      ${action('Edit','返回调整','outline','','back')}</div>
-    <p class="se-hint">气相 RKS PBE0 / def2-SVP · 积分网格 3 · 电荷 0 · 单重态 · 每项 ${v.atom_count} 个原子</p>
-    <figure class="se-figure">
+  return `<figure class="se-figure">
       <div class="row between wrap"><b>相对电子能 ΔE · kJ/mol</b><span>◆ 第 ${v.reference} 项为参照</span></div>
       ${siblingPlot(v)}${siblingPlot(v,true)}
       <figcaption>横轴按所选顺序编号。${same?'各项打印能量相同。':''}点选图中序号或展开下表核对原件。横轴不代表反应路径。</figcaption>
-    </figure>
+    </figure>`
+}
+
+function output(c) {
+  const v=c.view,versions=v.versions,g=v.geometry
+  return `<div id="se-result" tabindex="-1">
+    <div class="row between wrap"><strong>${esc(v.formula)} · ${v.rows.length} 个固定构型</strong>
+      <div class="row wrap">
+        ${g?action('Hand','重新核对手选顺序','text'):''}
+        ${v.atom_count>=2?action('Axis',g?'修改几何横轴':'按几何量看能量','outline'):''}
+        ${action('Edit','返回调整','text','','back')}</div></div>
+    <p class="se-hint">气相 RKS PBE0 / def2-SVP · 积分网格 3 · 电荷 0 · 单重态 · 每项 ${v.atom_count} 个原子</p>
+    ${g?siblingAxis(v):handPlot(v)}
     <p class="se-hint">ΔE =（本项电子能 − 第 ${v.reference} 项电子能）× ${v.factor}。正值高于参照，负值低于参照。请核对同编号原子。不能据此判定构型等价、稳定性、过渡态、势垒或速率。</p>
-    <div class="se-table">
-      <div class="se-headings"><b>顺序 · 项目</b><b>电子能 / Eh</b><b>ΔE / kJ mol⁻¹</b></div>
+    <div class="se-table${g?' sa-results':''}">
+      <div class="se-headings"><b>顺序 · 项目</b>${g?`<b>横坐标 / ${g.unit}</b>`:''}<b>电子能 / Eh</b><b>ΔE / kJ mol⁻¹</b></div>
       ${v.rows.map((r,i)=>`<details class="se-point ${r.index===v.reference?'se-ref':''}">
         <summary><span><b>${r.index}${r.index===v.reference?' · 参照':''}</b> #${c.ids.get(r.project_id)}</span>
+          ${g?`<span class="sa-value"><small>横坐标</small>${axisReading(g,i)}</span>`:''}
           <span><small>电子能 / Eh</small>${r.energy_eh}</span>
           <strong><small>ΔE / kJ mol⁻¹</small>${signed(r.relative_kj_mol)}</strong></summary>
         <div class="se-evidence">
           <div class="row between wrap"><b>运行 ${r.run_id} · ${esc(stamp(r.recorded_at))}</b>${locate(c,c.picks[i].project)}</div>
+          ${g?atomTable(c.atoms,g.metric,i,true)+action('Locate',g.values[i].value===null?'定位读数':'在图中定位','text',`data-slot="${i}"`):''}
           <small>在该项目的「结果图谱」按运行核对。下列摘要均为 SHA-256。</small>
           ${[['XYZ',r.xyz_sha256],['输入',r.input_sha256],['输出',r.output_sha256],['结果',r.result_sha256]].map(([key,value])=>
             `<div>${key} <code>${value}</code></div>`).join('')}
@@ -260,7 +272,7 @@ const focus=(el,block='nearest')=>{
   el?.focus({preventScroll:true})
   el?.scrollIntoView({block})
 }
-const waiting={list:'正在查找同一原问题的补充项目…',preview:'正在核对模型、计算设置与单点原件…',export:'正在重核原件并准备 ZIP…'}
+const waiting={atoms:'正在按所选顺序核对本机 XYZ 原件…',list:'正在查找同一原问题的补充项目…',preview:'正在核对模型、计算设置与单点原件…',export:'正在重核原件并准备 ZIP…'}
 const problem={403:'授权无效。请刷新工作台，重新打开原问题。',409:'项目、记录或预览已变化。请重新查找并核对原件。',
   422:'请核对不同坐标、元素顺序、电子态、方法设置和软件版本。',413:'超过本次对照的规模限制，请减少选项。'}
 
@@ -296,6 +308,7 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
   }
   function edit(c,text='',error=false) {
     drop(c)
+    c.atoms=c.metric=c.body=null
     c.work.inert=false
     c.work.setAttribute('aria-busy','false')
     c.stop.hidden=true
@@ -337,18 +350,70 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
       if(live(c)&&op===c.op) fail(c,e)
     }
   }
-  async function preview(c) {
+  function point(c,i) {
+    if(!c.view?.geometry||!c.view.rows[i]||c.op) return
+    c.active=i
+    markPoint(c.root,c.view,i,c.ids)
+  }
+  function coordinateTable(c) {
+    const index=Number($('#sa-model',c.work).value)
+    $('#sa-table',c.work).innerHTML=atomTable(c.atoms,c.metric,index)
+  }
+  function axisChange(c,el) {
+    if(el.id==='sa-kind') {
+      c.metric=defaultMetric(c.atoms.elements.length,el.value)
+      $('#sa-inputs',c.work).innerHTML=axisInputs(c.atoms,c.metric)
+    } else if(el.hasAttribute('data-sa-slot')) c.metric.atoms[Number(el.dataset.saSlot)]=Number(el.value)
+    else if(el.id!=='sa-model') return
+    note(c)
+    coordinateTable(c)
+  }
+  async function axis(c) {
+    const v=c.view,initial=v.geometry?.metric||defaultMetric(v.atom_count)
+    c.atoms=null
+    c.work.replaceChildren()
+    const op=start(c,'atoms')
+    try {
+      const body=siblingRequest(c.list,c.picks,c.reference)
+      const atoms=await api(c.url+'atoms',body,false,op.signal)
+      if(!live(c)||op!==c.op) return
+      c.atoms=checkAxisAtoms(c.list,c.picks,atoms)
+      c.metric=axisMetric(initial.kind,initial.atoms,c.atoms.elements.length)
+      c.work.innerHTML=axisEditor(c.atoms,c.metric,c.ids,body.reference)
+      c.op=null
+      c.work.inert=false
+      c.work.setAttribute('aria-busy','false')
+      c.stop.hidden=true
+      note(c)
+      focus($('#sa-kind',c.work))
+    } catch(e) {
+      if(live(c)&&op===c.op) fail(c,e)
+    }
+  }
+  function measure(c) {
+    try {
+      const metric=axisMetric(c.metric.kind,c.metric.atoms,c.atoms.elements.length)
+      return preview(c,metric)
+    } catch(e) {note(c,e.message,true)}
+  }
+  async function preview(c,metric) {
+    if(!metric) {
+      c.atoms=c.metric=null
+      c.work.replaceChildren()
+    }
     const op=start(c,'preview'),issued=Date.now()
     let v
     try {
       const body=siblingRequest(c.list,c.picks,c.reference)
+      if(metric) body.metric=metric
       // Even a cancelled preview can receive a ticket. Read and revoke it.
       v=await api(c.url+'preview',body)
       if(!live(c)||op!==c.op) return revoke(c,v?.preview_id)
-      siblingPreview(c.list,c.picks,c.reference,v)
+      siblingPreview(c.list,c.picks,c.reference,v,c.atoms,metric)
       const expires=issued+1000*v.expires_in
       if(Date.now()>=expires) throw Error('核对已过期，请重新预览。')
       c.view=v
+      const html=output(c)
       c.body=body
       c.expires=expires
       c.timer=setTimeout(()=>{
@@ -359,7 +424,8 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
       c.work.setAttribute('aria-busy','false')
       c.stop.hidden=true
       note(c)
-      c.work.innerHTML=output(c)
+      c.work.innerHTML=html
+      if(metric) point(c,v.reference-1)
       focus($('#se-result',c.root),'start')
     } catch(e) {
       revoke(c,v?.preview_id)
@@ -370,6 +436,7 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
     const v=c.view
     if(!v) return
     const req=siblingRequest(c.list,c.picks,c.reference)
+    if(v.geometry) req.metric=axisMetric(c.metric.kind,c.metric.atoms,c.atoms.elements.length)
     if(Date.now()>=c.expires||JSON.stringify(req)!==JSON.stringify(c.body)) return edit(c,'预览已变化或过期，请重新核对。',true)
     // Keep the timer and revocation active while the server checks the files.
     const op=c.op=new AbortController()
@@ -392,6 +459,7 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
   }
   function change(c,el) {
     if(!live(c)||c.view||c.op||!c.list) return
+    if(c.atoms) return axisChange(c,el)
     const d=el.dataset
     if(el.id==='se-find'||el.id==='se-only') {
       c.find=$('#se-find',c.work).value
@@ -422,7 +490,19 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
     const c=current={p,trigger,root,step:state.step,revision:p.updated_at,plan:p.selected_plan_id,url:endpoint('/sibling-energy/'),
       work:$('#se-work',root),notice:$('#se-note',root),stop:$('[data-act=siblingStop]',root)}
     root.oninput=e=>change(c,e.target)
+    root.onfocusin=e=>{
+      if(!live(c)||!c.view?.geometry||!e.target.matches('.se-point>summary')) return
+      point(c,$$('.se-point',c.work).indexOf(e.target.parentElement))
+    }
     root.onclick=e=>{
+      const summary=e.target.closest('.se-point>summary')
+      if(summary&&live(c)&&c.view?.geometry) point(c,$$('.se-point',c.work).indexOf(summary.parentElement))
+      const hit=e.target.closest('[data-sa-dot]')
+      if(hit&&live(c)&&c.view?.geometry&&!c.op) {
+        const nearby=hit.dataset.near.split(',').map(Number)
+        const selected=nearby.indexOf(c.active)
+        return point(c,selected<0?Number(hit.dataset.saDot):nearby[(selected+1)%nearby.length])
+      }
       const dot=e.target.closest('[data-se-dot]')
       if(!dot||!live(c)||!c.view||c.op) return
       const row=$$('.se-point',c.work)[Number(dot.dataset.seDot)]
@@ -445,6 +525,22 @@ export function siblingEnergy({state,api,endpoint,dialog,downloadPath,openProjec
     if(action==='siblingRefresh') return list(c)
     if(action==='siblingEdit') return edit(c)
     if(action==='siblingExport') return download(c)
+    if(action==='siblingAxis'&&c.view) return axis(c)
+    if(action==='siblingHand'&&c.atoms) return preview(c)
+    if(action==='siblingMeasure'&&c.atoms&&!c.view) return measure(c)
+    if(c.view?.geometry) {
+      const n=c.view.rows.length
+      if(action==='siblingStep') return point(c,(c.active+Number(step)+n)%n)
+      if(action==='siblingLocate') {
+        point(c,Number(slot))
+        return focus($('#sa-figure',c.work),'start')
+      }
+      if(action==='siblingPoint') {
+        const row=$$('.se-point',c.work)[c.active]
+        row.open=true
+        return focus($('summary',row),'start')
+      }
+    }
     if(c.view||!c.list) return
     if(action==='siblingPreview') return preview(c)
     if(action==='siblingPage') {

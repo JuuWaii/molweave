@@ -18,7 +18,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.105.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.106.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -26,7 +26,7 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 2. 在“分子或材料体系”填 `水与乙醇`，在“研究方向”填 `气相分子间相互作用与氢键如何分析`。其他项先留空。也可试 `聚醚材料` 和 `比较链构象和溶剂对结构的影响`。
 3. 点 **生成分析方案**，工作台会在本机保存项目。点“并列阅读方案”比较方法、基组和缺项。点“查看该方案”后手动 **选择规划方案**，再进入“文献与导出”。未知电荷与多重度留空。
 4. 后来拿到坐标，重开原项目，在“方案对比”点 **[补充结构](MANUAL.md#给文字项目补充结构)**。核对新模型与缺项后另建项目。原问题保留，原项目的方案、题录和结果不变。
-5. 从同一问题补过多份 XYZ 并跑完气相 PBE0 单点，可在原项目点 **[同源单点对照](MANUAL.md#同源单点对照)**，按手选顺序比较电子能、换参照并下载图表。
+5. 从同一问题补过多份 XYZ 并跑完气相 PBE0 单点，可在原项目点 **[同源单点对照](MANUAL.md#同源单点对照)**，换参照，按手选顺序或[原子间距、夹角、二面角和有向高度](MANUAL.md#同源模型的几何横轴)比较电子能并下载图表。
 
 ![体系与机理首屏，显示水二聚体示例、从文字开始、体系名称、研究方向和生成分析方案](docs/first-project.png)
 

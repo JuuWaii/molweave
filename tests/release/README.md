@@ -518,3 +518,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_sibling_energy.py tests/core/test_complete_model.py`。用合成几何与 SCF 日志走实际本机 HTTP，核同源、重启、缺件、重算清单后的冲突、顺序、换参照、撤销与匿名数表。无真实引擎调用。
 - 第 102 项 `MW_WEB_SIBLING_ENERGY=1 node web/tests/workflows.cjs chromium webkit`，另运行 `node --test web/tests/sibling-energy.test.mjs`。在有完整配套源码的临时目录，通过 `tests/ci/xtb.py` 白名单校验 `tests/core/sibling_fixture.py`，不在发布运行时预置数据。核对 320 px、键盘、独立模型与原问题来回切换、指定运行、预览和 ZIP。保留原第 1–101 项。
+
+## 0.106.0 同源单点的几何横轴
+
+- `python -B -m pytest -q tests/core/test_sibling_geometry.py tests/core/test_sibling_energy.py tests/core/test_frame_geometry.py`。合成 XYZ 与日志走本机 HTTP，含法向、镜像、刚体运动、反序、退化、二面角两端、改选、换参照、重启、撤销、原件损坏及匿名 SVG/CSV/JSON。
+- 第 103 项 `MW_WEB_SIBLING_AXIS=1 node web/tests/workflows.cjs chromium webkit`，另运行 `node --test web/tests/sibling-geometry.test.mjs`。用已暂存的 `tests/core/sibling_fixture.py` 核对同值、重叠、未定义、表图互查和下载。保留第 1–102 项。复跑 `MW_WEB_SIBLING_ENERGY=1` 和 `MW_WEB_FOCUS_SCREEN=1`，核对旧手选模式及 320px 深色下长英文轮次菜单的焦点、选择和宽度。

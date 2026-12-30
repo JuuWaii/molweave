@@ -23,6 +23,10 @@ PLAN = "pbe0-svp"
 def child(store, parent, dx, *, select=True, order=(0, 1, 2), charge=0, mult=1):
     coords = ["O 0 0 0", f"H {dx} 0 0", "H -0.24 0.92 0"]
     text = "3\nSynthetic water model only\n" + "\n".join(coords[i] for i in order) + "\n"
+    return from_xyz(store, parent, text, select=select, charge=charge, mult=mult)
+
+
+def from_xyz(store, parent, text, *, select=True, charge=0, mult=1):
     request = complete_model.Query(
         plan_id=parent["selected_plan_id"],
         updated_at=parent["updated_at"],
@@ -61,6 +65,8 @@ def point(store, p, energy, *, versions=None):
     [(sid, stem, job)] = _run._open_jobs(p, plan, _run._structures(p, plan, "pyscf"))
     params = json.loads(job)
     atoms = params["atoms"]
+    active = list(range(1, len(atoms) + 1))
+    assert all(el in {"H", "N", "O"} for el, _ in atoms)
     header = {
         "versions": versions or VERSIONS,
         "threads": 1,
@@ -71,17 +77,17 @@ def point(store, p, energy, *, versions=None):
     step = {
         "label": "system",
         "energy_eh": energy,
-        "active": [1, 2, 3],
+        "active": active,
         "ghost_basis": False,
-        "basis_functions": 24,
-        "electrons": 10,
+        "basis_functions": sum(5 if el == "H" else 14 for el, _ in atoms),
+        "electrons": sum(ELEMENTS.index(el) for el, _ in atoms),
         "reference": "RKS",
         "converged": True,
         "homo_eh": -0.3,
         "lumo_eh": 0.2,
     }
     log = (
-        json.dumps(header) + "\n\nsystem def2-SVP active=[1, 2, 3] ghost=False charge=0 mult=1\n"
+        json.dumps(header) + f"\n\nsystem def2-SVP active={active} ghost=False charge=0 mult=1\n"
         "Synthetic teaching fixture\nmethod = RKS\nSCF conv_tol = 1e-10\nSCF max_cycles = 80\ndirect_scf = True\n"
         f"XC library pyscf.dft.libxc version {header['versions']['libxc']}\nXC functionals = PBE0\n"
         f"init E= {energy}\ncycle= 1 E= {energy} delta_E= 0 |g|= 0 |ddm|= 0\n"
@@ -126,6 +132,27 @@ def seed(root):
         p = child(store, parent, 0.93 + i / 100, select=i != 3)
         for energy in energies:
             point(store, p, energy)
+        children.append(p["id"])
+    return {"parent": parent["id"], "children": children}
+
+
+def geometry_seed(root):
+    """Uneven signed heights, two superposed points and a deliberately collinear plane."""
+    store = Store(root)
+    parent = workflow.create(store, NewProject(name="合成四原子模型", direction="气相基态单点能"))
+    children = []
+    for x, z, energy in [
+        (0, 0.3, -55.01),
+        (0, -0.2, -55.014),
+        (0, 0, -55.005),
+        (0.1, 0.3, -55.01),
+        (-0.1, 0.3, -55.02),
+        (0, 0.6, -55.011),
+    ]:
+        plane = "H 1 0 0\nH -0.5 0.9 0\nH -0.5 -0.9 0" if z != 0.6 else "H 1 0 0\nH 0 0 0\nH -1 0 0"
+        text = f"4\nSynthetic geometry test only\nN {x} 0 {z}\n{plane}\n"
+        p = from_xyz(store, parent, text)
+        point(store, p, energy)
         children.append(p["id"])
     return {"parent": parent["id"], "children": children}
 

@@ -1092,14 +1092,26 @@ def check_text_planning():
     ):
         raise RuntimeError("补充结构预览或配套界面不完整，请核对安装包。")
 
-    from molweave import sibling_energy
+    from molweave import sibling_energy, sibling_geometry
 
     items = [{"energy_eh": n} for n in ("-76.000001", "-76.0")]
     sibling_energy._relative(items, 2)
+    sample = [
+        {
+            "index": 1,
+            "coordinates": [[0, 0, 0.2], [0, 0, 0], [0, 1, 0], [1, 0, 0]],
+            "original_sha256": "0" * 64,
+        }
+    ]
+    axis = sibling_geometry.measure(
+        sibling_geometry.Metric(kind="height", atoms=[1, 2, 3, 4]), ["N", "H", "H", "H"], sample
+    )
     if (
         items[0]["relative_kj_mol"] != "-0.00262549964"
         or items[1]["relative_kj_mol"] != "0"
         or model.get("model_question_sha256") != complete_model.question_binding(text)
+        or axis["values"][0]["value"] != -0.2
+        or b"export function axisMetric(" not in (WEB / "assets" / "sibling-geometry.js").read_bytes()
         or b"export function siblingEnergy(" not in (WEB / "assets" / "sibling-energy.js").read_bytes()
     ):
         raise RuntimeError("同源单点的参照、单位换算或配套界面不完整，请核对安装包。")

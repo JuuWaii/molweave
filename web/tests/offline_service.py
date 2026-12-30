@@ -578,7 +578,7 @@ def focus_articles(params, *, pmc=False):
         return []
     if pmc and "test lattice" in params["query"]:
         raise TimeoutError
-    if params.get("query.title") == "test lattice":
+    if params.get("query.title") in ("test lattice", "test lattice vibrational coordinates"):
         return []
     name = "模拟物化练习刊"
     prefix = "10.5555/focus-"

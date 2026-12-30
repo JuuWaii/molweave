@@ -6,7 +6,7 @@ import csv
 from decimal import Decimal
 from io import StringIO
 
-from . import __version__
+from . import __version__, sibling_geometry_plot
 from .review_archive import review_zip
 from .storage import encode
 
@@ -81,8 +81,25 @@ def archive(data):
     ref = data["reference"]
     table = StringIO(newline="")
     writer = csv.writer(table)
-    writer.writerow((*_FIELDS, "reference_index"))
-    writer.writerows([*row.values(), ref] for row in rows)
+    geometry = data.get("geometry")
+    extra = ("metric", "atoms", "unit", "value", "reason", "original_sha256") if geometry else ()
+    writer.writerow((*_FIELDS, "reference_index", *extra))
+    if geometry:
+        m = geometry["metric"]
+        axis = m["kind"], " ".join(map(str, m["atoms"])), geometry["unit"]
+        for row, reading in zip(rows, geometry["values"], strict=True):
+            writer.writerow(
+                [
+                    *row.values(),
+                    ref,
+                    *axis,
+                    reading["value"],
+                    reading["reason"],
+                    reading["original_sha256"],
+                ]
+            )
+    else:
+        writer.writerows([*row.values(), ref] for row in rows)
     view = {
         k: data[k]
         for k in (
@@ -124,11 +141,21 @@ def archive(data):
         "请另存原项目。此包不含原坐标、项目编号或日志，不能单独复算或证明来源真实性。",
         *view["warnings"],
     ]
+    if geometry:
+        view["geometry"] = geometry
+        notes.extend(
+            [
+                f"横轴 {geometry['label']} / {geometry['unit']}。编号按各自原件顺序，坐标以 Å 计，未做叠合。",
+                "CSV 的 atoms 按所选方向以空格分隔。value 未定义时留空并给出 reason，JSON 对应 null。",
+                "index 始终对应手选顺序。相同位置不挪点，请按序号回查表格。",
+                "original_sha256 核对保存的 XYZ 原始输入，xyz_sha256 核对整理后的 XYZ，二者可能不同。",
+            ]
+        )
     return review_zip(
         {
             "energies.csv": table.getvalue().encode("utf-8-sig"),
             "comparison.json": encode(view),
-            "energies.svg": _plot(view),
+            "energies.svg": sibling_geometry_plot.plot(view) if geometry else _plot(view),
             "README.txt": ("\n".join(notes) + "\n").encode(),
         },
         "sibling-energy",

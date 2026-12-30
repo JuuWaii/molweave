@@ -16,7 +16,7 @@ from starlette.responses import Response
 
 from . import complete_model as model
 from . import frame_energies as points
-from . import schema_versions, sibling_energy_files, workflow
+from . import schema_versions, sibling_energy_files, sibling_geometry, workflow
 from .assistant._protocol import decode
 from .chemistry.context import GAS
 from .models import Payload
@@ -72,11 +72,31 @@ class Compare(Index):
         return self
 
 
-class Export(Compare, model.Ticket):
+class Inspect(Compare):
+    """Atom inventory only. Never issue an export ticket for this operation."""
+
+
+class Preview(Compare):
+    metric: sibling_geometry.Metric | None = None
+
+    @model_validator(mode="after")
+    def explicit_axis(self):
+        if "metric" in self.model_fields_set and self.metric is None:
+            raise ValueError
+        return self
+
+
+class Export(Preview, model.Ticket):
     confirmed: bool
 
 
-_MODELS = {"list": Index, "preview": Compare, "export": Export, "revoke": model.Ticket}
+_MODELS = {
+    "list": Index,
+    "atoms": Inspect,
+    "preview": Preview,
+    "export": Export,
+    "revoke": model.Ticket,
+}
 ACTIONS = tuple(f"/{KIND}/{name}" for name in _MODELS)
 
 
@@ -344,6 +364,8 @@ def _relative(rows, reference):
 def _compare(store, parent, projects, q):
     rows = []
     checked = []
+    models = []
+    metric = q.metric if isinstance(q, Preview) else None
     seen = set()
     warnings = [
         "横轴是手选顺序，零点为指定参照。只比较固定几何的气相电子能，不推断速率、过渡态或能垒。",
@@ -365,6 +387,16 @@ def _compare(store, parent, projects, q):
         seen.update((atoms, item["xyz_sha256"], item["input_sha256"]))
         rows.append(item)
         checked.append((p, row))
+        if isinstance(q, Inspect) or metric:
+            models.append(
+                {
+                    **{k: item[k] for k in ("index", "project_id", "run_id", "xyz_sha256")},
+                    "original_sha256": p["model_origin"]["structure_sha256"],
+                    "coordinates": [list(atom[1:]) for atom in atoms],
+                }
+            )
+    if isinstance(q, Inspect):
+        return {"elements": list(order), "models": models}, checked
     if any("model_question_sha256" not in p for p, _ in checked):
         warnings.append(
             "旧模型未记录原问题全文摘要。已按来源编号、体系名、角色、研究方向和溶剂核对，请另查旧备份。"
@@ -372,7 +404,7 @@ def _compare(store, parent, projects, q):
     if any(p["model_origin"]["source"] == "example" for p, _ in checked):
         warnings.append("所选项含内置教学模型，请核对其是否适合原问题。")
     _relative(rows, q.reference)
-    return {
+    data = {
         "reference": q.reference,
         "method": "PBE0",
         "basis": "def2-SVP",
@@ -385,7 +417,19 @@ def _compare(store, parent, projects, q):
         "factor": float(FACTOR),
         "rows": rows,
         "warnings": warnings,
-    }, checked
+    }
+    if metric:
+        if max(metric.atoms) > len(order):
+            raise Incompatible(f"请从原件中的 1 至 {len(order)} 号原子选择，编号不能重复。")
+        data["geometry"] = sibling_geometry.measure(metric, order, models)
+        warnings[0] = (
+            "按原始 XYZ 的原子行号从 1 编号。横轴取几何实值，纵轴为相对指定参照的气相电子能。"
+            "各点独立，不能据此认定成键、连续路径、实验势垒、速率或自由能。"
+        )
+        warnings.append(sibling_geometry.DEFINITIONS[metric.kind])
+        if any(v["value"] is None for v in data["geometry"]["values"]):
+            warnings.append("横坐标未定义的项只在表中保留，不补零。能量仍可作参照。")
+    return data, checked
 
 
 def _respond(store, jobs, previews, pid, q):
@@ -415,6 +459,8 @@ def _respond(store, jobs, previews, pid, q):
             if pick.project_id not in projects:
                 projects[pick.project_id] = stack.enter_context(jobs.writing(pick.project_id))
         proof = {"selections": [s.model_dump() for s in q.selections], "reference": q.reference}
+        if isinstance(q, Preview) and q.metric:
+            proof["metric"] = q.metric.model_dump()
         if isinstance(q, Export):
             previews.verify(KIND, anchor, proof, q.preview_id)
         data, checked = _compare(store, parent, projects, q)
@@ -432,6 +478,8 @@ def _respond(store, jobs, previews, pid, q):
                 media_type="application/zip",
                 headers={"Content-Disposition": 'attachment; filename="MolWeave-sibling-energy.zip"'},
             )
+        if isinstance(q, Inspect):
+            return data
         key = previews.issue(KIND, anchor, proof, scope=(KIND, pid))["preview_id"]
         return {**data, "preview_id": key, "expires_in": previews.TTL}
 
@@ -452,6 +500,10 @@ def register(app, route, store, jobs, previews):
                 and isinstance(args.get("preview_id"), str)
             ):
                 previews.discard(args["preview_id"], scope=scope)
+            if isinstance(args, dict) and "metric" in args:
+                raise ValueError(
+                    "请核对所选模型、参照和几何量。距离选 2 个、夹角选 3 个、有向高度和二面角选 4 个原子，编号从 1 起且不能重复。"
+                ) from None
             raise ValueError(INVALID) from None
         if action == "revoke":
             previews.revoke(q.preview_id, scope=scope)

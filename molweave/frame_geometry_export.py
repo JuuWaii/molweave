@@ -217,6 +217,35 @@ def _chart(rows, kind):
     return low, high, top, points
 
 
+def point_labels(text, labels, bounds, noun):
+    """Keep compact labels off every data glyph and off each other."""
+    x0, x1, y0, y1 = bounds
+    used = []
+    for (x, y), ids in labels.items():
+        tag = ",".join(map(str, sorted(ids))) if len(ids) <= 3 else f"{len(ids)} {noun}"
+        width = 10 * len(tag) + 7
+        for left, baseline in [
+            (x + 14, y + 5),
+            (x - width - 14, y + 5),
+            (x + 14, y - 18),
+            (x - width - 14, y - 18),
+            (x + 14, y + 27),
+            (x - width - 14, y + 27),
+        ]:
+            if left < x0 or left + width > x1 or baseline < y0 + 15 or baseline > y1 - 4:
+                continue
+            if any(
+                left - 12 < px < left + width + 12 and baseline - 26 < py < baseline + 16
+                for px, py in labels
+            ):
+                continue
+            if any(l < left + width and left < r and abs(b - baseline) < 21 for l, r, b in used):
+                continue
+            text(left, baseline, tag, size=14, color=_MUTED)
+            used.append((left, left + width, baseline))
+            break
+
+
 def svg(energy, geometry, axis):
     """All data glyphs use the actual coordinates. Labels can be grouped, points never jitter."""
     choice = geometry["axes"][axis]
@@ -296,31 +325,7 @@ def svg(energy, geometry, axis):
         out.append(f'<g data-frame="{frame}" data-method="{key}"><title>{escape(desc)}</title>')
         glyph(px, py, key)
         out.append("</g>")
-    # Place a compact frame key only where neither the data nor other labels are obscured.
-    used = []
-    for (x, y), ids in labels.items():
-        tag = ",".join(map(str, sorted(ids))) if len(ids) <= 3 else f"{len(ids)} 帧"
-        width = 10 * len(tag) + 7
-        for left, baseline in [
-            (x + 14, y + 5),
-            (x - width - 14, y + 5),
-            (x + 14, y - 18),
-            (x - width - 14, y - 18),
-            (x + 14, y + 27),
-            (x - width - 14, y + 27),
-        ]:
-            if left < _LEFT or left + width > _RIGHT or baseline < _TOP + 15 or baseline > _BOTTOM - 4:
-                continue
-            if any(
-                left - 12 < px < left + width + 12 and baseline - 26 < py < baseline + 16
-                for px, py in labels
-            ):
-                continue
-            if any(l < left + width and left < r and abs(b - baseline) < 21 for l, r, b in used):
-                continue
-            text(left, baseline, tag, size=14, color=_MUTED)
-            used.append((left, left + width, baseline))
-            break
+    point_labels(text, labels, (_LEFT, _RIGHT, _TOP, _BOTTOM), "帧")
     text(580, 554, title, align="middle", size=18, weight=600)
     text(
         44,
