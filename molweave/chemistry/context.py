@@ -96,6 +96,7 @@ class Context:
     grid_experiment: bool = False
     volume_experiment: bool = False
     glyme_single_point: bool = False
+    surface_labels: tuple[str, ...] = ()
 
     def has(self, pattern, *, all_text=False):
         return (
@@ -328,4 +329,5 @@ def context(project: dict) -> Context:
         release >= (0, 19),
         release >= (0, 36),
         release >= (0, 88),
+        tuple(names) if not legacy and ("version" not in project or release >= (0, 91)) else (),
     )

@@ -41,6 +41,8 @@ def _original(project, plan):
     # Same eligibility check and renderer as write_periodic_inputs, without the
     # filesystem round trip. External replay must never write an uploaded deck.
     context, canonical = selected(project, plan, "cp2k")
+    if canonical.get("surface_study"):
+        raise ValueError("板层吸附方案不能用于三维体相晶胞的采样实验。")
     if [s["id"] for s in context.systems] != ["s1"]:
         raise ValueError("周期输入与选定体系不对应。")
     raw = cp2k_text(context.systems[0], canonical["id"] == "cp2k-pbe-d3").encode("ascii")

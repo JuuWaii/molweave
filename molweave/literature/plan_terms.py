@@ -7,6 +7,7 @@ import re
 from hashlib import sha256
 
 from ..chemistry.context import groups_ok, is_water, members
+from ..chemistry.surface import PUBLIC_ZH, public_topics
 from ..chemistry.tight_binding import PHONONS
 from ._terms_data import GROUPS
 from .query import _validate_terms
@@ -285,6 +286,20 @@ def guide(project, plan):
     basis = list(_BASES.get(plan["basis"], ()))
     goals = _goals(plan, project["direction"])
     topics, topic_reason = _topics(project, plan)
+    surface = public_topics(plan)
+    if surface is not None:
+        topics = surface
+        goals = ["adsorption"]
+        if re.search("羟基化|hydroxylation", project["direction"], re.IGNORECASE):
+            goals.append("surface hydroxylation")
+        for term in ("infrared spectroscopy", "Raman spectroscopy", "vibrational frequencies"):
+            if re.search(_GOALS[term], project["direction"], re.IGNORECASE | re.ASCII):
+                goals.append(term)
+        goals.extend(["periodic DFT", "k-point sampling"])
+        topic_reason = (
+            "只从明确给出的材料、晶相、晶面和客体选取公开词，不据此确定坐标、终止面或覆盖度。"
+        )
+        notes.append("先核对体系和晶面。遇到题名筛选过窄，可手动换用更宽的首词。CO 与 Co 请分别核对。")
     if plan["id"].startswith("clarify-"):
         notes.append("尚未确定可测量目标。请先明确要比较的性质与条件，再选择检索重点。")
     else:
@@ -304,7 +319,22 @@ def guide(project, plan):
             _paired(goals),
             "从本问与当前路线提取待核的物理量或分析步骤。英文原词与中文通用表达可分别检索。",
         )
-        group("topic", "体系主题", _paired(topics), topic_reason)
+        if surface is not None:
+            group("topic", "体系主题", [v for t in topics for v in (t, PUBLIC_ZH[t])], topic_reason)
+            focus(
+                "topic",
+                "体系与吸附",
+                [*topics, "adsorption"],
+                "先按基底与吸附物找相近的研究，再逐篇核对理论级别。",
+            )
+            focus(
+                "zh",
+                "中文主题词",
+                [*(PUBLIC_ZH[t] for t in topics), "吸附"],
+                "核对中文题名和关键词，若期刊只提供英文题录请改试英文。",
+            )
+        else:
+            group("topic", "体系主题", _paired(topics), topic_reason)
         if goals:
             focus(
                 "goal",
@@ -335,7 +365,7 @@ def guide(project, plan):
                 ["CP2K", *sampling],
                 "查找如何选择倒空间采样密度。还需用当前晶胞单独确认收敛。",
             )
-        if topics and goals:
+        if surface is None and topics and goals:
             focus(
                 "topic",
                 "体系与目标",
@@ -343,7 +373,7 @@ def guide(project, plan):
                 "保留体系和研究目标，放宽方法限制以比较其他路线。",
             )
         chinese = [_ZH[t] for t in (*topics, *goals[:1]) if t in _ZH]
-        if chinese:
+        if surface is None and chinese:
             focus(
                 "zh", "中文主题词", chinese, "用于中文题名或关键词。仅收英文元数据的期刊可改试英文词。"
             )
@@ -354,7 +384,11 @@ def guide(project, plan):
         elif "无轨道基组" in plan["basis"]:
             notes.append("本步骤不使用轨道基组。请另核对模型参数或采样条件。")
         if plan["task"] == "periodic":
-            notes.append("本输入仅给固定晶胞的能量和力。声子、能带及体积模量等目标还需另行计算。")
+            notes.append(
+                "这些词供比较不同位点的研究。固定晶胞单点只给能量和力，须另备清洁表面和孤立参照。"
+                if surface is not None
+                else "本输入仅给固定晶胞的能量和力。声子、能带及体积模量等目标还需另行计算。"
+            )
         if plan["id"] == "binding-wb97xd":
             notes.append("本方案关注接触构型和振动变化。若要做反平衡校正，请另选有片段参照的路线。")
         if plan["id"] == "hf-sto3g":

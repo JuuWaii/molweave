@@ -1054,7 +1054,18 @@ async function act(button) {
       return
     case 'saveText': updateText('text',$('#bigtext').value);render(true);return
     case 'structureFile': return structureFile(button)
-    case 'focus': case 'compareFocus':state.focus=index;render(true);return
+    case 'focus': case 'compareFocus': {
+      state.focus=index
+      render(true)
+      // Surface plans place comparison above the list. Return directly to
+      // the inspected method, without committing a choice or starting work.
+      if(action==='compareFocus'&&$('.plan-info .surface-check',root)) {
+        const heading=$('.plan-info h2',root)
+        heading.scrollIntoView({block:'start'})
+        if(keyboard) heading.focus({preventScroll:true})
+      }
+      return
+    }
     case 'structures':return structures()
     case 'compare':dialog('并列阅读方案',compareContent(p),'wide');return
     case 'selectPlan':return selectPlan()

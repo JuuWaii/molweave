@@ -938,6 +938,23 @@ def check_text_planning():
     ):
         raise RuntimeError("纯文字规划的输入或待补条件不符，请核对安装包。")
 
+    from molweave.literature import preview_search
+    from molweave.server import WEB
+
+    for name, terms in (
+        ("二氧化钛锐钛矿表面和水", ["TiO2", "anatase", "water"]),
+        ("铂 (111) 表面的 CO", ["Pt(111)", "carbon monoxide"]),
+    ):
+        case = workflow.prepare(NewProject(name=name, direction="比较位点吸附能"))
+        plans = chemistry.project_plans(case)
+        if (
+            [p["id"] for p in plans] != ["cp2k-pbe-d3", "cp2k-pbe", "pw-pbe"]
+            or any(p["ready"] or not p.get("surface_study") for p in plans)
+            or preview_search(case, plans[0])["terms"] != [*terms, "adsorption", "PBE-D3"]
+            or b"surface_study" not in (WEB / "assets" / "surface-plan.js").read_bytes()
+        ):
+            raise RuntimeError("晶面吸附的规划或公开检索词自检失败，请核对安装包。")
+
 
 def check_questions():
     """One in-memory preparation, two questions, no project or engine."""

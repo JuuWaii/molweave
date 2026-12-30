@@ -88,6 +88,16 @@ def _advice(item):
     }
 
 
+def _proposal(plan):
+    proposal = {k: plan[k] for k in _PLAN if k in plan}
+    if study := plan.get("surface_study"):
+        proposal["surface_study"] = {
+            **{k: study[k] for k in ("reason", "substrate", "comparison", "limit", "follow_up")},
+            "references": [{k: row[k] for k in ("label", "detail")} for row in study["references"]],
+        }
+    return proposal
+
+
 def document(view):
     # Never serialize a whole project or future plan extras such as local files or coordinates.
     return {
@@ -104,7 +114,7 @@ def document(view):
         "rows": [
             {
                 **{k: row[k] for k in _ROW},
-                "plans": [{k: p[k] for k in _PLAN if k in p} for p in row["plans"]],
+                "plans": [_proposal(p) for p in row["plans"]],
                 "search_guides": [_advice(item) for item in row["search_guides"]],
             }
             for row in view["rows"]

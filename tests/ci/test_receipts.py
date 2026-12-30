@@ -182,6 +182,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_ASSEMBLY",
             "MW_WEB_NEUTRAL_CP",
             "MW_WEB_FIRST_PROJECT",
+            "MW_WEB_SURFACE_PLAN",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -225,6 +226,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "assembly.cjs",
         "neutral-cp.cjs",
         "first-project.cjs",
+        "surface-plan.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
         "frontier.cjs",
@@ -327,6 +329,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_ASSEMBLY": "1"}),
         ("workflows.cjs", {"MW_WEB_NEUTRAL_CP": "1"}),
         ("workflows.cjs", {"MW_WEB_FIRST_PROJECT": "1"}),
+        ("workflows.cjs", {"MW_WEB_SURFACE_PLAN": "1"}),
     ]
 
 

@@ -18,6 +18,7 @@ from .molecular import (
 from .periodic import defect_plans, defect_study, periodic
 from .properties import acid, bonding, clarify, emission, exciton, oligomer_spectra, rates, redox
 from .sampling import dynamics, screening, trajectory
+from .surface import classify
 from .tight_binding import (
     BULK_MODEL,
     PHONONS,
@@ -470,6 +471,7 @@ def plans(c: Context):
         return oligomer_spectra(c)
     if c.has(r"激子|exciton"):
         return exciton(c)
+    surface = classify(c, cell=cell, polymer=polymer)
     crystal = bool(c.roles & {"surface", "bulk"}) or mentions(
         r"晶胞|晶体|晶面|(?<!非)周期|晶格|钙钛矿|石墨烯|金属表面|固体表面|二维材料|能带|态密度|"
         r"\b(?:mof|cof|pbc|slab|dos|pdos|bulk)\b|crystal|(?<!non-)(?<!non )\bperiodic|graphene|band structure|surface adsorption"
@@ -487,17 +489,28 @@ def plans(c: Context):
         and mentions(r"氧化[锌钛锡镓]|氧化物|半导体|oxide|semiconductor|\b(?:ZnO|TiO2|ITO|AZO)\b")
     ):
         crystal = True
-    if (
-        cell
-        or solid_path
-        or crystal
+    # A label such as “adsorption on a finite cluster” must not override
+    # the stated model. Conversely a real cell cannot become a molecular job.
+    periodic_text = (
+        crystal
         or ("adsorbate" in c.roles and not (c.roles & {"complex", "polymer"}))
         or (
             not polymer
             and mentions(r"表面吸附|表面催化|吸附表面|固体材料|界面吸附|adsorption on|solid.state")
         )
-    ):
-        options = periodic(c)
+    )
+    if surface.kind in {"finite", "molecule"}:
+        if (
+            periodic_text
+            and not cell
+            and (surface.kind == "finite" or not (c.roles & {"bulk", "surface"}))
+        ):
+            c.blockers.append("有限模型与周期表面线索并存，请核对边界、截断和封端后单独规划。")
+            periodic_text = False
+    elif surface.kind:
+        periodic_text = True
+    if cell or periodic_text or solid_path:
+        options = periodic(c, surface)
         if request_xtb:
             options[-1] = xtb_plan(
                 c,

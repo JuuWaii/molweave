@@ -210,6 +210,27 @@ nav {gap:clamp(16px,3vw,58px)}
 .plan-row[aria-pressed=false]:hover {background:#f8fbfa}
 .plan-info>.columns {margin-top:20px;padding:20px 0;border-block:1px solid var(--line)}
 .plan-info>.columns p {margin-top:8px}
+/* Shared comparison for a surface question. No inferred model or geometry. */
+.surface-reason {flex:1 1 300px;font-size:14px;color:var(--body)}
+.surface-reason strong {color:var(--active);margin-right:8px}
+.surface-check {padding:10px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.surface-check summary,.surface-notes summary {color:var(--active);min-height:24px;font-weight:600}
+.surface-check summary:before,.surface-notes summary:before {flex:none}
+.surface-check dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin-block:10px;
+  border:1px solid var(--line);border-radius:8px;background:var(--line);overflow:hidden}
+.surface-check dl>div {background:var(--paper);padding:10px 12px}
+.surface-check dt {font-weight:600}
+.surface-check dd {font:inherit;color:var(--body);margin-top:3px}
+.surface-check .surface-rule {color:var(--active);font-weight:600}
+.surface-check .surface-more {display:flex;gap:10px;padding-top:8px;border-top:1px solid var(--line);margin-top:9px}
+.surface-more strong {flex:none;line-height:1.75}
+.surface-check+.compare {margin-top:12px}
+.compare .surface-check dl {grid-template-columns:1fr}
+@media (max-width:720px) {
+  .surface-check dl {grid-template-columns:1fr}
+  .surface-check {padding:10px}
+  .surface-check .surface-more {display:block}
+}
 .compare {display:flex;gap:14px;overflow:auto;max-height:70vh;scroll-snap-type:x proximity}
 .compare article {flex:1 0 min(310px,86%);background:#f6f9fa;padding:0 18px 16px;border-radius:10px;scroll-snap-align:start}
 .compare-heading {position:sticky;top:0;background:#f6f9fa;padding:15px 0 9px;border-bottom:1px solid var(--line);margin-bottom:12px}

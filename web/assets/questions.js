@@ -2,6 +2,7 @@
 // text draft across dialogs. No results, tickets or credentials persist.
 import { bindGuide, checkedDraft, guideHTML, summaryTerms, validGuide } from './search-guide.js'
 import { $, $$, btn, tool, esc, engineName, option, warnings } from './ui.js'
+import { surfaceCard, surfaceStudy, methodDetails } from './surface-plan.js'
 import { roles, formats } from './model.js'
 
 export const splitQuestions=text=>text.split(/[;；?？\r\n]+/u).map(s=>s.trim()).filter(Boolean)
@@ -109,7 +110,7 @@ export function matrixHTML(v) {
   </section>`
 }
 export function detailHTML(row,choice,caps={}) {
-  const p=row.plans[choice],i=indexOfRow(row)
+  const p=methodDetails(row.plans[choice]),i=indexOfRow(row)
   const notes=p.warnings.filter(w=>!p.blockers.includes(w))
   const guide=row.search_guides?.[choice]
   const label=j=>j===0?'首选':'备选 '+j
@@ -128,6 +129,7 @@ export function detailHTML(row,choice,caps={}) {
     </div>
     ${guide?`<details id="q-guide"><summary>按本方案选词 · 带到文献检索</summary>${guideHTML(guide,p)}</details>`:''}
     <div><p>${esc(p.summary)}</p><p><strong>方法与基组取舍　</strong>${esc(p.rationale)}</p></div>
+    ${surfaceCard(surfaceStudy(p))}
     ${warnings(p.ready?[]:p.blockers.length?p.blockers:['此路线仅供规划，暂不能准备计算输入。'])}
     <div class="q-next"><strong>${choice?'备选第一步':'下一步'}</strong>
       <p>${esc(choice?p.steps[0]||'先核对备选路线的适用条件。':row.next_step)}</p>

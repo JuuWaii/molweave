@@ -442,3 +442,8 @@ python -I -B tests/release/native.py dist/bundles
 - `MW_WEB_FIRST_PROJECT=1 node web/tests/workflows.cjs chromium webkit` 为第 87 项。用无坐标的体系名与方向建项目，比较方案，再手选一条进入文献页。保留之前全部场景。
 - “体系与机理”中的“文件工具”默认折叠。看到 `#start-tools:not([open])` 时，点击 `#start-tools > summary` 或聚焦它按 Enter，再用原按钮。找工具和研究路线定位时直接聚焦目标，不执行该工具。
 - 便携包与源码包应都能在无网环境读取 [用户手册](../../MANUAL.md)、[AI 复核手册](../../AI_MANUAL.md) 和三张工作台截图。
+
+## 0.91.0 晶面吸附规划
+
+- `MW_WEB_SURFACE_PLAN=1 node web/tests/workflows.cjs chromium webkit` 为第 88 项。用两组纯文字材料检查三份参照、缺项、手选、中文与英文检索预览、下载和重启，全程不发真实查询。
+- `python -B -m pytest -q tests/chemistry/test_surface_planning.py tests/core/test_surface_plan.py` 检查模型边界、旧版复现、HTTP、分问及导出。安装包内用 `start.py --check` 核对入口和规划。

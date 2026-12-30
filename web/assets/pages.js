@@ -1,3 +1,4 @@
+import { surfaceCard, surfaceStudy, surfaceLimits, methodDetails } from './surface-plan.js'
 import { mrcFileButton } from './mrc-handoff.js'
 import { rdfEntry } from './rdf-view.js'
 import { forceEntry } from './force-view.js'
@@ -64,19 +65,22 @@ export function page(p,title,action,content) {
 
 const transportPlan=plan=>['md-liquid','aimd-liquid','md-ion','aimd-ion'].includes(plan.id)
 export function plansView({project:p,focus,boot}) {
-  const plans=p.plans,plan=plans[focus]
+  const plans=p.plans,plan=methodDetails(plans[focus])
   const structures = btn('questionsOpen','多问题规划','layers','outline','aria-haspopup="dialog"')+
     btn('structures','检查结构','cube','outline')+periodicEntry(p)+xrdEntry(p)
   if(!plan) return page(p,'方案对比',structures,`<div class="pane">暂无方案。请检查体系与方向。${go(0,'返回编辑')}</div>`)
   const action=primary('selectPlan',plan.id===p.selected_plan_id?'继续当前方案':plan.ready?'选择此方案':'选择规划方案')
+  const study=surfaceStudy(plan)
+  const compare=btn('compare','并列阅读方案','layers','outline')
   const status=plans.map(x=>planStatus(p,x,boot?.capabilities))
   return page(p,'方案对比',structures+action,`
     ${originPanel(p,1,plan.id)}
     ${frameOriginPanel(p,download)}
     ${sdfBanner(p,1,false,download)}
     <div class="plan-guide row between">
-      <span>选择一行查看方法取舍。配置状态以本机设置为准，运行前仍需授权。</span>
-      <div class="chips">${[...new Set(status)].map(t=>chip(`${t} ${status.filter(v=>v===t).length}`,t==='本机已配置'?'':'neutral')).join('')}</div>
+      ${study?`<span class="surface-reason"><strong>${esc(plan.direction)}</strong> ${esc(study.reason)}</span>${compare}`:
+        `<span>选择一行查看方法取舍。配置状态以本机设置为准，运行前仍需授权。</span>
+        <div class="chips">${[...new Set(status)].map(t=>chip(`${t} ${status.filter(v=>v===t).length}`,t==='本机已配置'?'':'neutral')).join('')}</div>`}
     </div>
     <div class="plans pane">
       <div class="plan-row row-head"><span>研究路线</span><span>方法</span><span>基组</span><span>相对成本</span><span>引擎或状态</span></div>
@@ -91,26 +95,30 @@ export function plansView({project:p,focus,boot}) {
     ${p.li_pbe0_reason?`<details class="cautions"><summary>为何没有单锂簇整簇单点方案？</summary><p>${esc(p.li_pbe0_reason)}</p></details>`:''}
     ${p.li_cp_reason?`<details class="cautions"><summary>为何没有 Li⁺ 固定几何相互作用能方案？</summary><p>${esc(p.li_cp_reason)}</p></details>`:''}
     <section class="pane plan-info">
-      <div class="row between"><h2>${esc(plan.title)}</h2>${cost(plan)}</div>
-      <p>${esc(plan.summary)}</p>
+      <div class="row between"><h2${study?' tabindex="-1"':''}>${esc(plan.title)}</h2>${cost(plan)}</div>
+      <p>${esc(plan.summary)}${study?' '+esc(plan.rationale):''}</p>
       ${plan.ready&&plan.id===liCpId?liBasisReason:''}
       ${plan.ready&&p.systems.length===1&&Object.hasOwn(frontierPlans,plan.id)?'<small>选定后可在「计算与导入」另行预览分子表面静电势或前线轨道对照，需核对闭壳层与规模。</small>':''}
       ${transportPlan(plan)?rdfEntry():''}
       ${plan.id===pairEngine?pairPlan(p,plan):''}
       <p class="dim">${esc(plan.direction)} · ${esc((plan.system_ids||[]).map(id=>systemName(p,id)).join('、') || '整体体系')}</p>
-      ${warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
+      ${study?surfaceCard(study,true)+surfaceLimits(plan):
+        warnings([...(plan.ready?[]:['当前仅供规划，可查阅文献和导出报告。补充条件后请从体系页另建项目。']),...plan.warnings])}
       <div class="columns">
-        <div><h3>方法与基组的取舍</h3><p>${esc(plan.rationale)}</p>${list(plan.tradeoffs)}</div>
+        <div><h3>方法与基组的取舍</h3>${study?'':`<p>${esc(plan.rationale)}</p>`}${list(plan.tradeoffs)}</div>
         <div><h3>分析步骤</h3>${list(plan.steps,'ol')}</div>
       </div>
-      <div class="row between end">${btn('compare','并列阅读方案','layers','outline')}${action}</div>
+      <div class="row between end">${study?'':compare}${action}</div>
     </section>`)
 }
 
 export function compareContent(p) {
-  return `<div class="compare">${p.plans.map((x,i)=>`<article>
+  const study=surfaceStudy(p.plans[0])
+  const shared=study&&p.plans.every(x=>JSON.stringify(surfaceStudy(x))===JSON.stringify(study))
+  return `${shared?surfaceCard(study):''}<div class="compare">${p.plans.map(methodDetails).map((x,i)=>`<article>
     <div class="compare-heading"><h3>${esc(x.title)}</h3>${btn('compareFocus','查看该方案','eye','text',`data-i="${i}"`)}</div>
     <strong>${method(x)}</strong><div class="chips">${cost(x)} ${ready(x)}</div>
+    ${shared?'':surfaceCard(surfaceStudy(x))}
     <p>${esc(x.summary)}</p><h4>选择依据</h4><p>${esc(x.rationale)}</p><h4>取舍</h4>${list(x.tradeoffs)}
     <h4>分析步骤</h4>${list(x.steps,'ol')}${warnings(x.warnings)}</article>`).join('')}</div>`
 }
@@ -172,6 +180,8 @@ export function runView({project:p,boot,job,advice}) {
       ${transportPlan(plan)?'':rdfEntry()}
     </div>
   </section>`
+  const study=surfaceStudy(plan),details=methodDetails(plan)
+  const notes=study?details.warnings.filter(t=>!plan.blockers?.includes(t)):details.warnings
   const planning=!plan.ready&&!p.structures.length&&!p.results.length
   const next=planning?go(3,'查看结果图谱')+primary('go','文献与导出','data-i="4"')
     :go(4,'文献与导出')+primary('go','查看结果图谱','data-i="3"')
@@ -187,12 +197,13 @@ export function runView({project:p,boot,job,advice}) {
       ${liCpNext(p)}
       ${pair?pairPlan(p,plan):''}
       ${transportPlan(plan)?rdfEntry():''}
-      ${planning?'<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。</p>':
+      ${study?surfaceCard(study)+(plan.ready?'':`<p>当前仅供规划。到「文献与导出」点「检索文献」，可预览公开词或按方案选词。补充模型前请核对以下条件。</p>${warnings(plan.blockers)}`):
+        planning?'<p>当前仅供规划，尚无可用结构。点「文献与导出」检索相关论文或导出研究方案。要实际计算，请回「体系与机理」补充结构和已核实的电子态，另建项目。</p>':
         !plan.ready?'<p>当前仅供规划，无法直接运行。可返回体系页补充输入，或继续筛选文献、导出报告。</p>':''}
       ${engines.includes('cp2k')&&plan.ready?'<p>请核对 CP2K 单点的周期边界、基组与赝势。下方三项独立实验仅限非磁性、非金属的三维体相小晶胞。无引擎也能下载输入或核验结果 ZIP。</p>':''}
       ${differenceNotice(p,false,boot.capabilities.pyscf?.available===true)}
       ${engines.includes('rdkit')?'<p>构象筛查仅比较力场相对势能，不能据此推断自由能、布居或动力学。在「结果图谱」的计算记录中，可选 1–4 个合适的代表构象复算气相 PBE0 单点。或选「Gaussian 09 / VMD」在授权环境自行复算。至少两个代表时也能复算 GFN2-xTB。单个代表可从「扭转扫描」选点另建松弛项目。</p>':''}
-      <details><summary>分析步骤与限制（${plan.warnings.length} 条提示）</summary>${warnings(plan.warnings)}${list(plan.steps,'ol')}${list(plan.tradeoffs)}</details>
+      <details><summary>分析步骤与限制（${notes.length} 条提示）</summary>${warnings(notes)}${list(details.steps,'ol')}${list(plan.tradeoffs)}</details>
     </div>
     ${pair?solventEntry(p,boot)+pairPanels(p,boot,job):`<div class="columns">
       <section class="pane">

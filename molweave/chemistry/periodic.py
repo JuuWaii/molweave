@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from .context import Context, position, valid_scalar
+from .surface import Surface, study_card
 
 # Joint entries in cp2k/data/{BASIS_MOLOPT,GTH_POTENTIALS}, selected main-group subset.
 VALENCE = {
@@ -79,15 +80,27 @@ def check_cell(s):
     return []
 
 
-def periodic(c: Context):
+def periodic(c: Context, signal: Surface | None = None):
+    signal = signal or Surface()
     adsorption = c.has("吸附|adsorp|adsorb|desorp|解吸", all_text=True)
     porous = c.has(r"孔道|孔隙|多孔|沸石|\b(?:MOF|COF)\b|zeolite|porous", all_text=True)
+    if signal.kind == "pore":
+        porous = True
+        adsorption = adsorption or "adsorbate" in c.roles
+    study = study_card(signal, c) if signal.kind == "adsorption" and not porous else None
+    if study:
+        adsorption = True
+    if signal.kind in {"bulk", "facet"}:
+        adsorption = False
     slab = (
-        (adsorption and not porous)
+        signal.kind == "facet"
+        or (adsorption and not porous)
         or "surface" in c.roles
         or c.has(r"表面|薄膜|二维|slab|surface|monolayer|graphene", all_text=True)
         or (not c.legacy and c.has(r"薄层|thin.film|nanofilm", all_text=True))
     )
+    if signal.kind in {"bulk", "pore"}:
+        slab = False
     target = (
         "孔道吸附与迁移"
         if porous and adsorption
@@ -97,8 +110,21 @@ def periodic(c: Context):
     )
     words = ["periodic DFT", "adsorption" if adsorption else "electronic structure", "PBE"]
     blocks = [msg for s in c.systems for msg in check_cell(s)]
+    if signal.kind == "finite":
+        blocks.append("有限模型与周期晶胞或体系角色冲突，请核对边界并分开建项。")
+    if study:
+        if blocks or not c.elements:
+            blocks.append("请准备带吸附位点的板层，核对终止、层数、真空和覆盖度。")
+        if {"adsorbate", "surface"} <= c.roles:
+            blocks.append("分列的基底与吸附物不会自动组装。请分别准备完整吸附态、清洁表面及孤立参照。")
+        if c.elements and (
+            signal.required - c.elements or (signal.material == "oxide" and "O" not in c.elements)
+        ):
+            blocks.append("文字中的基底或客体与坐标元素不符。请核对完整吸附态，不能从名称补入元素。")
     cell_errors = blocks[:]
-    unknown = c.elements - VALENCE.keys()
+    if signal.material == "metal":
+        blocks.append("金属基底需检查展宽、空轨道与面内 k 点，当前整数占据模板不适用。")
+    unknown = (c.elements | signal.required) - VALENCE.keys()
     if unknown:
         blocks.append(
             "模板未覆盖 " + "、".join(sorted(unknown)) + "，需匹配赝势价电子数、半芯态与自旋设置"
@@ -114,13 +140,17 @@ def periodic(c: Context):
     )
     if c.unrestricted or c.has(magnetic):
         blocks.append("需按位点给出磁序与初始磁矩，比较自旋极化解，模板仅支持非磁性闭壳层")
-    if not c.legacy and (
-        c.has(r"金属态|金属性|金属导体|金属表面|费米面|\bmetallic\b|metal surface|fermi surface")
-        or any(
-            s["atoms"]
-            and len(composition := {a["element"] for a in s["atoms"]}) == 1
-            and composition <= {"Li", "Be", "Na", "Mg", "Al", "K", "Ca"}
-            for s in c.systems
+    if (
+        not c.legacy
+        and signal.material != "metal"
+        and (
+            c.has(r"金属态|金属性|金属导体|金属表面|费米面|\bmetallic\b|metal surface|fermi surface")
+            or any(
+                s["atoms"]
+                and len(composition := {a["element"] for a in s["atoms"]}) == 1
+                and composition <= {"Li", "Be", "Na", "Mg", "Al", "K", "Ca"}
+                for s in c.systems
+            )
         )
     ):
         blocks.append("金属需要展宽、足够的空轨道并收敛费米面采样。当前固定整数占据输入不适用。")
@@ -128,6 +158,11 @@ def periodic(c: Context):
         "CP2K 固定晶胞 ENERGY_FORCE 初筛可下载输入或在配置软件并授权后运行，假设非磁性、整数占据。金属需调整展宽、空轨道及 k 点。",
         "准备 CP2K 数据目录中的 BASIS_MOLOPT 和 GTH_POTENTIALS，色散方案还需 dftd3.dat。",
     ]
+    blocked_slab = (study is not None or signal.kind == "facet") and bool(blocks or c.blockers)
+    if blocked_slab:
+        notes = [
+            "当前仅供规划，不生成 CP2K 输入。下列基组与截断是比较起点，实际计算前须另验各元素的基组、赝势和占据设置。"
+        ]
     steps = [
         "核查原胞、单位、占据和化学计量。以 500/60 Ry 起测密度网格 CUTOFF/REL_CUTOFF，独立加密网格、k 点并扩大轨道基组。",
         "按倒格矢约 0.32 Å⁻¹ 的初始间隔取 Monkhorst-Pack 网格。检验能量差与力变化，例如低于 1 meV/原子与 0.01 eV/Å，按目标收紧。",
@@ -141,6 +176,8 @@ def periodic(c: Context):
                 + (
                     "符合条件的小晶胞可在计算页另做四点网格敏感性实验。"
                     if c.grid_experiment and not slab and not adsorption
+                    else "这些测试需在合适的模型上另行完成。"
+                    if blocked_slab
                     else "仅生成起始输入。"
                 ),
                 "检验更大轨道基组与同价电子 GTH-PBE 的配对。比较材料同一物理量在 PBE 和 PBE-D3 下的变化，不能把跨方法总能差直接当作吸附能或相稳定性。",
@@ -158,12 +195,26 @@ def periodic(c: Context):
                 "固定晶胞形状、分数坐标和整数 k 网格，核对能量随体积的变化与未松弛的原子力。"
             )
     shared_from = len(steps)
-    if slab:
+    if slab and not study:
         steps += [
             "检查真空法向，比较更厚的板层、真空和横向超胞，评估偶极修正。明确固定层，再松弛其余原子。"
         ]
         notes.append("三维周期重复板层须由用户建好。不会添加真空、吸附物或固定原子。")
-    if porous and adsorption:
+    if study:
+        words.extend(signal.topics)
+        steps += [
+            "核对晶胞几何和静电的周期方向。三维重复板层需收敛层数、真空厚度、面内 k 点与横向间距。加上吸附物后重查真空，不对称板层另查偶极修正。",
+            *(f"{r['label']}　{r['detail']}" for r in study["references"]),
+            study["comparison"],
+            study["limit"],
+            *study["follow_up"],
+        ]
+        notes += [
+            study["reason"],
+            study["substrate"],
+            "请自行核对真空法向并准备各构型。固定晶胞单点仅给一份结构的能量与力，不会生成三份参照或直接计算吸附能。",
+        ]
+    elif porous and adsorption:
         steps += [
             "保留完整三维孔道，比较客体位点、载量和骨架弛豫，以同级空骨架和气相客体为参照。检查基组重叠误差。",
             "吸附等温线需另行定义温压、化学势和采样模型。扩散势垒不能直接代替有限温度的扩散系数。",
@@ -230,7 +281,11 @@ def periodic(c: Context):
                 method,
                 "DZVP-MOLOPT-SR-GTH / GTH-PBE",
                 "中高" if d3 else "中",
-                "局域双 ζ 极化轨道描述成键，辅助平面波网格表示密度，GTH 赝势约化芯层。"
+                (
+                    "周期板层保留面内重复与覆盖度。局域双 ζ 极化轨道便于比较多个位点，辅助平面波网格表示密度，GTH 赝势约化芯层。"
+                    if study
+                    else "局域双 ζ 极化轨道描述成键，辅助平面波网格表示密度，GTH 赝势约化芯层。"
+                )
                 + (
                     "D3 补充长程色散，宜与无 D3 的同一结构成对比较。"
                     if d3
@@ -288,6 +343,9 @@ def periodic(c: Context):
             ["grand canonical Monte Carlo", "adsorption"],
             blocks=[*cell_errors, "需晶胞、力场、电荷和吸附采样程序，当前仅提供研究设计。"],
         )
+    if study:
+        for plan in plans:
+            plan["surface_study"] = study
     return plans
 
 

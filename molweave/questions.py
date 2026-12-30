@@ -138,6 +138,8 @@ def overview(prepared, questions):
         row["search_guides"] = [guide(model, plan) for plan in row["plans"]]
         # Keep a short list for old readers, now scoped to the first plan only.
         groups = row["search_guides"][0]["groups"]
+        if row["plans"][0].get("surface_study"):
+            groups = sorted(groups, key=lambda g: g["kind"] != "topic")
         row["public_terms"] = list(dict.fromkeys(t for g in groups for t in g["terms"]))[:12]
     warnings = [
         "请逐题核对目标、体系角色、介质及电子态。首选沿用单题排序，备选可能只回答部分问题。",

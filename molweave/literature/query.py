@@ -6,6 +6,7 @@ import re
 import unicodedata
 from datetime import date
 
+from ..chemistry.surface import public_topics
 from .journal import journal_filter
 from .online import DOMESTIC_SOURCES, METHODS, TOPICS, UPSTREAMS, endpoint, parameters, query_suffix
 
@@ -424,7 +425,8 @@ def build_preview(
         if scope:
             detail += "单刊查询须在主来源的 ISSN 列表中命中，不使用 ISSN-L 或其他收录位置。"
         warnings.append(detail)
-    systems = _systems(project)
+    surface = public_topics(plan)
+    systems = surface if surface is not None else _systems(project)
     defect_terms = _unique(
         [
             term
@@ -455,6 +457,11 @@ def build_preview(
             for term in _names(str(item.get("name", ""))[:500], _MECHANISMS)
         ]
         mechanisms = _unique([*named, *mechanisms])
+    if surface is not None:
+        mechanisms = ["adsorption", "periodic DFT"]
+        warnings.append(
+            "表面吸附词只取自有限公开词表，请核对基底、晶相、晶面与吸附物。CO 指一氧化碳，Co 表示钴。"
+        )
     known_method = method if method in METHODS else ""
     solvent = ""
     if plan.get("id") == "xtb-alpb":
@@ -507,6 +514,8 @@ def build_preview(
                 *(TOPICS[t] for t in topics if t in ("vacancy", "doping", "carriers", "electronic")),
             ]
             suggested = _unique([*systems[:3], *focus, *mechanisms[:1], known_method])
+        if surface is not None:
+            suggested = _unique([*surface, "adsorption", known_method])
         terms = suggested or ["computational chemistry"]
     if not systems:
         warnings.append("未识别出可公开的体系词，请在预览中确认通用名称或分子式。")

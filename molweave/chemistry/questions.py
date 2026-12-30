@@ -18,6 +18,8 @@ def project_plans(project: dict) -> list[dict]:
     ):
         return [neutral_cp.plan(project)]
     plans = propose_plans(project)
+    if any(plan.get("surface_study") for plan in plans):
+        return plans  # A finite Li complex cannot replace a periodic slab.
     structures = project.get("structures", [])
     if len(structures) == 1 and any(a.get("element") == "Li" for a in structures[0].get("atoms", [])):
         try:
@@ -81,6 +83,12 @@ def _guidance(model, plans):
     task, key = first["task"], first["id"]
     ready = [p for p in plans if p["ready"]]
     notes = []
+    if study := first.get("surface_study"):
+        notes.extend([study["substrate"], study["limit"], *study["follow_up"]])
+        return (
+            notes,
+            "先核对晶面和终止，明确覆盖度与候选位点，再分别准备吸附态、清洁表面和孤立吸附物。固定晶胞单点只给能量和力。",
+        )
     if key.startswith("clarify-"):
         return ["目标尚不明确，当前仅能做规划。"], "请写明要比较的观测量、参照和环境，再预览。"
     if task != "periodic" and "li_cp_reason" in model and li_cp.requested(model["direction"]):
