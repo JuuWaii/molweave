@@ -152,7 +152,7 @@ export function relaxReport(p,r,i,format,download,active) {
       ${closeEnergy?'<small>两端总能四舍五入后相同。能量差使用未舍入数值，完整数据见下方详情。</small>':''}
       <p>${ok&&change?'':`${ok?'收敛点':'最后可用点'}减初始点的能量差为 ${quantity(r.delta_kj_mol)} kJ/mol。`}最大原子力阈值为 ${esc(r.force_threshold_eh_bohr)} Eₕ/bohr。</p>`:
       '<small>没有可用的计算点，请检查终止原因与日志。</small>'}
-    ${ok&&change?'':`<small>${ok?limits:'该记录未通过收敛检查。已有数据只供诊断，不能作为优化完成的结构。'}</small>`}
+    ${ok&&change?'':`<small>${ok?limits:'该记录未通过收敛检查。已有数据只供诊断，不能作为优化完成的结构。核对热化学需先完成精细松弛，再从末态核验双步长频率。'}</small>`}
     ${change}
     ${figs?`<div class="row wrap batch-figures">${figs}</div>`:''}
     <div class="row wrap relax-files">${download(file(ok?'relaxed.xyz':'last.xyz'),ok?'收敛结构 XYZ':'未收敛末点 XYZ','text')}

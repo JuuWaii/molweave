@@ -14,9 +14,10 @@ import numpy as np
 from ._g09_alignment import positions
 from ._g09_thermo_balance import CAL, EH, LEGACY, Amount, R, compare, printed
 from ._g09_thermo_table import require
+from ._rrho import KB as _KB
+from ._rrho import PLANCK as _PLANCK
+from ._rrho import oscillator as _oscillator
 
-_PLANCK = 6.62607015e-34
-_KB = 1.380649e-23
 _U = 1.66053906660e-27
 _C2 = _PLANCK * 29979245800 / _KB  # K cm
 _PPM = float(LEGACY)
@@ -50,19 +51,6 @@ def _estimate(x, error, lines):
 
 def _envelope(x, lo, hi, lines):
     return _estimate(x, max(abs(x - lo), abs(x - hi)), lines)
-
-
-def _oscillator(t, theta, r):
-    x = theta / t
-    q = math.exp(-x)
-    gap = -math.expm1(-x)
-    log_gap = math.log(gap) if x < 1 else math.log1p(-q)
-    return (
-        r * theta / 2,
-        r * theta * (0.5 + q / gap),
-        r * x * x * q / gap**2,
-        r * (x * q / gap - log_gap),
-    )
 
 
 def _mode(mode, temp):

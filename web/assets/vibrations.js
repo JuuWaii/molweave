@@ -101,7 +101,7 @@ export const modeTitle=m=>`振型 ${m.index} · ${waveNumber(m.frequency_cm1)} c
 export function frequencyEntry(p,r,i) {
   if(!frequencySource(p,r)) return ''
   return btn('frequencyPreview','核验谐振频率','orbit','outline frequency-launch',`data-i="${i}"`)+
-    '<small>完成后可读红外棒谱，也可换同位素质量对照波数。</small>'
+    `<small>完成后可读红外棒谱，也可换同位素质量对照波数。${r.precision==='tight'?'可用原始质量核对气相热化学。':'热化学需先用精细松弛，再核验双步长频率。'}</small>`
 }
 export function frequencyReport(p,r,i,download,active) {
   if(r.engine!==frequencyEngine) return ''
@@ -129,6 +129,10 @@ export function frequencyReport(p,r,i,download,active) {
       ${btn('isotopeOpen','同位素重算','swap','outline',`data-i="${i}" aria-haspopup="dialog"`)}
       <small>沿用本次力常数，只改质量。无需再运行 xTB。</small>
     </div>
+    ${origin.precision==='tight'?`<div class="row wrap iso-entry">
+      ${btn('xtbThermoOpen','气相热化学','profile','outline',`data-i="${i}" aria-haspopup="dialog"`)}
+      <small>原始质量 · 严格 RRHO。${r.negative_count||r.uncertain_count?'有负频或待复核项，可查看阻断原因。':'填转动对称数，核对热校正与熵。'}</small>
+    </div>`:'<small>核对气相热化学需先完成精细松弛，再用其末态核验双步长频率。</small>'}
     <details><summary>对照全部波数和数值敏感性</summary>
       <small>单位 cm⁻¹。主步长 0.005 Å，对照 0.010 Å。两组分别排序，同序不保证同一物理振型，尤其在简并或交叉附近。差值只反映步长敏感性。</small>
       <div class="table-scroll comparison-table" tabindex="0" role="region" aria-label="振型波数表">

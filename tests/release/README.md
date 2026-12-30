@@ -550,3 +550,8 @@ python -I -B tests/release/native.py dist/bundles
 - 第 108 项 `MW_WEB_REFERENCE_DAY=1 node web/tests/workflows.cjs chromium webkit`。测试服务在隔离目录切换闰日及次日，验证历史起止、按今天核对、勾选和草稿、409、用户再次操作与重启。另跑 `node --test web/tests/reference-day.test.mjs` 和 `python -B -m pytest -q tests/core/test_reference_day.py`。无需改变宿主时钟。
 - 真实长任务保持服务本机日。浏览器的精修与频率场景核对操作两端实际日、原件全量指纹和原项目的完整逐日投影。同日直接深比较。新增报告只可追加实际响应对应、下载字节吻合的一项。
 - 本版本起，原生包长流程发生跨日时，用受测运行时从原项目按操作日重建公开项目，核对响应全部字段，再按启动日重建用于原有深比较。无效的日历日、窗口或其他字段变化均不得放过。既有原项目文件和原始比较断言保留。
+
+## 0.112.0 精细松弛后的气相热化学
+
+- `python -B -m pytest -q tests/compute/test_xtb_thermo.py tests/core/test_xtb_thermo.py` 以独立配分函数、数值求导及合成档案核对线性、非线性、分压与对称数、双步长阻断、许可、重启和损坏。G09 另跑原热化学测试，保留其旧常数与打印误差规则。
+- 第 109 项 `MW_WEB_XTB_THERMO=1 node web/tests/workflows.cjs chromium webkit` 以合成梯度归档走本机 HTTP，覆盖无引擎、冷重启、低频与虚频、改条件、键盘、窄屏和 ZIP。第 105 项 `MW_WEB_METAL_PAIR=1` 按预览编号逐笔核同一撤销地址的乱序返回。离线夹具不证明真实求解器的数值。

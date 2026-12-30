@@ -195,6 +195,14 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 计算输出前缀为 `s1-xtb-frequencies`。`-job.json` 含完整参数和质量，`.out` 按行保存每次电子计算的坐标、能量、解析梯度、电荷及占据，`-hessian.json` 保存两组原始及对称化矩阵、刚体基底、物理常数、本征值和质量归一振型。`-readme.txt` 给出隔离复算方法。工作台将完整结果存为 `records/frequencies.json`。离线复核会重建两组矩阵，核对归档振型的质量正交、刚体分量和本征方程。
 
+### 精细松弛后的气相 RRHO
+
+在 `xtb_thermo` 中用 `frequencies.verified_evidence` 复核同项目的精细松弛、原始输入、中心与全部正负位移梯度、双步长 Hessian 和归档波数，再用 `_frequency_data.check` 复核顺序与振型。无需 tblite。仅向 `_rrho.calculate` 传经复核的末态 Å 坐标、原质量、线性判据与有符号的两列波数，以及本次手填条件。任一档有虚频、零频或 `_harmonic.uncertain` 时仅返回诊断。禁止软模平移、按绝对值改符号或删模。
+
+质心转动矩阵的三个奇异值平方即主惯量（u Å²），使用原投影的线性阈值。原子质量用 CIAAW 2024 简表，u 用原 Hessian 的 CODATA 2022 换算，h、k、Nₐ、c 采用 SI 定义值，R=Nₐk。T 用 K，分压由 kPa 乘 1000 得 Pa。qₜ=(2πmkT/h²)^(3/2) kT/p。转动温度 θ=h²/(8π²kI)，线性用两横轴平均惯量，qᵣ=T/(σθ)，非线性 qᵣ=√(πT³/(θ₁θ₂θ₃))/σ。用高温转子近似，T≤最大转动温度或任一平动、转动配分函数≤1 即不报校正。此保护线不保证模型适用。
+
+只用 0.005 Å 档未缩放波数求振动项。`oscillator` 与 G09 对账复用同一稳定公式，保留各自常数及适用范围。用 exp(−x)、expm1 和 log1p 避免低温溢出或相减损失。平动和转动分别贡献 3RT/2 和 aRT 内能，熵为 R(ln qₜ+5/2) 和 R(ln qᵣ+a)，线性 a=1，非线性 a=3/2。电子闭壳层基态简并度取 1。液相、非谐与构象平均不在此模型内。公式背景见 [PySCF hessian.thermo](https://pyscf.org/_modules/pyscf/hessian/thermo.html) 和 [tblite API](https://tblite.readthedocs.io/en/latest/api/python.html)。详见[使用步骤](../../MANUAL.md#气相热化学)。
+
 ### 从总偶极读红外棒谱
 
 0.61 起用 [tblite 原生 Python Result](https://tblite.readthedocs.io/en/latest/_modules/tblite/interface.html) 的 `get("dipole")`，和梯度同次读取总分子偶极 μ（e·bohr）。轴和原点固定，不用部分电荷重构。改变固定原点会使带电簇的 μ 增减同一常矢量，差分消去该项。电偶极近似下的[谐振红外强度与偶极导数](https://ethz.ch/content/dam/ethz/special-interest/chab/imps/reiher-dam/documents/Publications_PDF/144_Reiher_Chimia_2009_63_270.pdf#page=3)只作方法依据。
@@ -315,7 +323,7 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0、0.112.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
 

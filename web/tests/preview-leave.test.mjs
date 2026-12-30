@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import {previewDeparture} from '../assets/preview-leave.js'
 
 const base='/api/projects/'+'a9'.repeat(16)+'/'
-const endpoints=['site-grid/local-revoke','site-grid/revoke','site-grid/compare-revoke','site-energy/revoke','doi-finder/revoke','complete-model/revoke','sibling-energy/revoke','metal-spin/revoke','metal-spin/run-revoke','metal-spin/compare-revoke']
+const endpoints=['site-grid/local-revoke','xtb/frequencies/thermo/revoke','site-grid/revoke','site-grid/compare-revoke','site-energy/revoke','doi-finder/revoke','complete-model/revoke','sibling-energy/revoke','metal-spin/revoke','metal-spin/run-revoke','metal-spin/compare-revoke']
 const id='aZ0_-n45'.repeat(4)
 const body=JSON.stringify({preview_id:id})
 const url=base+endpoints[0]
 
-test('MW_WEB_PREVIEW_LEAVE · only ten small project revocations during synchronous pagehide cleanup',async()=>{
+test('MW_WEB_PREVIEW_LEAVE · only eleven small project revocations during synchronous pagehide cleanup',async()=>{
   const departure=previewDeparture()
   const keep=(path=url,payload=body,file=false,signal)=>departure.keep(path,payload,file,signal)
   assert.equal(keep(),false)
@@ -18,7 +18,7 @@ test('MW_WEB_PREVIEW_LEAVE · only ten small project revocations during synchron
     for(const path of ['site-grid/local','site-grid/run','site-grid/review','site-grid/inputs','site-grid/verify',
       'site-grid/compare','site-grid/compare-download','site-grid/compare-options','site-grid/local-compare-revoke',
       'site-grid/download','site-grid/result','site-energy/download','site-energy/preview','doi-finder/file-apply',
-      'metal-spin/compare','metal-spin/compare-export','metal-spin/run','metal-spin/cancel','metal-spin/run-preview','metal-spin/inspect','metal-spin/preview','metal-spin/export','sibling-energy/list','sibling-energy/preview','sibling-energy/export','complete-model/preview','complete-model/create','doi-finder/apply','doi-finder/search','curation/save','select','cancel','other/revoke','../site-grid/revoke'])
+      'metal-spin/compare','metal-spin/compare-export','metal-spin/run','metal-spin/cancel','metal-spin/run-preview','metal-spin/inspect','metal-spin/preview','metal-spin/export','sibling-energy/list','sibling-energy/preview','sibling-energy/export','complete-model/preview','complete-model/create','doi-finder/apply','doi-finder/search','curation/save','select','cancel','xtb/frequencies/thermo/preview','xtb/frequencies/thermo/download','xtb/frequencies/revoke','other/revoke','../site-grid/revoke'])
       assert.equal(keep(base+path),false,path)
     for(const path of ['https://example.invalid'+url,'//example.invalid'+url,'/'+url,url+'?x=1',url+'#',url+'/',
       url+'\n',url.toUpperCase(),url.replace('a9','g1'),url.replace('a9',''),url.replace('a9','a9a9'),

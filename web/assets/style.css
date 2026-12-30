@@ -6403,3 +6403,50 @@ dialog.mp-modal {width:min(740px,96vw)}
 .reference-day p {margin:7px 0;line-height:1.65}
 .reference-day small {display:block;color:var(--dim);line-height:1.6}
 .reference-day .warn {color:var(--warning)}
+
+/* Original-mass gas thermochemistry in a verified tight frequency result. */
+dialog.xt-modal {width:min(760px,95vw)}
+#xt,#xt .stack {grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+#xt :where(h3,p,ul) {margin:0}
+#xt small,#xt p {line-height:1.65}
+#xt ul {padding-left:20px}
+#xt .xt-risk {color:var(--warning)}
+#xt-conditions {background:var(--bg);border-radius:var(--r);padding:14px}
+.xt-fields,.xt-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.xt-fields input {width:100%;min-width:0}
+#xt-status,#xt-save small {flex:1 1 210px}
+#xt-result:empty {display:none}
+.xt-values {grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;font-variant-numeric:tabular-nums}
+.xt-values>div {background:var(--bg);border-radius:8px;padding:10px 8px}
+.xt-values strong {display:block;font-size:16px;line-height:1.7}
+.xt-values>div:nth-child(4) {color:var(--active);background:var(--aqua)}
+#xt details {min-width:0;padding-top:10px;border-top:1px solid var(--line)}
+#xt details>*+* {margin-top:8px}
+#xt .comparison-table {max-height:300px}
+#xt thead {position:sticky;top:0}
+#xt .xt-issues {min-width:130px;white-space:normal;text-align:left;color:var(--warning)}
+.xt-bar {display:grid;grid-template-columns:10em 1fr 8em;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.xt-bar meter {width:100%;min-width:0}
+.xt-bar span:last-child {min-width:7em;text-align:right}
+#xt-save .check {display:flex;align-items:flex-start;gap:8px}
+#xt-save {padding:12px;border:1px solid var(--edge);border-radius:var(--r)}
+@media(max-width:740px) {
+  .xt-values {grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
+}
+@media(max-width:560px) {
+  .xt-modal .modal-body {padding:14px}
+  .xt-fields {grid-template-columns:1fr 1fr}
+  .xt-fields label:last-child {grid-column:1/-1}
+  #xt-conditions {padding:10px}
+  #xt .comparison-table :is(td,th) {padding-inline:5px}
+}
+@media(max-width:500px) {
+  .xt-bar {grid-template-columns:1fr auto;gap:2px}
+  .xt-bar meter {grid-row:2;grid-column:1/-1}
+  #xt-modes :is(table,thead,tbody) {display:block}
+  #xt-modes tr {display:grid;grid-template-columns:42px repeat(2,minmax(0,1fr));align-items:center;border-bottom:1px solid var(--line)}
+  #xt-modes .comparison-table :is(td,th) {min-width:0;white-space:normal;border:none}
+  #xt-modes thead th:nth-child(n+4) {display:none}
+  #xt-modes td:nth-child(n+4) {grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;padding-top:0}
+  #xt-modes td:nth-child(n+4)::before {content:attr(data-name);color:var(--dim);flex:none}
+}

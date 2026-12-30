@@ -1163,7 +1163,14 @@ def check_text_planning():
 
     from datetime import date
 
-    from molweave import journal_retry, reference_day
+    from molweave import journal_retry, reference_day, xtb_thermo
+
+    if (
+        xtb_thermo.ACTIONS[0] != "/xtb/frequencies/thermo/preview"
+        or b"export function xtbThermo(" not in (WEB / "assets" / "xtb-thermo.js").read_bytes()
+        or b"export function report(" not in (WEB / "assets" / "xtb-thermo-view.js").read_bytes()
+    ):
+        raise RuntimeError("气相热校正入口或结果视图不完整，请核对安装包。")
 
     if (
         reference_day.window_start(date(2028, 2, 29)) != date(2026, 2, 28)

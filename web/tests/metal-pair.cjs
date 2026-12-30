@@ -22,6 +22,8 @@ module.exports=async({page,el,go,wait,shot,resize,post,latest,writes,act,base,bo
   const direct=(p,action,data)=>page.request.post(base+'/api/projects/'+p.id+root+action,{data,
     headers:{Origin:base,'X-MolWeave-Token':boot.token},maxRedirects:0})
   const response=(suffix,timeout=12000)=>page.waitForResponse(r=>r.url().endsWith(root+suffix),{timeout})
+  const revocation=v=>page.waitForResponse(r=>r.url().endsWith(root+'run-revoke')&&
+    r.request().method()==='POST'&&r.request().postDataJSON()?.preview_id===v.preview_id,{timeout:12000})
   const unchanged=async p=>assert.deepEqual(await (await page.request.get(base+'/api/projects/'+p.id)).json(),p)
   const inspect=async(second=1)=>{
     await post(a('Open'),root+'inspect')
@@ -216,18 +218,31 @@ module.exports=async({page,el,go,wait,shot,resize,post,latest,writes,act,base,bo
   await shot('metal-conditions')
   await key('#mp-confirm','Space')
   const stale=runBody(first)
-  await Promise.all([response('run-revoke'),key(a('RunBack'))])
+  const [back]=await Promise.all([revocation(first),key(a('RunBack'))])
+  assert.equal(back.status(),200)
   assert.deepEqual(latest(root+'run-revoke'),{preview_id:first.preview_id})
   assert.ok(!await el('#ms-confirm').isChecked())
   assert.equal(await page.locator('#mp-confirm').count(),0)
+  let releaseDenied,deniedPermit
   // The forged attempt below is deliberately limited to the synthetic worker.
   if(!real) {
     assert.equal((await direct(p,'run',stale)).status(),409)
     await close()
     await inspect()
     const no=await preview()
+    deniedPermit=no
     assert.equal((await direct(p,'run',{...runBody(no),confirmed:false})).status(),403)
-    await key(a('RunBack'))
+    // Delay the real 409 until the listener for the next permit is active.
+    const captured=page.waitForRequest(r=>r.url().endsWith(root+'run-revoke')&&
+      r.method()==='POST'&&r.postDataJSON().preview_id===no.preview_id)
+    const delayed=new Promise(resolve=>{releaseDenied=resolve})
+    await page.route('**'+root+'run-revoke',async route=>{
+      const reply=await route.fetch()
+      await delayed
+      await route.fulfill({response:reply})
+    },{times:1})
+    await Promise.all([captured,key(a('RunBack'))])
+    assert.deepEqual(latest(root+'run-revoke'),{preview_id:no.preview_id})
   }
   assert.equal(launches(),0)
   // Release a genuine late permit after the user has already abandoned the request.
@@ -243,7 +258,12 @@ module.exports=async({page,el,go,wait,shot,resize,post,latest,writes,act,base,bo
   await key(a('RunPreview'))
   const late=await issued
   await key(a('Stop'))
-  const revoked=response('run-revoke')
+  const revoked=revocation(late)
+  if(deniedPermit) {
+    const denied=revocation(deniedPermit)
+    releaseDenied()
+    assert.equal((await denied).status(),409)
+  }
   resume()
   assert.equal((await revoked).status(),200)
   assert.equal(latest(root+'run-revoke').preview_id,late.preview_id)
@@ -254,9 +274,9 @@ module.exports=async({page,el,go,wait,shot,resize,post,latest,writes,act,base,bo
     await route.fulfill({response:reply,json:{...await reply.json(),expires_in:2}})
   },{times:1})
   const short=await preview()
-  const expired=response('run-revoke')
+  const expired=revocation(short)
   await key('#mp-confirm','Space')
-  await expired
+  assert.equal((await expired).status(),200)
   assert.equal(latest(root+'run-revoke').preview_id,short.preview_id)
   assert.equal(await page.locator('#mp-confirm').count(),0)
   assert.match(await text('#mp-feedback'),/过期/)

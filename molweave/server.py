@@ -96,6 +96,7 @@ from . import (
     torsion_records,
     workflow,
     xrd,
+    xtb_thermo,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
 from .consent import Previews
@@ -370,6 +371,7 @@ def guard(req, token):
                 *conformer_pbe0.ACTIONS,
                 *isotopes.ACTIONS,
                 *infrared.ACTIONS,
+                *xtb_thermo.ACTIONS,
                 *media.ACTIONS,
                 *frontier.ACTIONS,
                 *merged_library.ACTIONS,
@@ -417,6 +419,7 @@ def guard(req, token):
                     conformer_pbe0,
                     isotopes,
                     infrared,
+                    xtb_thermo,
                     media,
                     frontier,
                     merged_library,
@@ -459,6 +462,7 @@ def guard(req, token):
                     site_grid,
                     site_grid_compare,
                     site_grid_local,
+                    xtb_thermo,
                     doi_finder,
                 )
             ) and (
@@ -721,6 +725,7 @@ def create_app(home=None):
     conformer_pbe0.register(app, route, store, jobs, previews)
     isotopes.register(app, route, store, jobs, previews)
     infrared.register(app, route, store, jobs, previews)
+    xtb_thermo.register(app, route, store, jobs, previews)
     media.register(app, route, store, jobs, previews)
     frontier.register(app, route, store, jobs, previews)
     torsion.register(app, route, store, jobs, previews)

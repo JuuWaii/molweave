@@ -39,6 +39,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.108.0",
         "0.109.0",
         "0.110.0",
+        "0.111.0",
         __version__,
     ],
 )
@@ -113,6 +114,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         assert (cwd / "tests/solid/site_grid_fixture.py").is_file()
         assert (cwd / "tests/core/sibling_fixture.py").is_file()
         assert (cwd / "tests/core/reference_day_oracle.py").is_file()
+        assert (cwd / "tests/compute/xtb_thermo_fixture.py").is_file()
         assert (cwd / "tests/solid/volume_fixture.py").is_file()
         assert (cwd / "tests/compute/g09_synthetic.py").is_file()
         for name in ("li_basis_packet.py", "metal_fixture.py", "evidence/li-basis-water.json"):
@@ -227,6 +229,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_METAL_COMPARE",
             "MW_WEB_JOURNAL_RETRY",
             "MW_WEB_REFERENCE_DAY",
+            "MW_WEB_XTB_THERMO",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -306,6 +309,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "metal-compare.cjs",
         "journal-retry.cjs",
         "reference-day.cjs",
+        "xtb-thermo.cjs",
         "project-comparison.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
@@ -430,6 +434,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_METAL_COMPARE": "1"}),
         ("workflows.cjs", {"MW_WEB_JOURNAL_RETRY": "1"}),
         ("workflows.cjs", {"MW_WEB_REFERENCE_DAY": "1"}),
+        ("workflows.cjs", {"MW_WEB_XTB_THERMO": "1"}),
     ]
 
 

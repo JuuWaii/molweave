@@ -37,6 +37,7 @@ VERSIONS = (
     "0.109.0",
     "0.110.0",
     "0.111.0",
+    "0.112.0",
 )
 _DETAIL = "请取得“结果图谱 → 位点能量对照”下载的独立 ZIP，另附同一次计算的完整报告。"
 _FILES = {
@@ -84,7 +85,7 @@ def _selection(z):
     m = z.json("manifest.json", 4096)
     require(
         type(m) is dict and m.get("version") in VERSIONS,
-        "仅支持 0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0 和 0.111.0 导出的位点对照 ZIP。",
+        "仅支持 0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0 和 0.112.0 导出的位点对照 ZIP。",
     )
     require(
         m.keys() == {"kind", "version", "software", "commit", "plan_id", "run_id", "files"}
@@ -205,7 +206,7 @@ def replay(z, view, p, site, selection):
         rid, ids = selection.run_id, selection.systems
         meta = None
     if view["report_version"] not in schema_versions(91):
-        raise Invalid("位点复核需要 0.91.0 至 0.111.0 导出的完整报告。请用保留原件的项目重新导出。")
+        raise Invalid("位点复核需要 0.91.0 至 0.112.0 导出的完整报告。请用保留原件的项目重新导出。")
     try:
         query = _evidence(p, view, rid, ids)
         if site is not None:

@@ -55,6 +55,7 @@ import { solventsController } from './solvents.js'
 import { citationEntry, citationHTML, copyCredit } from './citation.js'
 import { frequencies } from './frequency.js'
 import { isotopes } from './isotopes.js'
+import { xtbThermo } from './xtb-thermo.js'
 import { infrared } from './infrared.js'
 import { gaussianCombined } from './g09-combined.js'
 import { gaussianThermo } from './g09-thermo.js'
@@ -142,6 +143,7 @@ const g09PairUI=gaussianPair({state,api,dialog,downloadPath,
 const g09OptUI=gaussianOptimization({state,api,dialog,downloadPath,openPair:g09PairUI.open})
 const g09ModesUI=gaussianVibrations({state,api,dialog,downloadPath,openPair:g09PairUI.open,openThermo:g09ThermoUI.open})
 const combinedUI=gaussianCombined({state,api,dialog,downloadPath,opt:g09OptUI,freq:g09ModesUI})
+const xtbThermoUI=xtbThermo({state,api,endpoint,dialog,downloadPath})
 const infraredUI=infrared({state,api,endpoint,dialog,downloadPath})
 const isotopeUI=isotopes({state,api,endpoint,dialog,downloadPath})
 const frequencyUI=frequencies({state,api,endpoint,busy,dialog,closeModal,job,replaceDraft,fresh,toast,downloadPath})
@@ -281,7 +283,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||metalUI.trigger||siblingUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||xtbThermoUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||metalUI.trigger||siblingUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   siteUI.destroy()
@@ -338,6 +340,7 @@ function closeModal() {
   g09PairUI.destroy()
   g09OptUI.destroy()
   g09ModesUI.destroy()
+  xtbThermoUI.destroy()
   infraredUI.destroy()
   isotopeUI.destroy()
   frequencyUI.destroy()
@@ -390,7 +393,7 @@ function replaceDraft(fn) {
 // Changing tabs or cancelling a beforeunload prompt leaves editing and jobs alone.
 window.addEventListener('pagehide',()=>departure.hide(()=>{
   questionsUI.forget()
-  if(modal.open||$('#openalex-key')||$('#doi-finder')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger) closeModal()
+  if(modal.open||$('#openalex-key')||$('#doi-finder')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||xtbThermoUI.trigger||infraredUI.trigger) closeModal()
   else {
     gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()
   }
@@ -925,6 +928,7 @@ async function act(button) {
   if(Object.hasOwn(g09PairUI.actions,action)) return g09PairUI.actions[action](button)
   if(Object.hasOwn(g09OptUI.actions,action)) return g09OptUI.actions[action](button)
   if(Object.hasOwn(g09ModesUI.actions,action)) return g09ModesUI.actions[action](button)
+  if(Object.hasOwn(xtbThermoUI.actions,action)) return xtbThermoUI.actions[action](button)
   if(Object.hasOwn(infraredUI.actions,action)) return infraredUI.actions[action](button)
   if(Object.hasOwn(isotopeUI.actions,action)) return isotopeUI.actions[action](button)
   if(Object.hasOwn(frequencyUI.actions,action)) return frequencyUI.actions[action](index,Number(button.dataset.mode))
