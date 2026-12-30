@@ -545,6 +545,8 @@ def return_articles(params):
         }
 
     shared = entry("shared", "Water dimer model with PBE0 and BSSE")
+    if primary == "水二聚体" and os.getenv("MW_WEB_SEARCH_SUMMARY") == "1":
+        return [shared, entry("supplement", "水二聚体与氢键（合成题录）" + "A" * 200)]
     if primary == "PBE0":
         incomplete = entry("incomplete", "PBE0 partial authors")
         incomplete["author"].append({"name": "Omitted organization"})
@@ -739,7 +741,8 @@ def serve():
 
         citing_test = os.getenv("MW_WEB_CITING") == "1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOVERY") == "1"
-        returns_test = os.getenv("MW_WEB_SEARCH_RETURNS") == "1"
+        summary_test = os.getenv("MW_WEB_SEARCH_SUMMARY") == "1"
+        returns_test = os.getenv("MW_WEB_SEARCH_RETURNS") == "1" or summary_test
         if returns_test:
             sample.update(title="水二聚体的氢键（合成题录）", year=2025, date="2025-04-01")
         if source_test or returns_test:

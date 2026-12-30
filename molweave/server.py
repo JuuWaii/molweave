@@ -70,6 +70,7 @@ from . import (
     research_doc,
     sdf_origin,
     search_returns,
+    search_summary,
     solvation,
     term_helper,
     torsion,
@@ -303,6 +304,7 @@ def guard(req, token):
                 *media.ACTIONS,
                 *frontier.ACTIONS,
                 *merged_library.ACTIONS,
+                *search_summary.ACTIONS,
                 *evidence_compare.ACTIONS,
                 *ranking_impact.ACTIONS,
                 *research_doc.ACTIONS,
@@ -338,6 +340,7 @@ def guard(req, token):
                     media,
                     frontier,
                     merged_library,
+                    search_summary,
                     evidence_compare,
                     ranking_impact,
                     research_doc,
@@ -596,6 +599,7 @@ def create_app(home=None):
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     merged_library.register(app, route, store, jobs, previews)
+    search_summary.register(app, route, store, jobs, previews)
     evidence_compare.register(app, route, store, jobs, previews)
     ranking_impact.register(app, route, store, jobs, previews)
     research_doc.register(app, route, store, jobs, previews)

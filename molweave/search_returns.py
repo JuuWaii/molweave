@@ -117,7 +117,7 @@ def record(project, hit, previous, items):
     book[key] = {"items": items, "sha256": _digest(project, len(project["search_history"]), hit, items)}
 
 
-def _index(project):
+def index_by_id(project):
     book = project.get("search_returns", {})
     index = {}
     for i, hit in enumerate(project.get("search_history", ())):
@@ -164,7 +164,7 @@ def _matched(hit, items):
         }
 
 
-def _current(project):
+def current_links(project):
     """Map to the current library only for navigation. Never use it to reconstruct a hit."""
     plan = project["selected_plan_id"]
     originals = defaultdict(list)
@@ -188,7 +188,8 @@ def _current(project):
     return originals, copies
 
 
-def _entry(item, originals, copies):
+def link(item, originals, copies):
+    """Point to an unambiguous local record, independently of past hits."""
     doi = item["doi"]
     refs = originals.get(doi or item["source_sha256"], [])
     ref = refs[0] if len(refs) == 1 else {}
@@ -203,16 +204,14 @@ def _entry(item, originals, copies):
         "bibliography_id": ordinary.get("id"),
         "curated": bool(replacements and ordinary),
         "exportable": ordinary.get("bibliography_exportable") is True,
-        "a": [],
-        "b": [],
     }
 
 
 def view(project, request):
     if request.plan_id != project["selected_plan_id"] or request.updated_at != project["updated_at"]:
         raise Conflict("项目或方案已变更，请重新打开检索记录。")
-    index = _index(project)
-    current = _current(project)
+    index = index_by_id(project)
+    current = current_links(project)
     groups = {}
     warnings = [_LIMIT, _TITLE]
     for side, key in zip(("a", "b"), request.return_ids):
@@ -224,7 +223,7 @@ def view(project, request):
         for n, (item, occurrence) in enumerate(zip(items, _matched(hit, items), strict=True)):
             identity = item["doi"] or (side, n)
             if identity not in groups:
-                groups[identity] = _entry(item, *current)
+                groups[identity] = {**link(item, *current), "a": [], "b": []}
             groups[identity][side].append(occurrence)
     counts = {"a_only": 0, "both": 0, "b_only": 0, "uncertain": 0}
     for row in groups.values():
@@ -292,7 +291,7 @@ def archive_header(i, hit):
 
 def archive(project):
     """A linear ledger of original occurrences. Never grow the ZIP quadratically with pairs."""
-    index = _index(project)
+    index = index_by_id(project)
     if not index:
         return {}
     pages = []

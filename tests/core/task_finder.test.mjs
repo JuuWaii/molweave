@@ -58,6 +58,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
     checklist:['分区核对','中科院分区核对'],method:['读方法段'],endnote:['EndNote','导出 ris'],
     word:['WORD','写方案','.docx'],ai:['aI','AI 解读'],history:['切换历史项目','换个项目'],examples:['CO₂','没装引擎'],
     frame:['SDF 原帧','xyz选帧'],frequency:['xTB 振动'],merge:['多组文献合并'],
+    'search-summary':['多轮汇总','多轮检索','补查新增','多轮共有'],
     import:['GB/T 7714','导入题录','Web of Science','wos','savedrecs.txt'],returns:['两次对照','检索历史']
   }
   for (const [id,terms] of Object.entries(cases))
@@ -243,6 +244,9 @@ test('reading, evidence, unsaved export, ordinary selections and returns have se
   assert.equal(selector('endnote',s),action('importRefs'))
   assert.equal(selector('returns',s),action('lookup'))
   p.literature=[{}]
+  assert.equal(selector('search-summary',s),action('lookup'))
+  p.search_history=[{kind:'import'}]
+  assert.equal(selector('search-summary',s),action('summaryOpen'))
   p.search_history=[{kind:'online',plan_id:rd,return_id:'a'.repeat(32)}]
   assert.equal(selector('returns',s),action('lookup'))
   p.search_history[0].plan_id=gas

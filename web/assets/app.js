@@ -19,6 +19,7 @@ import { periodicRdf } from './periodic-rdf.js'
 import { evidenceMatrix } from './evidence-matrix.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
+import { summaryController } from './search-summary.js'
 import { readingController } from './reading.js'
 import { methodReader } from './method-reader.js'
 import { citingWorks } from './citing.js'
@@ -127,7 +128,7 @@ const batchUI=batchController({state,api,endpoint,dialog,closeModal,busy,job,pic
 const neighborUI=neighborController({state,api,endpoint,busy,dialog,downloadPath,openBatch:batchUI.actions.trajectoryBatch})
 const discoveryUI=discovery({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection})
 const importUI=referenceImporter({state,api,endpoint,busy,dialog,finish:finishImport,openDoi:discoveryUI.openImportedDoi})
-const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.reuseReturns,
+const bookActions={
   correct:booksUI.actions.bookCorrect,review(ids) {
     const s=state.search
     for(const id of ids) s.library.ids.add(id)
@@ -138,7 +139,10 @@ const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.r
     button?.focus({preventScroll:true})
     button?.scrollIntoView({block:'center'})
     toast(`已在一般文库勾选 ${ids.length} 篇，合计 ${s.library.ids.size} 篇。核对后请保存书目选择。`)
-  }})
+  }
+}
+const returnsUI=returnsController({state,api,endpoint,dialog,reuse:discoveryUI.reuseReturns,...bookActions})
+const summaryUI=summaryController({state,api,endpoint,dialog,downloadPath,render,...bookActions})
 const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,updated:rankingUpdated})
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const matrixUI=evidenceMatrix({state,api,endpoint,dialog,downloadPath,unsaved:()=>hasChanges(true)})
@@ -241,7 +245,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -265,6 +269,7 @@ function closeModal() {
   matrixUI.destroy()
   mergedUI.destroy()
   returnsUI.destroy()
+  summaryUI.destroy()
   readingUI.destroy()
   methodUI.destroy()
   citingUI.destroy()
@@ -337,7 +342,7 @@ function replaceDraft(fn) {
   if(hasChanges()) confirmAction('放弃未保存的修改？','<p>当前输入、检索词、书目草稿或文献选择尚未保存，继续将丢失这些修改。</p>','继续',fn)
   else return fn()
 }
-window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
+window.addEventListener('pagehide',()=>{questionsUI.forget();if(modal.open) closeModal();else {gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()}})
 window.addEventListener('beforeunload',e=>{if(hasChanges()||xrdUI.running||espUI.running||frontierUI.running||solventUI.running||gridUI.running||conformerUI.running||torsionUI.running){e.preventDefault();e.returnValue=true}})
 function header() {
   const {project:p,step,dirty}=state
@@ -784,6 +789,7 @@ async function act(button) {
   if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
   if(action==='evidenceCompareOpen') return matrixUI.open(button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
+  if(Object.hasOwn(summaryUI.actions,action)) return summaryUI.actions[action](button)
   if(Object.hasOwn(returnsUI.actions,action)) return returnsUI.actions[action](button)
   if(action==='methodReader') return methodUI.open(button)
   if(Object.hasOwn(readingUI.actions,action)) return readingUI.actions[action](button)

@@ -89,10 +89,12 @@ export function resultHistory(p,providers) {
 }
 
 export function returnControls(list,last) {
-  if(!list.length) return ''
+  const summary=btn('summaryOpen','多轮汇总','history','outline','aria-haspopup="dialog"')
+  if(!list.length) return last?`<div class="row wrap sr-launch">${summary}</div>`:''
   const top=list[0],attrs=`data-i="${top.index}" aria-haspopup="dialog"`
   return `<div class="row wrap sr-launch">
     ${btn('returnsOpen',top.row===last?'本次返回':'最近主题检索返回','book','outline',attrs)}
     ${list.length>1?btn('returnsCompare','两次对照','swap','outline',attrs):'<small>再检索一次后，可对照两次返回。</small>'}
+    ${summary}
   </div>`
 }

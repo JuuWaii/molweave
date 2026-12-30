@@ -384,3 +384,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_MRC_VIEW=1` 单独运行第 76 项，保留前 75 项及 `MW_WEB_MRC_HANDOFF=1`。从教学示例、单场文件或项目来源核对三维显示、截面位置、下载和失效。优先检查轴向不同的格距、非零原点、负值、零场及复杂度边界。
 - `tests/core/test_mrc_view.py` 独立按 MRC 字节偏移核对样点，验证查看和单次下载同源、旧请求撤销与损坏原件。浏览器和文件核对均不代表 PyMOL 已运行。示例是手工场。
+
+## 0.80.0 多轮汇总
+
+- `MW_WEB_SEARCH_SUMMARY=1 node web/tests/workflows.cjs chromium webkit` 通过隔离本机服务和合成上游核对多轮返回、按轮及来源筛选、完整 ZIP 校验、暂选与普通书目导出。Linux x64 Chrome 追加第 77 个独立场景，保留原 76 个。
+- 服务定向回归 `python -B -m pytest -q tests/core/test_search_summary.py tests/core/test_search_returns.py tests/core/test_report_check.py`。覆盖旧记录、同秒请求、跨入口重合、过期与并发。结果不代表在线数据库覆盖率或真实 EndNote 客户端验收。

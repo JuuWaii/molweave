@@ -123,7 +123,7 @@ def test_read_only_receipt_distinguishes_three_collections(service, tmp_path):
         inspect(desk.client, pack({**files, name: files[name] + b"PrivateDemo"}), 422)
 
 
-@pytest.mark.parametrize("version", ("0.76.0", "0.77.0", __version__))
+@pytest.mark.parametrize("version", ("0.76.0", "0.77.0", "0.78.0", "0.79.0", __version__))
 def test_report_checks_exact_library_tag_format_for_its_version(service, version):
     # Older imports copied list markers into keywords. The legacy exporter repeated
     # them verbatim. A current export of that same project must strip both markers.
@@ -181,7 +181,7 @@ def test_planning_and_prior_export_version(report):
     }
     assert inspect(c, pack(files))["report_version"] == prior
     m = json.loads(files[MANIFEST])
-    for previous in ("0.77.0", "0.78.0"):
+    for previous in ("0.77.0", "0.78.0", "0.79.0"):
         middle = {
             k: data.replace(b"0.76.0", previous.encode()).replace(
                 b"0_76_0", previous.replace(".", "_").encode()

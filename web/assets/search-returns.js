@@ -9,7 +9,7 @@ import { providers, sourceName } from './discovery.js'
 const limit=8
 const sides={a_only:'只在 A',both:'共同',b_only:'只在 B',uncertain:'身份待核'}
 const hitTypes={matched:'题名命中',missed:'题名未命中',review:'题名待判断'}
-const states={ok:'返回',partial:'部分可用',empty:'本页无可用记录',timeout:'超时',rate_limited:'限流',
+export const states={ok:'返回',partial:'部分可用',empty:'本页无可用记录',timeout:'超时',rate_limited:'限流',
   auth_error:'访问被拒',error:'失败',skipped:'未请求'}
 const number=x=>Number.isSafeInteger(x)&&x>=0
 const text=s=>typeof s==='string'&&s.length<=4096
@@ -33,6 +33,19 @@ function occurrence(o,record) {
     (o.status==='matched')===Boolean(o.hits.length)&&text(o.reason)
 }
 
+export function returnLinks(p) {
+  const refs=new Map(p.literature.map(r=>[r.id,r])),books=new Map(ordinaryRecords(p).map(r=>[r.id,r]))
+  return r=>{
+    const ref=refs.get(r.reference_id),book=books.get(r.bibliography_id)
+    const normalized=ref?.doi?.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/,'')||''
+    check((r.reference_id===null||ref&&ref.plan_id===p.selected_plan_id&&normalized===r.doi)&&
+      (r.bibliography_id===null?!r.curated:book&&ref&&book.plan_id===p.selected_plan_id&&Boolean(book.curation)===r.curated&&
+        (r.curated?book.curation.reference_id===ref.id:book===ref))&&
+      (!r.exportable||book?.bibliography_exportable===true))
+    return {ref,book}
+  }
+}
+
 export function verifiedRows(p,request,data) {
   const ids=request.return_ids
   const expected=returnsQuery(p,ids)
@@ -41,7 +54,7 @@ export function verifiedRows(p,request,data) {
     array(data.warnings)&&data.counts&&Array.isArray(data.rows))
   const records=ids.map(id=>p.search_history.find(r=>r.return_id===id))
   const totals={a_only:0,both:0,b_only:0,uncertain:0},seen=new Set()
-  const refs=new Map(p.literature.map(r=>[r.id,r])),books=new Map(ordinaryRecords(p).map(r=>[r.id,r]))
+  const linked=returnLinks(p)
   const rows=data.rows.map((r,i)=>{
     check(Array.isArray(r?.a)&&Array.isArray(r.b)&&(r.a.length||r.b.length)&&
       r.a.every(o=>occurrence(o,records[0]))&&r.b.every(o=>occurrence(o,records[1]))&&
@@ -54,12 +67,7 @@ export function verifiedRows(p,request,data) {
       check(r.identity==='doi'&&text(r.doi)&&/^10\.\d{4,9}\/[-._;()/:a-z0-9+]+$/.test(r.doi)&&!seen.has(r.doi))
       seen.add(r.doi)
     }
-    const ref=refs.get(r.reference_id),book=books.get(r.bibliography_id)
-    const normalized=ref?.doi?.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/,'')||''
-    check((r.reference_id===null||ref&&ref.plan_id===p.selected_plan_id&&normalized===r.doi)&&
-      (r.bibliography_id===null?!r.curated:book&&ref&&book.plan_id===p.selected_plan_id&&Boolean(book.curation)===r.curated&&
-        (r.curated?book.curation.reference_id===ref.id:book===ref))&&
-      (!r.exportable||book?.bibliography_exportable===true))
+    const {ref,book}=linked(r)
     const all=[...r.a,...r.b]
     return {...r,i,ref,book,all,group:r.identity==='uncertain'?'uncertain':r.side,
       hit:all.some(o=>o.status==='matched')?'matched':all.some(o=>o.status==='review')?'review':'missed'}
@@ -94,7 +102,7 @@ function selector(c,letter,other) {
     </select></label>`
 }
 const sourceStatus=(r,s)=>r.providers?.find(v=>v.source===s)||{}
-function outcomes(r) {
+export function outcomes(r) {
   return r.sources.map(s=>{
     const v=sourceStatus(r,s),ok=['ok','empty'].includes(v.status)
     const status=Object.hasOwn(states,v.status)?states[v.status]:'状态待查'

@@ -1005,6 +1005,20 @@ def check():
     ):
         raise RuntimeError("PyMOL 体数据交接模块或 MRC 网格检查失败。请核对完整安装包。")
 
+    from molweave import search_summary
+
+    summary = (WEB / "assets" / "search-summary.js").read_bytes()
+    if not all(
+        token in summary
+        for token in (
+            search_summary.ACTIONS[0].removesuffix("/preview").encode(),
+            b"export function summaryController(",
+            b"export function verifiedSummary(",
+            b"MolWeave-Search-Summary.zip",
+        )
+    ):
+        raise RuntimeError("缺少多轮汇总模块或接口不符。请核对完整安装包。")
+
     checker = (WEB / "assets" / "report-check.js").read_bytes()
     if (
         molweave.__version__ not in report_check.VERSIONS

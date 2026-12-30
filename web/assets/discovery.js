@@ -196,7 +196,7 @@ export function historyPanel(p) {
     ${records.map((r,i)=>{
       const settings=saved(r)
       return `<article>
-        <div class="row between wrap"><strong>${providerList(r.sources)}</strong>
+        <div class="row between wrap"><strong>#${i+1}　${providerList(r.sources)}</strong>
         ${r.kind==='import'?`<span class="badge neutral">导入 · ${r.format==='wos'?'WoS 纯文本':r.format==='csl-json'?'CSL-JSON':r.format==='gb-journal'?'期刊引用文本':esc(r.format)}</span>`:
           r.kind==='doi'&&Array.isArray(r.dois)&&r.dois.length?btn('repeatQuery','带入 DOI 补录','edit','text',`data-i="${i}"`):
           settings&&paused(r)?btn('repeatQuery','恢复条件','edit','text',`data-i="${i}"`):historyActions(i,settings)}</div>

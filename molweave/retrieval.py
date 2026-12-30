@@ -22,7 +22,7 @@ def _same(left, right):
     )
 
 
-def _check_outcome(hit, query):
+def check_outcome(hit, query):
     """Older histories may lack status rows. Never ignore contradictory request echoes."""
     outcomes = hit.get("providers", [])
     if not isinstance(outcomes, list):
@@ -42,6 +42,22 @@ def _check_outcome(hit, query):
         raise Conflict(_CANNOT_RESTORE)
 
 
+def replay_topic(project, plan, hit, *, as_of=None):
+    """Rebuild public request parameters locally, without executing a stored URL."""
+    if any(hit.get(k) is None for k in _REQUIRED):
+        raise Conflict(_CANNOT_RESTORE)
+    original = SearchOptions.model_validate({k: hit[k] for k in TOPIC_FIELDS if k in hit})
+    kwargs = original.options()
+    if as_of is not None:
+        kwargs["as_of"] = as_of
+    previous = literature.preview_search(project, plan, **kwargs)
+    # Reject missing, swapped or non-reproducible parameters, e.g. a changed
+    # domestic ISSN directory. Do not rebuild a relative date range.
+    if not _same(hit["queries"], previous["queries"]) or not _same(hit["terms"], previous["terms"]):
+        raise Conflict(_CANNOT_RESTORE)
+    return original, previous
+
+
 def restore(project, plan, request):
     """Project a single original query into an editable, anonymous, default-wait form."""
     if request.updated_at != project["updated_at"]:
@@ -49,22 +65,12 @@ def restore(project, plan, request):
     source = request.source
     try:
         hit = project["search_history"][request.index]
-        if (
-            hit["kind"] != "online"
-            or hit["plan_id"] != plan["id"]
-            or source not in hit["sources"]
-            or any(hit.get(k) is None for k in _REQUIRED)
-        ):
+        if hit["kind"] != "online" or hit["plan_id"] != plan["id"] or source not in hit["sources"]:
             raise Conflict(_CANNOT_RESTORE)
-        original = SearchOptions.model_validate({k: hit[k] for k in TOPIC_FIELDS if k in hit})
-        previous = literature.preview_search(project, plan, **original.options())
-        # Reject missing, swapped or non-reproducible parameters, e.g. a changed
-        # domestic ISSN directory. Do not rebuild a relative date range.
-        if not _same(hit["queries"], previous["queries"]) or not _same(hit["terms"], previous["terms"]):
-            raise Conflict(_CANNOT_RESTORE)
+        original, previous = replay_topic(project, plan, hit)
         position = hit["sources"].index(source)
         original_query = hit["queries"][position]
-        _check_outcome(hit, original_query)
+        check_outcome(hit, original_query)
         options = {k: hit[k] for k in _REQUIRED}
         options["sources"] = [source]
         removed = []
