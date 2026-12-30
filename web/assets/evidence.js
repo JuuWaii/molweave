@@ -3,10 +3,10 @@ import { dateOverlap, hasOverlap } from './domestic-dates.js'
 import { cslArchive } from './csl.js'
 import { citationEntry } from './citation.js'
 import { doajInfo } from './catalog.js'
-import { curatedCard, editable } from './curation.js'
+import { curatedCard, editable, canFindDoi } from './curation.js'
 import { classifications, wosSerials, filterTitle, ordinaryRecords, libraryMatches, libraryChanged, libraryPanel, libraryButton, rankingRows } from './library.js'
 import { aiButton, historyPanel, sourceName } from './discovery.js'
-import { esc, icon, btn, warnings, option } from './ui.js'
+import { esc, icon, btn, warnings, option, doiURL } from './ui.js'
 import { download, page, selected } from './pages.js'
 
 export const referencePageSize=12
@@ -50,22 +50,18 @@ export function changed(p,s) {
 }
 const historyNote='中科院大类分区自 2026 年起停更，仅采用截至 2025 年的历史版本。'
 const scieNote='JIF 分区与 SCIE 收录需独立核实，ESCI 不能代替 SCIE。'
-// Only identifiers can become links. Never use a URL from a review, table or API.
-export function doiURL(doi) {
-  if(typeof doi!=='string'||!/^10\.[0-9]{4,9}\/[-._;()/:a-z0-9+]{1,230}$/i.test(doi)||
-     doi.split('/').some(v=>!v||v==='.'||v==='..')) return ''
-  return 'https://doi.org/'+doi
-}
+export {doiURL}
 export function pmcURL(ref) {
   if(ref.metadata_verified!==true||ref.user_review||typeof ref.pmcid!=='string'||
      !/^PMC[1-9][0-9]{0,11}$/.test(ref.pmcid)) return ''
   return 'https://pmc.ncbi.nlm.nih.gov/articles/'+ref.pmcid+'/'
 }
-export function citationLinks(ref,trace=false,bookIndex=-1) {
+export function citationLinks(ref,trace=false,bookIndex=-1,finderIndex=-1) {
   const doi=doiURL(ref.doi),pmc=pmcURL(ref)
   const link=(url,title)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="在新标签页打开外部网站">${esc(title)}${icon('external',14)}</a>`
   return `<div class="citation-links">
     ${doi?link(doi,'DOI '+ref.doi):`<span>DOI　${esc(ref.doi||'待核查')}</span>`}
+    ${finderIndex>=0?btn('doiFind','查找 DOI','search','text',`data-i="${finderIndex}" aria-haspopup="dialog"`):''}
     ${pmc?link(pmc,'PMC 原文'):''}
     ${Number.isInteger(bookIndex)&&bookIndex>=0?btn('methodReader','读方法段','book','text',`data-book-index="${bookIndex}" aria-haspopup="dialog"`):''}
     ${doi&&trace?btn('citingPaper','谁引用了它','','text',`data-doi="${esc(ref.doi)}" aria-haspopup="dialog"`):''}
@@ -156,7 +152,8 @@ function reference(ref,s,i,bookIndex,reader) {
     ${!general&&bookIndex<0?'<small>原候选仍保留。校补副本只用于普通书目，可在一般文库核对或撤回。</small>':
       ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
     ${dateOverlap(ref,sourceName)}
-    ${citationLinks(ref,true,reader&&ref.plan_id===s.planId?bookIndex:-1)}
+    ${citationLinks(ref,true,reader&&ref.plan_id===s.planId?bookIndex:-1,
+      (general||s.view==='pending')&&ref.plan_id===s.planId&&canFindDoi(ref)?bookIndex:-1)}
     ${doajInfo(ref)}
     ${general&&ref.curation?curatedCard(ref,bookIndex):`
     ${correct&&editable(ref)?btn('bookCorrect',editLabel,'edit','text correct-link',`data-i="${i}"`):''}

@@ -52,8 +52,12 @@ def _ordinary(p, current, today):
     """Keep independent manual/reused citations. Corrections never replace the strict original."""
     ids = {r["id"] for r in current}
     seen = {literature.reference_key(r) for r in current}
-    for ref in p.get("curated", []):
-        if ref.get("plan_id") != p["selected_plan_id"]:
+    copies = p.get("curated", [])
+    replaced = {r["curation"].get("reference_id") for r in copies}
+    # Do not count the first correction of a candidate as a second independent work.
+    ids.update(r["id"] for r in copies if r["curation"].get("reference_id") in ids)
+    for ref in copies:
+        if ref.get("plan_id") != p["selected_plan_id"] or ref["id"] in replaced:
             continue
         key = literature.reference_key(ref)
         if ref["curation"].get("reference_id") in ids or key in seen:

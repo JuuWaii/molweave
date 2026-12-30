@@ -301,14 +301,37 @@ def _systems(project):
     return _unique(names)
 
 
-def _validate_terms(terms, project, sources):
-    if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
-        raise ValueError("请输入 1 至 12 个公开检索词")
-    raw_structures = {
+def _structures(project):
+    return {
         s.get("text", "").strip()
         for s in project.get("systems", [])
         if isinstance(s, dict) and s.get("format") in {"smiles", "xyz", "pdb", "cif", "poscar"}
     }
+
+
+def _private_text(term, normalized, raw_structures):
+    return (
+        re.search(
+            r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,}"
+            r"|\b(?:mailto|e-?mail|orcid|user[ _-]?(?:id|name)|session[ _-]?id|api[ _-]?token)\b"
+            r"|\b[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]\b|%40)",
+            normalized,
+        )
+        or re.search(
+            r"(?i)(?:^|\s)/(?:\w+/)+|\.(?:xyz|pdb|cif|sdf|mol2?|log|gjf|key|pem|txt|pdf)$",
+            term.strip(),
+        )
+        or term.strip() in raw_structures
+        or any(len(raw) >= 3 and raw in term.split() for raw in raw_structures)
+        or re.search(r"(?i)\b[A-Z][a-z]?\s+(?:[-+]?\d+(?:\.\d*)?\s+){2}[-+]?\d", term)
+        or re.search(r"(?i)(?:^|\s)(?:SMILES|InChI)(?:\s|$)", term)
+    )
+
+
+def _validate_terms(terms, project, sources):
+    if not isinstance(terms, list) or not 1 <= len(terms) <= 12:
+        raise ValueError("请输入 1 至 12 个公开检索词")
+    raw_structures = _structures(project)
     match_journal = None
     if {"cnjournals", "cn_crossref", "cn_doaj"}.intersection(sources):
         from molweave.cnjournals import match_journal
@@ -333,20 +356,7 @@ def _validate_terms(terms, project, sources):
             or not any(c.isalnum() for c in term)
             or any(unicodedata.category(c) in {"Cc", "Cs", "Cf", "Zl", "Zp"} for c in term)
             or (not known_title and re.search(r'[:@"<>\\`{}|;&?#=]|\.\.|//', normalized))
-            or re.search(
-                r"(?i)(?:api[ _-]?key|authorization|bearer |access[ _-]?token|password|sk-[a-z0-9]{12,}|gh[pousr]_[a-z0-9]{10,}"
-                r"|\b(?:mailto|e-?mail|orcid|user[ _-]?(?:id|name)|session[ _-]?id|api[ _-]?token)\b"
-                r"|\b[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]\b|%40)",
-                normalized,
-            )
-            or re.search(
-                r"(?i)(?:^|\s)/(?:\w+/)+|\.(?:xyz|pdb|cif|sdf|mol2?|log|gjf|key|pem|txt|pdf)$",
-                term.strip(),
-            )
-            or term.strip() in raw_structures
-            or any(len(raw) >= 3 and raw in term.split() for raw in raw_structures)
-            or re.search(r"(?i)\b[A-Z][a-z]?\s+(?:[-+]?\d+(?:\.\d*)?\s+){2}[-+]?\d", term)
-            or re.search(r"(?i)(?:^|\s)(?:SMILES|InChI)(?:\s|$)", term)
+            or _private_text(term, normalized, raw_structures)
         ):
             raise ValueError(
                 "每个检索词限 1 至 96 字的公开化学术语，不能包含结构、链接、文件、凭据或控制字符"

@@ -71,7 +71,7 @@ def _records(project):
     replaced = {ref["curation"].get("reference_id") for ref in copies}
     return [
         *[r for r in project["literature"] if current(r) and r["id"] not in replaced],
-        *copies,
+        *[r for r in copies if r["id"] not in replaced],
     ]
 
 

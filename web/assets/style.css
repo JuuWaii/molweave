@@ -5895,3 +5895,33 @@ dialog.site-modal {width:min(880px,96vw)}
   #sm-output .report-receipt button {flex:1 1 auto}
   #sm-output .report-receipt .row {margin-top:6px}
 }
+
+/* Look up one missing DOI, keeping the original fields in the editor. */
+.finder-entry {margin-top:6px}
+#doi-finder #finder-results {max-height:none;overflow:visible}
+#doi-finder [hidden],#finder-status:empty,#doi-finder #finder-results:empty {display:none}
+#doi-finder button,.finder-entry button {white-space:normal}
+.finder-source {padding:12px 14px;border-left:3px solid var(--teal);background:var(--bg);border-radius:6px}
+.finder-source>small:first-child {margin:0 0 4px}
+.finder-fields {display:grid;grid-template-columns:1fr .8fr .8fr 1.35fr;gap:12px}
+#finder-directory,#doi-finder #finder-results details {margin-top:8px}
+#doi-finder #finder-results strong[tabindex] {display:block;scroll-margin-top:12px}
+#doi-finder #finder-results .finder-hit {margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r)}
+#doi-finder #finder-results .finder-hit[open] {border-color:var(--teal)}
+.finder-hit summary:before {flex:none}
+.finder-hit summary b {display:block;color:var(--ink);font-size:14px}
+.finder-hit summary small {margin:3px 0}
+.finder-hit a {justify-self:start;color:var(--teal);text-decoration:underline;text-underline-offset:3px}
+.finder-hit table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;text-align:left}
+.finder-hit th,.finder-hit td {padding:7px;vertical-align:top;border-bottom:1px solid var(--line)}
+.finder-hit th:first-child {width:22%}
+.finder-hit thead {background:var(--bg)}
+.finder-hit td {white-space:pre-wrap}
+#finder-status,.finder-warning {color:var(--warning)}
+@media(max-width:580px) {
+  .finder-fields {grid-template-columns:1fr 1fr}
+  #doi-finder #finder-results .finder-hit {padding:10px}
+  .finder-hit th,.finder-hit td {padding:6px 3px}
+  .finder-hit th:first-child {width:23%}
+  #doi-finder .row>.primary {max-width:100%}
+}

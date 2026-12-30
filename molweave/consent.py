@@ -48,7 +48,11 @@ class Previews:
             # confirmation to the actual source, even on a same-revision edit.
             original_id = data["record"]["curation"]["reference_id"]
             if original_id:
-                original = next(r for r in project["literature"] if r["id"] == original_id)
+                original = next(
+                    r
+                    for r in [*project["literature"], *project.get("curated", [])]
+                    if r["id"] == original_id
+                )
                 data = (data, original)
         binding = (kind, project["id"], project["selected_plan_id"], project["updated_at"], data)
         message = json.dumps(binding, sort_keys=True, ensure_ascii=False, allow_nan=False)

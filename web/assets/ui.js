@@ -6,6 +6,12 @@ export const $ = (selector, parent=document) => parent.querySelector(selector)
 export const $$ = (selector, parent=document) => [...parent.querySelectorAll(selector)]
 export const option = (key, label, value) =>
   `<option value="${esc(key)}" ${value===key?'selected':''}>${esc(label)}</option>`
+// Only identifiers can become links. Never use a URL from a review, table or API.
+export function doiURL(doi) {
+  if(typeof doi!=='string'||!/^10\.[0-9]{4,9}\/[-._;()/:a-z0-9+]{1,230}$/i.test(doi)||
+     doi.split('/').some(v=>!v||v==='.'||v==='..')) return ''
+  return 'https://doi.org/'+doi
+}
 export const localURL = path => {
   if (!path || typeof path !== 'string') return ''
   try {

@@ -11,7 +11,15 @@ from molweave.literature.records import LABELS, domestic_directory, journal_orig
 from ._fields import FIELDS, identifier, plain, project_fields, validate
 from .stored import apply_stored, check_stored, view
 
-__all__ = ["apply_stored", "check_stored", "compare", "make_record", "reuse_record", "stored_view"]
+__all__ = [
+    "apply_stored",
+    "check_stored",
+    "compare",
+    "doi_source",
+    "make_record",
+    "reuse_record",
+    "stored_view",
+]
 
 _PROVIDERS = {"crossref": "Crossref", "openalex": "OpenAlex"}
 
@@ -56,6 +64,30 @@ def _candidate(reference):
     ):
         raise ValueError("仅可校补未核实的原始候选，不能改动内置、已核实或已校补的记录。")
     return project_fields(reference, partial=True)
+
+
+def doi_source(reference):
+    """Allow one missing DOI on a visible, saved ordinary copy. Not a general recopy API."""
+    if ordinary_only(reference):
+        check_stored(reference)
+        if (
+            not str(reference.get("id", "")).startswith("bib-")
+            or reference.get("curation", {}).get("kind") not in {"manual", "corrected", "reused"}
+            or reference.get("bibliography_exportable") is not True
+            or reference.get("verified") is not False
+            or reference.get("method_verified") is not False
+            or reference.get("user_review")
+            or reference.get("builtin")
+        ):
+            raise ValueError("请先核对原普通书目及其来源。")
+        original = project_fields(reference)
+    else:
+        original = _candidate(reference)
+    if original["doi"]:
+        raise ValueError("此条目已有 DOI。请直接核对原刊，不可用另一条替换。")
+    if original["document_type"] in {"thesis", "conference", "book"}:
+        raise ValueError("这里只查期刊论文，请核对文献类型。")
+    return original
 
 
 def stored_view(reference):
@@ -181,13 +213,14 @@ def make_record(
     reference: dict | None = None,
     comparison: dict | None = None,
     basis: str,
+    add_missing_doi: bool = False,
 ) -> dict:
     """Build a new ordinary citation. The caller checks project authorization and duplication."""
     original = None
     ref_id = None
     sources = []
     if reference is not None:
-        original = _candidate(reference)
+        original = doi_source(reference) if add_missing_doi else _candidate(reference)
         if reference.get("plan_id", plan_id) != plan_id:
             raise ValueError("请选择当前方案中的候选。")
         ref_id = identifier(reference.get("id"))
@@ -197,6 +230,8 @@ def make_record(
     if reference and reference.get("metadata_incomplete") and "authors" not in fields:
         raise ValueError("原始作者可能不完整，请明确填写并确认署名顺序。")
     values = validate({**(original or {}), **fields})
+    if add_missing_doi and (not original or not values["doi"] or comparison):
+        raise ValueError("仅可给无 DOI 的普通书目补入经本人核对的 DOI。")
     if original and original["doi"] and values["doi"] != original["doi"]:
         raise ValueError("校补不能更换或清空原 DOI。")
     details = {

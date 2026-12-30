@@ -624,6 +624,56 @@ def chemical_articles(params, *, pmc=False):
     ][: params["rows"]]
 
 
+def finder_results(source, params):
+    """Invented records only. A catalog ISSN exercises filtering, not attribution."""
+    assert source == "crossref"
+    assert params["rows"] == "5" and params["select"] == (
+        "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number"
+    )
+    term = params["query.bibliographic"]
+    assert set(params) <= {"rows", "select", "query.bibliographic", "filter"}
+    assert "示例甲" not in term and "本机标签" not in term
+    single = "filter" in params
+    if single:
+        assert term == "2023 12 109" and params["filter"] == "issn:0567-7351"
+    if term == "超时演示":
+        raise TimeoutError("LOCAL-HIDDEN-ERROR")
+
+    def record(key, **updates):
+        return {
+            "type": "journal-article",
+            "DOI": "10.5555/fixture-97-" + key,
+            "title": ["Model CO on silicon (teaching exercise)"],
+            "container-title": ["教学模拟刊"],
+            "ISSN": ["0567-7351"],
+            "issued": {"date-parts": [[2023, 5]]},
+            "volume": "12",
+            "issue": "3",
+            "page": "109",
+            **updates,
+        }
+
+    rows = [
+        record("wrong-serial", ISSN=["1000-3290"], title=["Model Co on silicon (teaching exercise)"]),
+        record("chosen"),
+        record("other", issued={"date-parts": [[2021]]}, page="209-218"),
+        record("missing", ISSN=[]),
+        record("unsafe", DOI="https://example.invalid/confidential", title=["HIDDEN-TITLE"]),
+    ]
+    if term == "晶体硅的光谱对照练习":
+        rows = []
+    return {
+        "status": "ok",
+        "message-type": "work-list",
+        "message": {
+            "items-per-page": 5,
+            "total-results": len(rows),
+            "query": {"start-index": 0},
+            "items": rows,
+        },
+    }
+
+
 def byline_articles(params, *, domestic=False):
     """Original test-only deposits, passed through the real provider parsers."""
     if params.get("offset"):
@@ -1008,6 +1058,9 @@ def serve():
             synthetic_grid(),
             synthetic_site(),
             synthetic_pubchem(),
+            patch.object(online, "_json_request", side_effect=finder_results)
+            if os.getenv("MW_WEB_DOI_FINDER") == "1"
+            else nullcontext(),
             patch.object(online, "_request_doaj", side_effect=paged_doaj),
             patch.object(cnjournals, "search_doaj", side_effect=TimeoutError),
             patch.object(online, "HTTPSConnection", ArticleConnection)

@@ -65,7 +65,7 @@ export function ordinaryRecords(p) {
   if(!p.curated?.length) return p.literature
   const copies=p.curated.filter(r=>r.plan_id===p.selected_plan_id)
   const hidden=new Set(copies.map(r=>r.curation?.reference_id).filter(Boolean))
-  return [...p.literature.filter(r=>!hidden.has(r.id)),...copies]
+  return [...p.literature,...copies].filter(r=>!hidden.has(r.id))
 }
 export function libraryForm(p,f) {
   const records=ordinaryRecords(p)

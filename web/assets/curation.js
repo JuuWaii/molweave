@@ -1,3 +1,4 @@
+import { doiFinder } from './doi-finder.js'
 import { bindByline, bylineNote } from './byline-review.js'
 import { alexMode, alexOption, alexPanel, switchAlex, alexConsent, clearAlex, consumeAlex, sendOnce, compareIssue } from './openalex.js'
 import { $, $$, btn, esc, option, warnings } from './ui.js'
@@ -17,6 +18,11 @@ export function editable(ref) {
   return Boolean(ref?.id&&!ref.curation&&!ref.builtin&&!ref.verified&&!ref.method_verified&&!ref.user_review&&
     !(ref.metadata_verified&&ref.pmcid)&&ref.source!=='builtin'&&!ref.sources?.includes('builtin')&&
     !ref.source_records?.some(r=>r.source==='builtin'))
+}
+export function canFindDoi(r) {
+  return Boolean(r?.id&&!r.doi&&!['book','conference','thesis'].includes(r.document_type)&&
+    (r.curation?!r.builtin&&!r.verified&&!r.user_review&&!r.method_verified&&r.bibliography_exportable===true&&
+      ['manual','corrected','reused'].includes(r.curation.kind):editable(r)))
 }
 export function bookFields(r={}) {
   const out={}
@@ -99,7 +105,7 @@ function editor(r,d,online) {
     return `<label>${label}<input ${attr} value="${esc(value[k])}" ${k==='doi'&&r?.doi?'readonly':''}
       ${k==='date'?'placeholder="YYYY、YYYY-MM 或 YYYY-MM-DD"':''}></label>`
   }
-  return `<div class="stack">
+  return `<div class="stack" id="book-section">
     <div><strong>仅用于一般文库</strong>
       <small>${r?'另存普通书目副本，原候选和核验信息保留。':'录入你有权使用的公开书目信息。'}关闭后在当前页面保留编辑，预览后需另行确认。</small>
     </div>
@@ -118,7 +124,13 @@ function editor(r,d,online) {
         <details id="author-index"><summary>逐行核对署名</summary><small></small><ol></ol></details>
       </div>
       <div class="line">${input('journal')}${input('date','按已知精度填写')}</div>
-      ${input('doi',r?.doi?'原 DOI 固定':'选填，仅填编号')}
+      <div>
+        ${input('doi',r?.doi?'原 DOI 固定':r?.curation?'补充 DOI 后另存，原副本保留':'选填，仅填编号')}
+        ${canFindDoi(r)?`<div class="row between wrap finder-entry">
+          ${btn('doiLookup','查找 DOI','search','text','id="finder-open"')}
+          <small id="finder-note" role="status"></small>
+        </div>`:''}
+      </div>
       <div class="book-location">
         <div class="line">${input('pages')}${input('article_number')}</div>
         <small>单个数字可能是单页，也可能是文章号。请按原刊分栏填写，原刊同时列出时可都保留。</small>
@@ -151,6 +163,7 @@ function matchesEdit(row,body,planId) {
     row.curation.reference_id===(body.reference_id||null)&&row.curation.basis===text(body.basis)&&
     Array.isArray(row.authors)&&row.authors.length===draft.authors.length&&
     draft.authors.every((name,i)=>text(name)===row.authors[i])&&
+    (!/^10\.\d{4,9}\//i.test(draft.doi)||row.doi===draft.doi.toLowerCase())&&
     row.pages===text(draft.pages)&&row.article_number===text(draft.article_number)
 }
 const editKey=ref=>ref?.id||'__new__'
@@ -179,8 +192,10 @@ function reuseRows(rows) {
 }
 const confirmations={'book-confirmed':'bookSave','reuse-confirmed':'reuseSave','remove-confirmed':'removeSave'}
 export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast,keepSelection}) {
-  let ref,comparison,ticket,undo,projects,rows,source,stored,trigger,byline
+  let ref,comparison,ticket,undo,projects,rows,source,stored,trigger,byline,finder
   function destroy() {
+    finder?.destroy()
+    finder=null
     stored?.destroy()
     ref=comparison=ticket=undo=projects=rows=source=stored=trigger=byline=null
   }
@@ -198,6 +213,41 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
   function edit(index,origin) {
     const r=Number.isInteger(index)?state.project.literature[index]:null
     if(Number.isInteger(index)&&(!editable(r)||r.plan_id!==plan().plan_id)) throw Error('请核对题录范围。')
+    openEditor(r,origin?.isConnected?origin:r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]'))
+  }
+  function find(index) {
+    const r=ordinaryRecords(state.project)[index]
+    if(!canFindDoi(r)||r.plan_id!==plan().plan_id) throw Error('请重新选择当前方案的无 DOI 期刊题录。')
+    openEditor(r,$(`[data-act=doiFind][data-i="${index}"]`))
+    lookup()
+  }
+  function lookup() {
+    if(!canFindDoi(ref)||finder) return
+    const field=$('#book-editor [name=doi]')
+    if(field.value) {
+      $('#finder-note').textContent='已保留草稿里的 DOI。如需重新查找，请先手动清空该栏。'
+      field.focus()
+      return
+    }
+    remember()
+    const base=$('#book-section')
+    base.hidden=true
+    $('#modal-title').textContent='查找可能的 DOI'
+    finder=doiFinder({state,ref,api,path:endpoint('/doi-finder/'),section:base,finish(doi){
+      finder=null
+      base.hidden=false
+      $('#modal-title').textContent='校补题录'
+      if(!doi) return $('#finder-open').focus()
+      if(field.value) return field.focus()
+      undo={field,value:''}
+      field.value=doi
+      remember()
+      $('#book-undo').innerHTML=`<div class="row between wrap"><small>仅补入 DOI。请填写核对依据，再预览副本。</small>${btn('bookUndo','撤销填入','reset','text')}</div>`
+      field.focus({preventScroll:true})
+      field.scrollIntoView({block:'center'})
+    }})
+  }
+  function openEditor(r,origin) {
     const d=state.bookDrafts.get(editKey(r))||{values:bookFields(r||{}),basis:''}
     const online=Boolean(r?.doi&&/^10\.\d{4,9}\/[-._;()/:a-z0-9+]+$/i.test(r.doi))
     if(d.stored&&(!online||r.metadata_verified||d.stored.reference!==r.id||d.stored.project!==state.project.id||
@@ -206,7 +256,8 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     dialog(r?'校补题录':'手工录入书目',editor(r,d,online),'discovery curation-modal')
     ref=r
     byline=bindByline($('#book-editor'),fields,required)
-    trigger=origin?.isConnected?origin:r?$(`[data-act=bookCorrect][data-i="${index}"]`):$('[data-act=bookManual]')
+    trigger=origin
+    if(r?.curation) $('#book-editor [name=doi]').required=true
     comparison=d.comparison||null
     if($('#stored-root')) stored=storedEditor({
       state,ref,initial:d.stored,raw,remember,hasComparison:()=>!!comparison,busy,call,
@@ -309,6 +360,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     }
   }
   async function preview() {
+    if(finder) return
     remember()
     stored?.editing()
     const body=request(),form=$('#book-editor'),project=state.project
@@ -353,6 +405,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     if(!r?.curation) return
     dialog('撤回普通书目副本',`<div class="stack"><div>${brief(r)}</div>
       <p>仅删除当前项目中的这条副本和对应勾选，原题录与严格筛选不受影响。撤回后需重新录入或复用。</p>
+      ${state.bookDrafts.has(r.id)?'<p>这条书目的未保存校补草稿也会一并放弃。</p>':''}
       ${selectionNote(r.id,true)}
       ${confirmPanel('remove-confirmed','removeSave','撤回副本','确认撤回这条普通书目副本。')}</div>`)
     ref=r
@@ -363,6 +416,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
     $('[data-act=removeSave]').disabled=true
     return busy('正在撤回本机副本…',async()=>{
       const p=await call('remove',{reference_id:ref.id,confirmed:true})
+      state.bookDrafts.delete(ref.id)
       updated(p,'已撤回所选普通书目副本。',ref.curation.reference_id)
     })
   }
@@ -423,6 +477,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       stored?.choose()
     }
     if(el.form?.id==='book-editor') {
+      if(el.name==='doi'&&$('#finder-note')) $('#finder-note').textContent=''
       remember()
       stored?.editing()
       undo=null
@@ -450,7 +505,7 @@ export function curation({state,dialog,closeModal,busy,api,endpoint,render,toast
       })
     }
   }
-  const actions={bookManual:()=>edit(),bookCorrect:edit,comparePreview:()=>comparePreview(),compareRun,
+  const actions={doiFind:find,doiLookup:lookup,bookManual:()=>edit(),bookCorrect:edit,comparePreview:()=>comparePreview(),compareRun,
     compareAlexMode:()=>switchAlex(ticket?.mode,comparePreview),bookTake:take,bookSave:save,
     bookRemove:remove,removeSave,bookReuse:reuse,reuseList,reusePreview,reuseSave,bookDiscard:discard,
     bookName:i=>byline?.locate(i),bookMovePage:()=>byline?.transfer(false),bookUndoPage:()=>byline?.transfer(true),

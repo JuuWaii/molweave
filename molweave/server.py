@@ -28,6 +28,7 @@ from . import (
     conformer_pbe0,
     conformer_records,
     difference,
+    doi_finder,
     evidence_compare,
     forces,
     frame_energies,
@@ -372,6 +373,7 @@ def guard(req, token):
                 *g09_vibrations.ACTIONS,
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
+                *doi_finder.ACTIONS,
             )
         ):
             endpoint = next(
@@ -411,6 +413,7 @@ def guard(req, token):
                     g09_vibrations,
                     gaussian_exchange,
                     journal_lookup,
+                    doi_finder,
                 )
                 if req.url.path.endswith(module.ACTIONS)
             )
@@ -670,6 +673,7 @@ def create_app(home=None):
     gaussian_exchange.register(app, route, store, jobs, previews)
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
+    doi_finder.register(app, route, store, jobs, previews)
     merged_library.register(app, route, store, jobs, previews)
     search_summary.register(app, route, store, jobs, previews)
     screening.register(app, route, store, jobs, previews)

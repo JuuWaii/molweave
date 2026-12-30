@@ -36,12 +36,20 @@ function occurrence(o,record) {
 
 export function returnLinks(p) {
   const refs=new Map(p.literature.map(r=>[r.id,r])),books=new Map(ordinaryRecords(p).map(r=>[r.id,r]))
+  const copies=new Map((p.curated||[]).filter(c=>c.plan_id===p.selected_plan_id).map(c=>[c.id,c]))
+  function derivedFrom(book,ref) {
+    const id=book.curation.reference_id
+    if(id===ref.id) return true
+    // An original with no DOI may have one correction, then one DOI completion.
+    const prior=copies.get(id)
+    return !ref.doi&&Boolean(book.doi)&&!prior?.doi&&prior?.curation?.reference_id===ref.id
+  }
   return r=>{
     const ref=refs.get(r.reference_id),book=books.get(r.bibliography_id)
     const normalized=ref?.doi?.trim().toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/,'')||''
     check((r.reference_id===null||ref&&ref.plan_id===p.selected_plan_id&&normalized===r.doi)&&
       (r.bibliography_id===null?!r.curated:book&&ref&&book.plan_id===p.selected_plan_id&&Boolean(book.curation)===r.curated&&
-        (r.curated?book.curation.reference_id===ref.id:book===ref))&&
+        (r.curated?derivedFrom(book,ref):book===ref))&&
       (!r.exportable||book?.bibliography_exportable===true))
     return {ref,book}
   }

@@ -108,7 +108,8 @@ def check_distance_and_journal():
         raise RuntimeError("水二聚体距离序列自检失败，请核对程序版本。")
 
     from molweave import journal_lookup
-    from molweave.literature import journals
+    from molweave.literature import doi_finder, journals
+    from molweave.server import WEB
 
     sources = ["crossref", "doaj", "openalex"]
     view = literature.preview_search(
@@ -139,6 +140,19 @@ def check_distance_and_journal():
         or peek["use_openalex_key"]
     ):
         raise RuntimeError("刊名和单刊 ISSN 预览自检失败，请核对程序版本。")
+
+    locator = doi_finder.preview(
+        project,
+        "sample",
+        {"mode": "index", "issn": code, "year": "2025", "volume": "2", "locator": "03"},
+    )
+    if (
+        locator["endpoint"] != "https://api.crossref.org/works"
+        or locator["params"]["filter"] != "issn:" + code
+        or locator["params"]["query.bibliographic"] != "2025 2 03"
+        or b"export function doiFinder(" not in (WEB / "assets" / "doi-finder.js").read_bytes()
+    ):
+        raise RuntimeError("本机 DOI 查找预览或界面文件不符，请核对程序版本。")
 
 
 def check_solvent_preview():

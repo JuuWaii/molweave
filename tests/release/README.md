@@ -472,3 +472,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `MW_WEB_SITE_METHODS=1 node web/tests/workflows.cjs chromium webkit` 是第 93 项。使用受控教学输出，不启动求解器。旧单报告与双包复核仍用 `MW_WEB_SITE_RECEIVE=1` 单独检查。
 - `python -B -m pytest -q tests/core/test_site_methods.py tests/core/test_site_receive.py` 检查角色与跨项目对应、十进制微小差、反向、授权、伪造重打包、回执和重启。正式历史实算另以获准原报告在隔离环境核对，不将原始材料收入测试包。
+
+## 0.97.0 题录缺 DOI
+
+- `MW_WEB_DOI_FINDER=1 node web/tests/workflows.cjs chromium webkit` 是第 94 项。使用自造中文题录与 Crossref 离线替身，逐步授权查找，校补后单独勾选、下载、重启再读。未调用商业软件。
+- `python -B -m pytest -q tests/core/test_doi_finder.py tests/core/test_library.py` 另核对外发字段、ISSN、首页、同题和重复 DOI、项目隔离、失效与三种书目格式。

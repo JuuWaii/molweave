@@ -215,6 +215,9 @@ def link(item, originals, copies):
     ordinary = ref
     if replacements:
         ordinary = replacements[0] if len(replacements) == 1 else {}
+        # A no-DOI correction can have one further, separately confirmed DOI copy.
+        if versions := copies.get(ordinary.get("id")):
+            ordinary = versions[0] if len(versions) == 1 else {}
     return {
         "identity": "doi" if doi else "uncertain",
         "doi": doi,

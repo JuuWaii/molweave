@@ -78,14 +78,22 @@ class Comparisons:
             self.rows.pop(key, None)
 
 
-def _candidate(p, request):
+def _candidate(p, request, *, include_books=False):
     workflow.same_plan(p, request)
-    ref = workflow.find(p["literature"], request.reference_id)
+    refs = p["literature"]
+    if include_books:
+        refs = [*refs, *p.get("curated", [])]
+    ref = workflow.find(refs, request.reference_id)
     if ref.get("plan_id") != request.plan_id or any(
         r["curation"].get("reference_id") == ref["id"] for r in p.get("curated", [])
     ):
         raise Conflict("请选择当前方案未校补的候选，需重做时请先撤回普通副本")
     return ref
+
+
+def doi_target(p, request):
+    ref = _candidate(p, request, include_books=True)
+    return ref, curation.doi_source(ref)
 
 
 def comparison_preview(p, request):
@@ -162,7 +170,16 @@ def _check_size(p, rows):
 
 
 def _check_duplicates(p, rows, exclude=None):
-    keys = Identities(r for r in [*p["literature"], *p.get("curated", [])] if r["id"] != exclude)
+    # An ordinary DOI completion supersedes its own prior copy. A correction may
+    # itself have an underlying candidate; ignore only that exact no-DOI lineage.
+    excluded = {exclude}
+    if exclude and rows[0].get("doi"):
+        for ref in p.get("curated", []):
+            if ref["id"] == exclude and not ref.get("doi"):
+                parent = ref["curation"].get("reference_id")
+                if any(r["id"] == parent and not r.get("doi") for r in p["literature"]):
+                    excluded.add(parent)
+    keys = Identities(r for r in [*p["literature"], *p.get("curated", [])] if r["id"] not in excluded)
     if not all(keys.add(r) for r in rows):
         raise Conflict("项目中已有相同 DOI 或相同题录，请核对现有条目，不能覆盖或重复添加")
     _check_size(p, rows)
@@ -170,7 +187,10 @@ def _check_duplicates(p, rows, exclude=None):
 
 def edit_preview(p, request, cache):
     workflow.same_plan(p, request)
-    ref = _candidate(p, request) if request.reference_id else None
+    ref = _candidate(p, request, include_books=True) if request.reference_id else None
+    completing = bool(ref and "curation" in ref)
+    if completing and (request.snapshot_id or request.comparison_id):
+        raise Conflict("给普通副本补入 DOI 时不能混入其他查询的题录。")
     checked = cache.get(p, ref, request.comparison_id) if request.comparison_id else None
     snapshot = cache.get(p, ref, request.snapshot_id, stored=True) if request.snapshot_id else None
     row = curation.make_record(
@@ -178,6 +198,7 @@ def edit_preview(p, request, cache):
         plan_id=request.plan_id,
         reference=ref,
         comparison=checked,
+        add_missing_doi=completing,
         basis=request.basis,
     )
     warnings = ["仅生成普通书目。请核对题名、作者姓名与顺序、出处和年份，保存后需另行勾选导出。"]
@@ -303,6 +324,8 @@ def register(app, base, store, jobs, previews):
         with jobs.writing(pid) as p:
             workflow.same_plan(p, request)
             row = workflow.find(p.get("curated", []), request.reference_id)
+            if any(r["curation"].get("reference_id") == row["id"] for r in p["curated"]):
+                raise Conflict("请先撤回补入 DOI 的副本，再撤回其原件。")
             p["curated"].remove(row)
             chosen = p.get("selected_bibliography_ids", [])
             if row["id"] in chosen:
