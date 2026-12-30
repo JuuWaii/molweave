@@ -425,3 +425,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/core/test_pubchem.py` 使用自造字段和三维结构，核对授权、身份冲突、受限 HTTP、撤销和归档。仅预览不会查询上游。
 - `MW_WEB_PUBCHEM=1 node web/tests/workflows.cjs chromium webkit` 在本机替换上游响应，检查窄屏和键盘、身份选择、模型获取与带入。CI 在前 83 项之后加入第 84 项 Chromium 场景。合成服务通过不代表真实网络或 PubChem 记录已经验收。
+
+## 0.88.0 搭建双片段
+
+- 启动自检以两份水 XYZ 在本机生成 2.9 Å 初猜。`python -B -m pytest -q tests/core/test_assembly.py` 覆盖变换、反平行、近接触、双重编号、独立授权、撤销、并发和两条后续方案，不运行求解器。
+- `MW_WEB_ASSEMBLY=1 node web/tests/workflows.cjs chromium webkit` 核对双片段输入、预览、下载、带入和撤销。CI 保留原 84 项，在末尾追加第 85 项 Chromium 场景。小分子坐标为教学初猜，不代表实验或能量结果。

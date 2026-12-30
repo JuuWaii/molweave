@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException
 
 from . import (
     __version__,
+    assembly,
     assistant,
     batches,
     checklist,
@@ -236,6 +237,19 @@ def guard(req, token):
             return None
         if req.url.path in li_basis_receive.ROUTES:
             return li_basis_receive.check_size(req.url.path, int(length), error, headers)
+        if req.url.path in assembly.ROUTES:
+            if (
+                req.scope["query_string"]
+                or "authorization" in headers
+                or "x-api-key" in headers
+                or len(headers.getlist("content-type")) != 1
+                or len(headers.getlist("x-molweave-token")) != 1
+                or any(k.startswith("x-molweave-") and k != "x-molweave-token" for k in headers)
+            ):
+                return error(422, "搭建双片段仅接受本机 JSON，不需要查询参数或密钥。")
+            if int(length) > assembly.MAX_REQUEST:
+                return error(413, "双片段请求过大，请核对两份小文件。")
+            return None
         if req.url.path in pubchem.ROUTES:
             if (
                 req.scope["query_string"]
@@ -578,6 +592,7 @@ def create_app(home=None):
     screening_receive.register(app, error)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
+    assembly.register(app, error)
     close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")

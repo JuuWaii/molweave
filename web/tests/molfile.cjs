@@ -185,6 +185,14 @@ module.exports=async function({page,el,click,go,wait,shot,resize,post,latest,wri
   assert.equal(await input('fragments'),'')
   assert.ok(await focussed(field('name')))
   await shot('mf-added')
+  // An SDF with a known nonzero formal charge must not be offered as
+  // a neutral monomer, even though the editable XYZ leaves charge blank.
+  await el(act('assembly')).press('Enter')
+  const charged=el('#asm-b-source option[value="1"]')
+  assert.ok(await charged.isDisabled())
+  assert.match(await charged.textContent(),/带电/)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#asm',{state:'detached'})
   await click(act('system')+'[data-i="0"]')
   assert.deepEqual(await draft(),original)
   await click(act('undoSystem'))

@@ -5607,3 +5607,53 @@ dialog.pc-modal:not(.gm-wide) {width:min(650px,96vw)}
   #pc-label,#pc .pc-modes label {font-size:14px}
   #pc :is(code,pre) {font-size:12px}
 }
+
+/* Two local XYZ sources share one preview and the existing structure viewer. */
+.pc-entrance>span {margin-left:auto}
+#asm,#asm .stack {grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;overflow-wrap:anywhere}
+#asm [hidden],#asm-status:empty {display:none}
+#asm h3 {margin:0;font-size:16px}
+#asm :is(p,label,summary) {font-size:14px;line-height:1.55}
+#asm summary {color:var(--active);font-weight:600}
+#asm summary+* {margin-top:8px}
+#asm .asm-line>:is(select,input) {margin-top:0}
+#asm small {font-size:13px;color:var(--body);line-height:1.5}
+#asm .text {min-height:31px}
+#asm .check {align-items:flex-start}
+#asm .check input {margin-top:3px;flex:none}
+#asm :is(input,select,textarea,button) {min-width:0;max-width:100%;scroll-margin-block:60px}
+#asm :is(h3,#asm-status) {scroll-margin-top:75px}
+#asm textarea {font:13px/1.55 ui-monospace,monospace;resize:vertical;min-height:112px}
+#asm .asm-card,#asm .asm-pair {border:1px solid var(--line);border-radius:10px;padding:12px}
+.asm-columns,.asm-layout,.asm-line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.asm-layout {grid-template-columns:minmax(295px,35%) minmax(0,1fr);gap:20px}
+.asm-line {grid-template-columns:118px minmax(0,1fr);align-items:center;gap:6px}
+#asm .asm-pair {gap:4px;text-align:left;color:var(--body);font-size:13px;font-weight:400;white-space:normal}
+#asm .asm-pair strong {font-size:15px}
+#asm .asm-pair[aria-pressed=true] {color:var(--active);border-color:var(--active);background:var(--aqua)}
+#asm-axis,#asm-pending,#asm-status,#asm-replace {padding:9px 12px;background:var(--aqua);color:var(--active);border-radius:8px;font-size:14px}
+#asm-status.asm-error {border-left:3px solid;background:var(--bg);color:var(--warning)}
+.asm-wait {background:var(--bg);border-radius:12px;padding:24px;line-height:1.65}
+.asm-wait strong {display:block;margin-bottom:8px;color:var(--active)}
+#asm-model .scene:not(.expanded) {height:clamp(295px,35dvh,405px);--air:10px;border-radius:10px}
+#asm-model .scene:not(.expanded) canvas {top:38px;height:calc(100% - 110px)}
+#asm-model .scene:not(.expanded) .scene-tools {bottom:27px}
+#asm-model .scene:not(.expanded) .scene-help {display:block;top:auto;bottom:4px;letter-spacing:normal}
+#asm-model .scene.expanded {visibility:visible}
+#asm-model .scene-title:empty {display:none}
+#asm-proof :is(pre,code) {display:block;background:var(--bg);border-radius:6px;padding:8px;white-space:pre-wrap;font-size:12px}
+#asm-proof pre {max-height:190px;overflow:auto}
+@media(max-width:810px) {
+  .asm-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .asm-wait {padding:12px}
+}
+@media(max-width:650px) {
+  .pc-entrance>span {display:none}
+  #asm-model .scene:not(.expanded) {height:clamp(255px,36dvh,330px)}
+  #asm-model .scene:not(.expanded) .scene-help {font-size:11px}
+  #asm .asm-columns {grid-template-columns:minmax(0,1fr);gap:8px}
+  #asm .asm-card,#asm .asm-pair {padding:9px;gap:6px}
+  #asm textarea {height:118px}
+  #asm-inspect {width:100%}
+  #asm .asm-line {grid-template-columns:110px minmax(0,1fr)}
+}

@@ -524,6 +524,45 @@ def check_li_basis():
         raise RuntimeError("单锂换基组复算输入或前端模块自检失败，请核对便携包。")
 
 
+def check_assembly():
+    """Check a rigid, offline water pair without touching a user project."""
+    from molweave import assembly
+    from molweave.examples import WATER_DIMER
+    from molweave.server import WEB
+
+    rows = WATER_DIMER.splitlines()[2:]
+    parts = [
+        {
+            "xyz": "3\nWater (Angstrom)\n" + "\n".join(part),
+            "charge": 0,
+            "multiplicity": 1,
+            "confirmed": True,
+        }
+        for part in (rows[:3], rows[3:])
+    ]
+    view = assembly._preview(
+        assembly.Placement(
+            a=parts[0],
+            b=parts[1],
+            anchor_a=1,
+            anchor_b=1,
+            distance=2.9,
+            direction="+x",
+            from_a=None,
+            align_b=None,
+            twist=0,
+        )
+    )
+    if (
+        not view["water_pair"]
+        or view["fragments"] != [[1, 2, 3], [4, 5, 6]]
+        or (view["nearest"]["global_a"], view["nearest"]["global_b"]) != (2, 4)
+        or abs(view["nearest"]["distance"] - 1.9428) > 1e-10
+        or b"/api/assembly/" not in (WEB / "assets" / "assembly.js").read_bytes()
+    ):
+        raise RuntimeError("双片段几何、编号或结构入口自检失败。")
+
+
 def check_pubchem():
     """Preview only. An installation check must not send a query."""
     from molweave import pubchem_data
@@ -1024,6 +1063,7 @@ def check():
     check_frontier()
     check_li_basis()
     check_pubchem()
+    check_assembly()
     check_esp()
     check_xrd()
     from struct import unpack_from

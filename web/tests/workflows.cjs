@@ -476,6 +476,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       console.log('PASS',type,'no external browser requests or page errors')
       return
     }
+    if(env.MW_WEB_ASSEMBLY==='1') {
+      await require('./assembly.cjs')({page,el,click,go,wait,shot,resize,post,latest,
+        writes,act,base,boot,type,python,env,work})
+      assert.deepEqual(failures,[])
+      console.log('PASS',type,'no external browser requests or page errors')
+      return
+    }
     if(env.MW_WEB_PUBCHEM==='1') {
       const result=await require('./pubchem.cjs')({page,el,click,go,shot,resize,post,latest,
         writes,act,base,boot,type,python,env,work,reopen})

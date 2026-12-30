@@ -55,6 +55,8 @@ test('report responds only to the selected bytes and service version',()=>{
   assert.ok(validateReport(good,{...binding,expected:''}))
   good.report_version='0.86.0'
   assert.ok(validateReport(good,{...binding,expected:''}))
+  good.report_version='0.87.0'
+  assert.ok(validateReport(good,{...binding,expected:''}))
   good.report_version=currentRelease
   assert.ok(validateReport(good,{...binding,expected:''}))
   for(const replace of [{version:'unknown'},{bytes:121},{hash:'b'.repeat(64)},{expected:''},{expected:'c'.repeat(64)}])

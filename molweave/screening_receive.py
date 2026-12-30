@@ -26,7 +26,7 @@ from .screening_store import Decision
 ROUTE = "/api/screening/check"
 MAX_UPLOAD = 32 * MIB
 MAX_TOTAL = 64 * MIB
-PUBLIC = ("0.80.0", "0.81.0", "0.82.0", "0.83.0", "0.84.0", "0.85.0", "0.86.0", "0.87.0")
+PUBLIC = ("0.80.0", "0.81.0", "0.82.0", "0.83.0", "0.84.0", "0.85.0", "0.86.0", "0.87.0", "0.88.0")
 PRIVATE = PUBLIC[1:]
 _LIMIT = "检索或筛读包过大。ZIP 限 32 MiB、展开限 64 MiB，请联系发送者减少轮次。"
 _INVALID = "无法核对检索或筛读 ZIP。请索取工作台原包，不要重存、编辑或重新压缩。"
@@ -211,7 +211,7 @@ def _inspect(z, comparing):
     version = manifest["version"]
     require(
         version in (PRIVATE if z.private else PUBLIC),
-        "不支持该版本。可核对 0.80.0 至 0.87.0 的汇总，以及 0.81.0 至 0.87.0 的私人筛读原包。",
+        "不支持该版本。可核对 0.80.0 至 0.88.0 的汇总，以及 0.81.0 至 0.88.0 的私人筛读原包。",
     )
     kind = screening_export.FORMAT if z.private else search_summary_export._FORMAT
     require(manifest["kind"] == kind, _LAYOUT)

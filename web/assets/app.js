@@ -10,6 +10,7 @@ import { periodicController } from './periodic-neighbors.js'
 import { energyController, historyMatches, projectHistory } from './frame-energy.js'
 import { frameProjects } from './frame-project.js'
 import { gaussianInput, gaussianInputKind } from './g09-input.js'
+import { assemblyController } from './assembly.js'
 import { pubchemController } from './pubchem.js'
 import { molfileController, molfileKind } from './molfile.js'
 import { gaussianController } from './conformer-g09.js'
@@ -62,7 +63,7 @@ import { collectionTitles, libraryForm, libraryChanged, libraryIds, ordinaryReco
 import { $, $$, esc, btn, tool, icon, engineName, warnings, localURL } from './ui.js'
 import { discovery } from './discovery.js'
 import { Scene, sceneHTML, legend } from './scene.js'
-import { draftFrom, blankSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
+import { draftFrom, blankSystem, duplicateSystem, payload, inputView, showDraft, directions, formats, systemTabs, systemOverview, structureFormat } from './model.js'
 import { formatValue, download, plansView, runView, resultView, compareContent, selected, initialFigure, canRun, atomRows, atomicTable, xtbInputs } from './pages.js'
 import { evidenceView, referenceLocation, resetSearch, matches, changed, searchPayload, schemes, canReview, reviewForm } from './evidence.js'
 
@@ -102,6 +103,7 @@ function openIndependent(p,source) {
 const g09InputUI=gaussianInput({state,api,dialog,downloadPath,editSystems})
 const molfileUI=molfileController({state,api,dialog,downloadPath,editSystems,busy,
   hasChanges:()=>hasChanges(),openProject:p=>openIndependent(p,'构型组')})
+const assemblyUI=assemblyController({state,api,dialog,downloadPath,editSystems})
 const pubchemUI=pubchemController({state,api,dialog,downloadPath,editSystems,
   local:()=>molfileUI.open($('[data-act=molfileOpen]',root))})
 const frameUI=frameProjects({state,api,endpoint,dialog,busy,downloadPath,hasChanges:()=>hasChanges(),
@@ -254,7 +256,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   forceUI.destroy()
@@ -268,6 +270,7 @@ function closeModal() {
   receiveUI.destroy()
   studyUI.destroy()
   g09InputUI.destroy()
+  assemblyUI.destroy()
   pubchemUI.destroy()
   molfileUI.destroy()
   gaussianUI.destroy()
@@ -546,7 +549,7 @@ function pickFile(accept,fn,multiple=false) {
 }
 function editSystems(label,fn) {
   const {draft,active,dirty:wasDirty,example}=state
-  const undo={label,draft:{...draft,systems:draft.systems.slice()},active,dirty:wasDirty,example}
+  const undo={label,draftOrigin:state.draftOrigin,draft:{...draft,systems:draft.systems.slice()},active,dirty:wasDirty,example}
   fn()
   dirty()
   state.undo=undo
@@ -794,6 +797,7 @@ async function act(button) {
   if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
+  if(action==='assembly') return assemblyUI.open(button)
   if(action==='pubchem') return pubchemUI.open(button)
   if(action==='g09InputOpen') return g09InputUI.open(button)
   if(Object.hasOwn(frameUI.actions,action)) return frameUI.actions[action](button)
@@ -954,14 +958,14 @@ async function act(button) {
     case 'duplicate':case 'add': if(draft.systems.length<8) {
       const copy=action==='duplicate'?draft.systems[index]:null
       editSystems(copy?'已复制，请核对角色和电子态':'已新增空白体系',()=>{
-        const item=copy?{...copy,name:copy.name.slice(0,123)+' 副本'}:blankSystem()
+        const item=copy?duplicateSystem(copy):blankSystem()
         state.active=draft.systems.push(item)-1
       })
       $('[data-system=name]').focus()
     } return
     case 'undoSystem': if(state.undo) {
-      const {draft,active,dirty,example}=state.undo
-      Object.assign(state,{draft,active,dirty,example,undo:null})
+      const {draft,active,dirty,example,draftOrigin}=state.undo
+      Object.assign(state,{draft,active,dirty,example,draftOrigin,undo:null})
       render(true)
     } return
     case 'remove': confirmAction('移除此体系？',`<p>将从当前输入移除「${esc(sys.name||'未命名体系')}」。</p>`,'移除',()=>

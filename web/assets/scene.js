@@ -419,6 +419,7 @@ export class Scene {
       }))
       ctx.restore()
     }
+    if(!this.measuring) this.drawGuide?.(ctx,this.points)
     const selected=this.pair.map(i=>this.points[i])
     if(this.measuring) for(const p of selected) {
       ctx.beginPath()

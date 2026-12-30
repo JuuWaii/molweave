@@ -1,7 +1,7 @@
 // The workbench only calls its own /api/pubchem/ endpoints. The upstream
 // addresses below are independently checked display text, never browser links.
 import {$,esc,icon,warnings} from './ui.js'
-import {blankSystem} from './model.js'
+import {importedXYZ} from './model.js'
 import {molfileTarget,validRow} from './molfile.js'
 import {Scene,draftXYZ,sceneHTML} from './scene.js'
 import {digest,sha} from './precision.js'
@@ -83,7 +83,7 @@ export async function verifyPubchemStructure(v,row) {
 export function pubchemSystem(data,view,target) {
   check(Number.isInteger(target)&&target>=1&&target<=8&&data?.target===target&&
     ['cid','xyz','xyz_sha256','sdf_sha256'].every(k=>data[k]===view[k]))
-  return {...blankSystem(),name:'PubChem CID '+view.cid,format:'xyz',text:view.xyz}
+  return importedXYZ('PubChem CID '+view.cid,view.xyz,view.record)
 }
 
 const button=(id,label,style='outline',attrs='')=>

@@ -25,6 +25,21 @@ export const directions = [
 ]
 const opts = (items,value)=>Object.entries(items).map(([key,name])=>option(key,name,value)).join('')
 export const blankSystem = () => ({name:'',format:'description',role:'primary',text:'',fragments:'',charge:'',multiplicity:''})
+// XYZ cannot preserve the source connection table. Keep only a local veto
+// on reusing a known charged or multicomponent record as a neutral monomer.
+// No imported metadata, inferred state or extra fields enter project payloads.
+const incompatibleSources=new WeakSet()
+export const incompatibleSource=s=>incompatibleSources.has(s)
+export function importedXYZ(name,text,record) {
+  const system={...blankSystem(),name,format:'xyz',text}
+  if(record.formal_charge!==0||record.fragment_count!==1) incompatibleSources.add(system)
+  return system
+}
+export function duplicateSystem(s) {
+  const copy={...s,name:s.name.slice(0,123)+' 副本'}
+  if(incompatibleSource(s)) incompatibleSources.add(copy)
+  return copy
+}
 export function draftFrom(p) {
   if(!p) return {name:'',direction:'',solvent:'',systems:[blankSystem()]}
   const systems=p.systems.map(s=>({
@@ -141,6 +156,7 @@ export function inputView({draft,active,project,dirty,undo,draftOrigin,boot,exam
         <select aria-label="体系角色" data-system="role">${opts(roles,s.role)}</select>
       </div>
       <div class="row between wrap pc-entrance">
+        ${btn('assembly','搭建双片段','layers','text','aria-haspopup="dialog" title="两份 XYZ 保持片段内部几何，预览后另建气相草稿"')}
         <span>只有名称或 CID？</span>
         ${btn('pubchem','PubChem 找结构','globe','text','aria-haspopup="dialog" title="预览并确认联网后，查询公开化合物并获取 3D SDF"')}
       </div>

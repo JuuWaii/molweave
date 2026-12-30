@@ -2,7 +2,7 @@
 // Raw bytes and preview tickets always stay out of drafts.
 import { sdfController, sdfRow, exampleHint } from './sdf-group.js'
 import { $, btn, esc, icon, warnings } from './ui.js'
-import { blankSystem } from './model.js'
+import { blankSystem, importedXYZ } from './model.js'
 import { Scene, draftXYZ, sceneHTML } from './scene.js'
 import { digest, sha } from './precision.js'
 import { currentRelease } from './releases.js'
@@ -378,7 +378,7 @@ export function molfileController({state,api,dialog,downloadPath,editSystems,bus
     const name=receipt.kind.toUpperCase()+' 记录 '+receipt.record.position
     c.selected=null
     editSystems('已加入 '+name+'，请核对电荷和自旋',()=>{
-      c.draft.systems[target]={...blankSystem(),name,format:'xyz',text:xyz}
+      c.draft.systems[target]=importedXYZ(name,xyz,receipt.record)
       state.active=target
     })
     $('[data-system=name]').focus()
