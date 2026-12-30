@@ -2,6 +2,7 @@
 // browser files. A local job is authorized by the server's local preview only.
 import {$,btn,esc} from './ui.js'
 import {sha} from './precision.js'
+import {gridComparison} from './site-grid-compare.js'
 import {gridResult,gridScope,gridStops,siteTime,validGrid} from './site-grid.js'
 
 const archive='MolWeave-site-grid-local.zip'
@@ -102,18 +103,24 @@ function progress(v) {
 
 export function localResult(v) {
   return `<div class="sg-core" id="sgr-result">
-    <div class="sgr-about"><b>本机受控 · 8 点原件已重核</b><small>${heading(v.local)}</small></div>
-    ${gridResult(v,true)}
-    <small>本机原件 SHA-256 ${esc(v.local.evidence_sha256)}</small>
-    <small>关闭或刷新后，可从本机历史重新核对。下载会再次核对本机原件。复核表包含读数、来源和摘要，不含坐标或原始日志。</small>
-    <div class="row between wrap">
-      ${btn('sgrReload','返回本机历史','history','outline')}
-      ${btn('sgrDownload','重核并下载复核 ZIP','download','primary','id="sgr-download"')}
+    <div class="sgr-about row between wrap">
+      <div><b>本机受控 · 8 点原件已重核</b><small>${heading(v.local)}</small></div>
+      ${btn('sgrCompare','比较两种方法的网格变化','layers','outline','id="sgr-compare"')}
+    </div>
+    <section id="sgr-comparison" class="sg-core" hidden></section>
+    <div class="sg-core" id="sgr-single">
+      ${gridResult(v,true)}
+      <small>本机原件 SHA-256 ${esc(v.local.evidence_sha256)}</small>
+      <small>关闭或刷新后，可从本机历史重新核对。下载会再次核对本机原件。复核表包含读数、来源和摘要，不含坐标或原始日志。</small>
+      <div class="row between wrap">
+        ${btn('sgrReload','返回本机历史','history','outline')}
+        ${btn('sgrDownload','重核并下载复核 ZIP','download','primary','id="sgr-download"')}
+      </div>
     </div>
   </div>`
 }
 
-export function localGridController({output,api,path,downloadPath,query,original,projectId,portable,current,back,switchMode}) {
+export function localGridController({output,api,path,downloadPath,query,original,projectId,projects=[],portable,current,back,switchMode}) {
   output.innerHTML=`<section id="site-grid">
     <div class="row between wrap">
       ${btn('sgrPortable','便携输入与外部回传','back','text','id="sgr-portable"')}
@@ -125,10 +132,12 @@ export function localGridController({output,api,path,downloadPath,query,original
   const root=$('#site-grid',output),status=$('#sgr-status',root),body=$('#sgr-body',root)
   const find=id=>$('#sgr-'+id,root)
   const revoke=id=>{if(ticket(id)) api(path+'local-revoke',{preview_id:id}).catch(()=>{})}
-  let op,plan,lease,until,timer
+  let op,plan,lease,until,timer,comparison,verified
   const live=t=>op===t&&root.isConnected
   function clear() {
     clearTimeout(timer)
+    comparison?.destroy()
+    comparison=verified=null
     op?.abort()
     revoke(lease?.preview_id)
     op=lease=plan=null
@@ -191,6 +200,7 @@ export function localGridController({output,api,path,downloadPath,query,original
         return monitor(v.local.active)
       }
       if(!authorize(v,start)) return
+      if(id) verified=v
       show(id?localResult(v):localPlan(v))
       if(diagnosis) status.focus()
       op=null
@@ -285,6 +295,21 @@ export function localGridController({output,api,path,downloadPath,query,original
       if(live(t)) fail(errorMessage(e))
     }
   }
+  function compare() {
+    if(op||comparison||!verified||!current()) return
+    const trigger=find('compare'),panel=find('comparison'),single=find('single')
+    trigger.hidden=single.hidden=true
+    panel.hidden=false
+    notice()
+    comparison=gridComparison({root:panel,local:verified,query,projectId,projects,api,path,downloadPath,current,
+      back(){
+        comparison.destroy()
+        comparison=null
+        panel.hidden=true
+        trigger.hidden=single.hidden=false
+        trigger.focus()
+      }})
+  }
   body.onchange=e=>{
     if(e.target===find('consent')&&lease===plan&&!op) find('start').disabled=!e.target.checked
   }
@@ -298,6 +323,7 @@ export function localGridController({output,api,path,downloadPath,query,original
       case 'sgrCancel':return cancel(b)
       case 'sgrStart':return monitor()
       case 'sgrReload':return inspect()
+      case 'sgrCompare':return compare()
       case 'sgrDownload':return download()
       case 'sgrResult':
         if(!op&&lease===plan&&plan?.local.history.some(r=>r.id===b.dataset.gridRun&&r.status==='success')) {

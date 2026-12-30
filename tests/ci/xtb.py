@@ -265,6 +265,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_GRID_RUN": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_DOI_FILE": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_PREVIEW_LEAVE": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_SITE_GRID_COMPARE": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

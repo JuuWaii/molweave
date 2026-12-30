@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import {previewDeparture} from '../assets/preview-leave.js'
 
 const base='/api/projects/'+'a9'.repeat(16)+'/'
-const endpoints=['site-grid/local-revoke','site-grid/revoke','site-energy/revoke','doi-finder/revoke']
+const endpoints=['site-grid/local-revoke','site-grid/revoke','site-grid/compare-revoke','site-energy/revoke','doi-finder/revoke']
 const id='aZ0_-n45'.repeat(4)
 const body=JSON.stringify({preview_id:id})
 const url=base+endpoints[0]
 
-test('MW_WEB_PREVIEW_LEAVE · only four small project revocations during synchronous pagehide cleanup',async()=>{
+test('MW_WEB_PREVIEW_LEAVE · only five small project revocations during synchronous pagehide cleanup',async()=>{
   const departure=previewDeparture()
   const keep=(path=url,payload=body,file=false,signal)=>departure.keep(path,payload,file,signal)
   assert.equal(keep(),false)
@@ -16,6 +16,7 @@ test('MW_WEB_PREVIEW_LEAVE · only four small project revocations during synchro
   departure.hide(()=>{
     for(const path of endpoints) assert.equal(keep(base+path),true)
     for(const path of ['site-grid/local','site-grid/run','site-grid/review','site-grid/inputs','site-grid/verify',
+      'site-grid/compare','site-grid/compare-download','site-grid/compare-options','site-grid/local-compare-revoke',
       'site-grid/download','site-grid/result','site-energy/download','site-energy/preview','doi-finder/file-apply',
       'doi-finder/apply','doi-finder/search','curation/save','select','cancel','other/revoke','../site-grid/revoke'])
       assert.equal(keep(base+path),false,path)

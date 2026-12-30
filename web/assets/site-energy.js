@@ -380,7 +380,7 @@ export function siteController({state,api,endpoint,dialog,downloadPath}) {
     note(c,'')
     c.check.hidden=true
     const options={output:c.output,api,path:endpoint('/site-grid/'),downloadPath,projectId:c.p.id,
-      query:{...q,records:q.records.slice(0,2)},original,
+      query:{...q,records:q.records.slice(0,2)},original,projects:state.boot.projects,
       current:()=>live(c)&&same(q,query(c)),
       back:()=>{changed(c);c.check.focus()}}
     function enter(local,portable=null) {

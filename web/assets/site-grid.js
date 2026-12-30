@@ -3,8 +3,8 @@
 import {$,btn,esc} from './ui.js'
 import {sha} from './precision.js'
 
-const grids=[['a',500,60],['b',750,60],['c',500,85],['d',750,85]]
-const steps=[['a','b'],['a','c'],['b','d'],['c','d'],['a','d'],['original','a']]
+export const grids=[['a',500,60],['b',750,60],['c',500,85],['d',750,85]]
+export const steps=[['a','b'],['a','c'],['b','d'],['c','d'],['a','d'],['original','a']]
 const command='cp2k -i deck.inp -o run.out'
 const filename={inputs:'MolWeave-site-grid-inputs.zip',download:'MolWeave-site-grid-review.zip'}
 const max=12*1024*1024
@@ -27,7 +27,7 @@ function decimal(s) {
   const fraction=m[2]||''
   return {n:BigInt(m[1]+fraction),power:Number(m[3]||0)-fraction.length}
 }
-function difference(x,end,start,source) {
+export function difference(x,end,start,source) {
   const a=decimal(start),b=decimal(end),d=decimal(x?.exact_eh)
   if(!a||!b||!d||!Number.isFinite(x.eh)||Number(x.exact_eh)!==x.eh||(!x.eh&&d.n!==0n)) return false
   const base=Math.min(a.power,b.power,d.power)
@@ -39,13 +39,13 @@ function difference(x,end,start,source) {
   return value(b)-value(a)===value(d)&&converts('kj_mol')&&converts('ev')
 }
 
-function pointOK(p,i,source,prior) {
+export function validGridPoint(p,i,source,stored) {
   const [key,cutoff,rel]=grids[Math.floor(i/2)]
   const r=source.records[i%2]
   if(p?.key!==key||p.cutoff_ry!==cutoff||p.rel_cutoff_ry!==rel||p.role!==r.role||
     p.system_id!==r.system_id||p.folder!=='7'+key+r.system_id||!sha(p.input_sha256)) return false
-  if(!prior) return !Object.hasOwn(p,'output_sha256')&&!Object.hasOwn(p,'energy_printed')
-  return p.input_sha256===prior.input_sha256&&sha(p.output_sha256)&&
+  if(!stored) return !Object.hasOwn(p,'output_sha256')&&!Object.hasOwn(p,'energy_printed')
+  return sha(p.output_sha256)&&
     positive(p.scf_steps)&&p.scf_steps<=source.controls.max_scf&&
     ['energy','scf','forces','cutoff','rel_cutoff','k_mesh','eps_scf','electrons'].every(k=>positive(p.evidence_lines?.[k]))&&
     ['electrons','occupied','molecular','functions','independent'].every(k=>positive(p.orbitals?.[k]))&&sha(p.forces_sha256)&&
@@ -68,7 +68,8 @@ export function validGrid(v,original,preview=null) {
     original.records.length===2&&s.registration_sha256!==original.registration_sha256||
     !['plan_id','run_id','method','basis','dispersion','k_mesh','controls','cell','delta','units',
       'ev_per_eh','kj_mol_per_eh','project_version','version','cutoff_ry','rel_cutoff_ry'].every(k=>same(s[k],original[k]))||
-    !v.points.every((p,i)=>pointOK(p,i,s,preview?.points[i]))||
+    !v.points.every((p,i)=>validGridPoint(p,i,s,Boolean(preview))&&
+      (!preview||p.input_sha256===preview.points[i]?.input_sha256))||
     new Set(v.points.map(p=>p.input_sha256)).size!==8) return false
   if(v.command!==command) return false
   if(!preview) return !v.rows&&!v.changes

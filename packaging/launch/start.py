@@ -319,6 +319,7 @@ def check_site_inputs():
     from molweave import (
         __version__,
         site_grid,
+        site_grid_compare,
         site_grid_local,
         site_methods,
         site_receive,
@@ -342,6 +343,10 @@ def check_site_inputs():
         or "/site-grid/verify" not in site_grid.ACTIONS
         or tuple(s.split("/")[-1] for s in site_grid_local.ACTIONS)
         != ("local", "run", "cancel", "result", "review", "local-revoke")
+        or tuple(s.split("/")[-1] for s in site_grid_compare.ACTIONS)
+        != ("compare-options", "compare", "compare-download", "compare-revoke")
+        or b"export function validComparison("
+        not in (WEB / "assets" / "site-grid-compare.js").read_bytes()
         or (site_grid_local.POINT_SECONDS, site_grid_local.TOTAL_SECONDS) != (600, 4800)
         or b"export function localGridController("
         not in (WEB / "assets" / "site-grid-run.js").read_bytes()

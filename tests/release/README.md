@@ -498,3 +498,8 @@ python -I -B tests/release/native.py dist/bundles
 - 运行 `python -B -m pytest -q tests/core/test_preview_leave.py`，检查错误身份、格式、多标签后到的旧票、按次消费、重核历史及运行中关闭。用 `node --test web/tests/preview-leave.test.mjs` 检查可延续请求的精确范围。
 - 第 98 项 `MW_WEB_PREVIEW_LEAVE=1 node web/tests/workflows.cjs chromium webkit` 使用本机 HTTP 和离线合成材料。重载后依次重放位点下载、八点输入、历史复核、本机 DOI 与联网 DOI 的原许可，均应返回 409。另查新预览、同项目第二个标签、Esc、任务继续和文件回读。模拟往返缓存恢复事件只验证事件处理逻辑。不要用这项结果声称浏览器必定缓存页面或异常退出一定能撤销。
 - `tests/ci/test_receipts.py` 检查四种目标的回执与文件摘要，`tests/platform/test_bundle.py` 用临时源码包检查三位小版本的收集、定位和解包。正式交付仍须指定完整提交号并核对四个平台各自的实测记录。
+
+## 0.102.0 同档比较 PBE 和 PBE-D3
+
+- `python -B -m pytest -q tests/core/test_site_grid_compare.py` 从合成日志复核符号、微小差、角色、原始几何、网格、安装数据、双侧损坏、重启、并发、图和 CSV。没有实际执行 CP2K。
+- 第 99 项 `MW_WEB_SITE_GRID_COMPARE=1 node web/tests/workflows.cjs chromium webkit` 从已核对本机结果比较两项目批次，核对角色、图表、改选、失败恢复与离开。与 `node --test web/tests/site-grid-compare.test.mjs` 配合验证，不依赖真实项目或求解器。

@@ -76,12 +76,13 @@ def _read(index, request, raw):
     }, points
 
 
-def _same_conditions(left, right):
+def same_conditions(left, right, *, local=False):
     # Each replay has already required one invariant set of controls per run,
     # byte-for-byte cp2k_text decks and the logged q-specific basis and potential
     # per element. Ignore only provenance and the intended treatment difference.
     x, y = left[0], right[0]
-    require(x.lattice == y.lattice, "两份报告的晶格向量不相同。请核对实际输入中的晶胞。")
+    label = "两批结果" if local else "两份报告"
+    require(x.lattice == y.lattice, f"{label}的晶格向量不相同。请核对实际输入中的晶胞。")
     ignored = {"plan_id", "run_id", "project_version", "method", "dispersion"}
     require(
         {k: v for k, v in x.common.items() if k not in ignored}
@@ -93,6 +94,8 @@ def _same_conditions(left, right):
         and x.sites.keys() == right[1].sites.keys()
         and y.sites.keys() == left[1].sites.keys()
     ):
+        if local:
+            raise Invalid("两边的 A、B 方向相反。请手动改选相同方向的成功批次，未自动翻转。")
         raise Invalid("两边的 A、B 方向相反。请核对并手动调整其中一边的 A、B 和对应客体，未自动翻转。")
     for a, b in zip(left, right, strict=True):
         role = {"GA": "A′", "GB": "B′"}.get(a.record["role"], a.record["role"])
@@ -229,7 +232,7 @@ def compare(requests, buffers):
     }
     pbe, left = _read(*by_method["cp2k-pbe"])
     d3, right = _read(*by_method["cp2k-pbe-d3"])
-    _same_conditions(left, right)
+    same_conditions(left, right)
     a, b = pbe["result"], d3["result"]
     try:
         change = _change(a, b)

@@ -18,7 +18,7 @@ from ._report_zip import MIB, Archive, Invalid, Limit, require
 from .attribution import ATTRIBUTION, CREDIT, TERMS
 
 MAX_SITE = 2 * MIB
-VERSIONS = ("0.94.0", "0.95.0", "0.96.0", "0.97.0", "0.98.0", "0.99.0", "0.100.0", "0.101.0")
+VERSIONS = ("0.94.0", "0.95.0", "0.96.0", "0.97.0", "0.98.0", "0.99.0", "0.100.0", "0.101.0", "0.102.0")
 _DETAIL = "请取得“结果图谱 → 位点能量对照”下载的独立 ZIP，另附同一次计算的完整报告。"
 _FILES = {
     "site-energy.json": MIB,
@@ -65,7 +65,7 @@ def _selection(z):
     m = z.json("manifest.json", 4096)
     require(
         type(m) is dict and m.get("version") in VERSIONS,
-        "仅支持 0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0 和 0.101.0 导出的位点对照 ZIP。",
+        "仅支持 0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0 和 0.102.0 导出的位点对照 ZIP。",
     )
     require(
         m.keys() == {"kind", "version", "software", "commit", "plan_id", "run_id", "files"}
@@ -186,7 +186,7 @@ def replay(z, view, p, site, selection):
         rid, ids = selection.run_id, selection.systems
         meta = None
     if view["report_version"] not in schema_versions(91):
-        raise Invalid("位点复核需要 0.91.0 至 0.101.0 导出的完整报告。请用保留原件的项目重新导出。")
+        raise Invalid("位点复核需要 0.91.0 至 0.102.0 导出的完整报告。请用保留原件的项目重新导出。")
     try:
         query = _evidence(p, view, rid, ids)
         if site is not None:

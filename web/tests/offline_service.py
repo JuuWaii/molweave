@@ -763,7 +763,7 @@ def sample_dates(params):
 @contextmanager
 def synthetic_site():
     """Replace the CP2K process only. The deck, saved files and comparison are real."""
-    methods = os.getenv("MW_WEB_SITE_METHODS") == "1"
+    methods = os.getenv("MW_WEB_SITE_METHODS") == "1" or os.getenv("MW_WEB_SITE_GRID_COMPARE") == "1"
     if (
         not methods
         and os.getenv("MW_WEB_SITE_ENERGY") != "1"
@@ -817,12 +817,26 @@ def synthetic_site():
 @contextmanager
 def synthetic_site_grid_run():
     """Exercise the real queue, evidence store and replay. No executable is used."""
-    if os.getenv("MW_WEB_SITE_GRID_RUN") != "1" and os.getenv("MW_WEB_PREVIEW_LEAVE") != "1":
+    compare = os.getenv("MW_WEB_SITE_GRID_COMPARE") == "1"
+    if (
+        not compare
+        and os.getenv("MW_WEB_SITE_GRID_RUN") != "1"
+        and os.getenv("MW_WEB_PREVIEW_LEAVE") != "1"
+    ):
         yield
         return
     from molweave.solid import _process
 
-    produce = runpy.run_path("tests/solid/site_grid_fixture.py")["output"]
+    source = runpy.run_path("tests/solid/site_grid_fixture.py")
+    produce = source["output"]
+    # Hand-written PBE energies produce positive, negative, zero and tiny
+    # D3-minus-PBE differences. Neither method is executed.
+    pbe = {
+        "a": ("-7.901234567890001", "-7.900534567890000"),
+        "b": ("-7.903234567890001", "-7.901834567890000"),
+        "c": ("-7.901134567890001", "-7.900234567890000"),
+        "d": ("-7.906134567890001", "-7.905134567890000"),
+    }
     levels = {(500, 60): "a", (750, 60): "b", (500, 85): "c", (750, 85): "d"}
     calls = 0
     with TemporaryDirectory(prefix="site-grid-test-") as tmp:
@@ -836,18 +850,23 @@ def synthetic_site_grid_run():
             assert (program, directory) == (exe, data)
             deck = (work / "input.inp").read_bytes()
             grid = tuple(map(int, re.findall(rb"(?:REL_)?CUTOFF (\d+)\n", deck)))
-            sid = re.search(rb"PROJECT mw_(s[12])_d3\b", deck)[1].decode()
+            match = re.search(rb"PROJECT mw_(s[12])_(d3|pbe)\b", deck)
+            sid = match[1].decode()
+            assert compare or match[2] == b"d3"
             folder = "7" + levels[grid] + sid
             # Complete AB and BA, fail the third point, then wait for cancellation.
             calls += 1
-            for _ in range(1200 if calls >= 20 else 8):
+            for _ in range(0 if compare else 1200 if calls >= 20 else 8):
                 if cancelled():
                     return b"", b"", "合成场景取消"
                 time.sleep(0.02)
             raw = produce(folder, deck).replace(
                 b"Input file name deck.inp", b"Input file name input.inp"
             )
-            if calls == 19:
+            if compare and match[2] == b"pbe":
+                key, i = levels[grid], int(sid == "s2")
+                raw = raw.replace(source["ENERGIES"][key][i].encode(), pbe[key][i].encode())
+            if not compare and calls == 19:
                 raw = raw.replace(b"SCF run converged", b"SCF run NOT converged")
             return raw, b"", ""
 

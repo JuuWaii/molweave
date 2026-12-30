@@ -13,7 +13,7 @@ const time=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleStr
 
 // Show enough of each short id to distinguish even identical project names.
 // The full id remains searchable. No per-project requests during history search.
-function shortIds(items) {
+export function shortIds(items) {
   const ids=[...new Set(items.filter(pid))].sort()
   return new Map(ids.map((x,i)=>{
     let n=8

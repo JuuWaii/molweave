@@ -150,6 +150,14 @@ def _catalog(root):
     return entries
 
 
+def registrations(store, pid):
+    """Only the selected project's bounded, hash-checked index. No paths or point reads."""
+    try:
+        return {key: row for key, (_, row) in _catalog(_base(store, pid)).items()}
+    except _BAD:
+        raise storage.Conflict(DAMAGED) from None
+
+
 def _capacity(p, entries):
     return storage.site_capacity(p, len(entries) + 1)
 

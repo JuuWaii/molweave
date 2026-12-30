@@ -49,11 +49,16 @@ class Upload(Permission):
 
 
 def prepare(store, project, query):
+    view, decks, _ = prepare_points(store, project, query)
+    return view, decks
+
+
+def prepare_points(store, project, query):
     """The public point receipt and its private registration are both rebuilt at every step."""
     try:
         if len(query.records) != 2 or len({s.system_id for s in query.records}) != 2:
             raise ValueError
-        source, proof, _ = site_energy.inspect_points(store, project, query)
+        source, proof, originals_checked = site_energy.inspect_points(store, project, query)
         # inspect_points has already required byte equality with the archived inputs.
         # Regenerate both decks here so even a second disk read cannot supply commands.
         (plan,) = (r for r in project["plans"] if r["id"] == query.plan_id)
@@ -70,18 +75,22 @@ def prepare(store, project, query):
             "无法重建两个同批次的标准输入。需原机项目中可复核的 CP2K 2025.1、PBE 或 PBE-D3、500/60 Ry、EPS_SCF 1e-7 原件。"
         ) from None
     batch = fingerprint([KIND, proof, points])
-    return {
-        "source": source,
-        "points": points,
-        "batch_sha256": batch,
-        "command": "cp2k -i deck.inp -o run.out",
-        "warnings": [
-            *source["warnings"],
-            "8 次独立 ENERGY_FORCE。只改 CUTOFF 与 REL_CUTOFF，保持晶胞、几何、基组、赝势、k 点及 SCF 控制。较高网格会增加时间与内存。",
-            "a 也要独立复算。回传只核对本机原件与日志可见项目，不能证明执行者、可执行文件、数据文件、隐藏设置或日志真伪。",
-            "各档均按整胞 B−A。仅反映这两项网格参数的敏感性，不能证明数值收敛、方法精度、吸附能或热力学排序。",
-        ],
-    }, decks
+    return (
+        {
+            "source": source,
+            "points": points,
+            "batch_sha256": batch,
+            "command": "cp2k -i deck.inp -o run.out",
+            "warnings": [
+                *source["warnings"],
+                "8 次独立 ENERGY_FORCE。只改 CUTOFF 与 REL_CUTOFF，保持晶胞、几何、基组、赝势、k 点及 SCF 控制。较高网格会增加时间与内存。",
+                "a 也要独立复算。回传只核对本机原件与日志可见项目，不能证明执行者、可执行文件、数据文件、隐藏设置或日志真伪。",
+                "各档均按整胞 B−A。仅反映这两项网格参数的敏感性，不能证明数值收敛、方法精度、吸附能或热力学排序。",
+            ],
+        },
+        decks,
+        originals_checked,
+    )
 
 
 def check_next(checked, point):

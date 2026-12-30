@@ -192,6 +192,11 @@ def _checked(view, decks, materials, row):
 
 def _replay(store, p, q):
     view, decks = site_grid.prepare(store, p, q)
+    return replay_prepared(store, p, q, view, decks)
+
+
+def replay_prepared(store, p, q, view, decks):
+    """Reopen a registered batch against the same trusted, regenerated decks."""
     row, materials = records.load(store, p, view, q.site_grid_run_id)
     try:
         data = _checked(view, decks, materials, row)
