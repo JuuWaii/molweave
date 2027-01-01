@@ -285,7 +285,7 @@ def _country(raw):
     return value if re.fullmatch("[A-Z]{2}", value) else "unknown"
 
 
-def normalize(raw, kind, source, *, detailed=False, locate=False):
+def normalize(raw, kind, source, *, detailed=False, locate=False, by_tag=False):
     notices = set()
     fields = {k: [v for item in items if (v := _clean(item))] for k, items in raw.items()}
     title = _first(fields, "title", "alt_title")
@@ -317,7 +317,7 @@ def normalize(raw, kind, source, *, detailed=False, locate=False):
     labelled = kind in {"ris", "endnote"} and not LIBRARY_TAGS.isdisjoint(terms)
     if labelled:
         terms = [term for term in terms if term not in LIBRARY_TAGS]
-    authors = list(byline) if kind == "wos" or labelled else _names(byline)
+    authors = list(byline) if by_tag or kind == "wos" or labelled else _names(byline)
     truncated = bool(authors and _TRUNCATED.search(authors[-1]))
     if truncated:
         notices.add("作者列表疑似截断，待核对完整姓名")

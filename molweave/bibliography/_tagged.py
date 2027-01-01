@@ -146,6 +146,11 @@ _NON_CITATION = re.compile(
     r"^(?:notes?|abstract|attachments?|file|path|备注|附注|摘要|附件|路径|文件)\s*[:：]",
     re.IGNORECASE,
 )
+_PRIVATE_LABEL = re.compile(
+    r"^(?:address(?:es)?|affiliations?|author address|e-?mail|postal|contact|private|"
+    r"api[ _-]?key|password|token|secret|单位|机构|联系方式|电子邮件|邮箱|地址|作者地址|密钥)\s*[:：]",
+    re.IGNORECASE,
+)
 _CITATION = re.compile(
     r"^[\[［【]\s*[0-9０-９]{1,6}\s*[\]］】].*?[\[［【]\s*[JMCＪＭＣ](?:[/／](?:OL|ＯＬ))?\s*[\]］】]",
     re.IGNORECASE,
@@ -218,7 +223,7 @@ def _table(stream, delimiter, offset):
         raise ValueError("题录表格语法有误或单元格过长，请重新导出纯文本。") from exc
 
 
-def blocks(text, kind, *, detailed=False):
+def blocks(text, kind, *, detailed=False, delivery=False):
     """Yield a physical line range and fields before any semantic validation."""
     trimmed = text.lstrip()
     offset = text.count("\n", 0, len(text) - len(trimmed))
@@ -255,18 +260,30 @@ def blocks(text, kind, *, detailed=False):
         else:
             # Untagged note/attachment labels occasionally follow a title with
             # indentation. Never join their contents to the public field.
-            if detailed and _NON_CITATION.match(line):
+            if detailed and (_NON_CITATION.match(line) or (delivery and _PRIVATE_LABEL.match(line))):
                 previous = None
                 if start:
                     last = line_no
                 continue
-            if previous and raw[0].isspace():
+            if delivery and (not raw[0].isspace() or not start):
+                # A stray line must not disappear between records or enter the
+                # preceding public title. Retain only the first bad line number.
+                start = start or line_no
+                fields.setdefault("_dirty", [str(line_no)])
+                previous = None
+                last = line_no
+            elif previous and raw[0].isspace():
                 if len(fields[previous][-1]) + len(line) >= _MAX_FIELD:
                     raise ValueError("题录续行过长，请检查换行及字段格式。")
                 fields[previous][-1] += " " + line
                 last = line_no
             continue
         if kind == "ris" and code == "ER":
+            if delivery:
+                if value or not start:
+                    fields.setdefault("_dirty", [str(line_no)])
+                    start = start or line_no
+                fields["_closed"] = ["yes"]
             if fields or (detailed and start):
                 yield start, line_no, fields
             fields = defaultdict(list)
@@ -284,7 +301,10 @@ def blocks(text, kind, *, detailed=False):
             "type" in fields or (has_title and (marker or blank)) or (detailed and marker)
         )
         new_title = key == "title" and "title" in fields and (blank or has_date)
-        if (fields or (detailed and start)) and (new_block or new_type or new_title):
+        # For checking a delivery require explicit record boundaries. Never
+        # split conflicting titles into two apparently independent citations.
+        separate = key == "type" if delivery else new_block or new_type or new_title
+        if (fields or (detailed and start)) and separate:
             yield start, last, fields
             fields = defaultdict(list)
             first = None
@@ -292,7 +312,9 @@ def blocks(text, kind, *, detailed=False):
             start = 0
         blank = False
         previous = None
-        if key or start:
+        if delivery and not start and key != "type":
+            fields.setdefault("_dirty", [str(line_no)])
+        if key or start or delivery:
             start = start or line_no
             last = line_no
         if key and value.strip():

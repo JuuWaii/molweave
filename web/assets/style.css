@@ -6536,3 +6536,41 @@ dialog.xt-modal {width:min(760px,95vw)}
 #xb-entry small {flex:1 1 230px}
 #xb .xp-overview strong {overflow-wrap:anywhere}
 #xb .xp-evidence .scene {margin-top:8px}
+
+/* Read-only return check beside ordinary and strict exports */
+dialog.br-modal {width:min(840px,95vw)}
+#bib-return {overflow-wrap:anywhere}
+#bib-return [hidden],#bib-return :is(#br-status,#br-source,#br-output):empty {display:none}
+#bib-return :is(.stack,.row)>*,#bib-return select,#bib-return input {min-width:0;max-width:100%}
+#bib-return select {overflow:hidden}
+#bib-return #br-encoding {width:auto;margin:0}
+#br-input label.row>span {white-space:nowrap}
+#bib-return summary::before {flex:none}
+#bib-return summary>span {min-width:0;flex:1}
+#bib-return .warning>div {min-width:0}
+#bib-return :is(.br-pair,.br-filters) {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#bib-return .br-filters {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end}
+#br-status,.br-diff dt {color:var(--warning);font-weight:600}
+#bib-return :is(.br-overview,.br-footer) {padding:15px;border-radius:10px;background:var(--bg)}
+#bib-return .br-overview {border-left:4px solid var(--teal)}
+#bib-return :is(.br-overview h3,.br-row strong) {color:var(--active)}
+#bib-return :is(.br-overview p,.br-row summary bdi,.br-row summary small) {display:block;margin-top:5px}
+#bib-return .br-footer {display:grid;justify-items:start;gap:12px}
+#bib-return .br-row {border-top:1px solid var(--line)}
+#bib-return summary {padding:13px 4px;cursor:pointer;line-height:1.55}
+#bib-return .br-row[open]>summary {background:var(--bg);padding-inline:10px}
+#bib-return :is(.br-overview,summary,button) {scroll-margin-top:90px}
+#bib-return [data-entry] {border-left:3px solid var(--edge);padding-left:10px;margin-block:8px}
+#bib-return .br-fields {margin:8px 0 18px}
+#bib-return .br-fields>div {display:grid;grid-template-columns:152px repeat(2,minmax(0,1fr));padding:9px;gap:10px;border-bottom:1px solid var(--line)}
+#bib-return .br-fields dt {font-weight:600}
+#bib-return .br-fields dd {margin:0}
+#bib-return .br-fields small {display:block;margin-bottom:2px}
+#bib-return .br-fields ol {margin:4px 0;padding-left:2em}
+#bib-return .br-diff {background:var(--bg);border-left:3px solid var(--warning)}
+@media (max-width:640px) {
+  #bib-return :is(.br-pair,.br-filters,.br-fields>div) {grid-template-columns:minmax(0,1fr)}
+  #bib-return .br-filters .text {justify-self:start}
+  #bib-return button {white-space:normal;text-align:left}
+  #bib-return .br-fields dd+dd {border-top:1px dashed var(--edge);padding-top:6px}
+}

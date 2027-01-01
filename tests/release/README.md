@@ -571,3 +571,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/literature/test_europe_doi.py tests/core/test_europe_comparison.py` 走受控传输替身、精确 DOI、同一项目内单次授权、在途撤销、冷重启与普通书目导出。测试不访问外部服务。
 - 第 112 项 `MW_WEB_EUROPE_DOI=1 node web/tests/workflows.cjs chromium webkit` 用合成期刊题录核对 Crossref 与 Europe PMC 的逐项选择、迟到响应、49 位署名、文章号前导零、报告及撤回。再跑 `MW_WEB_OPENALEX=1` 确认旧默认路径。真实可用性及原刊内容须另行核对。
+
+## 0.116.0 · 核对交付书目
+
+- `python -B -m pytest -q tests/bibliography/test_delivery.py tests/core/test_bib_return.py` 覆盖导出、错栏、重排、三种格式的原序与异常、勾选和日期变更、只读回查、脱敏摘要。
+- 第 113 项 `MW_WEB_BIB_RETURN=1 node web/tests/workflows.cjs chromium webkit` 使用虚构书目和本机回环服务。按[用户手册](../../MANUAL.md#核对交付书目)复核另存的单份副本。桌面文献管理器互操作须另验。

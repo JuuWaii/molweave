@@ -21,6 +21,7 @@ from . import (
     assembly,
     assistant,
     batches,
+    bib_return,
     checklist,
     chemistry,
     citing_works,
@@ -352,6 +353,7 @@ def guard(req, token):
                 return error(413, msg)
         if req.url.path.endswith(
             (
+                *bib_return.ACTIONS,
                 *questions.ACTIONS,
                 *geometry.ACTIONS,
                 *frame_energies.ACTIONS,
@@ -402,6 +404,7 @@ def guard(req, token):
             endpoint = next(
                 module
                 for module in (
+                    bib_return,
                     geometry,
                     frame_energies,
                     sibling_energy,
@@ -462,6 +465,7 @@ def guard(req, token):
                 req.url.path.endswith(reading.FOCUS)
                 or endpoint
                 in (
+                    bib_return,
                     complete_model,
                     sibling_energy,
                     metal_spin_api,
@@ -908,6 +912,13 @@ def create_app(home=None):
     @app.post(route + "/bibliography")
     def select_bibliography(pid: str, request: BibliographyChoice):
         return change(pid, workflow.select_bibliography, request)
+
+    @app.post(route + bib_return.CHECK)
+    @app.post(route + bib_return.SUMMARY)
+    async def check_delivery(pid: str, request: Request):
+        summary = request.url.path.endswith(bib_return.SUMMARY)
+        query = bib_return.parse(await request.body(), summary=summary)
+        return await run_in_threadpool(bib_return.check, store, pid, query)
 
     @app.get(route + "/{kind}.csl.json")
     def csl(pid: str, kind: str):

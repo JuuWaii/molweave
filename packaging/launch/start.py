@@ -1163,8 +1163,18 @@ def check_text_planning():
 
     from datetime import date
 
-    from molweave import journal_retry, reference_day, xtb_pair, xtb_pbe0_api, xtb_thermo
+    from molweave import bib_return, journal_retry, reference_day, xtb_pair, xtb_pbe0_api, xtb_thermo
+    from molweave.bibliography import delivery
     from molweave.literature import preview_dois
+
+    _, returned = delivery.read(
+        "TY  - JOUR\nAU  - Example\nTI  - Local\nJF  - Test\nPY  - 2000\nDO  - 10.5555/local-check\nER  -"
+    )
+    if (
+        bib_return.compare(returned, returned)[0]["matched"] != 1
+        or b"export function returnBaseline(" not in (WEB / "assets" / "bib-return.js").read_bytes()
+    ):
+        raise RuntimeError("核对交付书目入口或解析器不完整，请核对安装包。")
 
     europe = preview_dois(["10.5555/local-check"], source="europe_pmc")
     if (

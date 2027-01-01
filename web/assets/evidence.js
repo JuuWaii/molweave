@@ -320,6 +320,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
         `}
         ${!saved&&general?btn('verified','去保存严格筛选','next','text'):''}
         ${!librarySaved&&!general?btn('library','去保存一般文库','next','text'):''}
+        ${btn('bibReturn','核对交付书目','book','outline','aria-haspopup="dialog"')}
         <details class="writing-guide"><summary>导入写作工具</summary>
           <small>EndNote 可导入 RIS 或 ENW。Zotero 可导入 CSL-JSON，Pandoc 可用它作参考书目。请按文件名区分 references（严格）、bibliography（普通）与 candidates（待核实）。</small>
           <small>CSL-JSON 仅交换书目信息。普通书目与待核实候选不代表严格证据，候选建议另放临时库。</small>
