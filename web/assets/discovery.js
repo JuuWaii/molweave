@@ -141,11 +141,35 @@ export function queryPreview(data,catalog=[],mode=null) {
   <div class="row end">${btn('close','取消','','outline')}${btn('searchOnce','联网检索一次','globe','primary','disabled')}</div>`
 }
 const doiRefresh=()=>`<div class="row between wrap"><small>每次修改后需重新预览。</small>${btn('previewDoi','本机预览','eye','primary')}</div>`
-const doiEndpoints={crossref:'https://api.crossref.org/works/',openalex:'https://api.openalex.org/works/doi:'}
+// Verify that the displayed, canonical DOI is the one the reader entered.
+// The local service also rejects private paths, embedded URLs and credentials.
+export function traceDoi(value) {
+  if(typeof value!=='string') return ''
+  value=value.trim()
+  if(value.length>320||!/^[\x20-\x7e]+$/.test(value)) return ''
+  let s=value.toLowerCase()
+  const resolver=/^https?:\/\/(?:dx\.)?doi\.org\//
+  if(resolver.test(s)) {
+    if(/%(?!2[89bf]|3[ab])/.test(s)) return ''
+    s=decodeURIComponent(s.replace(resolver,''))
+  } else s=s.replace(/^doi: */,'')
+  if(!/^10\.\d{4,9}\/[-._;()/:a-z0-9+]{1,230}$/.test(s)||s.includes('..')||
+    s.split('/').some(x=>!x||x==='.')) return ''
+  const suffix=s.slice(s.indexOf('/')+1)
+  return /[a-z0-9]/.test(suffix)&&!/10\.\d{4,9}\//.test(suffix)?s:''
+}
+const doiEndpoints={crossref:'https://api.crossref.org/works/',openalex:'https://api.openalex.org/works/doi:',europe_pmc:publicEndpoints.europe_pmc}
 export function matchesDoiQuery(q,source,doi) {
   try {
     if(!Object.hasOwn(doiEndpoints,source)||q.source!==source||q.doi!==doi||
        !/^10\.[0-9]{4,9}\/[-._;()/:a-z0-9+]+$/i.test(doi)) return false
+    if(source==='europe_pmc') {
+      if(traceDoi(doi)!==doi||q.upstream!==source||!q.params||Object.keys(q.params).length) return false
+      const encoded=encodeURIComponent(doi).replace(/[()]/g,c=>c==='('? '%28':'%29')
+      const target=doiEndpoints[source]+'?query=DOI%3A%22'+encoded+'%22&format=json&pageSize=4&resultType=core'
+      return q.url===target&&q.endpoint===target&&q.query==='GET '+target
+    }
+    if(q.upstream!==undefined&&q.upstream!==source||q.params&&Object.keys(q.params).length) return false
     const url=new URL(q.endpoint)
     return !url.username&&!url.password&&!url.hash&&!url.search&&url.href===q.endpoint&&
       decodeURIComponent(url.href)===doiEndpoints[source]+doi&&q.query==='GET '+q.endpoint&&
@@ -154,6 +178,8 @@ export function matchesDoiQuery(q,source,doi) {
 }
 export function validDoiPreview(data,source='crossref') {
   if(!data?.preview_id||!Array.isArray(data.dois)||!data.dois.length||data.dois.length>8||
+    source==='europe_pmc'&&(!Array.isArray(data.sources)||data.terms?.length||
+      data.upstreams&&(data.upstreams.length!==1||data.upstreams[0]!==source))||
     data.sources&&(data.sources.length!==1||data.sources[0]!==source)||
     !Array.isArray(data.queries)||data.queries.length!==data.dois.length) return false
   return data.queries.every((q,i)=>matchesDoiQuery(q,source,data.dois[i]))
@@ -344,7 +370,11 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
       $('#terms').focus({preventScroll:true})
     }
   })
+  function revokeDoi({path,plan,id}) {
+    if(id) api(path+'/revoke',{plan_id:plan,preview_id:id}).catch(()=>{})
+  }
   function invalidate() {
+    if(ticket?.kind==='doi') revokeDoi(ticket)
     guide.destroy()
     finder.destroy()
     helper.destroy()
@@ -503,7 +533,9 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   function consumePreview(kind,reset,unchanged,body) {
     try {
       if(!unchanged) throw Error('条件已改变，请重新预览。')
-      return {...body,consent:true,preview_id:ticket.id,...consumeAlex(ticket.mode)}
+      const request={...body,consent:true,preview_id:ticket.id,...consumeAlex(ticket.mode)}
+      if(kind==='doi') ticket=null
+      return request
     } finally {
       invalidate()
       $('#'+kind+'-preview').innerHTML=reset()
@@ -568,12 +600,20 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
     if(!dois.length||dois.length>8) throw Error('请每行填写一个 DOI，共 1–8 项。')
     $('#doi-preview').innerHTML=doiRefresh()
     return busy('正在本机校验 DOI…',async()=>{
-      const data=await api(endpoint('/literature/doi/preview'),{...plan(),dois,source,...alexOption(use)})
-      if(!field.isConnected||field.value!==text||$('#doi-source').value!==source||p!==state.project||selected!==p.selected_plan_id) return
-      if(!validDoiPreview(data,source)||$('#doi-from-trace,#doi-from-journal,#doi-from-citing')&&text===field.defaultValue&&data.dois.join('\n')!==text)
-        throw Error('DOI 请求目标或内容不完整，请重新核对。')
-      const mode=alexMode(data,[source],use)
-      ticket={kind:'doi',mode,source,id:data.preview_id,text,dois:data.dois}
+      const path=endpoint('/literature/doi'),revision=p.updated_at
+      const data=await api(path+'/preview',{...plan(),dois,source,...alexOption(use)})
+      const token={path,plan:selected,id:data.preview_id}
+      let mode
+      try {
+        if(!field.isConnected||field.value!==text||$('#doi-source').value!==source||p!==state.project||selected!==p.selected_plan_id||revision!==p.updated_at) return
+        if(!validDoiPreview(data,source)||data.dois.join('\n')!==[...new Set(dois.map(traceDoi))].join('\n')||
+          $('#doi-from-trace,#doi-from-journal,#doi-from-citing')&&text===field.defaultValue&&data.dois.join('\n')!==text)
+          throw Error('DOI 请求目标或内容不完整，请重新核对。')
+        mode=alexMode(data,[source],use)
+        ticket={kind:'doi',mode,source,...token,text,dois:data.dois,project:p,revision}
+      } finally {
+        if(!ticket||ticket.id!==token.id) revokeDoi(token)
+      }
       $('#doi-preview').innerHTML=`<div class="demo request-preview">
         <div class="row between wrap"><strong>${esc(sourceName(source))} · ${data.dois.length} 项</strong><span class="badge">本机预览 · 未联网</span></div>
         ${data.queries.map(q=>`<div><b>${esc(q.doi)}</b><code>${esc(q.query)}</code></div>`).join('')}
@@ -584,7 +624,8 @@ export function discovery({state,dialog,closeModal,busy,api,endpoint,render,toas
   }
   function submitDoi() {
     if(ticket?.kind!=='doi'||!$('#doi-consent')?.checked) return
-    const body=consumePreview('doi',doiRefresh,ticket.text===$('#doi-input').value&&ticket.source===$('#doi-source').value,
+    const body=consumePreview('doi',doiRefresh,ticket.project===state.project&&ticket.plan===state.project.selected_plan_id&&
+      ticket.revision===state.project.updated_at&&ticket.text===$('#doi-input').value&&ticket.source===$('#doi-source').value,
       {...plan(),source:ticket.source,dois:ticket.dois})
     return collect('/literature/doi',body)
   }

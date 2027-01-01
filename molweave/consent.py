@@ -43,6 +43,10 @@ class Previews:
                     "openalex_sources",
                 )
             }
+        if kind == "compare":
+            # Keep the original off the request preview but bind the exact candidate.
+            ref = next((r for r in project["literature"] if r["id"] == data["reference_id"]), None)
+            data = (data, ref)
         if kind == "curate":
             # The ordinary copy deliberately omits diagnostic fields. Bind its
             # confirmation to the actual source, even on a same-revision edit.

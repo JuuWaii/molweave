@@ -566,3 +566,8 @@ python -I -B tests/release/native.py dist/bundles
 - `python -B -m pytest -q tests/compute/test_xtb_pbe0.py tests/core/test_xtb_pbe0.py` 校验两套输入、差值、原件、失败路径、取消、只读重核与下载。另回归旧 `test_conformer_pbe0.py` 和 `test_xtb_pair.py`。
 - 第 111 项 `MW_WEB_XTB_REFINEMENT=1 node web/tests/workflows.cjs chromium webkit` 和 `node --test web/tests/xtb-pbe0.test.mjs`。浏览器用合成水记录与受控测试桩，检查双许可、取消、回读和禁用引擎时的历史。不将其当成真实能量。
 - 真机另备两份完整的普通中性小分子精细气相频率。配置可信的 PySCF 2.15.0 后按[手册](../../MANUAL.md#用-pbe0-复核两个单点)对两档基组分别授权。核对原始频率中心与两份 `job.json` 的顺序和完整坐标。重启停用引擎，复核 SCF 日志、Eh 与 kJ/mol、原校正和组合量，核对两项目原件摘要。
+
+## 0.115.0 · 同 DOI 双源对照
+
+- `python -B -m pytest -q tests/literature/test_europe_doi.py tests/core/test_europe_comparison.py` 走受控传输替身、精确 DOI、同一项目内单次授权、在途撤销、冷重启与普通书目导出。测试不访问外部服务。
+- 第 112 项 `MW_WEB_EUROPE_DOI=1 node web/tests/workflows.cjs chromium webkit` 用合成期刊题录核对 Crossref 与 Europe PMC 的逐项选择、迟到响应、49 位署名、文章号前导零、报告及撤回。再跑 `MW_WEB_OPENALEX=1` 确认旧默认路径。真实可用性及原刊内容须另行核对。

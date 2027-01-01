@@ -297,7 +297,15 @@ def reading_item(ref):
     elif copy.get("kind") in ("manual", "corrected"):
         parts.append("人工校补" if copy["kind"] == "corrected" else "手工录入")
         if copy.get("options"):
-            parts.append("曾比对 Crossref 与 OpenAlex，完整来源差异见书目详情")
+            labels = [
+                records.PROVIDERS[o["source"]]
+                for o in copy["options"]
+                if o.get("record") and o.get("source") in ("crossref", "openalex", "europe_pmc")
+            ]
+            if labels:
+                parts.append("比对取得题录 · " + " / ".join(labels) + "，来源差异见书目详情")
+            else:
+                parts.append("对照未取得可用题录，见书目详情")
         if version := copy.get("stored_source"):
             changed = "、".join(_EDITED[k] for k in version["changed_fields"])
             parts.append(

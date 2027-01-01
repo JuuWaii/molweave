@@ -4,6 +4,9 @@
 const revoke=/^\/api\/projects\/[a-f0-9]{32}\/(?:site-grid\/(?:(?:local|compare)-)?revoke|site-energy\/revoke|(?:xtb\/frequencies\/thermo(?:-pair(?:\/pbe0)?)?|doi-finder|complete-model|sibling-energy)\/revoke|metal-spin\/(?:(?:run|compare)-)?revoke)$/
 const ticket=/^\{"preview_id":"[A-Za-z0-9_-]{32}"\}$/
 
+const doiRevoke=/^\/api\/projects\/[a-f0-9]{32}\/(?:literature\/doi|curation\/compare)\/revoke$/
+const doiTicket=/^\{"plan_id":"[a-z0-9_-]{1,64}","preview_id":"[A-Za-z0-9_-]{32}"\}$/
+
 export function previewDeparture() {
   let hidden=false,closing=false,discarded=false
   return {
@@ -13,8 +16,8 @@ export function previewDeparture() {
       try {cleanup()} finally {closing=false}
     },
     keep(url,body,file,signal) {
-      if(!closing||file||signal||typeof url!=='string'||typeof body!=='string'||
-        !revoke.test(url)||!ticket.test(body)) return false
+      if(!closing||file||signal||typeof url!=='string'||typeof body!=='string') return false
+      if(!(revoke.test(url)&&ticket.test(body)||doiRevoke.test(url)&&doiTicket.test(body))) return false
       discarded=true
       return true
     },

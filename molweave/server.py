@@ -116,6 +116,7 @@ from .models import (
     BibliographyChoice,
     DoiLookup,
     DoiPreview,
+    DoiRevoke,
     ImportBibliography,
     ImportCube,
     ImportLog,
@@ -146,7 +147,7 @@ STUDY_ROUTES = Path(__file__).resolve().parent / "study_routes.mjs"
 HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
 MAX_REQUEST = 24 * 1024**2
 IMPORT_ROUTES = ("/literature/import", "/literature/import/preview")
-SEARCH_ROUTES = ("/literature/restore",) + tuple(
+SEARCH_ROUTES = ("/literature/restore", "/literature/doi/revoke", "/curation/compare/revoke") + tuple(
     action + suffix
     for action in ("/literature", "/literature/doi", "/curation/compare")
     for suffix in ("", "/preview")
@@ -873,7 +874,14 @@ def create_app(home=None):
     @app.post(route + "/literature/doi/preview")
     def doi_preview(pid: str, request: DoiPreview):
         project = store.load(pid)
-        return previews.issue("doi", project, workflow.doi_preview(project, request))
+        return previews.issue(
+            "doi", project, workflow.doi_preview(project, request), scope=("doi", pid, request.plan_id)
+        )
+
+    @app.post(route + "/literature/doi/revoke")
+    def revoke_doi(pid: str, request: DoiRevoke):
+        previews.revoke(request.preview_id, scope=("doi", pid, request.plan_id))
+        return {"revoked": True}
 
     @app.post(route + "/literature/doi")
     def lookup_dois(pid: str, request: DoiLookup):

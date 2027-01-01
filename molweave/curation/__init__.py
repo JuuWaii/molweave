@@ -5,8 +5,10 @@ from __future__ import annotations
 from hashlib import sha256
 
 from molweave.literature import reference_key
+from molweave.literature._europe_doi import IDENTITY
 from molweave.literature.export import bibliography_exportable
 from molweave.literature.records import LABELS, domestic_directory, journal_origin, ordinary_only
+from molweave.literature.stored import matches_location
 
 from ._fields import FIELDS, identifier, plain, project_fields, validate
 from .stored import apply_stored, check_stored, view
@@ -21,7 +23,7 @@ __all__ = [
     "stored_view",
 ]
 
-_PROVIDERS = {"crossref": "Crossref", "openalex": "OpenAlex"}
+_SECONDARY = ("openalex", "europe_pmc")
 
 
 def _sources(record):
@@ -94,16 +96,25 @@ def stored_view(reference):
     return view(reference, _candidate(reference))
 
 
-def _option(source, record):
+def _option(source, record, identity=None, *, incomplete=False):
     if record is None:
-        note = f"{_PROVIDERS[source]} 暂无可用题录。"
+        note = f"{LABELS[source]} 暂无可用题录。"
     elif not record["authors"]:
-        note = f"{_PROVIDERS[source]} 未提供可用作者，请对照原文补全。"
+        note = f"{LABELS[source]} 未提供可用作者，请对照原文补全。"
     elif not all(record[k] for k in ("title", "journal", "date")):
-        note = f"{_PROVIDERS[source]} 的题名、载体或日期不完整，请对照原文补全。"
+        note = f"{LABELS[source]} 的题名、载体或日期不完整，请对照原文补全。"
+    elif incomplete:
+        note = "题录不完整，即使已有作者也须对照原文逐人核对。"
     else:
         note = ""
-    return {"source": source, "record": record, "warning": note}
+    option = {"source": source, "record": record, "warning": note}
+    if source == "europe_pmc" and record:
+        if not isinstance(identity, str) or not IDENTITY.fullmatch(identity):
+            raise ValueError("无法核对 Europe PMC 记录号。")
+        option["identity"] = identity
+    elif identity is not None:
+        raise ValueError("比对记录号不属于此来源。")
+    return option
 
 
 def compare(reference: dict, *, options: dict[str, dict | None]) -> dict:
@@ -111,10 +122,15 @@ def compare(reference: dict, *, options: dict[str, dict | None]) -> dict:
     original = _candidate(reference)
     if not original["doi"]:
         raise ValueError("双源比对需要原始 DOI。无 DOI 时可以离线校补。")
-    if not isinstance(options, dict) or options.keys() - _PROVIDERS.keys():
-        raise ValueError("比对来源仅支持 Crossref 和 OpenAlex。")
+    if (
+        not isinstance(options, dict)
+        or options.keys() - {"crossref", *_SECONDARY}
+        or all(s in options for s in _SECONDARY)
+    ):
+        raise ValueError("请在 Crossref 之外只选 OpenAlex 或 Europe PMC。")
     views = []
-    for source in _PROVIDERS:
+    secondary = "europe_pmc" if "europe_pmc" in options else "openalex"
+    for source in ("crossref", secondary):
         data = options.get(source)
         record = None
         if data is not None:
@@ -135,13 +151,38 @@ def compare(reference: dict, *, options: dict[str, dict | None]) -> dict:
                 raise ValueError("比对题录来源不一致，请重新查询。")
             if record["doi"] != original["doi"]:
                 raise ValueError("来源返回的 DOI 与原题录不一致。")
-        views.append(_option(source, record))
+        identity = data.get("source_id") if data and source == "europe_pmc" else None
+        if data and source == "europe_pmc":
+            rows = data.get("source_records") or []
+            if (
+                len(rows) != 1
+                or rows[0].get("source_id") != identity
+                or rows[0].get("mode") != "doi"
+                or rows[0].get("upstream") != source
+                or rows[0].get("doi") != original["doi"]
+                or rows[0].get("metadata_url") != data.get("metadata_url")
+                or not matches_location(rows[0], source, "doi", original["doi"])
+            ):
+                raise ValueError("Europe PMC 的来源与精确 DOI 记录无法对应。")
+        views.append(
+            _option(source, record, identity, incomplete=bool(data and data.get("metadata_incomplete")))
+        )
     differences = [
         k for k in FIELDS if any(v["record"] and v["record"][k] != original[k] for v in views)
     ]
     warnings = [v["warning"] for v in views if v["warning"]]
     if "authors" in differences:
         warnings.append("不同来源的作者信息存在差异，请逐一核对姓名和署名顺序。")
+    if secondary == "europe_pmc" and views[1]["record"]:
+        europe = views[1]["record"]
+        if europe["pages"]:
+            warnings.append(
+                "Europe PMC 的 pageInfo 保留在页码栏。单个数字也可能是首页或文章号，请依据原刊分栏，保留前导零。"
+            )
+        if "date" in differences:
+            warnings.append("首发与印刷日期或精度可能不同。请按原刊核对，缺月或日时保留已知精度。")
+        if "title" in differences:
+            warnings.append("题名含字母间距、标点或文字差异，核对原刊后再逐项采用。")
     return {"original": original, "options": views, "differences": differences, "warnings": warnings}
 
 
@@ -158,10 +199,15 @@ def _options(comparison, original):
     ):
         raise ValueError("比对结果与当前原始题录不一致，请重新比对。")
     options = comparison.get("options")
-    if not isinstance(options, list) or len(options) != len(_PROVIDERS):
+    if (
+        not isinstance(options, list)
+        or len(options) != 2
+        or not isinstance(options[1], dict)
+        or options[1].get("source") not in _SECONDARY
+    ):
         raise ValueError("比对结果不完整。")
     result = []
-    for source, item in zip(_PROVIDERS, options, strict=True):
+    for source, item in zip(("crossref", options[1]["source"]), options, strict=True):
         if not isinstance(item, dict) or item.get("source") != source or "record" not in item:
             raise ValueError("比对结果的来源无效。")
         record = item["record"]
@@ -169,7 +215,8 @@ def _options(comparison, original):
             record = validate(record, partial=True)
             if record["doi"] != original["doi"]:
                 raise ValueError("比对结果与当前 DOI 不一致。")
-        result.append(_option(source, record))
+        partial = comparison.get("source_status", {}).get(source) == "partial"
+        result.append(_option(source, record, item.get("identity"), incomplete=partial))
     return result
 
 

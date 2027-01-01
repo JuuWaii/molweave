@@ -1,6 +1,7 @@
 // Single-hop Crossref lookup. All list controls, selection and export are local.
 import { $, $$, btn, esc, option, warnings } from './ui.js'
-import { matchesDoiQuery } from './discovery.js'
+export {traceDoi}
+import { traceDoi, matchesDoiQuery } from './discovery.js'
 import { localRetry } from './openalex.js'
 import { readTraces, traceExample, traceReport, traceSelection } from './trace-files.js'
 import { reviewPicker, prepareReview, reviewHTML, reviewRows, reviewRowHTML } from './trace-review.js'
@@ -16,23 +17,6 @@ const safeNotes=notes=>Array.isArray(notes)&&notes.length<=16&&notes.every(s=>sa
 const keys=(o,list)=>o&&typeof o==='object'&&!Array.isArray(o)&&
   Object.keys(o).length===list.length&&list.every(k=>Object.hasOwn(o,k))
 
-// Verify that the displayed, canonical DOI is the one the reader entered.
-// The local service also rejects private paths, embedded URLs and credentials.
-export function traceDoi(value) {
-  if(typeof value!=='string') return ''
-  value=value.trim()
-  if(!bounded(value,320)||!/^[\x20-\x7e]+$/.test(value)) return ''
-  let s=value.toLowerCase()
-  const resolver=/^https?:\/\/(?:dx\.)?doi\.org\//
-  if(resolver.test(s)) {
-    if(/%(?!2[89bf]|3[ab])/.test(s)) return ''
-    s=decodeURIComponent(s.replace(resolver,''))
-  } else s=s.replace(/^doi: */,'')
-  if(!/^10\.\d{4,9}\/[-._;()/:a-z0-9+]{1,230}$/.test(s)||s.includes('..')||
-    s.split('/').some(x=>!x||x==='.')) return ''
-  const suffix=s.slice(s.indexOf('/')+1)
-  return /[a-z0-9]/.test(suffix)&&!/10\.\d{4,9}\//.test(suffix)?s:''
-}
 export function validTracePreview(v,doi) {
   const q=v?.query
   return Boolean(doi&&keys(v,['kind','source','doi','query','warnings','preview_id'])&&

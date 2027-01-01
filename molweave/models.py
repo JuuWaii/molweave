@@ -167,7 +167,7 @@ class Lookup(SearchOptions, OpenAlexChoice, SearchConfirmation):
 
 class DoiPreview(PlanChoice, OpenAlexChoice):
     dois: list[Annotated[str, Field(min_length=1, max_length=320)]] = Field(min_length=1, max_length=8)
-    source: Literal["crossref", "openalex"] = "crossref"
+    source: Literal["crossref", "openalex", "europe_pmc"] = "crossref"
 
 
 class DoiLookup(DoiPreview, SearchConfirmation):
@@ -430,8 +430,23 @@ class ReviewKey(PlanChoice):
     reference_id: str = Field(min_length=1, max_length=128)
 
 
+class DoiRevoke(PlanChoice):
+    preview_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+
+class ComparisonRevoke(PlanChoice):
+    preview_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{32}$")
+    comparison_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+    @model_validator(mode="after")
+    def one(self):
+        if (self.preview_id is None) == (self.comparison_id is None):
+            raise ValueError("请只指定一份对照或预览。")
+        return self
+
+
 class ComparePreview(ReviewKey, OpenAlexChoice):
-    pass
+    secondary_source: Literal["openalex", "europe_pmc"] = "openalex"
 
 
 class CompareSources(ComparePreview, SearchConfirmation):

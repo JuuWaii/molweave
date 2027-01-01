@@ -103,7 +103,7 @@ def _record(
             compared = [
                 LABELS[row["source"]]
                 for row in audit.get("options", [])
-                if row.get("record") and row.get("source") in ("crossref", "openalex")
+                if row.get("record") and row.get("source") in ("crossref", "openalex", "europe_pmc")
             ]
             if compared:
                 note += " · 比对来源 " + " / ".join(compared)

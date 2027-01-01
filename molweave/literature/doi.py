@@ -8,7 +8,8 @@ from http.client import HTTPException
 from time import monotonic
 from urllib.parse import quote, unquote
 
-from . import _openalex, online
+from . import _europe_doi, _openalex, online
+from .online import EuropeDenied
 from .records import LABELS
 from .search import References, _reference, apply_rankings
 
@@ -51,13 +52,15 @@ def _normalize(value):
 
 
 def _path(doi, source="crossref"):
+    if source == "europe_pmc":
+        return _europe_doi.target(doi)
     return online._ENDPOINTS[source][1] + _PREFIXES[source] + quote(doi, safe="/")
 
 
 def preview_dois(dois: list[str], *, source: str = "crossref") -> dict:
     """Return the same canonical preview for a pasted resolver URL and its raw DOI."""
-    if not isinstance(source, str) or source not in _PREFIXES:
-        raise ValueError("每次 DOI 补录请只选择 Crossref 或 OpenAlex。")
+    if not isinstance(source, str) or source not in (*_PREFIXES, "europe_pmc"):
+        raise ValueError("每次 DOI 补录请只选择 Crossref、OpenAlex 或 Europe PMC。")
     label, host = LABELS[source], online._ENDPOINTS[source][0]
     if not isinstance(dois, list) or not 1 <= len(dois) <= 8:
         raise ValueError("一次请提供 1 至 8 个公开 DOI，每行一项。")
@@ -116,9 +119,18 @@ def _request_openalex_doi(doi, deadline, *, openalex_api_key=None):
     )
 
 
+def _request_europe_pmc_doi(doi, deadline):
+    return _europe_doi.request(doi, deadline)
+
+
 def _one(doi, deadline, source, *, openalex_api_key=None):
     try:
-        if source == "openalex":
+        if source == "europe_pmc":
+            response = _request_europe_pmc_doi(doi, deadline)
+            paper, status, message = _europe_doi.resolve(response, doi)
+            if not paper:
+                return None, status, message
+        elif source == "openalex":
             item = _request_openalex_doi(doi, deadline, **_openalex.options(openalex_api_key))
             alternate = (item.get("ids") or {}).get("doi")
             if online.doi_key(item.get("doi")) != doi or (
@@ -146,11 +158,13 @@ def _one(doi, deadline, source, *, openalex_api_key=None):
             return paper, "ok", "类型为“其他”，仅作普通书目候选，不作期刊分区核验。"
         return paper, "ok", "已取得题录，原文方法待核对。"
     except online._NotFound:
+        if source == "europe_pmc":
+            return None, "error", "精确检索服务未返回有效响应，不能按零命中处理。"
         return None, "not_found", "此来源未收录该 DOI 或未找到记录。"
-    except (online._RateLimited, _openalex.AccessDenied, _openalex.UnsafeResponse):
+    except (EuropeDenied, online._RateLimited, _openalex.AccessDenied, _openalex.UnsafeResponse):
         # The whole remaining batch shares this upstream and access mode.
         raise
-    except TimeoutError:
+    except (TimeoutError, online.UpstreamTimeout):
         return None, "timeout", "请求超时。"
     except (
         OSError,
@@ -209,6 +223,9 @@ def lookup_dois(
             except _openalex.RateLimited as exc:
                 timing, text = _openalex.retry_info(exc.seconds)
                 paper, status, stopped = None, "rate_limited", "上游限流"
+            except EuropeDenied:
+                paper, status, stopped = None, "auth_error", "访问被拒绝"
+                text = "Europe PMC 拒绝访问，未发送任何密钥，未重试或切换来源。"
             except _openalex.AccessDenied as exc:
                 paper, status, stopped = None, "auth_error", "访问被拒绝"
                 text = str(exc)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -332,6 +333,17 @@ def _json_request(source, params, *, openalex_api_key=None):
     return _read_json(host, target, deadline)
 
 
+def _invalid_number(_value):
+    raise ValueError("题录响应含无效数字。")
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("题录响应存在重复字段。")
+    return result
+
+
 def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journal=False):
     # Directory lookups have their own separate opt-in. Neither wait choice
     # becomes part of the public request or a provider-wide default.
@@ -349,6 +361,8 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
             raise TimeoutError
         return min(socket_limit, seconds)
 
+    europe_host, europe_path = _ENDPOINTS["europe_pmc"]
+    exact_europe = host == europe_host and target.startswith(europe_path + "?query=DOI%3A%22")
     auth = access.headers(host, target, openalex_api_key)
     with access.connection(HTTPSConnection(host, timeout=remaining()), openalex_api_key) as conn:
         conn.request(
@@ -361,6 +375,8 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
             read_timeout(sock, remaining())
         response = conn.getresponse()
         access.check_response(host, response, openalex_api_key)
+        if exact_europe and response.status in (401, 403):
+            raise EuropeDenied
         if budget and response.status in (401, 403):
             raise access.AccessDenied(response.status)
         if response.status != 200:
@@ -376,9 +392,20 @@ def _read_json(host, target, deadline, *, openalex_api_key=None, extended_journa
             if not block:
                 if directory or budget:
                     remaining()
+                if exact_europe:
+                    remaining()
+                    return json.loads(
+                        buffer.decode("utf-8"),
+                        object_pairs_hook=_unique_fields,
+                        parse_constant=_invalid_number,
+                    )
                 return access.decode(buffer, openalex_api_key)
             buffer.extend(block)
         raise ValueError("响应超过限制")
+
+
+class EuropeDenied(ValueError):
+    """No further DOI requests to this provider in this batch."""
 
 
 class UpstreamTimeout(ValueError):
@@ -556,7 +583,7 @@ def crossref(topics, method, start, end, warnings):
     return result
 
 
-def _europe_pmc(item):
+def _europe_pmc(item, *, publication=None):
     """Map Europe PMC core data without retaining abstracts, affiliations or contact details."""
     pub_types = {t.casefold() for t in item["pubTypeList"]["pubType"]}
     if (
@@ -568,14 +595,16 @@ def _europe_pmc(item):
     doi = doi_key(item.get("doi"))
     info = item["journalInfo"]
     journal = info["journal"]
-    first = date.fromisoformat(item["firstPublicationDate"])
-    raw = first.isoformat()
-    # PubMed sometimes fills a missing day with the first of the month.
-    # Refuse to infer precision from these normalized dates.
-    if item.get("electronicPublicationDate") != raw and first.day == 1:
-        printed = _clean(info.get("dateOfPublication"))
-        if not re.fullmatch(r"\d{4}[- ](?:\d{2}|[A-Za-z]{3,9})[- ]\d{1,2}", printed):
-            raw = raw[:4] if printed.isdigit() or not printed else raw[:7]
+    raw = publication
+    if raw is None:
+        first = date.fromisoformat(item["firstPublicationDate"])
+        raw = first.isoformat()
+        # PubMed sometimes fills a missing day with the first of the month.
+        # Refuse to infer precision from these normalized dates.
+        if item.get("electronicPublicationDate") != raw and first.day == 1:
+            printed = _clean(info.get("dateOfPublication"))
+            if not re.fullmatch(r"\d{4}[- ](?:\d{2}|[A-Za-z]{3,9})[- ]\d{1,2}", printed):
+                raw = raw[:4] if printed.isdigit() or not printed else raw[:7]
     author_list = item.get("authorList", {}).get("author", [])
     authors = []
     for person in author_list[:100]:
@@ -619,7 +648,9 @@ def _europe_pmc(item):
     if item.get("source") in ("MED", "PMC") and re.fullmatch(
         r"(?:PMC)?\d{1,12}", str(item.get("id", ""))
     ):
-        record["metadata_url"] = "https://europepmc.org/article/" + item["source"] + "/" + item["id"]
+        record["metadata_url"] = (
+            "https://europepmc.org/article/" + item["source"] + "/" + str(item["id"])
+        )
     else:
         record["metadata_url"] = (
             "https://europepmc.org/search?" + urlencode({"query": "DOI:" + doi}) if doi else ""

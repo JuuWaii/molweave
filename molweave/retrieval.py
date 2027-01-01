@@ -128,6 +128,12 @@ def preview(view, use_key):
 def credential(request, view):
     """Check all destinations and public fields before starting even the first sibling lookup."""
     value = request.openalex_api_key
+    if (
+        value is not None
+        and "europe_pmc" in view.get("sources", ())
+        and ("doi" in view or "dois" in view)
+    ):
+        raise ValueError("Europe PMC 精确 DOI 检索不接受密钥。")
     if not request.use_openalex_key:
         if value:
             raise ValueError("匿名检索不接受密钥。请先选择本次使用 OpenAlex 密钥并重新预览。")

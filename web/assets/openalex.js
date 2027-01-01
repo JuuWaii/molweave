@@ -109,12 +109,12 @@ export function alexIssue(record) {
   const rows=Array.isArray(record.providers)?record.providers:[]
   const issue=rows.find(r=>alexSource(r?.source)&&['rate_limited','auth_error'].includes(r.status))
   if(!issue) return ''
-  const alt=record.kind==='doi'?'可在「按 DOI 补录」中手选 Crossref。':
+  const alt=record.kind==='doi'?'可在「按 DOI 补录」中手选 Crossref 或 Europe PMC。':
     issue.source==='cnjournals'?'可在检索来源中手选国内 · Crossref 或国内 · DOAJ。':'可在检索来源中手选 Crossref 或 DOAJ。'
   return accessNotice(issue.status==='rate_limited',localRetry(issue.retry_at)||warningTime(issue.message),alt,issue.message)
 }
 export function compareIssue(warnings=[]) {
   const message=warnings?.find(w=>typeof w==='string'&&/^OpenAlex\b/.test(w)&&/限流|拒绝访问/.test(w))
   if(!message) return ''
-  return accessNotice(message.includes('限流'),warningTime(message),'仅查 Crossref 时，可用「按 DOI 补录」。',message)
+  return accessNotice(message.includes('限流'),warningTime(message),'可改选 Europe PMC 重新对照，或在「按 DOI 补录」中只查 Crossref。',message)
 }

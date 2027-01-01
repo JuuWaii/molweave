@@ -42,6 +42,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.111.0",
         "0.112.0",
         "0.113.0",
+        "0.114.0",
         __version__,
     ],
 )
@@ -236,6 +237,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_XTB_THERMO",
             "MW_WEB_XTB_PAIR",
             "MW_WEB_XTB_REFINEMENT",
+            "MW_WEB_EUROPE_DOI",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -318,6 +320,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "xtb-thermo.cjs",
         "xtb-pair.cjs",
         "xtb-pbe0.cjs",
+        "europe-doi.cjs",
         "project-comparison.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
@@ -445,6 +448,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_XTB_THERMO": "1"}),
         ("workflows.cjs", {"MW_WEB_XTB_PAIR": "1"}),
         ("workflows.cjs", {"MW_WEB_XTB_REFINEMENT": "1"}),
+        ("workflows.cjs", {"MW_WEB_EUROPE_DOI": "1"}),
     ]
 
 

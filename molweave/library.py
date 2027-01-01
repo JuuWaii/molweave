@@ -12,6 +12,7 @@ from . import curation, literature, records, retrieval, workflow
 from .models import (
     ComparePreview,
     CompareSources,
+    ComparisonRevoke,
     CurationPreview,
     CurationRemove,
     CurationSave,
@@ -22,7 +23,6 @@ from .models import (
 )
 from .storage import Conflict, Forbidden, encode, public_project, timestamp
 
-SOURCES = ("crossref", "openalex")
 LIMIT = 500
 COMPARISON_TTL = 600
 
@@ -37,11 +37,8 @@ class Comparisons:
     @staticmethod
     def binding(p, ref, *, stored):
         identity = (p["id"], p["selected_plan_id"], p["updated_at"], ref["id"])
-        # A local snapshot is a separate operation, bound even to changes in source order
-        # or completeness that do not affect the displayed original or ordinary selection.
-        if stored:
-            return (*identity, sha256(encode(ref)).digest())
-        return identity
+        # Bind the full, unprojected candidate, including source order and completeness.
+        return (*identity, stored, sha256(encode(ref)).digest())
 
     def put(self, p, ref, comparison, *, stored=False):
         if len(encode(comparison)) > 256 * 1024:
@@ -73,6 +70,13 @@ class Comparisons:
                 raise Conflict("双源比对已失效或不属于本条题录，请重新比对")
             return row[2]
 
+    def revoke(self, pid, plan_id, key):
+        with self.lock:
+            row = self.rows.get(key)
+            if not row or row[0] <= time.monotonic() or row[1][:2] != (pid, plan_id) or row[1][4]:
+                raise Conflict("该题录对照已失效或不属于本方案。")
+            del self.rows[key]
+
     def discard(self, key):
         with self.lock:
             self.rows.pop(key, None)
@@ -100,11 +104,12 @@ def comparison_preview(p, request):
     ref = _candidate(p, request)
     # Validate the original before offering a network confirmation.
     doi = curation.compare(ref, options={})["original"]["doi"]
-    views = [literature.preview_dois([doi], source=src) for src in SOURCES]
+    sources = ["crossref", request.secondary_source]
+    views = [literature.preview_dois([doi], source=src) for src in sources]
     view = {
         "reference_id": ref["id"],
         "doi": doi,
-        "sources": list(SOURCES),
+        "sources": sources,
         "queries": [q for v in views for q in v["queries"]],
         "warnings": ["仅发送本条 DOI 至两个来源。作者姓名与排列顺序须对照原文，结果不会自动写入。"],
     }
@@ -114,12 +119,25 @@ def comparison_preview(p, request):
 def compare(p, request, previews, cache):
     if not request.consent:
         raise Forbidden("请先预览并单独授权本条 DOI 的双源检索")
+    scope = ("compare", p["id"], request.plan_id)
     view = comparison_preview(p, request)
+    # Missing optional credentials may be corrected before a request is dispatched.
     key = retrieval.credential(request, view)
-    previews.consume("compare", p, view, request.preview_id)
+    grant = ("compare", p, view, request.preview_id)
+    try:
+        # One dispatch only. Keep it revocable while the first source is in flight.
+        previews.use_view(*grant, used_message="这次对照已发出，请重新预览。")
+        return _collect(p, request, previews, cache, key, grant)
+    finally:
+        previews.discard(request.preview_id, scope=scope)
+
+
+def _collect(p, request, previews, cache, key, grant):
     ref = _candidate(p, request)
+    view = grant[2]
     options, warnings, states = {}, [], {}
-    for src in SOURCES:
+    for src in view["sources"]:
+        previews.verify(*grant)
         rows = retrieval.fetch(
             literature.lookup_dois, p, workflow.selected(p), key, dois=[view["doi"]], source=src
         )
@@ -128,15 +146,14 @@ def compare(p, request, previews, cache):
             raise Conflict("来源返回多条不确定记录，未保存比对")
         options[src] = rows[0] if rows else None
         states[src] = (
-            ("partial" if rows[0].get("metadata_incomplete") else "ok") if rows else "unavailable"
+            ("partial" if rows[0].get("metadata_incomplete") or not rows[0].get("authors") else "ok")
+            if rows
+            else "unavailable"
         )
     result = curation.compare(ref, options=options)
     result.update(compared_at=timestamp(), source_status=states)
-    for option in result["options"]:
-        if states[option["source"]] == "partial" and not option["warning"]:
-            option["warning"] = "题录不完整，即使已有作者也须对照原文逐人核对。"
-            warnings.append(option["warning"])
     result["warnings"] = list(dict.fromkeys([*result["warnings"], *warnings]))
+    previews.consume(*grant)
     return cache.put(p, ref, result)
 
 
@@ -285,7 +302,17 @@ def register(app, base, store, jobs, previews):
     @app.post(route + "/compare/preview")
     def compare_preview(pid: str, request: ComparePreview):
         p = store.load(pid)
-        return previews.issue("compare", p, comparison_preview(p, request))
+        return previews.issue(
+            "compare", p, comparison_preview(p, request), scope=("compare", pid, request.plan_id)
+        )
+
+    @app.post(route + "/compare/revoke")
+    def revoke_compare(pid: str, request: ComparisonRevoke):
+        if request.preview_id:
+            previews.revoke(request.preview_id, scope=("compare", pid, request.plan_id))
+        else:
+            cache.revoke(pid, request.plan_id, request.comparison_id)
+        return {"revoked": True}
 
     @app.post(route + "/compare")
     def compare_sources(pid: str, request: CompareSources):

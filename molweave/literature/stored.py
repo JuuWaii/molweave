@@ -173,12 +173,20 @@ def _searched(value):
     return value
 
 
-def _location(row, source, mode, doi):
+def matches_location(row, source, mode, doi):
     """Reconstruct the expected public identifier locally. Never return or open the stored URL."""
     source_id, url = row.get("source_id", ""), row.get("metadata_url")
-    if type(source_id) is not str or type(url) is not str or len(url) > 512:
+    max_url = 1024 if source == "europe_pmc" and mode == "doi" else 512
+    if type(source_id) is not str or type(url) is not str or len(url) > max_url:
         return False
     if mode == "doi":
+        if source == "europe_pmc":
+            from ._europe_doi import IDENTITY
+
+            return (
+                bool(IDENTITY.fullmatch(source_id))
+                and url == identifiers.preview_dois([doi], source=source)["queries"][0]["endpoint"]
+            )
         if source not in ("crossref", "openalex"):
             return False
         if url != online.endpoint(source) + ("/doi:" if source == "openalex" else "/") + quote(
@@ -249,7 +257,7 @@ def _origin(row, reference, fields, mode, searched):
         or row.get("import_format") not in (None, "")
         or not mode
         or not searched
-        or not _location(row, source, mode, fields["doi"])
+        or not matches_location(row, source, mode, fields["doi"])
     ):
         return "来源、检索时间或标识依据缺失或不一致，仅供对照。"
     if mode == "doi":

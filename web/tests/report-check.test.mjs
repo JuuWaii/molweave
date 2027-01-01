@@ -105,7 +105,7 @@ test('report responds only to the selected bytes and service version',()=>{
   assert.ok(validateReport(good,{...binding,expected:''}))
   for(const replace of [{version:'unknown'},{bytes:121},{hash:'b'.repeat(64)},{expected:''},{expected:'c'.repeat(64)}])
     assert.throws(()=>validateReport(fixture(),{...binding,...replace}),/原包/)
-  for(const replace of [{version:'unknown'},{report_version:'0.76.1'},{report_version:'0.100.1'},{report_version:'0.101.1'},{report_version:'0.102.1'},{report_version:'0.103.1'},{report_version:'0.104.1'},{report_version:'0.105.1'},{report_version:'0.106.1'},{report_version:'0.107.1'},{report_version:'0.108.1'},{report_version:'0.109.1'},{report_version:'0.110.1'},{report_version:'0.111.1'},{report_version:'0.112.1'},{report_version:'0.113.1'},{report_version:'0.114.1'},{report_version:'0.115.0'},{report_version:'0.75.0'},
+  for(const replace of [{version:'unknown'},{report_version:'0.76.1'},{report_version:'0.100.1'},{report_version:'0.101.1'},{report_version:'0.102.1'},{report_version:'0.103.1'},{report_version:'0.104.1'},{report_version:'0.105.1'},{report_version:'0.106.1'},{report_version:'0.107.1'},{report_version:'0.108.1'},{report_version:'0.109.1'},{report_version:'0.110.1'},{report_version:'0.111.1'},{report_version:'0.112.1'},{report_version:'0.113.1'},{report_version:'0.114.1'},{report_version:'0.115.1'},{report_version:'0.116.0'},{report_version:'0.75.0'},
     {receipt:'无关回执'},{compared:false},{expanded_bytes:299},{checked_count:3},{file_count:4},
     {results:[]},{systems:[]},{ranking:{scheme:'x',ranks:[]}},{notes:[null]}])
     assert.throws(()=>validateReport({...fixture(),...replace},binding),/原包/)

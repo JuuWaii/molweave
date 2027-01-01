@@ -1164,6 +1164,16 @@ def check_text_planning():
     from datetime import date
 
     from molweave import journal_retry, reference_day, xtb_pair, xtb_pbe0_api, xtb_thermo
+    from molweave.literature import preview_dois
+
+    europe = preview_dois(["10.5555/local-check"], source="europe_pmc")
+    if (
+        not europe["queries"][0]["endpoint"].startswith(
+            "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A%22"
+        )
+        or b"export function doiCompare(" not in (WEB / "assets" / "doi-compare.js").read_bytes()
+    ):
+        raise RuntimeError("Europe PMC 本机 DOI 预览或校补入口不完整，请核对安装包。")
 
     if (
         xtb_pbe0_api.ACTIONS[0] != "/xtb/frequencies/thermo-pair/pbe0/preview"

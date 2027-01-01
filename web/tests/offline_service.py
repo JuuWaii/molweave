@@ -128,7 +128,56 @@ def sample_trace(identifier):
     return {"status": "ok", "message-type": "work", "message": work}
 
 
+def sample_europe_doi(doi, deadline):
+    # Fictional journal metadata, never a saved API response.
+    key = doi.removeprefix("10.5555/compare-")
+    if key == "denied":
+        raise online.EuropeDenied
+    if key == "timeout":
+        raise TimeoutError
+    identifier = "23457" if key == "range" else "23456"
+    record = {
+        "source": "MED",
+        "id": identifier,
+        "pmid": identifier,
+        "doi": doi if key != "wrong" else "10.5555/not-this-one",
+        "title": "CrystalGrid teaching model.",
+        "pubTypeList": {"pubType": ["Journal Article"]},
+        "firstPublicationDate": "2007-09-19",
+        "journalInfo": {
+            "journal": {"title": "Synthetic optics", "issn": "1234-5679"},
+            "volume": "8",
+            "issue": "3",
+        },
+        "authorList": {
+            "author": [{"lastName": f"Example{i:02}", "firstName": "X"} for i in range(1, 50)]
+        },
+        "pageInfo": "42-57" if key == "range" else "004208",
+        "language": "eng",
+        "abstractText": "DO-NOT-STORE-ABSTRACT",
+    }
+    rows = [] if key == "empty" else [record]
+    if key == "multiple":
+        rows.append({**record, "id": "98765", "pmid": "98765", "title": "Other title"})
+    return {"hitCount": len(rows), "resultList": {"result": rows}}
+
+
 def sample_doi(identifier, deadline):
+    if os.getenv("MW_WEB_EUROPE_DOI") == "1" and identifier.startswith("10.5555/compare-"):
+        return {
+            "status": "ok",
+            "message-type": "work",
+            "message": {
+                "DOI": identifier,
+                "type": "journal-article",
+                "title": ["Crystal Grid teaching model"],
+                "container-title": ["Synthetic optics"],
+                "author": [{"family": "Example", "given": "X"}],
+                "published-online": {"date-parts": [[2007, 9]]},
+                "volume": "8",
+                "article-number": "004208",
+            },
+        }
     tracing = os.getenv("MW_WEB_TRACE") == "1" or os.getenv("MW_WEB_TRACE_REVIEW") == "1"
     if tracing and identifier.startswith("10.5555/trace-"):
         return sample_trace(identifier)
@@ -1262,6 +1311,9 @@ def serve():
             if date_test
             else patch.object(cnjournals, "search_crossref", return_value=[]),
             patch.object(doi, "_request_doi", side_effect=sample_doi),
+            patch.object(doi, "_request_europe_pmc_doi", side_effect=sample_europe_doi)
+            if os.getenv("MW_WEB_EUROPE_DOI") == "1"
+            else nullcontext(),
             patch.object(
                 doi,
                 "_request_openalex_doi",
