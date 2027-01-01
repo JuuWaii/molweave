@@ -29,6 +29,8 @@ delete env.MW_WEB_PATH_PBE0_SOURCE
 // Only this test process sees the optional, explicitly chosen original ZIP.
 const pathG09Source=env.MW_WEB_PATH_G09_SOURCE
 delete env.MW_WEB_PATH_G09_SOURCE
+const matchFiles={source:env.MW_WEB_PATH_MATCH_SOURCE,pyscf:env.MW_WEB_PATH_MATCH_PBE0,foreign:env.MW_WEB_PATH_MATCH_OTHER}
+for(const key of ['SOURCE','PBE0','OTHER']) delete env['MW_WEB_PATH_MATCH_'+key]
 const calculate=Boolean(env.MW_WEB_XTB_PYTHON)
 if(calculate) env.MOLWEAVE_XTB_PYTHON=env.MW_WEB_XTB_PYTHON
 if(env.MW_WEB_XRD==='1'&&env.MW_WEB_GEMMI_PYTHON) env.MOLWEAVE_GEMMI_PYTHON=env.MW_WEB_GEMMI_PYTHON
@@ -50,7 +52,8 @@ async function check(type,base,boot,reopen) {
     if(req.method()!=='POST') return
     const uri=new URL(req.url()).pathname,content=req.headers()['content-type']
     const binary=content==='application/zip'||content==='application/octet-stream'&&
-      ['/api/li-basis/pair','/api/li-basis/pair-download','/api/report/site/check','/api/path-g09/preview','/api/path-g09/download'].includes(uri)
+      ['/api/li-basis/pair','/api/li-basis/pair-download','/api/report/site/check','/api/path-g09/preview','/api/path-g09/download',
+       '/api/path-match/preview','/api/path-match/download'].includes(uri)
     writes.push({path:uri,body:binary?{binary:true}:req.postDataJSON()})
   })
   await page.route('**/*',route=>{
@@ -457,6 +460,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       const result=await require('./path-g09.cjs')({page,el,shot,resize,latest,writes,act,type,work,python,env,reopen,boot,base,pathG09Source})
       assert.deepEqual(failures,[])
       if(reopen) console.log('PASS',type,'MW_WEB_PATH_G09')
+      return result
+    }
+    if(env.MW_WEB_PATH_MATCH==='1') {
+      const result=await require('./path-match.cjs')({page,el,shot,resize,latest,writes,act,type,work,python,env,reopen,boot,base,matchFiles})
+      assert.deepEqual(failures,[])
+      if(reopen) console.log('PASS',type,'MW_WEB_PATH_MATCH')
       return result
     }
     if(env.MW_WEB_PATH_NEB==='1') {
@@ -1275,8 +1284,8 @@ async function main(){
       }
       if(env.MW_WEB_METAL_PAIR==='1'&&!reopen&&!env.MW_WEB_PYSCF_PYTHON) runtime.MW_WEB_METAL_FAKE='1'
       if(reopen) {
-        if(env.MW_WEB_PATH_CURVATURE==='1'||env.MW_WEB_PATH_BUDGET==='1'||env.MW_WEB_PATH_DESCENT==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_PATH_MINIMA==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1'||env.MW_WEB_PATH_NEB==='1') delete runtime.MOLWEAVE_XTB_PYTHON
-        if(env.MW_WEB_SCREENING_RECEIVE==='1'||env.MW_WEB_SITE_RECEIVE==='1'||env.MW_WEB_SITE_METHODS==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1') runtime.MOLWEAVE_HOME=path.join(work,type+'-receiver')
+        if(env.MW_WEB_PATH_CURVATURE==='1'||env.MW_WEB_PATH_BUDGET==='1'||env.MW_WEB_PATH_DESCENT==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_PATH_MINIMA==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1'||env.MW_WEB_PATH_MATCH==='1'||env.MW_WEB_PATH_NEB==='1') delete runtime.MOLWEAVE_XTB_PYTHON
+        if(env.MW_WEB_SCREENING_RECEIVE==='1'||env.MW_WEB_SITE_RECEIVE==='1'||env.MW_WEB_SITE_METHODS==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1'||env.MW_WEB_PATH_MATCH==='1') runtime.MOLWEAVE_HOME=path.join(work,type+'-receiver')
         delete runtime.MOLWEAVE_GEMMI_PYTHON
         delete runtime.MOLWEAVE_PYSCF_PYTHON
         delete runtime.MW_WEB_SITE_GRID_COMPARE
@@ -1307,7 +1316,7 @@ async function main(){
       }
     }
     const replay=await run()
-    if((env.MW_WEB_PATH_CURVATURE==='1'||env.MW_WEB_PATH_BUDGET==='1'||env.MW_WEB_PATH_DESCENT==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_PATH_MINIMA==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1'||env.MW_WEB_PATH_NEB==='1'||env.MW_WEB_PATH_SEED==='1'||env.MW_WEB_XTB_REFINEMENT==='1'||env.MW_WEB_XTB_PAIR==='1'||env.MW_WEB_XTB_THERMO==='1'||env.MW_WEB_REFERENCE_DAY==='1'||env.MW_WEB_JOURNAL_RETRY==='1'||env.MW_WEB_METAL_COMPARE==='1'||env.MW_WEB_METAL_PAIR==='1'||env.MW_WEB_METAL_STATES==='1'||env.MW_WEB_SIBLING_AXIS==='1'||env.MW_WEB_SIBLING_ENERGY==='1'||env.MW_WEB_FOCUS_SCREEN==='1'||env.MW_WEB_COMPLETE_MODEL==='1'||env.MW_WEB_SITE_GRID_COMPARE==='1'||env.MW_WEB_SITE_GRID_RUN==='1'||env.MW_WEB_SITE_GRID==='1'||env.MW_WEB_SITE_METHODS==='1'||env.MW_WEB_SITE_RECEIVE==='1'||env.MW_WEB_SITE_ENERGY==='1'||env.MW_WEB_CHEMICAL_HITS==='1'||env.MW_WEB_BIB_FILES==='1'||env.MW_WEB_BIB_RETURN==='1'||env.MW_WEB_EUROPE_DOI==='1'||env.MW_WEB_DOI_FILE==='1'||env.MW_WEB_DOI_FINDER==='1'||env.MW_WEB_BYLINE_REVIEW==='1'||env.MW_WEB_SURFACE_PLAN==='1'||env.MW_WEB_NEUTRAL_CP==='1'||env.MW_WEB_PUBCHEM==='1'||env.MW_WEB_G09_INPUT==='1'||env.MW_WEB_G09_COMBINED==='1'||env.MW_WEB_G09_THERMO==='1'||env.MW_WEB_G09_PAIR==='1'||env.MW_WEB_G09_OPT==='1'||env.MW_WEB_RDF_NEIGHBORS==='1'||env.MW_WEB_LAMMPS_MSD==='1'||env.MW_WEB_LAMMPS_DUMP==='1'||env.MW_WEB_INFRARED==='1'||env.MW_WEB_METHOD_READER==='1'||env.MW_WEB_XRD==='1'||env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_SUMMARY==='1'||env.MW_WEB_SCREENING_DECISIONS==='1'||env.MW_WEB_SCREENING_LIBRARY==='1'||env.MW_WEB_SCREENING_RECEIVE==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_BASIS==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_WOS_IMPORT==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
+    if((env.MW_WEB_PATH_CURVATURE==='1'||env.MW_WEB_PATH_BUDGET==='1'||env.MW_WEB_PATH_DESCENT==='1'||env.MW_WEB_PATH_REPLAY==='1'||env.MW_WEB_PATH_MINIMA==='1'||env.MW_WEB_END_REPLAY==='1'||env.MW_WEB_PATH_EXCHANGE==='1'||env.MW_WEB_PATH_PBE0==='1'||env.MW_WEB_PATH_G09==='1'||env.MW_WEB_PATH_MATCH==='1'||env.MW_WEB_PATH_NEB==='1'||env.MW_WEB_PATH_SEED==='1'||env.MW_WEB_XTB_REFINEMENT==='1'||env.MW_WEB_XTB_PAIR==='1'||env.MW_WEB_XTB_THERMO==='1'||env.MW_WEB_REFERENCE_DAY==='1'||env.MW_WEB_JOURNAL_RETRY==='1'||env.MW_WEB_METAL_COMPARE==='1'||env.MW_WEB_METAL_PAIR==='1'||env.MW_WEB_METAL_STATES==='1'||env.MW_WEB_SIBLING_AXIS==='1'||env.MW_WEB_SIBLING_ENERGY==='1'||env.MW_WEB_FOCUS_SCREEN==='1'||env.MW_WEB_COMPLETE_MODEL==='1'||env.MW_WEB_SITE_GRID_COMPARE==='1'||env.MW_WEB_SITE_GRID_RUN==='1'||env.MW_WEB_SITE_GRID==='1'||env.MW_WEB_SITE_METHODS==='1'||env.MW_WEB_SITE_RECEIVE==='1'||env.MW_WEB_SITE_ENERGY==='1'||env.MW_WEB_CHEMICAL_HITS==='1'||env.MW_WEB_BIB_FILES==='1'||env.MW_WEB_BIB_RETURN==='1'||env.MW_WEB_EUROPE_DOI==='1'||env.MW_WEB_DOI_FILE==='1'||env.MW_WEB_DOI_FINDER==='1'||env.MW_WEB_BYLINE_REVIEW==='1'||env.MW_WEB_SURFACE_PLAN==='1'||env.MW_WEB_NEUTRAL_CP==='1'||env.MW_WEB_PUBCHEM==='1'||env.MW_WEB_G09_INPUT==='1'||env.MW_WEB_G09_COMBINED==='1'||env.MW_WEB_G09_THERMO==='1'||env.MW_WEB_G09_PAIR==='1'||env.MW_WEB_G09_OPT==='1'||env.MW_WEB_RDF_NEIGHBORS==='1'||env.MW_WEB_LAMMPS_MSD==='1'||env.MW_WEB_LAMMPS_DUMP==='1'||env.MW_WEB_INFRARED==='1'||env.MW_WEB_METHOD_READER==='1'||env.MW_WEB_XRD==='1'||env.MW_WEB_ESP==='1'||env.MW_WEB_RANK_PREVIEW==='1'||env.MW_WEB_RESEARCH_DOC==='1'||env.MW_WEB_FRONTIER==='1'||env.MW_WEB_ISOTOPES==='1'||env.MW_WEB_SOLVENTS==='1'||env.MW_WEB_MERGED_LIBRARY==='1'||env.MW_WEB_SEARCH_SUMMARY==='1'||env.MW_WEB_SCREENING_DECISIONS==='1'||env.MW_WEB_SCREENING_LIBRARY==='1'||env.MW_WEB_SCREENING_RECEIVE==='1'||env.MW_WEB_SEARCH_RETURNS==='1'||env.MW_WEB_SEARCH_GUIDE==='1'||env.MW_WEB_FORCE_VIEW==='1'||env.MW_WEB_PERIODIC_NEIGHBORS==='1'||env.MW_WEB_SOURCE_RECOVERY==='1'||env.MW_WEB_FRAME_GEOMETRY==='1'||env.MW_WEB_FRAME_ENERGY==='1'||env.MW_WEB_FRAME_PROJECT==='1'||env.MW_WEB_SDF_GROUP==='1'||env.MW_WEB_MOLFILE==='1'||env.MW_WEB_JOURNALS==='1'||env.MW_WEB_FAVORITES==='1'||env.MW_WEB_G09==='1'||env.MW_WEB_TORSION==='1'||env.MW_WEB_CONFORMER==='1'||env.MW_WEB_LI_BASIS==='1'||env.MW_WEB_LI_CP==='1'||env.MW_WEB_WOS_IMPORT==='1'||env.MW_WEB_JOURNAL==='1'||env.MW_WEB_IMPORT_REVIEW==='1'||env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1'||env.MW_WEB_GEOMETRY==='1'||env.MW_WEB_STORED==='1')&&replay) {
       const received=await run(replay)
       if((env.MW_WEB_KPOINTS==='1'||env.MW_WEB_VOLUME==='1')&&received?.foreign) await run(received)
     }

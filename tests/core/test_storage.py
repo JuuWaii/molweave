@@ -89,3 +89,70 @@ def test_symlink(tmp_path):
         pytest.skip("Windows requires permission to create symlinks")
     with pytest.raises(ValueError):
         safe_path(tmp_path, "alias/data")
+
+
+def test_manifest_read_and_publish_are_serialized_only_for_one_active_project(tmp_path, monkeypatch):
+    """Park a writer in the replace window. Do not rely on a timed racing loop."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from molweave import storage
+
+    store = Store(tmp_path)
+    pid, other = uid(), uid()
+    for key in (pid, other):
+        (tmp_path / key).mkdir()
+        store.save({"id": key, "seq": 1})
+    entered, attempted, release = Event(), Event(), Event()
+    original = storage.os.replace
+    lookup = store._manifest_lock
+    guard = lookup(pid)
+
+    def replace(a, b):
+        if b == tmp_path / pid / "project.json":
+            assert guard.locked()
+            entered.set()
+            assert release.wait(10)
+        return original(a, b)
+
+    def reader_lock(key):
+        lock = lookup(key)
+        if key == pid:
+            assert lock is guard and lock.locked()
+            attempted.set()
+        return lock
+
+    monkeypatch.setattr(storage.os, "replace", replace)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        write = pool.submit(store.save, {"id": pid, "seq": 2})
+        try:
+            assert entered.wait(5)
+            monkeypatch.setattr(store, "_manifest_lock", reader_lock)
+            read = pool.submit(store._manifest, pid)
+            assert attempted.wait(5)
+            pool.submit(store.save, {"id": other, "seq": 3}).result(5)
+            assert store._manifest(other)["seq"] == 3
+            assert not read.done()
+        finally:
+            release.set()
+        write.result(5)
+        assert read.result(5)["seq"] == 2
+
+
+def test_manifest_rejects_corruption_and_non_regular_after_replace(tmp_path):
+    store = Store(tmp_path)
+    pid = uid()
+    (tmp_path / pid).mkdir()
+    path = tmp_path / pid / "project.json"
+    store.save({"id": pid})
+    assert store._manifest(pid)["id"] == pid
+    path.write_bytes(b'{"id":')
+    with pytest.raises(ValueError):
+        store._manifest(pid)
+    path.write_bytes(encode({"id": uid()}))
+    with pytest.raises(ValueError, match="编号"):
+        store._manifest(pid)
+    path.unlink()
+    path.mkdir()
+    with pytest.raises(ValueError, match="普通输出文件"):
+        store._manifest(pid)

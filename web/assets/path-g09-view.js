@@ -8,7 +8,7 @@ const origin=f=>f.image?'路径第 '+f.image+' 帧':(f.sign<0?'负侧':'正侧')
 const warning='仅核对打印记录与原包是否自洽，不能证明来源或实际执行。'
 export function panel() {
   return `<details id="pg-panel">
-    <summary id="pg-open">核对 Gaussian 09 三点日志</summary>
+    <summary id="pg-open">核对外来结果 · Gaussian 09 三份日志</summary>
     <div id="pg-body" class="ps-read">
       <p>已运行上方三点交接的 A.gjf、peak.gjf 和 B.gjf？一次选齐三份完整标准输出，顺序不限。按 MW126 题行和几何匹配。</p>
       <details><summary>接受哪些输出？</summary>

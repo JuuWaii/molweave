@@ -11,7 +11,7 @@ from .review_archive import build_commit, review_zip
 from .storage import encode
 
 
-def _html(result):
+def _html(result, version):
     cfg = result["config"]
     versions = result["versions"]
 
@@ -60,31 +60,37 @@ A、peak、B 目录依次提供原坐标、输入、结果和受控日志。outp
 <h2>回查来源</h2><p>末态频率原包 {result["package_version"]} 的 SHA-256<br><code>{result["sha256"]}</code></p>
 <p>内层两侧松弛 ZIP 的 SHA-256<br><code>{result["descent_zip_sha256"]}</code></p>
 <p>须另存对应的原包。重放只检查原包自洽性，不能验证来源真伪。文件摘要见 SHA256SUMS。
-MolWeave 机理谱 {__version__} · MolWeave contributors · 许可与署名见 LICENSE、NOTICE 和 software/。</p></html>
+MolWeave 机理谱 {version} · MolWeave contributors · 许可与署名见 LICENSE、NOTICE 和 software/。</p></html>
 """.encode()
 
 
-def archive(plan, evidence, result):
+def members(plan, evidence, result, version):
+    """Regenerate the complete scientific payload of this version of the report."""
     rows = [{k: v for k, v in f.items() if k != "scf_history_eh"} for f in result["frames"]]
     files = {
         "frames.json": encode(
             dict(
                 result,
                 schema="molweave.path-pbe0/1",
-                version=__version__,
+                version=version,
                 eh_to_kj_mol=EH_KJ,
                 relative_to="A",
                 shift="PBE0 relative - GFN2-xTB relative",
             )
         ),
         "frames.csv": _table(rows),
-        "report.html": _html(result),
+        "report.html": _html(result, version),
     }
     for role, payload, xyz, receipt in zip(ROLES, plan.inputs, plan.geometries, evidence, strict=True):
         files[f"{role}/geometry.xyz"] = xyz
         files[f"{role}/job.json"] = payload
         for name in ("result.json", "output.log"):
             files[f"{role}/{name}"] = receipt[name]
+    return files
+
+
+def archive(plan, evidence, result):
+    files = members(plan, evidence, result, __version__)
     blob = review_zip(
         files,
         "path-pbe0",

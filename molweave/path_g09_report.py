@@ -65,6 +65,12 @@ def review(report, logs):
         parsed, synthetic = _g09_path.read(inputs, logs, seed["electrons"])
     except _g09_print.Invalid as exc:
         raise Invalid(str(exc)) from None
+    return projection(report, inputs, parsed, synthetic), inputs, parsed
+
+
+def projection(report, inputs, parsed, synthetic):
+    """Derive the same three rows from a fresh read or verified, sanitized evidence."""
+    seed = report["descent"]["seed"]
     frames = []
     for (row, _, _, _), evidence in zip(inputs, parsed, strict=True):
         frames.append(
@@ -112,10 +118,10 @@ def review(report, logs):
     if synthetic:
         result["warnings"].insert(0, _TEST)
         result["interpretation"] = _TEST + result["interpretation"]
-    return result, inputs, parsed
+    return result
 
 
-def _html(result):
+def _html(result, version):
     def order(method):
         return " → ".join(_LABEL[r] for r in result[method + "_order"])
 
@@ -162,27 +168,27 @@ td{{font-variant-numeric:tabular-nums}}code{{overflow-wrap:anywhere}}h3{{break-a
 <th>最大分量偏差 / Å</th></tr></thead><tbody>{rows}</tbody></table></div>
 <p>偏差比较 Input orientation 与交接输入，限 0.000000500001 Å。所有坐标保留原顺序。
 请核对电荷、自旋与几何是否适合问题。{_LIMITS}</p>
-<h2>回到原件</h2><p>机理谱 {__version__} · 原包 {result["package_version"]} · 负、正侧依次对应 {result["assignment"]}。
+<h2>回到原件</h2><p>机理谱 {version} · 原包 {result["package_version"]} · 负、正侧依次对应 {result["assignment"]}。
 末态频率 ZIP 的 SHA-256 <code>{result["sha256"]}</code>。原日志请另行妥善保管。
 A、peak、B 各目录含重建的 GJF、XYZ 和筛取的数值证据。详见 frames.json 和 SHA256SUMS。</p>
 {sources}<p>分享前检查坐标、能量与摘要的使用权限。请保留随包许可和 software 署名。</p></html>""".encode()
 
 
-def archive(result, inputs, parsed):
+def members(result, inputs, parsed, version):
     # Never publish selection order. The same verified files yield the same archive.
     frames = [{k: v for k, v in f.items() if k != "log_index"} for f in result["frames"]]
     record = dict(
         result,
         frames=frames,
         schema="molweave.path-g09/1",
-        version=__version__,
+        version=version,
         eh_to_kj_mol=EH_KJ,
         relative_to="A",
         shift="G09 difference - GFN2-xTB difference",
         limits=_LIMITS,
     )
     files = {
-        "report.html": _html(record),
+        "report.html": _html(record, version),
         "frames.json": encode(record),
         "frames.csv": _table(
             [
@@ -212,6 +218,11 @@ def archive(result, inputs, parsed):
                 max_cycles=128,
             )
         )
+    return files
+
+
+def archive(result, inputs, parsed):
+    files = members(result, inputs, parsed, __version__)
     blob = review_zip(
         files,
         "path-g09",

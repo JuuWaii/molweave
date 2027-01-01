@@ -6,6 +6,8 @@ import os
 import re
 import shutil
 import tempfile
+import threading
+import weakref
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from itertools import islice
@@ -255,6 +257,14 @@ class Store:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._manifest_locks = weakref.WeakValueDictionary()
+        self._lock_table = threading.Lock()
+
+    def _manifest_lock(self, pid):
+        # Keep one lock per active project, not per ID ever requested. Never
+        # wait for a project while holding the short-lived table mutex.
+        with self._lock_table:
+            return self._manifest_locks.setdefault(pid, threading.Lock())
 
     @contextmanager
     def staging_project(self, pid):
@@ -277,8 +287,12 @@ class Store:
 
     def _manifest(self, pid):
         try:
-            path = safe_path(self.project_dir(pid), "project.json")
-            p = json.loads(path.read_bytes())
+            # An atomic replacement may unlink the checked inode (nlink=0)
+            # while another thread is checking it. Keep all link checks intact.
+            with self._manifest_lock(check_id(pid)):
+                path = safe_path(self.project_dir(pid), "project.json")
+                raw = path.read_bytes()
+            p = json.loads(raw)
             if p["id"] != pid:
                 raise ValueError("项目编号与目录不一致")
             return p
@@ -359,7 +373,8 @@ class Store:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, target)
+            with self._manifest_lock(root.name):
+                os.replace(tmp, target)
         finally:
             tmp.unlink(missing_ok=True)
 

@@ -46,7 +46,14 @@ def review_zip(files, kind, **extra):
     ).encode()
     out = io.BytesIO()
     with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
-        if kind in ("path-descent", "path-minima", "path-exchange", "path-pbe0", "path-g09"):
+        if kind in (
+            "path-descent",
+            "path-minima",
+            "path-exchange",
+            "path-pbe0",
+            "path-g09",
+            "path-match",
+        ):
             # The complete descent ZIP is itself hashed by the frequency
             # report. Even a single wall-clock timestamp changes that digest.
             for name, body in sorted(files.items()):

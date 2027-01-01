@@ -178,6 +178,7 @@ def test_old_contract_current_export_and_unrelated_edits(calculate, tmp_path):
         "0.125.0",
         "0.126.0",
         "0.127.0",
+        "0.128.0",
         __version__,
     ):
         result = _check(c, _stamp(unpack(full), version), old)
@@ -221,6 +222,7 @@ def test_old_contract_current_export_and_unrelated_edits(calculate, tmp_path):
         "0.125.0",
         "0.126.0",
         "0.127.0",
+        "0.128.0",
     ):
         previous.update(site_energy_export.files(json.loads(previous[DATA]), version))
         assert _check(c, full, _stamp(previous, version))["site"]["version"] == version

@@ -128,7 +128,7 @@ def test_fresh_writer_then_reopen_with_no_engine_or_permission(
         assert PRIVATE not in caplog.text
 
 
-@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0"])
+@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"])
 def test_original_version_namespace_and_each_negative_or_uncertain_result(service, pair, legacy):
     old = _change_source(_version(pair, legacy), pack(_version(unpack(pair[SOURCE]), legacy)))
     v = send(service[0], pack(old))
@@ -141,7 +141,16 @@ def test_original_version_namespace_and_each_negative_or_uncertain_result(servic
     assert not v["compared"] and not v["descent"]["compared"]
     assert "松弛" in send(service[0], pair[SOURCE], 422)["error"]
     assert "末态频率" in upstream.send(service[0], pack(pair), 422)["error"]
-    for version in ("0.123.0", "0.124.1", "0.125.1", "0.126.1", "0.127.1", "0.128.1", "0.129.0"):
+    for version in (
+        "0.123.0",
+        "0.124.1",
+        "0.125.1",
+        "0.126.1",
+        "0.127.1",
+        "0.128.1",
+        "0.129.1",
+        "0.130.0",
+    ):
         send(service[0], pack(_version(pair, version)), 422)
     send(service[0], pack(_version(pair, "0.124.0")), 422)
     send(service[0], pack(_change_source(pair, pack(_version(unpack(pair[SOURCE]), "0.124.0")))), 422)

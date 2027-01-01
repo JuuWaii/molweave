@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from molweave import end_replay, path_g09, path_pbe0, server
+from molweave import end_replay, path_g09, path_match, path_pbe0, server
 
-ROUTES = (*end_replay.ROUTES, path_pbe0.PREPARE, *path_g09.UPLOADS)
+ROUTES = (*end_replay.ROUTES, path_pbe0.PREPARE, *path_g09.UPLOADS, *path_match.UPLOADS)
 
 
 def reject(service, path, status, *, mode="unread", remove=(), extra=()):
@@ -25,6 +25,11 @@ def reject(service, path, status, *, mode="unread", remove=(), extra=()):
         headers["x-molweave-prepare"] = "confirm"
     elif path == end_replay.EXCHANGE:
         headers["x-molweave-export"] = "confirm"
+    if path in path_match.UPLOADS:
+        headers["x-molweave-sizes"] = "600000,100000,200000"
+        if path == path_match.DOWNLOAD:
+            headers["x-molweave-preview"] = "m" * 32
+            headers["x-molweave-export"] = "confirm"
     if path in path_g09.UPLOADS:
         headers["x-molweave-sizes"] = "600000,100000,100000,100000"
         if path == path_g09.DOWNLOAD:
@@ -86,7 +91,9 @@ def test_declared_local_request_discarded_before_sending_header_rejection(servic
         extra=(
             (
                 "content-type",
-                "application/octet-stream" if path in path_g09.UPLOADS else "application/zip",
+                "application/octet-stream"
+                if path in (*path_g09.UPLOADS, *path_match.UPLOADS)
+                else "application/zip",
             ),
         ),
     )
@@ -125,4 +132,14 @@ def test_incomplete_g09_framing_never_drains(service, path):
     reject(service, path, 415, remove=("content-length",))
     reject(service, path, 415, remove=(field,))
     for sizes in ("600000,100000,100000", "1,1,1,1", "50331649,1,1,1", "1,1,1,2097153", "20,20,21,0"):
+        reject(service, path, 415, remove=(field,), extra=((field, sizes),))
+
+
+@pytest.mark.parametrize("path", path_match.UPLOADS)
+def test_result_pair_never_drains_unbounded_or_unapproved_bytes(service, path):
+    field = "x-molweave-sizes"
+    reject(service, path, 403, remove=("x-molweave-token",))
+    reject(service, path, 415, remove=("content-length",))
+    reject(service, path, 415, remove=(field,))
+    for sizes in ("900000", "600000,100000,100000,100000", "1,1", "1,0", "1,2097153", "50331649,1"):
         reject(service, path, 415, remove=(field,), extra=((field, sizes),))

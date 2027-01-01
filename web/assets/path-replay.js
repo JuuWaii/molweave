@@ -1,5 +1,6 @@
 import { $ } from './ui.js'
 import { sha } from './precision.js'
+import { mountPathMatch } from './path-match.js'
 import { mountPathG09 } from './path-g09.js'
 import { mountPathPbe0 } from './path-pbe0.js'
 import { checksum, fileHash } from './report-check.js'
@@ -130,12 +131,13 @@ export function pathReplay({state,api,dialog,downloadPath}) {
             sync()
           }
         })
-        const bound={root:result,reviewed:v,source,api,downloadPath,
+        const bound={root:result,reviewed:v,source,api,downloadPath,token:boot.token,
           current:()=>active===session&&state.boot===boot&&source===file&&!result.hidden,
           invalid:()=>problem(changed)}
-        const stopG09=mountPathG09({...bound,token:boot.token})
+        const stopG09=mountPathG09(bound)
+        const stopMatch=mountPathMatch(bound)
         const stopPbe0=mountPathPbe0({...bound,prepare:()=>checkPackage(source,v.sha256,boot.token,undefined,'prepare')})
-        dispose=()=>{stopG09?.();stopPbe0?.();stopExchange?.();stopReplay()}
+        dispose=()=>{stopMatch?.();stopG09?.();stopPbe0?.();stopExchange?.();stopReplay()}
         button.onclick=()=>save(v,source,button)
         get('status').textContent=''
         op=null

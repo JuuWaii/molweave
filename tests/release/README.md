@@ -640,3 +640,13 @@ python -I -B tests/release/native.py dist/bundles
 第 125 项 `MW_WEB_PATH_G09=1` 紧随 `MW_WEB_PATH_PBE0`。使用原浏览器设置。可单设 `MW_WEB_PATH_G09_SOURCE` 指到隔离测试的合格末态频率 ZIP，或用 `MW_WEB_XTB_PYTHON` 生成甲酸原件。先从对应原包导出三份 GJF，利用已列入 CI 暂存的 `tests/compute/g09_synthetic.py` 在内存生成带标识的格式夹具。所有 G09 数值均为构造，不能归作 Gaussian 实算。暂存目录和运行时分别检查，不向源码或应用包添加日志和 QA 原件。
 
 单独运行 `python -B -m pytest tests/core/test_path_g09.py tests/core/test_minima_upload_errors.py tests/compute/test_g09_path.py tests/compute/test_g09_exchange.py`。核对 AB/BA、旧题行、同源乱序、改内容拒绝、取消、重启与离线记录。没有公开授权的原有代表构象日志时，相关 opt-in 测试会跳过。
+
+## 0.129.0 · 重看三点结果
+
+第 126 项 `MW_WEB_PATH_MATCH=1` 紧跟 `MW_WEB_PATH_G09`，沿用原浏览器和逐项时限。通过 `MW_WEB_XTB_PYTHON` 指定测试引擎可从甲酸生成末态频率原件，在独立服务中核对 G09 单份归档。G09 日志按实际交接的 GJF 在内存中合成，仅检查格式、证据和交互，不能作为实算数据。未指定引擎或可用原件的模拟场景只验证界面。
+
+本机另测 PySCF 时，把 `MW_WEB_PATH_MATCH_SOURCE` 和 `MW_WEB_PATH_MATCH_PBE0` 分别设为授权使用的末态频率原 ZIP 及相应 PySCF 归档的绝对路径。`MW_WEB_PATH_MATCH_OTHER` 可选一份来自其它原件的 PySCF 归档。使用 `node web/tests/workflows.cjs chromium`，另可在 WebKit 检查。测试数据只能留在隔离目录。
+
+- 核对旧入口和三点操作，按真实许可分别看单份、双份与换序。更换原件、拒绝异源、关闭及取消后不能恢复旧结果。
+- 核对两份报告各自的 A 零点、差量方向和证据边界。下载后以脚本禁用的离线环境检查表、图、校验清单及合成标记。固定同一应用版本，重启、调整选择次序后新下载的字节应一致。
+- 原包和结果包都不写入项目或运行时资源。另在无引擎环境用 `tests/core/test_path_match.py` 核对上传、受损件、票据及重放。

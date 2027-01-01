@@ -18,7 +18,7 @@ export function previewDeparture() {
     },
     keep(url,body,file,signal) {
       if(!closing||file||signal||typeof url!=='string'||typeof body!=='string') return false
-      if(!((revoke.test(url)||url==='/api/path-seed/revoke'||url==='/api/path-neb/revoke'||url==='/api/path-curvature/revoke'||url==='/api/path-descent/revoke'||url==='/api/path-minima/revoke'||url==='/api/path-g09/revoke')&&ticket.test(body)||
+      if(!((revoke.test(url)||url==='/api/path-seed/revoke'||url==='/api/path-neb/revoke'||url==='/api/path-curvature/revoke'||url==='/api/path-descent/revoke'||url==='/api/path-minima/revoke'||url==='/api/path-g09/revoke'||url==='/api/path-match/revoke')&&ticket.test(body)||
         doiRevoke.test(url)&&doiTicket.test(body)||url==='/api/path-pbe0/forget'&&pathTask.test(body))) return false
       discarded=true
       return true

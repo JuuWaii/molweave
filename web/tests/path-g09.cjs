@@ -299,6 +299,7 @@ function example(v,logs,i=1) {
     warnings:[fake,'有读数相差不足 1 kJ/mol'],interpretation:fake+'用于异常交互核对。',synthetic:true}}
 }
 module.exports.example=example
+module.exports.generate=generate
 
 async function races({page,el,press,seen,none,pick,select,submit,response,logs,v,shot,resize}) {
   let mode='late',i=0,arrive,release,downloads=0

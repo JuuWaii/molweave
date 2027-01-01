@@ -25,7 +25,7 @@ const catalog = [
   ['path-seed', start, '准备构型路径', '同一普通中性气相分子的两份同序 XYZ，或精细 xTB 双构型末态', '先查映射与近接，再按需授权本机 GFN2-xTB 爬山图像 NEB、峰顶曲率、两侧松弛和末态频率',
     '准备构型路径 构型路径 初始路径 路径准备 路径初值 路径插值 插值 单键转动 旋转单键 直线插值 甲酸路径 甲酸反转 正丁烷 正丁烷路径 路径预算 两侧松弛 核对落点 落点核对 核对两侧末态频率 两侧末态频率 末态频率 落点频率 局部极小值 pathminima minima n-butane NEB CI-NEB 能量路径 弹性带 爬山图像 峰顶曲率 核对峰顶曲率 一阶鞍点 负模 CI-NEB curvature path seed'],
   ['path-replay', start, '核对两侧松弛 ZIP', '两侧松弛或两侧末态频率的原始 ZIP', '本机重放路径与落点，核对末态振动，保存对照图',
-    '复核两侧松弛 ZIP 轨迹回放 回放路径 路径回放 松弛报告 松弛轨迹 path-descent.zip 核对两侧末态频率-ZIP 两侧末态频率-ZIP 末态频率-ZIP 频率包重放 路径三点 导出路径三点 路径三点交接 三点电子能 PySCF 三点 路径三点复算 三点日志 核对三点日志 路径三点日志 G09 三点日志 Gaussian 09 三点日志 path-minima.zip path replay'],
+    '复核两侧松弛 ZIP 轨迹回放 回放路径 路径回放 松弛报告 松弛轨迹 path-descent.zip 核对两侧末态频率-ZIP 两侧末态频率-ZIP 末态频率-ZIP 频率包重放 路径三点 导出路径三点 路径三点交接 三点电子能 PySCF 三点 路径三点复算 三点日志 核对三点日志 路径三点日志 G09 三点日志 Gaussian 09 三点日志 重看三点结果 重看结果 三点结果 三点同源对照 MW-path-PBE0.zip MW-path-G09.zip path-minima.zip path replay'],
   ['assembly', start, '搭建双片段', '两个已核实的普通中性单重态分子 XYZ，或水二聚体、水与乙醇示例', '固定 A、摆放 B，核对锚距和最近接触，带入新草稿或保存模型',
     '搭建双片段 组装双片段 双片段 两片段 拼接xyz 合并xyz 两个xyz 组装复合物 搭水二聚体 摆放单体 摆放分子 锚距 氢键初猜 片段朝向 水与乙醇 水和乙醇 两个中性分子 双中性片段 反平衡相互作用 neutral cp dimer assembly'],
   ['pubchem', start, 'PubChem 找结构', '公开化合物名称或单个 CID，分两次确认联网', '核对身份和 3D 模型，保存 SDF 或带入空白体系',

@@ -27,7 +27,7 @@ test('one bounded local file, filename only for display, confirmation defaults o
 test('replay accepts all six releases, either direction and an unresolved pair, without granting any job',()=>{
   for(const assignment of ['AB','BA',null]) {
     const v=fixture(assignment),{seed,neb,peak,result}=v
-    for(const package_version of ['0.122.0','0.123.0','0.124.0','0.125.0','0.126.0','0.127.0',currentRelease]) {
+    for(const package_version of ['0.122.0','0.123.0','0.124.0','0.125.0','0.126.0','0.127.0','0.128.0',currentRelease]) {
       assert.ok(validReplay({...v,package_version},request))
       assert.ok(validReplay({...v,package_version,compared:false},{...request,expected:''}))
     }
@@ -49,7 +49,7 @@ test('bind selected bytes, public version, numerical checks, provenance and the 
   for(const change of [{expected:''},{expected:'1'.repeat(64)},{bytes:bytes+1},{hash:'1'.repeat(64)},{version:'0.122.0'}])
     assert.equal(validReplay(v,{...request,...change}),false)
   for(const edit of [
-    a=>a.version='0.122.0',a=>a.package_version='0.121.0',a=>a.package_version='0.123.1',a=>a.package_version='0.124.1',a=>a.package_version='0.125.1',a=>a.package_version='0.126.1',a=>a.package_version='0.127.1',a=>a.package_version='0.128.1',a=>a.package_version='0.129.0',
+    a=>a.version='0.122.0',a=>a.package_version='0.121.0',a=>a.package_version='0.123.1',a=>a.package_version='0.124.1',a=>a.package_version='0.125.1',a=>a.package_version='0.126.1',a=>a.package_version='0.127.1',a=>a.package_version='0.128.1',a=>a.package_version='0.129.1',a=>a.package_version='0.130.0',
     a=>a.kind='path-neb',a=>a.file_count++,a=>a.compared=false,a=>a.bytes++,
     a=>a.sha256='2'.repeat(64),a=>a.seed.source_digest='?',a=>a.seed.bonds[0]=[1,1],
     a=>a.seed.frames[0].atoms[0].element='S',a=>a.seed.atoms.reverse(),a=>a.seed.images++,

@@ -11,7 +11,7 @@ const fixture=(order,issue)=>exchange.fixture(sample,order,issue)
 const request={bytes:sample.length,hash:fixture().sha256,version:currentRelease,expected:null}
 
 test('checked endpoints follow both assignments and the peak, independently of mode sign and source version',()=>{
-  for(const assignment of ['AB','BA']) for(const version of ['0.124.0','0.125.0','0.126.0','0.127.0',currentRelease]) {
+  for(const assignment of ['AB','BA']) for(const version of ['0.124.0','0.125.0','0.126.0','0.127.0','0.128.0',currentRelease]) {
     const v=fixture(assignment)
     v.package_version=v.descent.package_version=version
     assert.ok(validEndReplay(v,request))

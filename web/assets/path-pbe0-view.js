@@ -12,7 +12,7 @@ export const button=(id,text,css='outline',disabled=false)=>`<button type="butto
 
 export function panel() {
   return `<details id="pp-panel">
-    <summary id="pp-open">用本机 PySCF 对照三点电子能</summary>
+    <summary id="pp-open">本机计算 · PySCF 三点电子能</summary>
     <div id="pp-body" class="ps-read"></div>
   </details>`
 }

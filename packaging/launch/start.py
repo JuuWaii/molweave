@@ -1237,15 +1237,16 @@ def check_text_planning():
     ):
         raise RuntimeError("两侧松弛核对或界面不完整，请核对安装包。")
 
-    from molweave import end_replay, path_g09, path_pbe0, path_replay
+    from molweave import end_replay, path_g09, path_match, path_pbe0, path_replay
 
     if (
         path_replay.VERSIONS
-        != ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0")
-        or end_replay.VERSIONS != ("0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0")
+        != ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0")
+        or end_replay.VERSIONS != ("0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0")
         or end_replay.EXCHANGE != "/api/end-replay/exchange"
         or not (WEB / "assets" / "path-exchange.js").is_file()
         or path_g09.UPLOADS != ("/api/path-g09/preview", "/api/path-g09/download")
+        or path_match.UPLOADS != ("/api/path-match/preview", "/api/path-match/download")
         or path_pbe0.PREPARE != "/api/path-pbe0/prepare"
         or not all(
             (WEB / "assets" / name).is_file()
@@ -1257,6 +1258,9 @@ def check_text_planning():
                 "path-g09.js",
                 "path-g09-data.js",
                 "path-g09-view.js",
+                "path-match.js",
+                "path-match-data.js",
+                "path-match-view.js",
             )
         )
         or b"export function validEndReplay(" not in (WEB / "assets" / "end-replay.js").read_bytes()

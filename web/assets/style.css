@@ -6776,8 +6776,16 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 }
 
 /* One optional handoff, keeping the checked frequency viewer intact. */
-#px,#pg-panel,#pp-panel,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
-#px-open,#pg-open,#pp-open {color:var(--active);font-weight:650;cursor:pointer}
+.pr-three,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding-inline:14px}
+.pr-three>details {min-width:0}
+.pr-three>details+details {border-top:1px solid var(--line)}
+.pr-three>details>summary {color:var(--active);font-weight:650;cursor:pointer;padding-block:10px}
+.pr-three>details[open] {padding-bottom:14px}
+@media(min-width:890px) {
+  .pr-three:not(:has(>details[open])) {display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+  .pr-three:not(:has(>details[open]))>details:nth-child(2) {border:0}
+}
+#px-reason {padding-block:11px}
 #px-reason b {color:var(--warning)}
 #px .px-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #px .px-frames button {display:grid;justify-content:stretch;text-align:left;gap:2px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:9px 12px;font-weight:400}
@@ -6794,23 +6802,42 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 }
 
 /* Local log verification and computation share only the chart styles. */
-#pg-body .report-pick {padding:4px 0}
-#pg-logs {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+:is(#pg-body,#pmt-body) .report-pick {padding:4px 0}
+#pg-logs,#pmt-files {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
 #pg-body .ps-band {margin-block:6px}
-#pg-body code {white-space:normal}
-#pg-title {scroll-margin-block-start:20px}
+:is(#pg-body,#pmt-body) code {white-space:normal}
+#pg-title,#pmt-title {scroll-margin-block-start:20px}
+#pmt-body .ps-read,#pmt-body {grid-template-columns:minmax(0,1fr)}
+#pmt-energy {width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#pmt-energy caption {text-align:left;font-weight:600;padding-bottom:5px}
+#pmt-energy :is(th,td) {padding:6px;text-align:right;border-bottom:1px solid var(--line)}
+#pmt-energy th:first-child {text-align:left;white-space:nowrap;width:16%}
+#pmt-energy td span {display:block;position:relative;height:8px;margin:5px 0;background:var(--bg)}
+#pmt-energy td span::before,#pmt-energy td span::after {content:'';position:absolute}
+#pmt-energy td span::before {left:var(--left);width:var(--w);height:100%;background:var(--teal)}
+#pmt-energy td:nth-child(2) span::before {background:var(--dim)}
+#pmt-energy td span::after {left:var(--zero);height:12px;top:-2px;width:1px;background:var(--ink)}
+#pmt-evidence small,.pmt-three small {display:block;margin-block:5px}
+.pmt-three {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:8px}
+.pmt-three>div {border-inline-start:2px solid var(--line);padding-inline-start:10px}
+#pmt-body .ps-band .row {gap:4px 18px}
+@media(max-width:490px) {
+  #pmt-energy :is(td,th) {padding:5px 2px}
+  #pmt-energy th:first-child {width:19%}
+  #pmt-energy td b {font-weight:500}
+}
 #pg-body .pg-trace {max-height:210px;overflow:auto;margin-block:5px;font-size:13px}
 #pg-body .pg-trace li {border-bottom:1px solid var(--line);padding-block:4px}
 #pg-body .pg-trace :is(b,span) {display:inline-block;min-width:min(100%,170px);margin-right:6px}
 #pg-body .pg-gaps {padding-block:5px}
 #pg-body .pg-gaps summary {font-weight:600}
 #pg-body .pg-gaps small {display:block;margin-block:5px}
-:is(#pp-body,#pg-body) {margin-top:10px;overflow-wrap:anywhere}
-:is(#pp-body,#pg-body) :is(p,h3) {margin:0}
-:is(#pp-body,#pg-body) :is(button,div,code) {min-width:0}
-:is(#pp-body,#pg-body) summary {cursor:pointer;color:var(--active);padding-block:6px}
-:is(#pp-body,#pg-body) details details {border-top:1px solid var(--line)}
-:is(#pp-body,#pg-body) ol {max-height:180px;overflow:auto;padding-left:34px}
+:is(#pp-body,#pg-body,#pmt-body) {margin-top:10px;overflow-wrap:anywhere}
+:is(#pp-body,#pg-body,#pmt-body) :is(p,h3) {margin:0}
+:is(#pp-body,#pg-body,#pmt-body) :is(button,div,code) {min-width:0}
+:is(#pp-body,#pg-body,#pmt-body) summary {cursor:pointer;color:var(--active);padding-block:6px}
+:is(#pp-body,#pg-body,#pmt-body) details details {border-top:1px solid var(--line)}
+:is(#pp-body,#pg-body,#pmt-body) ol {max-height:180px;overflow:auto;padding-left:34px}
 .pp-points {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pp-points>div {background:var(--bg);padding:10px;border-radius:var(--r)}
 .path-energy {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -6832,7 +6859,7 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .path-energy th:first-child {width:17%}
   .path-energy td:nth-child(2),.path-energy td:nth-child(3) {width:auto}
   .pp-value span {grid-row:2;height:7px}
-  :is(#pp-body,#pg-body) .ps-band .row {display:grid;gap:3px}
+  :is(#pp-body,#pg-body,#pmt-body) .ps-band .row {display:grid;gap:3px}
 }
 
 /* Each side has its own mode ordering and step-size diagnostics. */

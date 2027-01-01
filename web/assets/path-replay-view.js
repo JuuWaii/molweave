@@ -4,6 +4,7 @@ import { nebView, viewer as path } from './path-neb-view.js'
 import { peakView, viewer as curvature } from './path-curvature-view.js'
 import { frequencyView, viewer as frequencies } from './path-minima-view.js'
 import { exchangeFrames, exchangeView } from './path-exchange.js'
+import { panel as matchPanel } from './path-match-view.js'
 import { panel as g09Panel } from './path-g09-view.js'
 import { panel as pbe0Panel } from './path-pbe0-view.js'
 
@@ -20,9 +21,9 @@ const tabs=v=>spectrum(v)?withEnd:tools
 
 export function replayHint(end) {
   return end?`<strong>两个落点附近，还有下降的振动方向吗？</strong>
-    <small>选择 0.124.0、0.125.0、0.126.0、0.127.0 或 0.128.0 的 MolWeave-path-minima.zip 原包。内含松弛记录，只需这一份。核对两侧末态、原始梯度与双步长振型，可保存两侧完整谱图。落点明确且两侧均通过正曲率检查时，还可导出 Gaussian 09 / VMD 三点文件、核对返回的三份 Gaussian 09 日志，或另行预览本机 PySCF 三点计算。</small>`:
+    <small>选择 0.124.0、0.125.0、0.126.0、0.127.0、0.128.0 或 0.129.0 的 MolWeave-path-minima.zip 原包。先核对两侧松弛、原始梯度与双步长振型。有 PySCF 或 Gaussian 09 三点结果 ZIP？通过后展开「重看三点结果」，无需安装引擎。</small>`:
     `<strong>两侧松弛后，分别接近 A 还是 B？</strong>
-    <small>选择 0.122.0 至 0.128.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
+    <small>选择 0.122.0 至 0.129.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
 }
 
 export function replayPicker() {
@@ -71,8 +72,9 @@ export function replayView(v) {
       ${end?`<small>内含松弛包 SHA-256　<code id="pr-upstream">${parent.sha256}</code></small>`:''}
       ${[...new Set([...v.limits,...parent.limits])].map(x=>`<small>${esc(x)}</small>`).join('')}
     </details>
-    ${exchangeView(v)}
-    ${end&&exchangeFrames(v)?g09Panel()+pbe0Panel():''}
+    ${end&&exchangeFrames(v)?`<div class="pr-three" role="group" aria-label="A 落点、峰帧与 B 落点">
+      ${exchangeView(v)}${g09Panel()}${pbe0Panel()}${matchPanel()}
+    </div>`:exchangeView(v)}
     <div class="pr-switch${end?' pr-four':''}" role="group" aria-label="选择回放内容">
       ${tabs(v).map(([id,label])=>`<button class="outline" type="button" id="pr-${id}">${label}</button>`).join('')}
     </div>

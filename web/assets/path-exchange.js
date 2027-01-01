@@ -43,11 +43,11 @@ export function exchangeView(v) {
     const why=available===false&&Array.isArray(reasons)&&reasons.length&&reasons.every(t=>typeof t==='string'&&t.trim())?
       reasons.map(t=>esc(t)).join(' '):unavailable
     return `<div id="px-reason"><b>暂不能导出路径三点</b> · ${why}
-      <small>文件交接、Gaussian 09 日志核对与本机 PySCF 三点计算均需两侧唯一对应 A、B 且均通过双步长正曲率检查。仍可查看振型、落点与原图。</small></div>`
+      <small>准备输入、本机计算、日志核对与重看三点结果均需两侧唯一对应 A、B 且均通过双步长正曲率检查。仍可查看振型、落点与原图。</small></div>`
   }
   const c=v.result.config
   return `<details id="px">
-    <summary id="px-open">导出路径三点给 Gaussian 09 / VMD</summary>
+    <summary id="px-open">准备输入 · Gaussian 09 / VMD</summary>
     <div class="ps-read">
       <small>逐帧核对原子顺序与气相 GFN2-xTB 电子能。A、B 取两侧松弛的最后接受步，峰帧取曲率复算的中心构型。正负侧按峰顶负模位移定义。</small>
       <div class="px-frames" role="group" aria-label="按 VMD 帧号切换结构">
@@ -119,7 +119,7 @@ export function mountExchange(root,v,save,cancel) {
 }
 
 export async function exchangeZip(response,source,signal,report=false) {
-  const name=report==='g09'?'MW-path-G09.zip':report===true?'MW-path-PBE0.zip':exchangeName
+  const name=report==='match'?'MW-path-match.zip':report==='g09'?'MW-path-G09.zip':report===true?'MW-path-PBE0.zip':exchangeName
   const error='三点 ZIP 与原包不符或下载不完整。请重新核对原包。'
   const h=response.headers,hash=h.get('X-MolWeave-Zip-SHA256')
   const size=Number(h.get('Content-Length'))
