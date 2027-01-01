@@ -13,11 +13,11 @@ from fastapi import Request, Response
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, path_geometry, path_report, xtb_pair, xtb_thermo
+from . import __version__, path_geometry, path_neb_runner, path_report, xtb_pair, xtb_thermo
 from .assembly_geometry import TooLarge
 from .assistant._protocol import decode
 from .complete_model import Ticket
-from .compute import _rrho_pair
+from .compute import _process, _rrho_pair
 from .models import Payload
 from .storage import Conflict, Forbidden
 
@@ -36,7 +36,7 @@ class Text(Payload):
 
 
 class Example(Payload):
-    kind: Literal["example"]
+    kind: Literal["example", "butane"]
 
 
 class Archived(Payload):
@@ -87,7 +87,10 @@ def _plain(view):
 def _endpoints(source, store, jobs):
     """Reserve just the chosen archives until the final artifact and manifest recheck."""
     if not isinstance(source, Archived):
-        texts = (source.a, source.b) if isinstance(source, Text) else path_geometry.EXAMPLE
+        if isinstance(source, Text):
+            texts = source.a, source.b
+        else:
+            texts = path_geometry.BUTANE if source.kind == "butane" else path_geometry.EXAMPLE
         yield texts, {}, {}
         return
     q = source.query
@@ -144,12 +147,25 @@ def checked(q, store, jobs):
         yield view
 
 
+def _describe(view):
+    available = _process._executable("xtb") is not None
+    view["budget"] = path_neb_runner.budget(view, available)
+    if view["kind"] in ("example", "butane"):
+        view["suggestion"] = {
+            "method": "arc",
+            "images": 7,
+            "direction": "positive",
+            "atoms": [1, 2, 3, 4] if view["kind"] == "butane" else [4, 1, 3, 5],
+        }
+    return view
+
+
 def _respond(store, jobs, previews, request):
     download = isinstance(request, Download)
     q = request.input if download else request
     with checked(q, store, jobs) as view:
         if not isinstance(q, Preview):
-            return view
+            return _describe(view)
         proof = {"input": _digest(q.model_dump()), "result": _digest(view)}
         if download:
             previews.verify(KIND, _LOCAL, proof, request.preview_id)
@@ -168,7 +184,7 @@ def _respond(store, jobs, previews, request):
         view.update(preview_id=ticket["preview_id"], expires_in=previews.TTL)
     else:
         view.update(preview_id=None, expires_in=0)
-    return view
+    return _describe(view)
 
 
 def register(app, store, jobs, previews, error):

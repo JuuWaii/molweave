@@ -93,15 +93,31 @@ def calculate(*, sides=False):
         ).all()
     ):
         raise SystemExit("INVALID_XTB_GEOMETRY")
+    if sides or "config" in job:
+        # Peak continuations share the original path budget, including the
+        # selected number of images. Ordinary harmonic jobs have no config.
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location("_path_budget", Path(__file__).with_name("_path_budget.py"))
+        budget = module_from_spec(spec)
+        spec.loader.exec_module(budget)
+        cfg = job["config"]
+        if (
+            not budget.allowed(n, job["spatial_orbitals"], cfg["images"])
+            or job["spatial_orbitals"] != budget.orbitals(job["numbers"])
+            or job["charge"] != 0
+            or job["max_iter"] != 250
+            or job["timeout_s"] != budget.PEAK_TIMEOUT
+            or cfg["atoms_count"] != n
+            or cfg["max_evaluations"] != 12 * n + 3
+            or cfg["timeout_s"] != job["timeout_s"]
+            or not 1 < cfg["peak_index"] < cfg["images"]
+        ):
+            raise SystemExit("INVALID_XTB_JOB")
     if sides:
         direction = np.asarray(job["direction"], dtype=float)
         if (
-            not 4 <= n <= 12
-            or job["charge"] != 0
-            or not np.isin(numbers, [1, 6, 7, 8, 9]).all()
-            or job["max_iter"] != 250
-            or job["timeout_s"] != 300
-            or direction.shape != center.shape
+            direction.shape != center.shape
             or not np.isfinite(direction).all()
             or abs(np.linalg.norm(direction, axis=1).max() - 1) > 1e-10
         ):

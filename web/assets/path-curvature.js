@@ -102,8 +102,10 @@ export function curvatureStage(input,id,neb,remember) {
     prefix:'pcr',base:'/api/path-curvature/',filename:'MolWeave-path-curvature.zip',button,remember,
     name:'核对峰顶曲率',preparing:'6　核对峰顶曲率',running:'7　计算曲率与负模',checking:'7　重核峰顶与两步长证据',
     title:r=>'7　'+(r.candidate?'一阶鞍点候选':'峰顶曲率 · 证据不足'),
-    request:{input,neb_task_id:id},plan:v=>plan(v,neb),progressLine,
-    resultView:curvatureView,viewer,validPlan:v=>validCurvaturePlan(v,neb),validJob,
+    request:{input,neb_task_id:id},plan:(v,seed)=>plan(v,neb,seed?.budget?.curvature),progressLine,
+    resultView:curvatureView,viewer,validJob,
+    validPlan:(v,seed)=>validCurvaturePlan(v,neb)&&(!seed?.budget||
+      ['max_evaluations','timeout_s'].every(k=>seed.budget.curvature[k]===v.config[k])),
     validResult:(v,seed,c)=>validCurvature(v,neb,c)
   }
 }

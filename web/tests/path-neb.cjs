@@ -26,6 +26,7 @@ function fixture(seed) {
     forward_kj_mol:f.relative_a_kj_mol,reverse_kj_mol:f.relative_b_kj_mol}
 }
 
+const fixtureBudget=seed=>seed.budget?{...seed.budget,engine_available:true,reason:''}:undefined
 const makeFixture=String.raw`
 import io,sys,zipfile
 z=io.BytesIO()
@@ -138,7 +139,7 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
     const state=(status,message=demo)=>({task_id:task,status,message,
       progress:{phase:'neb',step:1,evaluations:7,max_force_ev_angstrom:.063}})
     if(name==='prepare') {
-      const p={runnable:true,reason:'',config:synthetic.config,preview_id:key(++serial),expires_in:mode==='expire'?1:600}
+      const p={runnable:true,reason:'',config:synthetic.config,budget:fixtureBudget(seed),preview_id:key(++serial),expires_in:mode==='expire'?1:600}
       if(mode==='late') await gate()
       return send(p)
     }
@@ -370,6 +371,7 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
   assert.ok(writes.every(w=>w.path.startsWith(url)||w.path.startsWith(seedUrl)))
   return {review:q,download:permission}
 }
+module.exports.fixtureBudget=fixtureBudget
 module.exports.fixture=fixture
 module.exports.makeFixture=makeFixture
 module.exports.readZip=readZip

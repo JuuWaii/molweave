@@ -23,6 +23,57 @@ def _closest(data):
     return None
 
 
+_SHORT, _LONG, _COVALENT = 0.8, 1.2, 0.70
+
+
+def _contact_limit(r, vdw):
+    return max(0.50 * vdw, _LONG * r)
+
+
+class PairClearance:
+    """Conservative shortcut for repeated all-pairs tests on large bands.
+
+    The linearly interpolated reference lies between its endpoint lengths.
+    Test the stricter bounds for the *whole* interval, including closest
+    approaches along the segments. Anything near a limit goes through the
+    point-by-point tests below, including the original rounding at equality.
+    """
+
+    def __init__(self, pairs):
+        low, high = [], []
+        self.i = [i for i, *_ in pairs]
+        self.j = [j for _, j, *_ in pairs]
+        for _, _, r, vdw, expected in pairs:
+            if expected:
+                low.append(max(_COVALENT * r, _SHORT * max(expected)))
+                high.append(_LONG * min(r, *expected))
+            else:
+                low.append(_contact_limit(r, vdw))
+                high.append(math.inf)
+        self.minimum = np.array(low) + 1e-9
+        self.maximum = np.array(high) - 1e-9
+
+    def clear(self, images):
+        delta = images[:, self.i] - images[:, self.j]
+        distances = np.linalg.norm(delta, axis=2)
+        if not ((distances > self.minimum) & (distances < self.maximum)).all():
+            return False
+        u, v = delta[:-1], np.diff(delta, axis=0)
+        t = -np.sum(u * v, axis=2) / np.maximum(np.sum(v * v, axis=2), 1e-20)
+        closest = u + np.clip(t, 0, 1)[:, :, None] * v
+        return bool((np.linalg.norm(closest, axis=2) > self.minimum).all())
+
+
+def orientation_risks(points, before, neighbors):
+    risks = []
+    if np.abs(points).max() > 10000:
+        risks.append("对齐后坐标超出 ±10000 Å，请将两端移近原点再核对。")
+    for i, volume in _handedness(points, neighbors).items():
+        if abs(volume) < 0.1 or volume * before[i] < 0:
+            risks.append(f"原子 {i} 的四邻取向反转或退化")
+    return risks
+
+
 def _check(points, prev, pairs, t, before, neighbors):
     distances, contacts, risks, warnings = [], [], [], []
     for i, j, r, vdw, expected in pairs:
@@ -31,16 +82,16 @@ def _check(points, prev, pairs, t, before, neighbors):
         label = f"{i + 1}–{j + 1}"
         if expected:
             ratio = distance / (expected[0] * (1 - t) + expected[1] * t)
-            floor = max(0.70 * r, 0.80 * min(expected))
-            if ratio < 0.8 or distance < 0.70 * r:
+            floor = max(_COVALENT * r, _SHORT * min(expected))
+            if ratio < _SHORT or distance < _COVALENT * r:
                 risks.append(f"{label} 键长坍缩至 {distance:.4f} Å")
-            elif ratio > 1.2 or distance > 1.2 * r:
+            elif ratio > _LONG or distance > _LONG * r:
                 risks.append(f"{label} 键长拉伸至 {distance:.4f} Å")
             elif abs(ratio - 1) > 0.08:
                 warnings.append(f"{label} 键长偏离超过 8%（{distance:.4f} Å）")
         else:
             contacts.append((distance, i, j))
-            floor = max(0.50 * vdw, 1.20 * r)
+            floor = _contact_limit(r, vdw)
             if distance <= floor:
                 risks.append(f"{label} 非邻接过近（{distance:.4f} Å）")
             elif distance <= max(1.45 * r, 0.65 * vdw):
@@ -52,9 +103,5 @@ def _check(points, prev, pairs, t, before, neighbors):
             s = -float(u @ v) / max(float(v @ v), 1e-20)
             if 0 < s < 1 and np.linalg.norm(u + s * v) < floor:
                 risks.append(f"与上一帧之间 {label} 直线过近（{np.linalg.norm(u + s * v):.4f} Å）")
-    if np.abs(points).max() > 10000:
-        risks.append("对齐后坐标超出 ±10000 Å，请将两端移近原点再核对。")
-    for i, volume in _handedness(points, neighbors).items():
-        if abs(volume) < 0.1 or volume * before[i] < 0:
-            risks.append(f"原子 {i} 的四邻取向反转或退化")
+    risks.extend(orientation_risks(points, before, neighbors))
     return _closest(distances), _closest(contacts), risks, warnings

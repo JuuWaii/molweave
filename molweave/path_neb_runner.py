@@ -1,5 +1,6 @@
 """Construct an isolated, bounded CI-NEB calculation and replay its complete log."""
 
+import io
 import json
 import math
 import re
@@ -12,8 +13,8 @@ import numpy as np
 
 from . import path_geometry as geom
 from .assistant._protocol import decode
-from .compute import _neb, _process, _xtb
-from .compute._common import EH_KJ, MAX_LOG
+from .compute import _neb, _path_budget, _process, _xtb
+from .compute._common import EH_KJ, ELEMENTS, MAX_LOG
 from .ensemble._measurements import _series
 
 FAILURES = {
@@ -28,19 +29,52 @@ FAILURES = {
 INVALID = "未能完整复算各步坐标、能量和带力，结果不可用。请重新准备并检查本机环境。"
 
 
+def _estimate(elements):
+    if any(e not in {"C", "H", "N", "O", "F"} for e in elements):
+        raise ValueError("仅限 C、H、N、O、F 组成的普通气相中性闭壳层分子。")
+    return _path_budget.estimate([ELEMENTS.index(e) for e in elements])
+
+
+def budget(view, engine_available, *, checked=False):
+    """Sizing is independent of engine configuration and geometry download rights."""
+    info = _estimate([a["element"] for a in view["a"]["atoms"]])
+    reason = next(iter(view["blockers"]), "")
+    if "frames" in view and not checked:
+        try:
+            build(view)
+        except (ArithmeticError, np.linalg.LinAlgError):
+            reason = "路径几何退化，请核对端点和编号。"
+        except ValueError as exc:
+            reason = str(exc)
+    if not engine_available and not reason:
+        reason = "本机未配置 tblite 0.8.0，仍可核对和导出通过检查的几何初值。"
+    return dict(info, engine_available=engine_available, reason=reason)
+
+
 def build(seed):
     n, m = seed["atoms_count"], seed["images"]
     if not seed["ready"] or any(f["risks"] for f in seed["frames"]):
         raise ValueError("路径含高风险帧，请先检查原子对应、旋向和近接提示。")
-    if not 4 <= n <= 12 or m not in (5, 7, 9):
-        raise ValueError("本机能量路径限 4–12 个原子、5/7/9 帧，可继续使用原几何工具。")
-    atoms = seed["a"]["atoms"]
-    elements = [a["element"] for a in atoms]
-    if any(e not in {"C", "H", "N", "O", "F"} for e in elements):
-        raise ValueError("仅限 C、H、N、O、F 组成的普通气相中性闭壳层分子。")
+    if (
+        type(n) is not int
+        or type(m) is not int
+        or m not in _path_budget.IMAGES
+        or len(seed["frames"]) != m
+        or len(seed["a"]["atoms"]) != n
+        or len(seed["b"]["atoms"]) != n
+    ):
+        raise ValueError("请核对每帧的原子数、编号与两端原件。")
+    elements = [a["element"] for a in seed["a"]["atoms"]]
+    if any([a["element"] for a in f["atoms"]] != elements for f in [seed["b"], *seed["frames"]]):
+        raise ValueError("路径各帧的原子顺序或元素与原件不一致。")
+    limits = _estimate(elements)
+    if m not in limits["allowed_images"]:
+        raise ValueError(next(o["reason"] for o in limits["options"] if o["images"] == m))
     positions = [geom._points(f["atoms"]) for f in seed["frames"]]
     sites = list(zip(elements, positions[0].tolist(), strict=True))
     job = _xtb.settings({"systems": [{"charge": 0, "multiplicity": 1}]}, {"s1": (sites, 0, 1, [])})
+    if job["spatial_orbitals"] != limits["spatial_orbitals"]:
+        raise ValueError("轨道数与预算不符，请核对原子和电子态。")
     neighbors = geom._graph(elements, seed["bonds"])
     pairs, _ = geom.guards(elements, positions[0], positions[-1], neighbors, seed["radii_angstrom"])
     job.pop("positions_angstrom")
@@ -185,7 +219,7 @@ def _replay(job, seed, raw, stop):
     data = encode_job(job)
     digest = sha256(data)
     _require(raw.count(b"\n") <= job["config"]["max_evaluations"] + job["config"]["max_steps"] + 3)
-    lines = iter(raw.splitlines())
+    lines = io.BytesIO(raw)
 
     def read(event):
         line = next(lines)
@@ -258,8 +292,21 @@ def _replay(job, seed, raw, stop):
 
 def replay(job, seed, raw, stop):
     try:
-        _require(isinstance(raw, bytes) and 0 < len(raw) <= MAX_LOG and raw.endswith(b"\n"))
-        end = decode(raw[raw.rfind(b"\n", 0, -1) + 1 :].decode())
+        n, m = len(job["numbers"]), len(job["path_angstrom"])
+        o = _path_budget.orbitals(job["numbers"])
+        _require(
+            _path_budget.allowed(n, o, m)
+            and o == job["spatial_orbitals"]
+            and job["config"] == _neb.config(m, n)
+        )
+        _require(
+            isinstance(raw, bytes)
+            and 0 < len(raw) <= min(MAX_LOG, _path_budget.log_bytes(n, o, m))
+            and raw.endswith(b"\n")
+        )
+        start = raw.rfind(b"\n", 0, -1) + 1
+        _require(0 < len(raw) - start < 32768)
+        end = decode(raw[start:].decode())
         if end["event"] == "end" and end["reason"] in FAILURES:
             message = FAILURES[end["reason"]]
             if end["reason"] in ("endpoint_a", "endpoint_b"):

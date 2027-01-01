@@ -3,7 +3,8 @@
 from hashlib import sha256
 from html import escape
 
-from . import __version__, path_geometry
+from . import __version__, path_geometry, path_report
+from .compute import _path_budget
 from .path_neb_report import _table
 from .path_neb_runner import encode_job
 from .review_archive import build_commit, review_zip
@@ -61,7 +62,7 @@ def _energies(r):
     ]
 
 
-def _html(r, hessian):
+def _html(r, hessian, origin):
     c = r["config"]
     masses = " · ".join(
         f"{a['element']}{a['index']} {v}" for a, v in zip(r["atoms"], r["masses_amu"], strict=True)
@@ -93,6 +94,7 @@ thead{{background:#e7f3f4}}svg{{width:100%;max-width:36rem;display:block;margin:
 @media print{{div{{overflow:visible}}table{{font-size:8pt}}tr,svg{{break-inside:avoid}}}}</style>
 <p>机理谱 MolWeave {__version__} · GFN2-xTB / 气相 · tblite {r["versions"]["tblite"]} · 中性单重态</p>
 <h1>第 {c["peak_index"]} / {c["images"]} 帧 · {escape(r["verdict"])}</h1>
+<p>{escape(origin)}</p>
 <p>原 CI-NEB 单一内峰与爬山图像相同。原最大带力 {r["neb_band_max_ev_angstrom"]:.7g} eV/Å。
 峰顶最大真实原子力原值 {r["neb_true_max_ev_angstrom"]:.7g}、复算 {r["true_max_ev_angstrom"]:.7g} eV/Å，阈值 {c["force_limit_ev_angstrom"]} eV/Å。原峰电子能 {r["neb_energy_eh"]} Eh。</p>
 <ul>{issues}</ul>
@@ -118,7 +120,7 @@ def archive(seed, parent, neb, raw, job, result, hessian, probe, logs):
         "neb/events.jsonl": raw,
         "job.json": encode_job(job),
         "events.jsonl": logs[0],
-        "report.html": _html(result, hessian),
+        "report.html": _html(result, hessian, path_report._SOURCES[seed["kind"]]),
         "peak.xyz": path_geometry.coordinates(result["atoms"]).encode(),
         "path.xyz": "".join(path_geometry.coordinates(f["atoms"]) for f in neb["frames"]).encode(),
         "hessian.json": encode(hessian),
@@ -150,6 +152,9 @@ def archive(seed, parent, neb, raw, job, result, hessian, probe, logs):
         {
             "schema": "molweave.path-curvature/1",
             "version": __version__,
+            "budget": _path_budget.estimate(job["numbers"]),
+            "raw_log_bytes": sum(map(len, logs)),
+            "neb_log_bytes": len(raw),
             "source": {
                 k: seed[k]
                 for k in ("kind", "formula", "method", "direction", "atoms", "archive_sha256")

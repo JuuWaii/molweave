@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from . import _harmonic, _neb
+from . import _harmonic, _neb, _path_budget
 from ._common import EH_KJ
 from ._freq_worker import PROBE, STEPS
 
@@ -44,7 +44,7 @@ def config(neb):
         "steps_angstrom": list(STEPS),
         "displacement_angstrom": PROBE,
         "max_evaluations": 12 * c["atoms_count"] + 3,
-        "timeout_s": 300,
+        "timeout_s": _path_budget.PEAK_TIMEOUT,
         "force_limit_ev_angstrom": _neb.CLIMB,
         "center_energy_tolerance_eh": CENTER_ENERGY,
         "center_gradient_tolerance_eh_bohr": CENTER_GRADIENT,

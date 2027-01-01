@@ -1,5 +1,6 @@
 import { $, $$ } from './ui.js'
 import { pathNeb } from './path-neb.js'
+import { pathBudget, validBudget, sameBudget } from './path-budget.js'
 import { sha } from './precision.js'
 import { start, setup, review, player, model } from './path-seed-view.js'
 
@@ -16,7 +17,12 @@ const validAtoms=(xs,n,order)=>Array.isArray(xs)&&xs.length===n&&xs.every((a,i)=
 // Validate the returned identity, atom numbering and frame metadata before rendering.
 // Molecular tests, alignment, interpolation and export authorization live in the service.
 export function validEnds(v,source,expected) {
-  const n=v?.atoms_count,d=v?.alignment
+  const n=v?.atoms_count,d=v?.alignment,hint=v?.suggestion
+  if(v?.budget!==undefined&&!validBudget(v.budget,n)) return false
+  if(hint!==undefined&&(!['example','butane'].includes(source.kind)||hint?.method!=='arc'||
+    !['positive','negative'].includes(hint.direction)||![5,7,9].includes(hint.images)||
+    !indices(hint.atoms,n)||hint.atoms.length!==4)) return false
+  if(source.kind==='butane'&&(!hint||!v?.budget)) return false
   if(source.kind==='xtb'&&!['a','b'].every(side=>
     ['geometry_sha256','relaxation_records_sha256','relaxation_output_sha256','records_sha256'].every(key=>
       sha(expected?.[side]?.[key])&&v?.archive_sha256?.[side]?.[key]===expected[side][key]))) return false
@@ -32,7 +38,7 @@ export function validEnds(v,source,expected) {
 export function validFrames(v,input,ends) {
   const n=ends.atoms_count
   const pair=p=>p===null||p&&indices([p.i,p.j],n)&&finite(p.distance)&&p.distance>=0
-  if(!validEnds(v,input.source,ends.archive_sha256)||v.blockers.length||v.source_digest!==input.source_digest||
+  if(!validEnds(v,input.source,ends.archive_sha256)||!sameBudget(ends.budget,v.budget)||v.blockers.length||v.source_digest!==input.source_digest||
     v.a.geometry_sha256!==ends.a.geometry_sha256||v.b.geometry_sha256!==ends.b.geometry_sha256||
     !same(v.atoms,input.atoms)||v.method!==input.method||v.images!==input.images||
     v.direction!==input.direction||!strings(v.limits)||!indices(v.moving,n)||
@@ -121,6 +127,19 @@ function settings(root,v,changed) {
   }
   const scenes=$$('.scene',root).map((el,i)=>model(el,v,i?'b':'a',select))
   for(const b of $$('[data-ps-atom]',root)) b.onclick=()=>select(Number(b.dataset.psAtom))
+  function updateBudget() {
+    const box=get('budget'),images=get('images')
+    const expanded=$('details',box)?.open
+    box.innerHTML=pathBudget(v,{images:Number(images.value),method:method.value,direction:get('direction').value,
+      confirmed:get('map').checked&&get('state').checked,problem})
+    if(expanded) $('details',box).open=true
+    const fewer=get('fewer')
+    if(fewer) fewer.onclick=()=>{
+      images.value=fewer.dataset.images
+      refresh()
+      images.focus()
+    }
+  }
   function refresh(notify=true) {
     const nums=numbers(),arc=method.value==='arc'
     const group=v.axes.find(x=>same(x.axis,ids().slice(1,3)))
@@ -137,6 +156,7 @@ function settings(root,v,changed) {
       `绕 ${name(nums[1])} → ${name(nums[2])} 转动。k 侧包括 ${group.moving.map(name).join('、')}，轴上原子不绕行。请核实为可转动的单键。`:
       '每对同号原子沿直线移动，可能穿过其它原子。可选四编号观察二面角。')
     get('axis-note').classList.toggle('ps-risk',!!problem)
+    updateBudget()
     if(notify) changed()
   }
   function payload(source) {
@@ -146,8 +166,13 @@ function settings(root,v,changed) {
       state_confirmed:true,mapping_confirmed:true}
   }
   if(slots.length) {
-    const demo=v.kind==='example'
-    if(demo) {method.value='arc';set([4,1,3,5])}
+    if(v.suggestion) {
+      const hint=v.suggestion
+      method.value=hint.method
+      get('images').value=String(hint.images)
+      get('direction').value=hint.direction
+      set(hint.atoms)
+    } else if(v.kind==='example') {method.value='arc';set([4,1,3,5])}
     $('option[value=arc]',method).disabled=!v.axes.length
     axis.onchange=()=>{
       picking=false
@@ -159,7 +184,7 @@ function settings(root,v,changed) {
     pick.onclick=()=>{picking=!picking;if(picking) set([]);refresh();if(picking) $('#ps-ids button',root).focus()}
     get('reset').onclick=()=>{picking=false;set([]);refresh()}
     for(const k of ['method','images','direction']) get(k).onchange=refresh
-    for(const k of ['map','state']) get(k).onchange=changed
+    for(const k of ['map','state']) get(k).onchange=()=>{updateBudget();changed()}
   }
   return {payload,init:()=>{if(slots.length) refresh(false)},destroy:()=>scenes.forEach(s=>s.destroy())}
 }
@@ -177,7 +202,7 @@ export function pathSeed({state,api,dialog,downloadPath}) {
     let op,source,ends,form,result,timer,stop,expires,neb
     function sync() {
       get('cancel').hidden=!op
-      for(const id of ['inspect','example','reload']) if(get(id)) get(id).disabled=!!op
+      for(const id of ['inspect','example','butane','reload']) if(get(id)) get(id).disabled=!!op
       if(get('preview')) get('preview').disabled=!!op||!form?.payload(source)
       if(get('download')) get('download').disabled=!!op||!result?.preview_id||!get('confirm').checked
       if(get('confirm')) get('confirm').disabled=!!op||!result?.preview_id
@@ -363,7 +388,7 @@ export function pathSeed({state,api,dialog,downloadPath}) {
       inspect(xtb)
     } else {
       get('inspect').onclick=()=>inspect()
-      get('example').onclick=()=>inspect({kind:'example'})
+      for(const kind of ['example','butane']) get(kind).onclick=()=>inspect({kind})
       get('example').focus()
     }
   }

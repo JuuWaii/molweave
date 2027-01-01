@@ -7,8 +7,9 @@ are never propagated. No third-party optimizer or path engine is used here.
 import numpy as np
 
 if __package__:
+    from . import _path_budget as budget
+    from . import _path_checks as _checks
     from ._g09_alignment import _fit
-    from ._path_checks import _check, _handedness
 else:
     # The isolated interpreter never adds the task directory to sys.path.
     from importlib.util import module_from_spec, spec_from_file_location
@@ -20,9 +21,9 @@ else:
         spec.loader.exec_module(module)
         return module
 
+    budget = _load("_path_budget")
     _fit = _load("_g09_alignment")._fit
     _checks = _load("_path_checks")
-    _check, _handedness = _checks._check, _checks._handedness
 
 BOHR = 0.529177210544
 EV_PER_EH = 27.211386245981
@@ -31,7 +32,7 @@ ENDPOINT = 0.002
 ORDINARY = 0.06
 CLIMB = 0.002
 MAX_STEP = 0.048
-STEPS = 420
+STEPS = budget.STEPS
 DT, DT_MAX = 0.035, 0.12
 MIN_SPACING = 1e-5
 
@@ -52,8 +53,8 @@ def config(images, count):
         "ci_ev_angstrom": CLIMB,
         "max_step_angstrom": MAX_STEP,
         "max_steps": STEPS,
-        "max_evaluations": 2 + (images - 2) * (STEPS + 1),
-        "timeout_s": 600,
+        "max_evaluations": budget.evaluations(images),
+        "timeout_s": budget.TIMEOUT,
         "threads": 1,
         "optimizer": "FIRE",
         "dt_initial": DT,
@@ -169,8 +170,9 @@ class Band:
         self.e = np.zeros(len(self.x))
         self.g = np.zeros_like(self.x)
         self.neighbors = {n: set(group) for n, group in enumerate(job["neighbors"], 1)}
-        self.hands = _handedness(self.x[0], self.neighbors)
+        self.hands = _checks._handedness(self.x[0], self.neighbors)
         self.pairs = job["pairs"]
+        self.clearance = _checks.PairClearance(self.pairs) if len(self.x[0]) > 12 else None
         self.fire = Fire()
         self.step, self.evaluations = 0, 0
         self.climb, self.switch_at, self.reason = None, None, None
@@ -180,11 +182,19 @@ class Band:
     def guard(self):
         if not np.isfinite(self.x).all():
             raise Stop("geometry")
+        clear = self.clearance is not None and self.clearance.clear(self.x)
         prev = None
         for i, p in enumerate(self.x):
             if np.linalg.svd(p - p.mean(axis=0), compute_uv=False)[1] < 1e-6:
                 raise Stop("degenerate")
-            if _check(p, prev, self.pairs, i / (len(self.x) - 1), self.hands, self.neighbors)[2]:
+            risks = (
+                _checks.orientation_risks(p, self.hands, self.neighbors)
+                if clear
+                else _checks._check(
+                    p, prev, self.pairs, i / (len(self.x) - 1), self.hands, self.neighbors
+                )[2]
+            )
+            if risks:
                 raise Stop("geometry")
             prev = p
 

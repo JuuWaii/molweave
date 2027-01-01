@@ -6718,3 +6718,19 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .pcr-list button {grid-template-columns:1fr}
   .pcr-view .scene {height:210px}
 }
+
+/* Path setup shows geometry and local solver limits separately. */
+.ps-demo {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ps-budget {display:grid;gap:6px;border-inline-start:3px solid var(--teal);padding-inline-start:12px}
+.ps-budget:empty {display:none}
+.ps-budget .ps-budget-summary {display:grid;gap:3px}
+.ps-budget button {justify-self:start}
+.ps-budget-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.ps-budget-options>div {border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.ps-budget-options [aria-current=true] {border-color:var(--teal);background:var(--aqua);color:var(--active)}
+.ps-budget-options small {margin-top:4px}
+.ps-budget details>small {margin-top:6px}
+@media (max-width:740px) {
+  .ps-budget-options {grid-template-columns:1fr}
+  .ps-budget-options>div {padding:8px}
+}

@@ -594,3 +594,9 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.120.0 · 核对峰顶曲率
 
 第 117 项 `MW_WEB_PATH_CURVATURE=1`。从甲酸正向 7 帧 CI-NEB 结果核实唯一峰顶，检查曲率需另行确认。配置独立 tblite 后，核对 0.005 与 0.010 Å、全部九个内部模式、负向与正向实际单点及报告原始证据。验证返回 NEB 仍可单独保存，重启拒绝旧任务。受控合成响应只用于交互与异常路径。数值入口见[计算模块](../../molweave/compute/README.md#ci-neb-峰顶曲率和负模)。Linux x64 的 xtb 实包任务总时限 65 分钟，逐项时限不变。
+
+## 0.121.0 · 较大分子的路径预算
+
+第 118 项 `MW_WEB_PATH_BUDGET=1` 紧随峰顶曲率。通过本机回环服务检查 14 原子正丁烷、20 与 32 原子自造 XYZ 的预算、改档、失效、无引擎回退及几何导出。默认不启动额外计算。独立实算可在显式配置 `MW_WEB_XTB_PYTHON` 后加 `MW_PATH_BUDGET_RUN=1`，核对未充分松弛端点拒绝、正丁烷 7 帧路径与另行授权的峰顶复算、未压缩证据及校验。无引擎和合成结果不能写成实算。近简并等原判据仍可阻止候选标记。
+
+受控后端实测用 `MOLWEAVE_TEST_XTB=1`、独立 `MOLWEAVE_XTB_PYTHON` 与 `python -B -m pytest -q tests/core/test_path_budget.py`。用自己的同序末态复验时，注意 17–24 原子最多 7 帧、25–32 最多 5 帧。超过预算不能开算，只有逐帧几何通过才可以另存几何初值。

@@ -55,7 +55,7 @@ function synthetic(page,seed,python,env) {
     if(action==='revoke') return answer({revoked:true})
     if(action==='prepare') {
       if(mode==='absent') return answer({runnable:false,reason:'原引擎已不可用。',config:peak.config,preview_id:null,expires_in:0})
-      return answer({...permit(),runnable:true,config:child?peak.config:band.config,reason:''})
+      return answer({...permit(),runnable:true,config:child?peak.config:band.config,budget:child?undefined:neb.fixtureBudget(seed),reason:''})
     }
     if(action==='start') {
       if(mode==='busy') return answer({error:'本机已有任务。'},409)

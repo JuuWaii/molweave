@@ -1,4 +1,5 @@
 import { $, $$, esc, icon, warnings } from './ui.js'
+import { planBudget } from './path-budget.js'
 import { model } from './path-seed-view.js'
 import { sceneHTML } from './scene.js'
 
@@ -8,7 +9,7 @@ export const button=pathButton('pn')
 export const fmt=(x,d=3)=>x===0?'0':Math.abs(x)<10**-d?x.toExponential(3):x.toFixed(d)
 const delta=x=>(x>0?'+':'')+fmt(x,4)
 const value=(title,text)=>`<div><small>${title}</small><b>${text}</b></div>`
-const origin=v=>`${{xyz:'本机 XYZ',example:'甲酸示例',xtb:'精细 xTB 松弛末态'}[v.kind]} · ${esc(v.formula)} · ${v.images} 帧 · ${v.method==='linear'?'直线':'弧线 '+(v.direction==='positive'?'正向':'负向')}`
+const origin=v=>`${{xyz:'本机 XYZ',example:'甲酸示例',butane:'正丁烷示例',xtb:'精细 xTB 松弛末态'}[v.kind]} · ${esc(v.formula)} · ${v.images} 帧 · ${v.method==='linear'?'直线':'弧线 '+(v.direction==='positive'?'正向':'负向')}`
 const details=(c,s)=>`<details><summary>端点、力与计算设置</summary>
   <p>${origin(s)}，${s.atoms_count} 个原子。固定 A 和对齐后的 B，先检查两端最大原子力（阈值 ${c.endpoint_ev_angstrom} eV/Å）。梯度小不能证明极小值。</p>
   <p>FIRE 优化。改进切线 NEB 用垂直于带的真实力和沿带的弹簧力（${c.spring_ev_angstrom2} eV/Å²）。爬山图像不受弹簧力，沿切线的真实力反向。最大原子带力阈值依次为 ${c.neb_ev_angstrom} 和 ${c.ci_ev_angstrom} eV/Å，爬山图像的最大真实力也须低于 ${c.ci_ev_angstrom} eV/Å。单步限幅 ${c.max_step_angstrom} Å。</p>
@@ -20,8 +21,9 @@ export function plan(v,s) {
   const c=v.config
   return `<div class="ps-band"><strong>${origin(s)}</strong>
     <small>中性闭壳层单重态 · 固定 A、B · ${s.images-2} 个内点。先检查端点梯度，再松弛路径，最后让一个内点沿路径爬升。</small></div>
-    ${v.runnable?`<p>本机 ${esc(c.engine)} · ${c.threads} 线程 · 最多 ${c.max_steps} 步、${c.max_evaluations} 次梯度求值，限时 ${c.timeout_s} 秒。可能需要几分钟，可取消。</p>`:
+    ${v.runnable?`<p>本机 ${esc(c.engine)} · ${c.threads} 线程 · 最多 ${c.max_steps} 步、${c.max_evaluations} 次梯度求值，限时 ${c.timeout_s} 秒。运行中可取消。</p>`:
     `<p class="ps-risk">${esc(v.reason)}</p>`}
+    ${planBudget(v)}
     <p>${limit}</p>
     ${details(c,s)}
     ${v.runnable?`<div class="ps-ack">

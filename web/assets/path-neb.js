@@ -1,5 +1,6 @@
 import { $, esc } from './ui.js'
 import { sha, kjMolPerEh } from './precision.js'
+import { matchesPlan } from './path-budget.js'
 import { curvatureStage, curvatureEntry } from './path-curvature.js'
 import { button, plan, progressLine, resultView, viewer } from './path-neb-view.js'
 
@@ -24,7 +25,7 @@ export function validPlan(v,seed) {
     c.tangent==='improved'&&c.optimizer==='FIRE'&&positive(c.electronic_temperature_k)&&
     ['max_steps','max_evaluations','timeout_s'].every(k=>Number.isInteger(c[k])&&positive(c[k]))&&
     ['spring_ev_angstrom2','endpoint_ev_angstrom','neb_ev_angstrom','ci_ev_angstrom','max_step_angstrom'].every(k=>positive(c[k]))&&
-    typeof v.reason==='string'&&(v.runnable===true?grant(v)&&seed.atoms_count<=12&&typeof c.engine==='string'&&!!c.engine:
+    matchesPlan(v,seed)&&typeof v.reason==='string'&&(v.runnable===true?grant(v)&&typeof c.engine==='string'&&!!c.engine:
       v.runnable===false&&!!v.reason&&v.preview_id===null&&v.expires_in===0)
 }
 

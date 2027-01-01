@@ -127,7 +127,7 @@ def test_gate_at_each_endpoint_and_unsafe_or_collapsed_path():
         duplicate = deepcopy(seed)
         duplicate["frames"][3] = duplicate["frames"][2]
         runner.build(duplicate)
-    with pytest.raises(ValueError, match="4–12"):
+    with pytest.raises(ValueError, match="原子数"):
         runner.build(dict(seed, atoms_count=13))
     band.x[2][1] = band.x[2][0]
     with pytest.raises(neb.Stop, match="geometry"):

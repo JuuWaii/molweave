@@ -1,5 +1,6 @@
 import { $, $$, esc, warnings } from './ui.js'
 import { fmt, pathButton } from './path-neb-view.js'
+import { peakBudget } from './path-budget.js'
 import { model } from './path-seed-view.js'
 import { sceneHTML } from './scene.js'
 
@@ -12,13 +13,14 @@ const direction=x=>x<0?'负向':x>0?'正向':'峰顶'
 const wave=x=>fmt(x,2)+(x<0?' 虚频':'')
 const tile=(title,value)=>`<div><small>${title}</small><b>${value}</b></div>`
 
-export function plan(v,neb) {
+export function plan(v,neb,cost) {
   const c=v.config,f=neb.frames[c.peak_index-1]
   return `<div class="ps-band"><strong>复算爬山图像 · 第 ${c.peak_index} / ${c.images} 帧</strong>
     <small>${c.atoms_count} 个原子 · 气相中性单重态 · ${esc(f.energy_eh)} Eh · 最大真实力 ${fmt(f.true_max_ev_angstrom,6)} eV/Å</small></div>
     <p>检查峰顶附近有几个能量下降的方向。分别用 0.005 和 0.010 Å 步长计算曲率。若只有一个可靠的显著负模，再沿它向两侧各移一步，最大单原子位移 ${c.displacement_angstrom} Å。</p>
     ${v.runnable?`<p>本机 ${esc(c.engine)} · ${c.threads} 线程 · 最多 ${c.max_evaluations} 次梯度求值 · 限时 ${c.timeout_s} 秒。可取消。</p>`:
       `<p class="ps-risk" role="alert">${esc(v.reason)}</p>`}
+    ${peakBudget(cost)}
     <small>${scope} 返回能量路径可单独保存 NEB 报告。</small>
     <details><summary>核对原路径与计算条件</summary>
       <p>峰顶复算最大真实力须小于 ${c.force_limit_ev_angstrom} eV/Å。使用自然相对质量，对质量加权 Hessian 投影去除整体平移和转动。${esc(c.electronic_temperature_k)} K 只用于电子占据展宽。</p>
@@ -39,7 +41,9 @@ function summary(r) {
   const c=r.config
   return `<div class="ps-band"><strong>第 ${c.peak_index} 帧 · ${c.method} · ${esc(c.engine)}</strong>
     <small>${r.candidate?'两个步长都只有一个显著负模，沿该方向两侧能量都下降。':'计算已结束，请先检查以下限制。'}负模表示局部负曲率，数值用带负号的虚频表示。</small></div>
-    ${warnings(r.reasons)}
+    ${r.reasons.length>3?`${warnings(r.reasons.slice(0,1))}
+      <details class="pcr-more"><summary>另有 ${r.reasons.length-1} 条限制，展开逐项核对</summary>
+        ${warnings(r.reasons.slice(1))}</details>`:warnings(r.reasons)}
     <div class="ps-values">${r.negative_counts.map((n,i)=>tile(`步长 ${c.steps_angstrom[i].toFixed(3)} Å`,
       `${n} 个负模 · ${r.significant_counts[i]} 个显著`)).join('')}</div>
     <small>虚频绝对值超过 ${c.significant_cm1} cm⁻¹ 才计为显著。两步长还需核对其余模式，低频、近简并或符号变化都可能影响判断。</small>`

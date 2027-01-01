@@ -137,7 +137,7 @@ const fileTools=`<details id="start-tools">
     </section>
     <section><h2>构型路径、周期轨迹与体数据</h2>
       <div class="rdf-direct">
-        ${btn('pathSeed','准备构型路径','orbit','text','aria-haspopup="dialog" title="从两个 XYZ 核对逐帧几何，可试甲酸示例、本机 NEB 能量路径和峰顶曲率"')}
+        ${btn('pathSeed','准备构型路径','orbit','text','aria-haspopup="dialog" title="从两个 XYZ 核对逐帧几何，可试甲酸或正丁烷，检查本机 NEB 预算和峰顶曲率"')}
         ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
         ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
         ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}

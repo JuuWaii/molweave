@@ -12,9 +12,9 @@ from . import path_geometry as geometry
 from .compute import _curvature as peak
 from .compute import _freq_worker as worker
 from .compute import _frequencies as freq
-from .compute import _harmonic, _process
+from .compute import _harmonic, _path_budget, _process
 from .compute._common import EH_KJ, MAX_LOG
-from .compute._path_checks import _check, _handedness
+from .compute._path_checks import PairClearance, _check, _handedness, orientation_risks
 from .path_neb_runner import Failed, encode_job
 
 INVALID = "峰顶、两组梯度或位移证据与本次路径不符，无法采纳。请返回能量路径重新核对。"
@@ -25,20 +25,37 @@ LIMITS = [
 ]
 
 
-def _guard(job, x):
+def _guard(job, displacements):
     center = np.array(job["positions_angstrom"])
     neighbors = {i: set(g) for i, g in enumerate(job["neighbors"], 1)}
+    before = _handedness(center, neighbors)
     config = job["config"]
     t = (config["peak_index"] - 1) / (config["images"] - 1)
-    if (
-        not worker.geometry_ok(x)
-        or _check(np.asarray(x), center, job["pairs"], t, _handedness(center, neighbors), neighbors)[2]
-    ):
+    clearance = PairClearance(job["pairs"]) if len(center) > 12 else None
+    for index, offset in displacements:
+        x = freq._positions(job, index, offset)
+        if worker.geometry_ok(x):
+            trial = np.asarray(x)
+            if clearance is not None and clearance.clear(np.stack((center, trial))):
+                risks = orientation_risks(trial, before, neighbors)
+            else:
+                risks = _check(trial, center, job["pairs"], t, before, neighbors)[2]
+            if not risks:
+                continue
         raise ValueError("峰顶附近位移出现过近接触、取向或键长风险，请核实几何与路径。")
 
 
 def build(parent, neb):
     top = peak.select(neb)
+    numbers = parent["numbers"]
+    if not (
+        neb["input_sha256"] == sha256(encode_job(parent)).hexdigest()
+        and neb["config"] == parent["config"]
+        and _path_budget.allowed(len(numbers), _path_budget.orbitals(numbers), neb["config"]["images"])
+        and parent["spatial_orbitals"] == _path_budget.orbitals(numbers)
+        and len(numbers) == neb["config"]["atoms_count"] == len(top["atoms"])
+    ):
+        raise ValueError(INVALID)
     masses = [_harmonic.MASS[e] for e in parent["elements"]]
     positions = geometry._points(top["atoms"]).tolist()
     _, info = _harmonic.space(positions, masses)
@@ -55,10 +72,9 @@ def build(parent, neb):
         dipole_source=worker.DIPOLE_SOURCE,
         force_threshold_eh_bohr=worker.FORCE_LIMIT,
         max_evaluations=12 * len(masses) + 1,
-        timeout_s=300,
+        timeout_s=_path_budget.PEAK_TIMEOUT,
     )
-    for i, h in worker.stencil(len(masses)):
-        _guard(job, freq._positions(job, i, h))
+    _guard(job, worker.stencil(len(masses)))
     return job
 
 
@@ -68,7 +84,14 @@ def _read(job, log, versions, sides):
     energies = []
     try:
         if not (
-            0 < len(log) <= MAX_LOG
+            0
+            < len(log)
+            <= min(
+                MAX_LOG,
+                _path_budget.peak_bytes(
+                    len(job["numbers"]), job["spatial_orbitals"], job["max_evaluations"]
+                ),
+            )
             and log.endswith(b"\n")
             and log.count(b"\n") <= job["max_evaluations"] * 2 + 2
         ):
@@ -105,8 +128,7 @@ def _analyze(job, neb, log):
             direction=analysis["modes"][0]["vector"],
             stencil_sha256=sha256(log).hexdigest(),
         )
-        for index, step in worker.probes():
-            _guard(probe, freq._positions(probe, index, step))
+        _guard(probe, worker.probes())
     return analysis, evidence, probe, energies[0], gradients[0]
 
 

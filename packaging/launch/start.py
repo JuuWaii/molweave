@@ -1217,6 +1217,17 @@ def check_text_planning():
     ):
         raise RuntimeError("峰顶曲率的双步长核对或界面不完整，请核对安装包。")
 
+    from molweave.compute import _path_budget
+
+    butane = path_geometry.inspect(*path_geometry.BUTANE)
+    if (
+        not path_geometry.seed(butane, "arc", 7, [1, 2, 3, 4], "positive")["ready"]
+        or _path_budget.estimate([6] * 4 + [1] * 10)["allowed_images"] != [5, 7, 9]
+        or _path_budget.estimate([6] * 10 + [1] * 22)["allowed_images"] != [5]
+        or b"export function pathBudget(" not in (WEB / "assets" / "path-budget.js").read_bytes()
+    ):
+        raise RuntimeError("正丁烷示例、路径预算或界面不完整，请核对安装包。")
+
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])
     _, right = delivery.read(practice["received"]["csl-json"])

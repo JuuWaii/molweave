@@ -105,6 +105,8 @@
 
 第 103 项 `MW_WEB_SIBLING_AXIS=1` 使用同一合成工厂，核对同源模型几何量和电子能的交互与交付。运行时包含 `sibling-geometry.js`、测量模块与矢量图模块。启动自检核对有向高度符号和界面资源。题名初筛的 320px 长词菜单回归继续由 `MW_WEB_FOCUS_SCREEN=1` 检查。
 
+第 118 项 `MW_WEB_PATH_BUDGET=1` 检查本机路径档位、正丁烷和较大分子的预览、撤销与几何导出。默认不启动求解。运行包包含 `_path_budget.py` 和 `path-budget.js`，示例松弛脚本只随源码。Linux x64 目录选择仍仅第 95 项使用锁定的 Headless Shell。
+
 第 117 项 `MW_WEB_PATH_CURVATURE=1` 从本机已收敛的单峰路径进入，另行授权双步长梯度与两侧能量检查。仅使用随包的频率工作进程与已配置的独立 tblite。原 NEB 与曲率任务、下载许可分开。
 
 第 116 项 `MW_WEB_PATH_NEB=1` 覆盖准备后的本机 GFN2-xTB 能量路径。独立 tblite 解释器只运行随包的 `_neb_worker.py` 和相邻模块。工作台核对记录时无需导入 tblite。无引擎的浏览器夹具仅检验界面和许可，不证明计算通过。
@@ -177,7 +179,7 @@
 
 单锂换基组复算使用已有可选 PySCF 环境，安装包不内置求解器。启动自检只核对教学输入、两档共 10 个任务及前端入口。第 81 个浏览器场景 `MW_WEB_LI_BASIS=1` 沿用原有打包浏览器任务和单项 360 秒上限。默认不在持续集成启动本项的 PySCF 复算。真实教学小簇可由测试者另行指定 `MW_WEB_PYSCF_PYTHON`。
 
-Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.120.0 共 10,506 项，包含 0.119.0 的 10,302 项。两个完整回归任务各限 180 分钟。Linux x64 的 xtb 实包任务总上限为 65 分钟，各浏览器场景仍限 360 秒，原生包和收集时限不变。GitHub Linux x64 用 `tests/ci/node_modules/.bin/playwright install chromium --only-shell` 将锁定版本安装到任务临时目录。只有第 95 项 `MW_WEB_SITE_GRID` 的目录选择使用该 Shell，其余场景保留系统 Chrome，不将浏览器装进交付包。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
+Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.121.0 共 10,712 项，包含 0.120.0 的 10,506 项。两个完整回归任务各限 180 分钟。Linux x64 的 xtb 实包任务总上限为 65 分钟，各浏览器场景仍限 360 秒，原生包和收集时限不变。GitHub Linux x64 用 `tests/ci/node_modules/.bin/playwright install chromium --only-shell` 将锁定版本安装到任务临时目录。只有第 95 项 `MW_WEB_SITE_GRID` 的目录选择使用该 Shell，其余场景保留系统 Chrome，不将浏览器装进交付包。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
 
 逐个核实收集、分配、执行和回执。缺失、重复、回读跳过或子进程异常都会让任务失败。最后一行列出实际通过与正常跳过数，耗时包含收集和并行等待。常规本机命令 `python -B -m pytest -q` 不受影响。用 `python -B -m pytest -q tests/ci/test_regression.py` 可单独核对调度和失败路径。
 

@@ -1,4 +1,5 @@
 import { $, $$, esc, icon, option, warnings } from './ui.js'
+import { pathBudget, canPrepare } from './path-budget.js'
 import { Scene, sceneHTML } from './scene.js'
 
 const button=(id,text,glyph='',cls='outline',attrs='')=>
@@ -6,20 +7,27 @@ const button=(id,text,glyph='',cls='outline',attrs='')=>
 const sideName={a:'起点 A',b:'终点 B'}
 const atom=(v,i)=>v.a.atoms[i-1].element+i
 const names=(v,ids)=>ids.map(n=>atom(v,n)).join('–')
-const sourceName={xyz:'本机 XYZ',example:'甲酸 · 教学坐标',xtb:'精细 GFN2-xTB 松弛末态'}
+const sourceName={xyz:'本机 XYZ',example:'甲酸 · 教学坐标',butane:'正丁烷 · 教学坐标',xtb:'精细 GFN2-xTB 松弛末态'}
 const fmt=x=>x===0?'0':Math.abs(x)<1e-5?x.toExponential(3):x.toFixed(5)
 
 export function start(xtb) {
   return `<div id="ps" class="stack">
     <section id="ps-start" class="stack">
       <h3 tabindex="-1">1　选择同一分子的两个构象</h3>
-      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。几何检查不运行求解器，也不修改项目。4–12 个原子的初值通过检查后，可另行授权本机 GFN2-xTB 能量路径（NEB）。若收敛到单一内峰，还能再核对峰顶曲率。</p>
+      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。几何检查不运行求解器，也不修改项目。核对端点后可查看各档帧数的计算预算。条件满足时可分别授权本机 GFN2-xTB 能量路径（NEB）和峰顶曲率。</p>
       ${xtb?`<div class="ps-band">已从双构型对照带入 A 和 B。重新读取两份精细松弛末态，热校正和能量不参与插值。</div>
         ${button('reload','重新核对两份末态','reset')}`:`
-      <div class="ps-band row wrap between">
-        <div><strong>反式 → 顺式甲酸</strong><small>用项目团队的 xTB 教学坐标，试试让 H5 绕 C1–O3 转动。</small></div>
-        ${button('example','试用甲酸示例','orbit')}
+      <div class="ps-sides">
+        <div class="ps-band ps-demo">
+          <div><strong>反式 → 顺式甲酸</strong><small>5 个原子 · H5 绕 C1–O3 转动</small></div>
+          ${button('example','试用甲酸示例','orbit')}
+        </div>
+        <div class="ps-band ps-demo">
+          <div><strong>反式 → 旁式正丁烷</strong><small>14 个原子 · 绕 C2–C3 转动</small></div>
+          ${button('butane','试用正丁烷','orbit')}
+        </div>
       </div>
+      <small>两例使用团队自建的精细 xTB 松弛坐标，供练习，未预置路径计算结果。</small>
       <div class="ps-sides">${Object.entries(sideName).map(([id,title])=>`<div id="ps-${id}" class="ps-source">
         <div class="row between wrap"><strong>${title}</strong>
           ${button('pick-'+id,'选择 XYZ','folder','text',`aria-label="为${title}选择 XYZ"`)}
@@ -58,7 +66,7 @@ export function setup(v) {
   return `<div class="row wrap between"><h3 tabindex="-1">2　核对原子与路径设置</h3>
     ${button('back',v.kind==='xtb'?'返回来源':'重选端点','back','text')}</div>
     <div><strong>${sourceName[v.kind]} · ${esc(v.formula)} · ${v.atoms_count} 个原子</strong>
-      <small>${v.kind==='example'?'团队自建反式 / 顺式甲酸的精细 GFN2-xTB 松弛末态，仅供练习。':''}同号原子 RMSD　${fmt(raw_rmsd)} → ${fmt(aligned_rmsd)} Å。只平移和正旋转 B（行列式 ${fmt(determinant)}），不反射、不缩放。</small>
+      <small>${v.kind==='example'||v.kind==='butane'?`团队自建${v.kind==='example'?'反式 / 顺式甲酸':'反式 / 旁式正丁烷'}的气相精细 GFN2-xTB 松弛末态，仅供练习。`:''}同号原子 RMSD　${fmt(raw_rmsd)} → ${fmt(aligned_rmsd)} Å。只平移和正旋转 B（行列式 ${fmt(determinant)}），不反射、不缩放。</small>
     </div>
     ${warnings([...v.blockers,...v.warnings])}
     <div class="ps-sides">${sceneHTML()}${sceneHTML()}</div>
@@ -87,6 +95,7 @@ export function setup(v) {
         ${button('reset','清空编号','','text')}</div>
       <div id="ps-axis-note" role="status"></div>
     </div>
+    <div id="ps-budget" class="ps-budget"></div>
     <div class="ps-ack">
       <label class="check"><input id="ps-map" type="checkbox">已核实 A、B 是同一分子的构象，同号原子一一对应，键连一致，已排查等价原子换序和镜像。</label>
       <label class="check"><input id="ps-state" type="checkbox">已核实两端均为气相中性（电荷 0，${v.electrons} 电子）、闭壳层单重态（多重度 1）。</label>
@@ -131,10 +140,11 @@ export function review(v) {
   const risks=v.frames.filter(f=>f.risks.length).map(f=>f.index)
   return `<div class="row wrap between"><h3 tabindex="-1">3　逐帧检查 · ${v.images} 帧</h3>
     <div class="row wrap">${button('adjust','调整设置','back','outline')}
-    ${v.ready&&v.atoms_count<=12?button('neb-open','准备本机能量路径','profile','outline'):''}</div></div>
+    ${canPrepare(v)?button('neb-open',v.budget?.engine_available===false?'查看本机条件':'准备本机能量路径','profile','outline'):''}</div></div>
     <div><strong>${v.method==='linear'?'笛卡尔直线':`弧线 · ${names(v,v.atoms.slice(1,3))} · ${v.turn_deg>0?'+':''}${v.turn_deg.toFixed(3)}°`} · ${sourceName[v.kind]}</strong>
-      <small>A → 对齐后的 B。帧号不代表时间，初值不能证明真实路径、过渡态、能量或速率。${!v.ready?'':v.atoms_count>12?'本机 NEB 限 4–12 个原子。本次可保存初值。':'可直接下载初值，或先查看 NEB 条件，确认前不计算。'}</small>
+      <small>A → 对齐后的 B。帧号不代表时间，初值不能证明真实路径、过渡态、能量或速率。${v.ready&&canPrepare(v)?'确认前不计算。':''}</small>
     </div>
+    ${v.budget?`<div id="ps-checked-budget" class="ps-budget">${pathBudget(v)}</div>`:''}
     ${risks.length?`<p class="ps-risk">第 ${risks.join('、')} 帧有风险，已阻止下载和计算。请试${v.method==='linear'?'绕单键转动':'另一旋向或转轴'}，并复核原子对应。</p>`:''}
     <div class="ps-player">
       <div class="ps-left">${sceneHTML()}

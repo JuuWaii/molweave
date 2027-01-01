@@ -273,6 +273,7 @@ def _respond(registry, previews, action, r):
                 "runnable": bool(exe),
                 "reason": "" if exe else UNAVAILABLE,
                 "config": job["config"],
+                "budget": runner.budget(seed, bool(exe), checked=True),
                 **ticket,
             }
         previews.consume_all([(RUN, path_seed._LOCAL, proof, r.preview_id)])

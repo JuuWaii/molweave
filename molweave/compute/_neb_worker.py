@@ -35,8 +35,7 @@ def run(job, band, evaluate, emit):
 def valid(job, neb):
     n, images = len(job["numbers"]), len(job["path_angstrom"])
     return (
-        4 <= n <= 12
-        and images in (5, 7, 9)
+        neb.budget.allowed(n, job["spatial_orbitals"], images)
         and job["task"] == "ci-neb"
         and job["config"] == neb.config(images, n)
         and all(
@@ -55,10 +54,10 @@ def valid(job, neb):
         and job["uhf"] == 0
         and job["tblite"] == "0.8.0"
         and job["electronic_kbt_eh"] == 300 * 1.380649e-23 / 4.3597447222060e-18
-        and all(z in (1, 6, 7, 8, 9) for z in job["numbers"])
+        and all(type(z) is int and z in (1, 6, 7, 8, 9) for z in job["numbers"])
         and job["valence_electrons"] == sum(1 if z == 1 else z - 2 for z in job["numbers"])
         and job["valence_electrons"] % 2 == 0
-        and job["spatial_orbitals"] == sum(1 if z == 1 else 4 for z in job["numbers"])
+        and job["spatial_orbitals"] == neb.budget.orbitals(job["numbers"])
         and len(job["pairs"]) == n * (n - 1) // 2
         and len(job["neighbors"]) == n
     )

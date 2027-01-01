@@ -6,6 +6,7 @@ from hashlib import sha256
 from html import escape
 
 from . import __version__, path_geometry, path_neb_runner, path_report
+from .compute import _path_budget
 from .review_archive import build_commit, review_zip
 from .storage import encode
 
@@ -157,6 +158,8 @@ def archive(seed, job, result, trace, raw):
         "schema": "molweave.path-neb/1",
         "version": __version__,
         "source": source,
+        "budget": _path_budget.estimate(job["numbers"]),
+        "raw_log_bytes": len(raw),
         "mapping": "same-index-1-based",
         "alignment_rule": "B_aligned = B @ rotation + translation",
         "length_unit": "angstrom",
