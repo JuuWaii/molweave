@@ -3,6 +3,7 @@ import { landingView, viewer as landings } from './path-descent-view.js'
 import { nebView, viewer as path } from './path-neb-view.js'
 import { peakView, viewer as curvature } from './path-curvature-view.js'
 import { frequencyView, viewer as frequencies } from './path-minima-view.js'
+import { exchangeView } from './path-exchange.js'
 
 const tools=[
   ['sides','两侧落点',landingView,landings,'result'],
@@ -17,9 +18,9 @@ const tabs=v=>spectrum(v)?withEnd:tools
 
 export function replayHint(end) {
   return end?`<strong>两个落点附近，还有下降的振动方向吗？</strong>
-    <small>选择 0.124.0 或 0.125.0 的 MolWeave-path-minima.zip 原包。内含松弛记录，只需这一份。核对两侧末态、原始梯度与双步长振型，可保存两侧完整谱图。</small>`:
+    <small>选择 0.124.0、0.125.0 或 0.126.0 的 MolWeave-path-minima.zip 原包。内含松弛记录，只需这一份。核对两侧末态、原始梯度与双步长振型，可保存两侧完整谱图。落点明确且两侧均通过正曲率检查时，还可导出 Gaussian 09 / VMD 三点文件。</small>`:
     `<strong>两侧松弛后，分别接近 A 还是 B？</strong>
-    <small>选择 0.122.0 至 0.125.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
+    <small>选择 0.122.0 至 0.126.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
 }
 
 export function replayPicker() {
@@ -68,6 +69,7 @@ export function replayView(v) {
       ${end?`<small>内含松弛包 SHA-256　<code id="pr-upstream">${parent.sha256}</code></small>`:''}
       ${[...new Set([...v.limits,...parent.limits])].map(x=>`<small>${esc(x)}</small>`).join('')}
     </details>
+    ${exchangeView(v)}
     <div class="pr-switch${end?' pr-four':''}" role="group" aria-label="选择回放内容">
       ${tabs(v).map(([id,label])=>`<button class="outline" type="button" id="pr-${id}">${label}</button>`).join('')}
     </div>

@@ -620,3 +620,11 @@ python -I -B tests/release/native.py dist/bundles
 第 122 项 `MW_WEB_END_REPLAY=1` 紧接 `MW_WEB_PATH_MINIMA`。按既有设置指定 `MW_WEB_PYTHON`、`MW_WEB_OUTPUT`，运行 `MW_WEB_END_REPLAY=1 node web/tests/workflows.cjs chromium`。配置 `MW_WEB_XTB_PYTHON` 后，发送端用现有 tblite 0.8.0 完成甲酸四阶段，接收端重启、停用引擎后只读核对外包和内包，检查两侧、两档、振型、来源、上游重放和实际保存的 SVG。未设置时使用明确标记的合成交互，不能据此声称实算。
 
 另用旧版原包和另行取得的整包 SHA-256 复验。选错类别、改摘要、改选同名文件、撤销、晚响应、重复打开或核对失败时不可显示旧图。用 `tests/core/test_end_replay.py` 检查重算摘要后的矩阵、坐标、结论、网页及内包篡改，正交简并变换与整体反号，重启后只读且不创建项目。原 120、121 项独立保留。
+
+## 0.126.0 · 导出路径三点给 Gaussian 09 / VMD
+
+第 123 项 `MW_WEB_PATH_EXCHANGE=1` 接 `MW_WEB_END_REPLAY`。配置既有浏览器依赖和 `MW_WEB_PYTHON`、`MW_WEB_OUTPUT` 后可按 `MW_WEB_PATH_EXCHANGE=1 node web/tests/workflows.cjs chromium` 验证。启用 `MW_WEB_XTB_PYTHON` 时发送端用甲酸真实四阶段，接收端在新目录无引擎核对原包并导出。无引擎分支只验证交互，不能作为实算证据。
+
+1. 正向、交换 A/B 和反旋向分别核对 AB、BA。比较 `negative/end.xyz`、`positive/end.xyz` 及内包的 `curvature/job.json`。三组 GJF 坐标须与 VMD 第 0、1、2 帧一致，0 1、Å、原子序和全部氢不变。以 `frames.json`、`frames.csv`、题行和两层摘要复查。
+2. 跨过 ZIP 的两秒时间边界重新核对并下载，复验独立松弛包与内含的 `source/path-descent.zip` 逐字节一致。末态包、交接包各自重复下载也须完全一致。0.124.0、0.125.0 旧包用各自真实摘要，不重打包后再判一致。
+3. 反例包括软模、虚频、两档不稳定、无唯一指派、换同名文件、篡改并更新清单、错摘要、无明确同意、取消与关闭。拒绝交接时仍能查看有效原件的谱图。不能执行脚本、安装、启动商业软件或把准备输入写成已得到计算结果。

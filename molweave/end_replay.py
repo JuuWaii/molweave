@@ -1,14 +1,16 @@
 """One local read of a two-end frequency ZIP. No solver, project or run capability."""
 
 import io
+import threading
 
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from . import (
     __version__,
     attribution,
     end_replay_audit,
     end_replay_figure,
+    path_exchange,
     path_minima_report,
     path_replay,
     report_check,
@@ -17,7 +19,9 @@ from ._report_zip import MIB, Archive, Limit, digest, require
 from .storage import encode
 
 ROUTE = "/api/end-replay/check"
-VERSIONS = ("0.124.0", "0.125.0")
+EXCHANGE = "/api/end-replay/exchange"
+ROUTES = (ROUTE, EXCHANGE)
+VERSIONS = ("0.124.0", "0.125.0", "0.126.0")
 MAX_UPLOAD = 48 * MIB
 MAX_TOTAL = 64 * MIB
 LIMIT = "末态频率原包限 48 MiB，展开合计限 64 MiB，内含一份不超过 32 MiB 的两侧松弛 ZIP。"
@@ -102,7 +106,7 @@ def _inspect(z):
     version = manifest["version"]
     require(
         version in VERSIONS and manifest["kind"] == "path-minima",
-        "仅支持机理谱 0.124.0 和 0.125.0 的两侧末态频率原包。",
+        "仅支持机理谱 0.124.0、0.125.0 和 0.126.0 的两侧末态频率原包。",
     )
     report_check.check_software(z, version)
     with io.BytesIO(z.read(_SOURCE, path_replay.MAX_UPLOAD)) as inner:
@@ -157,12 +161,33 @@ def check(source, expected=None):
             raise Limit(LIMIT) from exc
         data = _inspect(package)
         data.update(sha256=actual, compared=expected is not None, bytes=len(raw))
+        data["exchange"] = path_exchange.preview(data)
         data["figure_svg"] = end_replay_figure.render(data)
         return data
+
+
+def headers(req, error):
+    return path_replay.headers(req, error, LAYOUT, exchange=req.url.path == EXCHANGE)
 
 
 def register(app, error):
     def receive(source, headers):
         return JSONResponse(check(source, headers.get("x-molweave-sha256")))
 
-    report_check.register_reader(app, error, ROUTE, receive, _INVALID)
+    def exchange(source, headers):
+        # A digest identifies bytes, never authorization or a cached result.
+        reviewed = check(source, headers["x-molweave-sha256"])
+        body = path_exchange.archive(reviewed)
+        return Response(
+            body,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="MW-path.zip"',
+                "X-MolWeave-Source-SHA256": reviewed["sha256"],
+                "X-MolWeave-Zip-SHA256": digest(body),
+            },
+        )
+
+    busy = threading.Lock()
+    report_check.register_reader(app, error, ROUTE, receive, _INVALID, busy=busy)
+    report_check.register_reader(app, error, EXCHANGE, exchange, _INVALID, busy=busy)

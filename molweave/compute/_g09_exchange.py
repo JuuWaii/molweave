@@ -20,6 +20,7 @@ molinfo $mw_id set frame 0
 display resetview
 unset mw_id mw_xyz
 """
+PATH_VIEW = _VIEW.replace(b"representatives.xyz", b"path.xyz")
 _INVALID = "请从同一条已校验的 RDKit 记录中按顺序选择 1–4 个不同的代表。"
 _BAD = "原始代表、输入或 Gaussian 09 核验记录不一致。"
 _EXCEPTIONS = (
@@ -46,6 +47,14 @@ def _canonical(obj):
     return json.dumps(obj, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
 
 
+def single_point(xyz, title):
+    """Fixed gas-phase route for internally serialized, verified XYZ only."""
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,72}", title):
+        raise ValueError("单点任务的身份标记不符。")
+    coords = xyz.split(b"\n", 2)[2]
+    return f"{ROUTE}\n\n{title}\n\n0 1\n".encode("ascii") + coords + b"\n"
+
+
 def _prepare(project, plan, frames, batch_id):
     _check(type(batch_id) is str and re.fullmatch("[0-9a-f]{24}", batch_id), _INVALID)
     _check(type(frames) is list and 1 <= len(frames) <= 4, _INVALID)
@@ -58,8 +67,7 @@ def _prepare(project, plan, frames, batch_id):
         title = f"MW034-{batch_id}-{index:02}-{data['xyz_sha256'][:20]}"
         titles.append(title)
         xyz = f["xyz"].encode("ascii")
-        coords = xyz.split(b"\n", 2)[2]
-        gjf = f"{ROUTE}\n\n{title}\n\n0 1\n".encode() + coords + b"\n"
+        gjf = single_point(xyz, title)
         prefix = f"frames/{index:02}/"
         files[prefix + "geometry.xyz"] = xyz
         files[prefix + "single.gjf"] = gjf

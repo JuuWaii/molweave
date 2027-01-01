@@ -70,7 +70,7 @@ def bundle():
     return api.path_descent_report.archive(*release_pair(reject_positive=True))
 
 
-def release_pair(*, reject_positive):
+def release_pair(*, reject_positive, seed=None):
     # The writer is exercised over HTTP below as well. Use it directly here
     # to amortize the synthetic job across tamper tests.
     from types import SimpleNamespace
@@ -82,7 +82,8 @@ def release_pair(*, reject_positive):
     from tests.compute.test_descent import synthetic_release
     from tests.compute.test_neb import demo, fake_rows, stream
 
-    seed = dict(demo(), kind="example")
+    if seed is None:
+        seed = dict(demo(), kind="example")
     parent = band.build(seed)
     raw = stream(parent, *fake_rows(parent))
     neb, _ = band.replay(parent, seed, raw, lambda: False)
@@ -161,7 +162,7 @@ def test_real_writer_originals_reopen_without_provider_or_source(
     assert PRIVATE not in caplog.text
 
 
-@pytest.mark.parametrize("version", ["0.122.0", "0.123.0", "0.124.0"])
+@pytest.mark.parametrize("version", ["0.122.0", "0.123.0", "0.124.0", "0.125.0"])
 def test_legacy_offline_and_illustration(bundle, service, version):
     c = service[0]
     files = unpack(bundle)
@@ -367,6 +368,7 @@ def test_untrusted_summary_is_not_evidence_even_after_new_checksums(bundle, key,
         ("manifest.json", ("version",), "0.123.1"),
         ("manifest.json", ("version",), "0.124.1"),
         ("manifest.json", ("version",), "0.125.1"),
+        ("manifest.json", ("version",), "0.126.1"),
         ("manifest.json", ("kind",), "path-curvature"),
         ("manifest.json", ("commit",), PRIVATE),
         ("manifest.json", ("matched",), 0),

@@ -3,7 +3,7 @@
 import io
 import re
 from hashlib import sha256
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from . import __version__, attribution
 from .assistant._protocol import decode
@@ -46,6 +46,15 @@ def review_zip(files, kind, **extra):
     ).encode()
     out = io.BytesIO()
     with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
-        for k, v in files.items():
-            z.writestr(k, v)
+        if kind in ("path-descent", "path-minima", "path-exchange"):
+            # The complete descent ZIP is itself hashed by the frequency
+            # report. Even a single wall-clock timestamp changes that digest.
+            for name, body in sorted(files.items()):
+                entry = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                z.writestr(entry, body, compress_type=ZIP_DEFLATED)
+        else:
+            for k, v in files.items():
+                z.writestr(k, v)
     return out.getvalue()

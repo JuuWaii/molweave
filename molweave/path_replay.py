@@ -17,13 +17,13 @@ from ._report_zip import MIB, Archive, Limit, digest, require
 from .storage import encode
 
 ROUTE = "/api/path-replay/check"
-VERSIONS = ("0.122.0", "0.123.0", "0.124.0", "0.125.0")
+VERSIONS = ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0")
 MAX_UPLOAD = 32 * MIB
 MAX_TOTAL = 64 * MIB
 _LIMIT = "两侧松弛原包限 32 MiB，展开合计限 64 MiB，单项须符合路径预算。"
 _INVALID = "无法重放这份两侧松弛 ZIP，请确认包内原件完整且未改动。"
 _LAYOUT = "请选「核对两侧落点」下载的原始两侧松弛 ZIP。单独的 NEB、峰顶或项目报告不能在这里打开。"
-_VERSION = "仅支持机理谱 0.122.0、0.123.0、0.124.0 和 0.125.0 的原始两侧松弛 ZIP。"
+_VERSION = "仅支持机理谱 0.122.0、0.123.0、0.124.0、0.125.0 和 0.126.0 的原始两侧松弛 ZIP。"
 _METADATA = "报告版本、清单、署名或原件摘要不一致。请索取未修改的原包。"
 _FILES = {
     **dict.fromkeys(
@@ -165,12 +165,18 @@ def check(source, expected=None):
     return verified_chain(source, expected)[0]
 
 
-def headers(req, error, layout=_LAYOUT):
+def headers(req, error, layout=_LAYOUT, *, exchange=False):
     allowed = {"x-molweave-token", "x-molweave-sha256", "x-molweave-check"}
+    if exchange:
+        allowed.add("x-molweave-export")
+        if req.headers.getlist("x-molweave-export") != ["confirm"]:
+            return error(422, "请明确确认将原包再次送交本机核对并导出路径三点。")
+        if not req.headers.getlist("x-molweave-sha256"):
+            return error(422, "请先核对末态频率原包，导出须附上同一份原包的 SHA-256。")
     if req.headers.getlist("content-type") != ["application/zip"]:
         return error(415, layout)
     if any(h.startswith("x-molweave-") and h not in allowed for h in req.headers):
-        return error(422, "仅需本次只读确认和可选的独立 SHA-256，不接受额外参数。")
+        return error(422, "本机核对不接受额外参数。")
     return report_check.headers(req, error)
 
 

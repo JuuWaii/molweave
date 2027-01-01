@@ -6775,6 +6775,24 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   #pr-result #pr-save {width:100%}
 }
 
+/* One optional handoff, keeping the checked frequency viewer intact. */
+#px,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
+#px-open {color:var(--active);font-weight:650;cursor:pointer}
+#px-reason b {color:var(--warning)}
+#px .px-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#px .px-frames button {display:grid;justify-content:stretch;text-align:left;gap:2px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:9px 12px;font-weight:400}
+#px .px-frames button[aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:currentColor}
+#px .px-action {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#px-scope {flex:1 1 340px}
+#px-status:empty {display:none}
+#px .scene {height:202px}
+@media(max-width:670px) {
+  #px .px-frames,#px .ps-player {grid-template-columns:minmax(0,1fr)}
+  #px .px-frames button {grid-template-columns:auto auto;justify-content:space-between;padding:7px 9px}
+  #px .px-frames button span:last-child {grid-column:1/-1}
+  #px-save {width:100%}
+}
+
 /* Each side has its own mode ordering and step-size diagnostics. */
 .pm-view .scene {height:clamp(222px,27vh,288px)}
 .pm-menus {display:grid;grid-template-columns:1fr 1.1fr;gap:8px}

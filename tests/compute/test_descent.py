@@ -27,7 +27,7 @@ def reseal(job, rows):
     return b"\n".join(neb.encode_job(row) for row in rows) + b"\n"
 
 
-def synthetic_release(job, *, reject_all=False, bad_probe=False):
+def synthetic_release(job, *, reject_all=False, bad_probe=False, target=None):
     """Match the stored probe exactly, then force an Armijo rejection and a stationary trial."""
     rows = [
         {
@@ -46,6 +46,15 @@ def synthetic_release(job, *, reject_all=False, bad_probe=False):
         if len(calls) == 1:
             if bad_probe:
                 e += 0.01
+        elif target is not None:
+            # A fabricated quadratic minimum slightly displaced from a
+            # reference. Exercise the actual tight optimizer and transcript.
+            delta = x - target[0] / _opt_worker.BOHR
+            e = target[1] + float(np.sum(delta**2)) * 0.01
+            g = delta * 0.02
+            # The companion synthetic Hessian fixtures are stationary.
+            if np.max(np.linalg.norm(g, axis=1)) <= job["optimizer"]["max_force_eh_bohr"]:
+                g = np.zeros_like(x)
         elif len(calls) == 2 or reject_all:
             e += 0.001
         else:

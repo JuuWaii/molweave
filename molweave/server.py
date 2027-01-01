@@ -233,8 +233,8 @@ def guard(req, token):
         ):
             return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
-        if req.url.path == end_replay.ROUTE:
-            if problem := path_replay.headers(req, error, end_replay.LAYOUT):
+        if req.url.path in end_replay.ROUTES:
+            if problem := end_replay.headers(req, error):
                 return problem
         elif req.url.path == path_replay.ROUTE:
             if problem := path_replay.headers(req, error):
@@ -261,7 +261,7 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
-        if req.url.path == end_replay.ROUTE:
+        if req.url.path in end_replay.ROUTES:
             if int(length) > end_replay.MAX_UPLOAD:
                 return error(413, end_replay.LIMIT)
             return None

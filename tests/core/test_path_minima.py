@@ -115,6 +115,8 @@ def check_zip(blob, result, save, descent):
 
 @pytest.mark.skipif(os.getenv("MOLWEAVE_TEST_XTB") != "1", reason="甲酸双向四阶段实算须显式启用")
 def test_live_formic_acid_both_orders(service):
+    from tests.core import test_path_exchange as handoff
+
     c = service[0]
     a, b = path_geometry.EXAMPLE
     both = []
@@ -148,7 +150,36 @@ def test_live_formic_acid_both_orders(service):
         blob = post(c, "download", save)
         print(r["versions"], "zip size", len(blob))
         check_zip(blob, r, save, descent)
-        assert post(c, "review", query)["result"] == r
+        # Exercise the actual download handlers on two different DOS ZIP
+        # times, without changing clocks or consuming a grant twice.
+        landing = pd.post(
+            c,
+            "download",
+            {**ds, "confirmed": True, "preview_id": pd.post(c, "review", ds)["preview_id"]},
+        )
+        assert landing == handoff.unpack(blob)[handoff.replay.SOURCE]
+        view = handoff.replay.send(c, blob)
+        exported = handoff.exchange(c, blob)
+        handoff.assert_package(blob, exported, view)
+        for raw in (landing, blob, exported):
+            handoff.fixed_envelope(raw)
+        before = time.time()
+        time.sleep(2.05)
+        assert int(time.time()) // 2 > int(before) // 2
+        post(c, "download", save, 409)
+        review = post(c, "review", query)
+        assert review["result"] == r
+        assert blob == post(c, "download", dict(save, preview_id=review["preview_id"]))
+        assert landing == pd.post(
+            c,
+            "download",
+            {**ds, "confirmed": True, "preview_id": pd.post(c, "review", ds)["preview_id"]},
+        )
+        assert exported == handoff.exchange(c, blob)
+        print(
+            "Repeated ZIP SHA-256 (descent, minima, exchange)",
+            *(sha256(raw).hexdigest() for raw in (landing, blob, exported)),
+        )
     np.testing.assert_allclose(both[0], both[1][::-1], rtol=0, atol=0.5)
 
 
