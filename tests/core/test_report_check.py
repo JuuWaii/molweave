@@ -176,6 +176,7 @@ def test_read_only_receipt_distinguishes_three_collections(service, tmp_path):
         "0.123.0",
         "0.124.0",
         "0.125.0",
+        "0.126.0",
         __version__,
     ),
 )
@@ -286,6 +287,7 @@ def test_planning_and_prior_export_version(report):
         "0.123.0",
         "0.124.0",
         "0.125.0",
+        "0.126.0",
     ):
         middle = {
             k: data.replace(b"0.76.0", previous.encode()).replace(

@@ -64,12 +64,19 @@ def execute(data, exe, cancelled):
     """Run only one fixed, regenerated request, using the existing isolated RKS runner."""
     payload = worker.encode(data)
     worker.validate_pair(payload)
-    deadline = time.monotonic() + data["max_seconds"]
+    return execute_point(
+        "pyscf-xtb-pbe0", payload, exe, cancelled, time.monotonic() + data["max_seconds"]
+    )
+
+
+def execute_point(engine, payload, exe, cancelled, deadline):
+    """A fresh private directory per verified RKS request. No user filenames."""
+    worker.require(engine in ("pyscf-xtb-pbe0", "pyscf-path-pbe0"))
     with TemporaryDirectory(prefix="mw-xtb-pbe0-") as temp:
         work = Path(temp)
         job = work / "job.json"
         job.write_bytes(payload)
-        log, _, failure = _process.execute("pyscf-xtb-pbe0", exe, work, deadline, cancelled=cancelled)
+        log, _, failure = _process.execute(engine, exe, work, deadline, cancelled=cancelled)
         if cancelled():
             return "cancelled", {}
         if time.monotonic() >= deadline or "超时" in failure:

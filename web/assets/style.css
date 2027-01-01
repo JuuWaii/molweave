@@ -6776,8 +6776,8 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 }
 
 /* One optional handoff, keeping the checked frequency viewer intact. */
-#px,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
-#px-open {color:var(--active);font-weight:650;cursor:pointer}
+#px,#pp-panel,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
+#px-open,#pp-open {color:var(--active);font-weight:650;cursor:pointer}
 #px-reason b {color:var(--warning)}
 #px .px-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #px .px-frames button {display:grid;justify-content:stretch;text-align:left;gap:2px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:9px 12px;font-weight:400}
@@ -6791,6 +6791,37 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   #px .px-frames button {grid-template-columns:auto auto;justify-content:space-between;padding:7px 9px}
   #px .px-frames button span:last-child {grid-column:1/-1}
   #px-save {width:100%}
+}
+
+/* One explicit local calculation, separate from both read-only exports. */
+#pp-body {margin-top:10px;overflow-wrap:anywhere}
+#pp-body :is(p,h3) {margin:0}
+#pp-body :is(button,div,code) {min-width:0}
+#pp-body summary {cursor:pointer;color:var(--active);padding-block:6px}
+#pp-body details details {border-top:1px solid var(--line)}
+#pp-body ol {max-height:180px;overflow:auto;padding-left:34px}
+.pp-points {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pp-points>div {background:var(--bg);padding:10px;border-radius:var(--r)}
+#pp-energy {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#pp-energy caption {text-align:left;padding:12px 0 6px;font-weight:600}
+#pp-energy :is(th,td) {text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:normal}
+#pp-energy th:first-child {text-align:left}
+#pp-energy td:nth-child(2),#pp-energy td:nth-child(3) {width:35%}
+.pp-value {display:grid;grid-template-columns:1fr minmax(80px,auto);align-items:center;gap:6px}
+.pp-value span {position:relative;background:var(--bg);height:10px}
+.pp-value span::before,.pp-value span::after {position:absolute;content:''}
+.pp-value span::before {left:var(--left);width:var(--w);top:1px;bottom:1px;background:var(--dim)}
+.pp-value span::after {left:var(--zero);width:1px;top:-2px;bottom:-2px;background:var(--ink)}
+.pp-dft {color:var(--active)}
+.pp-dft span::before {background:var(--teal)}
+@media(max-width:670px) {
+  .pp-points,.pp-value {grid-template-columns:minmax(0,1fr)}
+  #pp-energy {table-layout:fixed}
+  #pp-energy :is(th,td) {padding:8px 3px}
+  #pp-energy th:first-child {width:17%}
+  #pp-energy td:nth-child(2),#pp-energy td:nth-child(3) {width:auto}
+  .pp-value span {grid-row:2;height:7px}
+  #pp-body .ps-band .row {display:grid;gap:3px}
 }
 
 /* Each side has its own mode ordering and step-size diagnostics. */

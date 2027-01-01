@@ -1,5 +1,6 @@
 import { $ } from './ui.js'
 import { sha } from './precision.js'
+import { mountPathPbe0 } from './path-pbe0.js'
 import { checksum, fileHash } from './report-check.js'
 import { exchangeName, exchangeZip, mountExchange } from './path-exchange.js'
 import { plain, replayFileError, validReplay, validEndReplay } from './end-replay.js'
@@ -9,13 +10,14 @@ import { replayPicker, replayHint, replayView, mountReplay } from './path-replay
 const invalid='重放结果与所选 ZIP、计算条件或原件不一致。请清除后重新选择原包。'
 const changed='文件发生变化或无法读取。请重新选择原包。'
 async function checkPackage(file,expected,token,signal,kind) {
-  const exporting=kind==='exchange'
-  const url=exporting?'/api/end-replay/exchange':kind==='minima'?'/api/end-replay/check':'/api/path-replay/check'
+  const exporting=kind==='exchange',preparing=kind==='prepare'
+  const url=preparing?'/api/path-pbe0/prepare':exporting?'/api/end-replay/exchange':kind==='minima'?'/api/end-replay/check':'/api/path-replay/check'
   let res
   try {
     res=await fetch(url,{method:'POST',signal,body:file,
       mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'same-origin',
       headers:{'Content-Type':'application/zip','X-MolWeave-Token':token,'X-MolWeave-Check':'confirm',
+        ...(preparing?{'X-MolWeave-Prepare':'confirm'}:{}),
         ...(exporting?{'X-MolWeave-Export':'confirm'}:{}),
         ...(expected?{'X-MolWeave-SHA256':expected}:{})}})
   } catch {throw Error('本机核对未完成，请检查服务和文件后重试。')}
@@ -28,7 +30,7 @@ async function checkPackage(file,expected,token,signal,kind) {
   return v
 }
 
-export function pathReplay({state,dialog,downloadPath}) {
+export function pathReplay({state,api,dialog,downloadPath}) {
   let active
   function open(trigger,minima=false) {
     if(active||!trigger?.isConnected||!state.boot) return
@@ -127,7 +129,11 @@ export function pathReplay({state,dialog,downloadPath}) {
             sync()
           }
         })
-        dispose=()=>{stopExchange?.();stopReplay()}
+        const stopPbe0=mountPathPbe0({root:result,reviewed:v,source,api,downloadPath,
+          prepare:()=>checkPackage(source,v.sha256,boot.token,undefined,'prepare'),
+          current:()=>active===session&&state.boot===boot&&source===file&&!result.hidden,
+          invalid:()=>problem(changed)})
+        dispose=()=>{stopPbe0?.();stopExchange?.();stopReplay()}
         button.onclick=()=>save(v,source,button)
         get('status').textContent=''
         op=null

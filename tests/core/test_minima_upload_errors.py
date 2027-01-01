@@ -1,0 +1,108 @@
+"""Header rejections must be readable without ever treating the rejected bytes as an archive."""
+
+import asyncio
+import json
+
+import pytest
+
+from molweave import end_replay, path_pbe0, server
+
+ROUTES = (*end_replay.ROUTES, path_pbe0.PREPARE)
+
+
+def reject(service, path, status, *, mode="unread", remove=(), extra=()):
+    client, boot = service
+    headers = {
+        "host": "127.0.0.1:8765",
+        "connection": "close",
+        "content-type": "text/plain",
+        "content-length": "900000",
+        "x-molweave-token": boot["token"],
+        "x-molweave-check": "confirm",
+        "x-molweave-sha256": "a" * 64,
+    }
+    if path == path_pbe0.PREPARE:
+        headers["x-molweave-prepare"] = "confirm"
+    elif path == end_replay.EXCHANGE:
+        headers["x-molweave-export"] = "confirm"
+    pairs = [(k.encode(), v.encode()) for k, v in headers.items() if k not in remove]
+    pairs.extend((k.encode(), v.encode()) for k, v in extra)
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "query_string": b"",
+        "headers": pairs,
+        "client": ("127.0.0.1", 4040),
+        "server": ("127.0.0.1", 8765),
+        "http_version": "1.1",
+    }
+    reads = []
+    sent = []
+
+    async def receive():
+        if mode == "unread":
+            pytest.fail("unauthorized, indeterminate, oversized or unrelated body was read")
+        reads.append(1)
+        if mode == "stall":
+            await asyncio.sleep(4)
+            pytest.fail("missing fixed deadline")
+        if mode == "disconnect":
+            return {"type": "http.disconnect"}
+        assert len(reads) <= 3
+        return {"type": "http.request", "body": b"x" * 300000, "more_body": len(reads) < 3}
+
+    async def send(message):
+        sent.append(message)
+
+    async def attempt():
+        await asyncio.wait_for(client.app(scope, receive, send), timeout=2)
+
+    asyncio.run(attempt())
+    assert len(reads) == {"unread": 0, "complete": 3, "disconnect": 1, "stall": 1}[mode]
+    assert sent[0]["status"] == status and dict(sent[0]["headers"])[b"cache-control"] == b"no-store"
+    assert set(json.loads(sent[1]["body"])) == {"error"}
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_declared_local_request_discarded_before_sending_header_rejection(service, path, monkeypatch):
+    def never(*args):
+        pytest.fail("early rejection must not parse or grant")
+
+    monkeypatch.setattr(end_replay, "check", never)
+    reject(service, path, 415, mode="complete")
+    reject(
+        service,
+        path,
+        422,
+        mode="complete",
+        remove=("content-type", "x-molweave-check"),
+        extra=(("content-type", "application/zip"),),
+    )
+    reject(service, path, 415, mode="disconnect")
+    monkeypatch.setattr(server, "_DISCARD_SECONDS", 0.01)
+    reject(service, path, 415, mode="stall")
+
+
+def test_before_auth_and_outside_boundaries_not_even_one_read(service):
+    path = path_pbe0.PREPARE
+    reject(service, path, 403, remove=("x-molweave-token",))
+    reject(service, path, 415, remove=("content-length",))
+    reject(service, path, 422, mode="complete", remove=("x-molweave-prepare",))
+    for length in ("?", "-1", "0", "99999999999", str(end_replay.MAX_UPLOAD + 1)):
+        reject(service, path, 415, remove=("content-length",), extra=(("content-length", length),))
+    for key in (
+        "transfer-encoding",
+        "content-encoding",
+        "expect",
+        "authorization",
+        "x-api-key",
+        "content-length",
+        "x-molweave-token",
+    ):
+        reject(service, path, 415, extra=((key, "invalid"),))
+    reject(service, path, 403, extra=(("origin", "https://example.org"),))
+    reject(service, path, 403, extra=(("sec-fetch-site", "cross-site"),))
+    reject(service, "/api/path-replay/check", 415)
+    reject(service, "/api/path-pbe0/start", 415)

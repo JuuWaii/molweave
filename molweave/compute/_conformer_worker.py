@@ -151,6 +151,10 @@ PAIR_KEYS = {"batch_id", "side", "source_run_id", "source_sha256", "geometry_sha
 
 def pair_settings(basis):
     require(basis in ("def2-SVP", "def2-TZVP"))
+    return _settings(basis)
+
+
+def _settings(basis):
     return {
         k: v
         for k, v in dict(SETTINGS, basis=basis).items()
@@ -193,6 +197,49 @@ def validate_pair(payload):
     return expected
 
 
+# This third grammar has no project, route, command or configurable basis.
+PATH_SETTINGS = dict(_settings("6-31G(d,p)"), cart=False, symmetry=False)
+PATH_LIMITS = (12, 60, 144)
+
+
+def path_size(elements):
+    require(all(type(e) is str and e in Z for e in elements))
+    # 6-31G(d,p), spherical: H = 2s + 1p, C/N/O/F = 3s + 2p + 1d.
+    return len(elements), sum(Z[e] for e in elements), sum(5 if e == "H" else 14 for e in elements)
+
+
+def path_job(atoms, role, source_sha256, xyz_sha256):
+    require(role in ("A", "peak", "B"))
+    for key in (source_sha256, xyz_sha256):
+        require(type(key) is str and re.fullmatch("[0-9a-f]{64}", key))
+    require(type(atoms) is list and 4 <= len(atoms) <= PATH_LIMITS[0])
+    require(all(type(site) is list and len(site) == 2 for site in atoms))
+    n, ne, nao = path_size([e for e, _ in atoms])
+    require(ne % 2 == 0 and ne <= PATH_LIMITS[1] and nao <= PATH_LIMITS[2])
+    for index, (_, xyz) in enumerate(atoms):
+        require(type(xyz) is list and len(xyz) == 3)
+        require(all(type(x) is float and abs(x) < 1e5 for x in xyz))
+        require(all(math.dist(xyz, other) >= 0.5 for _, other in atoms[:index]))
+    return dict(
+        PATH_SETTINGS,
+        schema="molweave.path-pbe0.v1",
+        role=role,
+        source_sha256=source_sha256,
+        xyz_sha256=xyz_sha256,
+        atoms=atoms,
+        atom_count=n,
+        electrons=ne,
+        basis_functions=nao,
+    )
+
+
+def validate_path(payload):
+    data = json.loads(payload)
+    expected = path_job(data["atoms"], data["role"], data["source_sha256"], data["xyz_sha256"])
+    require(payload == encode(expected))
+    return expected
+
+
 def metadata(data, payload, versions):
     return {
         **{k: v for k, v in data.items() if k not in ("atoms", "bonds", "xyz_title")},
@@ -205,6 +252,8 @@ def _solver(data, mol, mf, lib):
     require(lib.num_threads() == 1 and mol.natm == data["atom_count"])
     require(mol.charge == mol.spin == 0 and mol.nelectron == data["electrons"])
     require(mol.nao_nr() == data["basis_functions"] and not mol.cart and mol.basis == data["basis"])
+    if data["schema"] == "molweave.path-pbe0.v1":
+        require(not mol.symmetry and mol.unit == "Angstrom" and mol.nelec == (mol.nelectron // 2,) * 2)
     require(mol.max_memory == mf.max_memory == 512 and type(mf).__name__ == "RKS")
     require(mf.grids.level == 3 and mf.xc == "PBE0" and mf.direct_scf and mf.chkfile is None)
     require(
@@ -221,7 +270,12 @@ def _solver(data, mol, mf, lib):
 
 def main():
     payload = Path("job.json").read_bytes()
-    data = validate_pair(payload) if sys.argv[1:] == ["xtb-pbe0"] else validate(payload)
+    if sys.argv[1:] == ["path-pbe0"]:
+        data = validate_path(payload)
+    elif sys.argv[1:] == ["xtb-pbe0"]:
+        data = validate_pair(payload)
+    else:
+        data = validate(payload)
     import numpy as np
     import pyscf
     import scipy

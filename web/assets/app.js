@@ -147,7 +147,7 @@ const g09PairUI=gaussianPair({state,api,dialog,downloadPath,
 const g09OptUI=gaussianOptimization({state,api,dialog,downloadPath,openPair:g09PairUI.open})
 const g09ModesUI=gaussianVibrations({state,api,dialog,downloadPath,openPair:g09PairUI.open,openThermo:g09ThermoUI.open})
 const combinedUI=gaussianCombined({state,api,dialog,downloadPath,opt:g09OptUI,freq:g09ModesUI})
-const replayUI=pathReplay({state,dialog,downloadPath})
+const replayUI=pathReplay({state,api,dialog,downloadPath})
 const pathUI=pathSeed({state,api,dialog,downloadPath})
 const xtbThermoUI=xtbThermo({state,api,endpoint,dialog,downloadPath,openPath:pathUI.open})
 const infraredUI=infrared({state,api,endpoint,dialog,downloadPath})
@@ -227,6 +227,7 @@ async function api(url,body,file=false,signal) {
       headers:body?{'Content-Type':'application/json','X-MolWeave-Token':state.boot.token,...dateHeaders}:{},
       body:payload})
   } catch {throw Error('无法连接本机服务，请检查工作台是否仍在运行。')}
+  if(file==='path-pbe0'&&url==='/api/path-pbe0/download'&&response.ok) return response
   if(file&&response.ok) {
     if(file==='sdf') {
       if(url!=='/api/sdf-example'||response.headers.get('content-type')!=='chemical/x-mdl-sdfile'||

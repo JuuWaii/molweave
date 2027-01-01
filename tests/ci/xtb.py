@@ -311,6 +311,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_MINIMA": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_END_REPLAY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_EXCHANGE": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_PBE0": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options],

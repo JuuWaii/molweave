@@ -306,7 +306,7 @@ def register(app, store, jobs, previews, error):
     return bind(app, Registry(store, jobs), previews, error, _MODELS, ACTIONS, SCOPE, _respond)
 
 
-def bind(app, registry, previews, error, models, urls, scope, respond):
+def bind(app, registry, previews, error, models, urls, scope, respond, *, invalid=INVALID):
     """Same limits, disjoint models, records and single-use scopes for each path stage."""
     slots = threading.BoundedSemaphore(2)
 
@@ -323,7 +323,7 @@ def bind(app, registry, previews, error, models, urls, scope, respond):
                     stack.callback(previews.discard, args["preview_id"], scope=scope)
                 request = models[action].model_validate(args)
             except (ValueError, TypeError, ArithmeticError, RecursionError):
-                raise ValueError(INVALID) from None
+                raise ValueError(invalid) from None
             if isinstance(request, Prepare):
                 if not slots.acquire(blocking=False):
                     raise Conflict("正在核对其他路径，请稍后重试。")

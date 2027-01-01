@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import re
 import secrets
@@ -15,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 from . import (
     __version__,
@@ -72,6 +74,7 @@ from . import (
     path_descent,
     path_minima,
     path_neb,
+    path_pbe0,
     path_replay,
     path_seed,
     periodic_neighbors,
@@ -233,7 +236,10 @@ def guard(req, token):
         ):
             return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
-        if req.url.path in end_replay.ROUTES:
+        if req.url.path == path_pbe0.PREPARE:
+            if problem := path_pbe0.headers(req, error):
+                return problem
+        elif req.url.path in end_replay.ROUTES:
             if problem := end_replay.headers(req, error):
                 return problem
         elif req.url.path == path_replay.ROUTE:
@@ -261,7 +267,7 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
-        if req.url.path in end_replay.ROUTES:
+        if req.url.path in end_replay.ROUTES or req.url.path == path_pbe0.PREPARE:
             if int(length) > end_replay.MAX_UPLOAD:
                 return error(413, end_replay.LIMIT)
             return None
@@ -403,6 +409,7 @@ def guard(req, token):
                 *path_curvature.ACTIONS,
                 *path_descent.ACTIONS,
                 *path_minima.ACTIONS,
+                *path_pbe0.ACTIONS,
                 *path_neb.ACTIONS,
                 *path_seed.ACTIONS,
                 *xtb_pbe0_api.ACTIONS,
@@ -460,6 +467,7 @@ def guard(req, token):
                     path_curvature,
                     path_descent,
                     path_minima,
+                    path_pbe0,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -512,6 +520,7 @@ def guard(req, token):
                     path_curvature,
                     path_descent,
                     path_minima,
+                    path_pbe0,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -559,6 +568,39 @@ def guard(req, token):
     return None
 
 
+_DISCARD_SECONDS = 0.5
+
+
+async def _discard_rejected_minima(req):
+    """After loopback and token checks only. Keep a pending send from resetting the error response."""
+    h = req.headers
+    length = h.get("content-length", "")
+    if (
+        req.scope["query_string"]
+        or len(h.getlist("x-molweave-token")) != 1
+        or len(h.getlist("content-length")) != 1
+        or any(
+            k in h
+            for k in ("transfer-encoding", "content-encoding", "expect", "authorization", "x-api-key")
+        )
+        or not re.fullmatch(r"[0-9]{1,10}", length)
+        or not 0 < int(length) <= end_replay.MAX_UPLOAD
+    ):
+        return
+    remaining = int(length)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _DISCARD_SECONDS
+    try:
+        async with asyncio.timeout_at(deadline):
+            async for chunk in req.stream():
+                remaining -= len(chunk)
+                if remaining <= 0 or loop.time() >= deadline:
+                    break
+    except (ClientDisconnect, OSError):
+        # Includes TimeoutError. The original rejection and status stand.
+        return
+
+
 def create_app(home=None):
     store = Store(data_home(home))
     jobs = Jobs(store)
@@ -572,6 +614,7 @@ def create_app(home=None):
             yield
         finally:
             close_pubchem()
+            points.close()
             jobs.close()
             minima.close()
             descents.close()
@@ -590,6 +633,13 @@ def create_app(home=None):
     @app.middleware("http")
     async def local_only(req: Request, call_next):
         response = guard(req, token)
+        if (
+            response is not None
+            and response.status_code in (415, 422)
+            and req.method == "POST"
+            and req.url.path in (*end_replay.ROUTES, path_pbe0.PREPARE)
+        ):
+            await _discard_rejected_minima(req)
         if response is None:
             try:
                 with reference_day.operation() as day:
@@ -725,7 +775,8 @@ def create_app(home=None):
     retire_site = site_receive.register(app, error)
     screening_receive.register(app, error)
     path_replay.register(app, error)
-    end_replay.register(app, error)
+    slot = end_replay.register(app, error)
+    points = path_pbe0.register(app, jobs, previews, error, slot)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
     assembly.register(app, error)

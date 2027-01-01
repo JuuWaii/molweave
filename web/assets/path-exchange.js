@@ -43,7 +43,7 @@ export function exchangeView(v) {
     const why=available===false&&Array.isArray(reasons)&&reasons.length&&reasons.every(t=>typeof t==='string'&&t.trim())?
       reasons.map(t=>esc(t)).join(' '):unavailable
     return `<div id="px-reason"><b>暂不能导出路径三点</b> · ${why}
-      <small>需两侧唯一对应 A、B 且均通过双步长正曲率检查。仍可查看振型、落点与原图。</small></div>`
+      <small>文件交接与本机 PySCF 三点计算均需两侧唯一对应 A、B 且均通过双步长正曲率检查。仍可查看振型、落点与原图。</small></div>`
   }
   const c=v.result.config
   return `<details id="px">
@@ -118,13 +118,14 @@ export function mountExchange(root,v,save,cancel) {
   return ()=>{panel.ontoggle=null;clear()}
 }
 
-export async function exchangeZip(response,source,signal) {
+export async function exchangeZip(response,source,signal,pbe0=false) {
+  const name=pbe0?'MW-path-PBE0.zip':exchangeName
   const error='三点 ZIP 与原包不符或下载不完整。请重新核对原包。'
   const h=response.headers,hash=h.get('X-MolWeave-Zip-SHA256')
   const size=Number(h.get('Content-Length'))
   if(response.status!==200||!sha(source)||!sha(hash)||h.get('X-MolWeave-Source-SHA256')!==source||
-     h.get('Content-Type')!=='application/zip'||h.get('Content-Disposition')!==`attachment; filename="${exchangeName}"`||
-     !Number.isSafeInteger(size)||size<22||size>1024**2||h.has('Content-Encoding')) throw Error(error)
+     h.get('Content-Type')!=='application/zip'||h.get('Content-Disposition')!==`attachment; filename="${name}"`||
+     !Number.isSafeInteger(size)||size<22||size>(pbe0?2:1)*1024**2||h.has('Content-Encoding')) throw Error(error)
   try {
     const blob=await response.blob()
     if(signal.aborted||blob.size!==size) throw Error()

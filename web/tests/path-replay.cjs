@@ -20,7 +20,7 @@ function fixture(buffer,compared=true,assignment='BA') {
     bonds:[[1,2],[2,3],[3,4]],ready:true,atoms:[1,2,3,4],images:5,atoms_count:4,
     frames:Array.from({length:5},(_,i)=>({atoms:atoms.map(a=>a.index===4?{...a,z:a.z+i*.2}:a),dihedral_deg:i*20}))}
   const n=band.fixture(seed),p=peak.fixture(n),result=landing.fixture(n,p,assignment)
-  return {version:'0.126.0',package_version:'0.126.0',kind:'path-descent',file_count:25,
+  return {version:'0.127.0',package_version:'0.127.0',kind:'path-descent',file_count:25,
     bytes:buffer.length,sha256:digest(buffer),compared,limits:[fake],seed,neb:n,peak:p,result,
     figure_svg:'<svg xmlns="http://www.w3.org/2000/svg"><text>'+fake+' '+digest(buffer)+'</text></svg>'}
 }

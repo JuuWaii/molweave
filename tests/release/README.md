@@ -628,3 +628,9 @@ python -I -B tests/release/native.py dist/bundles
 1. 正向、交换 A/B 和反旋向分别核对 AB、BA。比较 `negative/end.xyz`、`positive/end.xyz` 及内包的 `curvature/job.json`。三组 GJF 坐标须与 VMD 第 0、1、2 帧一致，0 1、Å、原子序和全部氢不变。以 `frames.json`、`frames.csv`、题行和两层摘要复查。
 2. 跨过 ZIP 的两秒时间边界重新核对并下载，复验独立松弛包与内含的 `source/path-descent.zip` 逐字节一致。末态包、交接包各自重复下载也须完全一致。0.124.0、0.125.0 旧包用各自真实摘要，不重打包后再判一致。
 3. 反例包括软模、虚频、两档不稳定、无唯一指派、换同名文件、篡改并更新清单、错摘要、无明确同意、取消与关闭。拒绝交接时仍能查看有效原件的谱图。不能执行脚本、安装、启动商业软件或把准备输入写成已得到计算结果。
+
+## 0.127.0 · 路径三点本机试算
+
+第 124 项 `MW_WEB_PATH_PBE0=1` 紧接 `MW_WEB_PATH_EXCHANGE`。沿用上项的浏览器、工作台和测试输出目录。用 `MW_WEB_XTB_PYTHON` 生成甲酸原件，或显式设置测试专用 `MW_WEB_PATH_PBE0_SOURCE` 指向独立可信的合格末态 ZIP。仅当另设 `MW_WEB_PYSCF_PYTHON` 为独立 PySCF 2.15.0 的解释器时执行三个单点。缺 PySCF 必须核实没有启动许可和明确标识的合成交互，勿计入活算。CI 单项上限仍为 360 秒，Linux x64 实包任务 65 分钟。三点运行本身每帧 300 秒、合计 900 秒。
+
+`python -B -m pytest tests/core/test_path_pbe0.py tests/compute/test_path_pbe0.py` 默认只用合成记录和受控短进程。要另验真实单点，请用户提供本机可用的合格末态原包，设置 `MOLWEAVE_PATH_MINIMA` 为文件路径、`MOLWEAVE_PYSCF_PYTHON` 为独立解释器、`MOLWEAVE_TEST_PYSCF=1`，单跑 `tests/core/test_path_pbe0.py::test_live_three_points`。确认三帧全部收敛，按角色核对 XYZ、原摘要、电子数和两条相对能量列。复查后重复下载应逐字节一致。换包或重启后复用旧许可须失败。不得将任何外部样本、许可或 Python 环境放进源码或便携包。

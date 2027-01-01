@@ -15,6 +15,7 @@ _KEYS = {
 }
 _WORKERS = {
     "pyscf": "_worker.py",
+    "pyscf-path-pbe0": "_conformer_worker.py",
     "pyscf-xtb-pbe0": "_conformer_worker.py",
     "pyscf-conformer": "_conformer_worker.py",
     "pyscf-neutral-cp": "_neutral_worker.py",
@@ -64,7 +65,7 @@ def capabilities() -> dict:
         elif engine == "xtb":
             detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛、谐振频率核验和独立授权的构象能量路径、峰顶曲率、两侧松弛与末态频率核对，可独立导出输入。"
         else:
-            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。六水合铁(II) 两态试算也需 2.15.0，独立授权。"
+            detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。六水合铁(II) 两态试算和路径三点 PBE0/6-31G(d,p) 也需 2.15.0，各自独立授权。"
         result[engine] = {"available": present, "detail": detail}
     return result
 
@@ -113,7 +114,7 @@ def _environment(work, engine):
         "xtb-descent",
     ):
         env["OMP_THREAD_LIMIT"] = "1"
-    if engine == "pyscf-xtb-pbe0":
+    if engine in ("pyscf-xtb-pbe0", "pyscf-path-pbe0"):
         env["OMP_THREAD_LIMIT"] = "1"
     if engine == "pyscf-metal-pair":
         env.update(PYSCF_MAX_MEMORY="1152", OMP_THREAD_LIMIT="1")
@@ -168,8 +169,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
     use_stdin = engine == "gaussian" and not _WINDOWS
     if engine in _WORKERS:
         command += ["-I", "-B", "-u", str(Path(__file__).with_name(_WORKERS[engine]).absolute())]
-        if engine == "pyscf-xtb-pbe0":
-            command.append("xtb-pbe0")
+        if engine in ("pyscf-xtb-pbe0", "pyscf-path-pbe0"):
+            command.append(engine.removeprefix("pyscf-"))
         if engine == "xtb-descent":
             command.append("path-descent")
         if engine == "xtb-peak":

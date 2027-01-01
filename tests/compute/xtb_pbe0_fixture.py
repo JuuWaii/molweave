@@ -26,6 +26,11 @@ def execute(data, exe, cancelled):
             if time.monotonic() >= deadline:
                 return "timeout", {}
             time.sleep(0.025)
+    return transcript(data, -75.0 + data["atoms"][0][1][0] * 0.01)
+
+
+def transcript(data, energy):
+    raw = worker.encode(data)
     versions = {
         "pyscf": "2.15.0",
         "numpy": "1.synthetic",
@@ -33,7 +38,6 @@ def execute(data, exe, cancelled):
         "libxc": "1.synthetic",
     }
     meta = worker.metadata(data, raw, versions)
-    energy = -75.0 + data["atoms"][0][1][0] * 0.01
     summary = {
         "status": "success",
         "energy_eh": energy,
