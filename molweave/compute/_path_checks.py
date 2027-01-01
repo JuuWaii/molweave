@@ -105,3 +105,20 @@ def _check(points, prev, pairs, t, before, neighbors):
                 risks.append(f"与上一帧之间 {label} 直线过近（{np.linalg.norm(u + s * v):.4f} Å）")
     risks.extend(orientation_risks(points, before, neighbors))
     return _closest(distances), _closest(contacts), risks, warnings
+
+
+class DescentGuard:
+    """Check every proposed segment from the last accepted geometry, even on backtrack."""
+
+    def __init__(self, job):
+        self.pairs = job["pairs"]
+        self.neighbors = {i: set(v) for i, v in enumerate(job["neighbors"], 1)}
+        self.initial = np.asarray(job["positions_angstrom"])
+        self.orientation = _handedness(self.initial, self.neighbors)
+        self.fraction = (job["peak_index"] - 1) / (job["source_neb_config"]["images"] - 1)
+        self.clearance = PairClearance(self.pairs)
+
+    def __call__(self, prev, x):
+        if self.clearance.clear(np.stack((prev, x))):
+            return not orientation_risks(x, self.orientation, self.neighbors)
+        return not _check(x, prev, self.pairs, self.fraction, self.orientation, self.neighbors)[2]

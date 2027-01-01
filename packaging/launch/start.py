@@ -1228,6 +1228,15 @@ def check_text_planning():
     ):
         raise RuntimeError("正丁烷示例、路径预算或界面不完整，请核对安装包。")
 
+    from molweave import path_descent_runner
+
+    if (
+        path_descent_runner.EVALUATIONS != 481
+        or b"export function descentStage(" not in (WEB / "assets" / "path-descent.js").read_bytes()
+        or b"export function descentView(" not in (WEB / "assets" / "path-descent-view.js").read_bytes()
+    ):
+        raise RuntimeError("两侧松弛核对或界面不完整，请核对安装包。")
+
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])
     _, right = delivery.read(practice["received"]["csl-json"])

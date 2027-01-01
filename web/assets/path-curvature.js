@@ -1,3 +1,4 @@
+import { descentEntry, descentStage } from './path-descent.js'
 import { kjMolPerEh, sha } from './precision.js'
 import { button as nebButton } from './path-neb-view.js'
 import { button, plan, progressLine, curvatureView, viewer } from './path-curvature-view.js'
@@ -100,8 +101,9 @@ export function validCurvature(v,neb,config) {
 export function curvatureStage(input,id,neb,remember) {
   return {
     prefix:'pcr',base:'/api/path-curvature/',filename:'MolWeave-path-curvature.zip',button,remember,
-    name:'核对峰顶曲率',preparing:'6　核对峰顶曲率',running:'7　计算曲率与负模',checking:'7　重核峰顶与两步长证据',
+    backLabel:'返回能量路径',name:'核对峰顶曲率',preparing:'6　核对峰顶曲率',running:'7　计算曲率与负模',checking:'7　重核峰顶与两步长证据',
     title:r=>'7　'+(r.candidate?'一阶鞍点候选':'峰顶曲率 · 证据不足'),
+    next:{id:'descent',entry:descentEntry,create:(q,peakID,r,save)=>descentStage(q,id,peakID,neb,r,save)},
     request:{input,neb_task_id:id},plan:(v,seed)=>plan(v,neb,seed?.budget?.curvature),progressLine,
     resultView:curvatureView,viewer,validJob,
     validPlan:(v,seed)=>validCurvaturePlan(v,neb)&&(!seed?.budget||

@@ -307,7 +307,7 @@ def register(app, store, jobs, previews, error):
 
 
 def bind(app, registry, previews, error, models, urls, scope, respond):
-    """Same limits, disjoint models, records and single-use scopes for the two stages."""
+    """Same limits, disjoint models, records and single-use scopes for each path stage."""
     slots = threading.BoundedSemaphore(2)
 
     def handle(action, body):

@@ -27,6 +27,7 @@ _WORKERS = {
     "xtb-alpb": "_alpb_worker.py",
     "xtb-relax": "_opt_worker.py",
     "xtb-neb": "_neb_worker.py",
+    "xtb-descent": "_neb_worker.py",
     "xtb-frequencies": "_freq_worker.py",
     "xtb-peak": "_freq_worker.py",
 }
@@ -102,7 +103,15 @@ def _environment(work, engine):
     ):
         env[key] = "1"
     env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
-    if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb", "xtb-peak"):
+    if engine in (
+        "xtb",
+        "xtb-relax",
+        "xtb-frequencies",
+        "xtb-alpb",
+        "xtb-neb",
+        "xtb-peak",
+        "xtb-descent",
+    ):
         env["OMP_THREAD_LIMIT"] = "1"
     if engine == "pyscf-xtb-pbe0":
         env["OMP_THREAD_LIMIT"] = "1"
@@ -161,6 +170,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
         command += ["-I", "-B", "-u", str(Path(__file__).with_name(_WORKERS[engine]).absolute())]
         if engine == "pyscf-xtb-pbe0":
             command.append("xtb-pbe0")
+        if engine == "xtb-descent":
+            command.append("path-descent")
         if engine == "xtb-peak":
             command.append("peak-probes")
     elif _WINDOWS:
@@ -214,7 +225,15 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
                 b"IT92_VERSION": "请在独立 Python 安装 Gemmi 0.7.5，再重新预览。",
                 b"IT92_ELEMENT": "Gemmi 没有该元素的中性 IT92 参数。可保留几何结果。",
             }.get(diag.strip(), "本机 Gemmi 未能完成 IT92 计算。请检查独立环境。")
-        elif engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb", "xtb-peak"):
+        elif engine in (
+            "xtb",
+            "xtb-relax",
+            "xtb-frequencies",
+            "xtb-alpb",
+            "xtb-neb",
+            "xtb-peak",
+            "xtb-descent",
+        ):
             messages = {
                 b"XTB_SCC_NOT_CONVERGED": "GFN2-xTB 电荷自洽迭代未收敛，未采纳数值。",
                 b"TBLITE_VERSION_MISMATCH": "tblite 版本不匹配，请配置 0.8.0。",

@@ -97,7 +97,8 @@ def update_history(np, history, s, y, opt):
         del history[: -opt["history_size"]]
 
 
-def solve(np, job, evaluate):
+def solve(np, job, evaluate, *, guard=None, output=None):
+    write = output or emit
     opt = job["optimizer"]
     coords = np.asarray(job["positions_angstrom"], dtype=np.float64)
     n = len(job["numbers"])
@@ -106,19 +107,19 @@ def solve(np, job, evaluate):
     pairs = np.triu_indices(n, k=1)
 
     x = coords / BOHR
-    if not allowed(np, x, pairs, opt):
+    if not allowed(np, x, pairs, opt) or (guard and not guard(coords, coords)):
         raise Stop("geometry")
     tight = job.get("precision") == "tight"
     steps = evaluations = 0
     history = []
     try:
         evaluations += 1
-        emit(event="evaluate", evaluation=evaluations)
+        write(event="evaluate", evaluation=evaluations)
         energy, g, properties = evaluate(x)
         while True:
             peak = float(np.max(np.linalg.norm(g, axis=1)))
             rms = float(np.sqrt(np.mean(g * g)))
-            emit(
+            write(
                 event="step",
                 step=steps,
                 evaluations=evaluations,
@@ -140,17 +141,20 @@ def solve(np, job, evaluate):
             for s, trial in trials(np, x, g, history, pairs, opt):
                 if evaluations >= job["max_evaluations"]:
                     raise Stop("evaluation_limit")
+                if guard and not guard(x * BOHR, trial * BOHR):
+                    raise Stop("geometry")
                 evaluations += 1
-                emit(event="evaluate", evaluation=evaluations)
+                write(event="evaluate", evaluation=evaluations)
                 trial_e, trial_g, trial_properties = evaluate(trial)
                 if trial_e < energy and trial_e <= energy + opt["armijo"] * np.sum(s * g):
                     break
                 if tight:
-                    emit(
+                    write(
                         event="reject",
                         evaluations=evaluations,
                         positions_angstrom=(trial * BOHR).tolist(),
                         energy_eh=trial_e,
+                        **(dict(trial_properties, gradient_eh_bohr=trial_g.tolist()) if guard else {}),
                     )
                 rejected = "no_descent"
             else:
@@ -165,7 +169,7 @@ def solve(np, job, evaluate):
             x, energy, g, properties = trial, trial_e, trial_g, trial_properties
     except Stop as exc:
         reason = str(exc)
-    emit(event="end", reason=reason, steps=steps, evaluations=evaluations)
+    write(event="end", reason=reason, steps=steps, evaluations=evaluations)
 
 
 def calculate():

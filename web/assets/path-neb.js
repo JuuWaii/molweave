@@ -74,17 +74,18 @@ export function validResult(v,seed,c) {
 export function pathNeb(ctx) {
   return pathStage(ctx,{
     prefix:'pn',base,filename,button,plan,progressLine,resultView,viewer,validPlan,validJob,validResult,
+    next:{id:'curvature',entry:curvatureEntry,create:curvatureStage},
     request:{input:ctx.input},name:'本机能量路径',preparing:'4　核对本机能量路径',running:'5　本机 NEB 计算',
     checking:'5　复核能量路径',title:r=>'5　能量路径 · '+(r.converged?'达到带力阈值':'未收敛')
   })
 }
 
-// The two stages have separate jobs and single-use grants. Only one stage
+// The stages have separate jobs and single-use grants. Only one stage
 // may own the dialog, polling timer, scene and pending download at a time.
 function pathStage(ctx,stage) {
   const {root,seed,api,downloadPath,live,unchanged,back,invalid}=ctx
   const {prefix,base,filename,button,plan,progressLine,resultView,viewer,validPlan,validJob,validResult,request}=stage
-  const parent=prefix==='pn'
+  const next=stage.next
   let child,previous
   let serial=0,closed=false,permit,expires,timer,job,config,starting=false,cancelRequested=false,stop,transfer
   const get=id=>$('#'+prefix+'-'+id,root)
@@ -117,7 +118,7 @@ function pathStage(ctx,stage) {
     if(job?.status==='running'&&!cancelRequested) cancel(job.task_id).catch(()=>{})
   }
   function show(title,html,running=false) {
-    const returnLabel=parent?(job?.status==='succeeded'?'清除结果并返回设置':'返回路径设置'):'返回能量路径'
+    const returnLabel=stage.backLabel||(job?.status==='succeeded'?'清除结果并返回设置':'返回路径设置')
     root.innerHTML=`<div class="row wrap between"><h3 tabindex="-1">${title}</h3>
       ${running?'':button('back',returnLabel,'back','text')}</div>${html}`
     if(!running) get('back').onclick=back
@@ -170,6 +171,7 @@ function pathStage(ctx,stage) {
     permit=null
     clearTimeout(timer)
     cancelRequested=false
+    previous=null
     stage.remember?.(null)
     job=null
     show(stage.running,`<div class="ps-band" id="${prefix}-progress" role="status">正在提交本次任务…</div>
@@ -248,12 +250,12 @@ function pathStage(ctx,stage) {
       if(!validResult(v,seed,config)) throw Error(invalidReply)
       if(!lease(v,started,review)) return
       const r=v.result
-      const next=parent?curvatureEntry(r,!!previous):''
-      show(stage.title(r),resultView(r,seed,v.expires_in,next))
-      if(parent) {
-        if(get('curvature')) get('curvature').onclick=()=>openCurvature(n,r,false)
-        if(get('reopen')) get('reopen').onclick=()=>openCurvature(n,r,true)
-      } else stage.remember({id:job.task_id,config})
+      show(stage.title(r),resultView(r,seed,v.expires_in,next?.entry(r,!!previous)))
+      if(next) {
+        if(get(next.id)) get(next.id).onclick=()=>advance(n,r,false)
+        if(get('reopen')) get('reopen').onclick=()=>advance(n,r,true)
+      }
+      remember()
       stop=viewer(root,r,seed)
       get('review').onclick=review
       get('share').onchange=()=>{get('save').disabled=!get('share').checked}
@@ -263,16 +265,22 @@ function pathStage(ctx,stage) {
       if(current(n)) problem(e.message,review)
     }
   }
-  function openCurvature(n,r,resume) {
-    if(!current(n)||transfer||!parent) return
+  // Keep only task handles and the controls to recheck. Returning across
+  // multiple levels always goes through review, never a cached result/grant.
+  function remember() {
+    stage.remember?.({id:job.task_id,config,previous})
+  }
+  function advance(n,r,resume) {
+    if(!current(n)||transfer||!next||resume&&!previous) return
     if(Date.now()>=expires) return problem(stale,review)
     drop()
-    const stage=curvatureStage(ctx.input,job.task_id,r,record=>{previous=record})
-    child=pathStage({...ctx,back:review},stage)
+    const following=next.create(ctx.input,job.task_id,r,record=>{previous=record;remember()})
+    child=pathStage({...ctx,back:review},following)
     if(resume) child.restore(previous)
     else child.prepare()
   }
   function restore(record) {
+    previous=record.previous
     config=record.config
     job={task_id:record.id,status:'succeeded'}
     review()
@@ -281,7 +289,7 @@ function pathStage(ctx,stage) {
     if(!current(n)||!permit||transfer||!get('share').checked) return
     transfer=new AbortController()
     get('save').disabled=get('share').disabled=get('review').disabled=true
-    for(const id of ['curvature','reopen']) if(get(id)) get(id).disabled=true
+    if(next) for(const id of [next.id,'reopen']) if(get(id)) get(id).disabled=true
     try {
       if(!await check(n)) return
       if(!get('share').checked||Date.now()>=expires) return problem(stale,review)
@@ -294,7 +302,7 @@ function pathStage(ctx,stage) {
       transfer=null
       get('share').checked=false
       get('review').disabled=false
-      for(const id of ['curvature','reopen']) if(get(id)) get(id).disabled=false
+      if(next) for(const id of [next.id,'reopen']) if(get(id)) get(id).disabled=false
       get('review').focus()
       get('save').textContent='已请求下载'
     } catch(e) {

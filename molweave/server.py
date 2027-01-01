@@ -68,6 +68,7 @@ from . import (
     neighbors,
     neutral_cp,
     path_curvature,
+    path_descent,
     path_neb,
     path_seed,
     periodic_neighbors,
@@ -383,6 +384,7 @@ def guard(req, token):
                 *infrared.ACTIONS,
                 *xtb_pair.ACTIONS,
                 *path_curvature.ACTIONS,
+                *path_descent.ACTIONS,
                 *path_neb.ACTIONS,
                 *path_seed.ACTIONS,
                 *xtb_pbe0_api.ACTIONS,
@@ -438,6 +440,7 @@ def guard(req, token):
                     infrared,
                     xtb_pair,
                     path_curvature,
+                    path_descent,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -488,6 +491,7 @@ def guard(req, token):
                     site_grid_local,
                     xtb_pair,
                     path_curvature,
+                    path_descent,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -549,6 +553,7 @@ def create_app(home=None):
         finally:
             close_pubchem()
             jobs.close()
+            descents.close()
             peaks.close()
             paths.close()
 
@@ -704,6 +709,7 @@ def create_app(home=None):
     path_seed.register(app, store, jobs, previews, error)
     paths = path_neb.register(app, store, jobs, previews, error)
     peaks = path_curvature.register(app, paths, previews, error)
+    descents = path_descent.register(app, peaks, previews, error)
     close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")

@@ -6734,3 +6734,22 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .ps-budget-options {grid-template-columns:1fr}
   .ps-budget-options>div {padding:8px}
 }
+
+/* Independent releases along the signed peak mode. */
+.pd-sides,.pd-pairs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pd-sides button {display:grid;gap:4px;text-align:left;justify-content:start;white-space:normal;line-height:1.5}
+.pd-sides button span {font-weight:400}
+.pd-pairs>div {padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r)}
+.pd-pairs small {margin-top:3px}
+#ps-neb :is(.pd-sides,.pd-view) button[aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:currentColor}
+#pd-plot svg {cursor:crosshair}
+#pd-frame {height:34px;margin:0;cursor:pointer;accent-color:var(--teal)}
+#pd-coords span span {display:inline-block;max-width:100%;margin-right:10px}
+@media(min-width:861px) {
+  .pd-pairs {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:560px) {
+  .pd-sides,.pd-pairs {grid-template-columns:minmax(0,1fr)}
+  .pd-view .scene {height:202px}
+  #pd-plot text {font-size:17px}
+}

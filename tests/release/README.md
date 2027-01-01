@@ -600,3 +600,7 @@ python -I -B tests/release/native.py dist/bundles
 第 118 项 `MW_WEB_PATH_BUDGET=1` 紧随峰顶曲率。通过本机回环服务检查 14 原子正丁烷、20 与 32 原子自造 XYZ 的预算、改档、失效、无引擎回退及几何导出。默认不启动额外计算。独立实算可在显式配置 `MW_WEB_XTB_PYTHON` 后加 `MW_PATH_BUDGET_RUN=1`，核对未充分松弛端点拒绝、正丁烷 7 帧路径与另行授权的峰顶复算、未压缩证据及校验。无引擎和合成结果不能写成实算。近简并等原判据仍可阻止候选标记。
 
 受控后端实测用 `MOLWEAVE_TEST_XTB=1`、独立 `MOLWEAVE_XTB_PYTHON` 与 `python -B -m pytest -q tests/core/test_path_budget.py`。用自己的同序末态复验时，注意 17–24 原子最多 7 帧、25–32 最多 5 帧。超过预算不能开算，只有逐帧几何通过才可以另存几何初值。
+
+## 0.122.0 · 核对两侧落点
+
+第 119 项 `MW_WEB_PATH_DESCENT=1` 紧随 `MW_WEB_PATH_BUDGET`。检查从曲率结果继续、独立许可、取消、重核、两侧探针与接受步、正反配对、原件下载和返回。默认合成响应只检验浏览器交互。实算需明确设置 `MW_WEB_XTB_PYTHON` 指向已安装 tblite 0.8.0 的独立 Python。选甲酸正向 7 帧，分别确认 NEB、峰顶曲率、两侧松弛。重新核实两个落点与 A、B 的四种比较，不能依赖振型符号固定。完整步骤见[核对两侧落点](../../MANUAL.md#核对两侧落点)。

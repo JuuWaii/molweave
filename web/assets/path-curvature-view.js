@@ -66,8 +66,8 @@ function diagnostics(r,s) {
     ${r.sides.length?`<small>位移求值 SHA-256　<code>${r.probe_log_sha256}</code></small>`:''}</details>`
 }
 
-export function curvatureView(r,s,expires) {
-  return `${summary(r)}
+export function curvatureView(r,s,expires,next='') {
+  return `${summary(r)}${next}
     <div class="ps-player pcr-view">
       <div class="ps-read">
         <label>看模式 · 0.005 Å 步长<select id="pcr-mode">${r.modes.map(m=>

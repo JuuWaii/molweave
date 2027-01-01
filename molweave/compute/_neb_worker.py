@@ -32,14 +32,16 @@ def run(job, band, evaluate, emit):
         band.advance()
 
 
-def valid(job, neb):
-    n, images = len(job["numbers"]), len(job["path_angstrom"])
+def valid(job, neb, *, descent=False):
+    n = len(job["numbers"])
+    config = job["source_neb_config" if descent else "config"]
+    images = config["images"] if descent else len(job["path_angstrom"])
     return (
         neb.budget.allowed(n, job["spatial_orbitals"], images)
-        and job["task"] == "ci-neb"
-        and job["config"] == neb.config(images, n)
+        and job["task"] == ("path-descent" if descent else "ci-neb")
+        and config == neb.config(images, n)
         and all(
-            job[k] == job["config"][k]
+            job[k] == config[k]
             for k in (
                 "method",
                 "medium",
@@ -63,6 +65,38 @@ def valid(job, neb):
     )
 
 
+def release(np, neb, opt, job, evaluate, emit):
+    """No constraints on the optimizer. Abort before an out-of-scope trial."""
+    accuracy, steps, _, options = opt.settings("tight")
+    if not (
+        valid(job, neb, descent=True)
+        and job["precision"] == "tight"
+        and job["accuracy"] == accuracy
+        and job["optimizer"] == options
+        and job["max_steps"] == steps
+        and job["max_evaluations"] == 2 * steps + 1
+        and job["sign"] in (-1, 1)
+        and 1 < job["peak_index"] < job["source_neb_config"]["images"]
+    ):
+        raise SystemExit("INVALID_XTB_JOB")
+    guard = neb._checks.DescentGuard(job)
+    first = True
+
+    def checked(x):
+        nonlocal first
+        e, g, props = evaluate(x)
+        if first:
+            first = False
+            if not (
+                abs(e - job["probe_energy_eh"]) <= 1e-9
+                and np.allclose(g, job["probe_gradient_eh_bohr"], rtol=0, atol=1e-8)
+            ):
+                raise opt.Stop("probe_mismatch")
+        return e, g, props
+
+    opt.solve(np, job, checked, guard=guard, output=emit)
+
+
 def calculate():
     from importlib.util import module_from_spec, spec_from_file_location
 
@@ -81,10 +115,15 @@ def calculate():
     neb, opt = trusted("_neb"), trusted("_opt_worker")
     data = Path("job.json").read_bytes()
     job = json.loads(data)
-    if not valid(job, neb) or np.shape(job["path_angstrom"]) != (
-        job["config"]["images"],
-        len(job["numbers"]),
-        3,
+    descent = sys.argv[1:] == ["path-descent"]
+    if not descent and (
+        not valid(job, neb)
+        or np.shape(job["path_angstrom"])
+        != (
+            job["config"]["images"],
+            len(job["numbers"]),
+            3,
+        )
     ):
         raise SystemExit("INVALID_XTB_JOB")
     evaluate = opt.evaluator(np, job, np.array(job["numbers"], dtype=np.int32))
@@ -94,13 +133,19 @@ def calculate():
         digest.update(
             json.dumps(event, separators=(",", ":"), sort_keys=True, allow_nan=False).encode()
         )
+        if descent and event["event"] == "end":
+            event["evidence_sha256"] = digest.hexdigest()
         opt.emit(**event)
 
     emit(
         event="start",
         input_sha256=digest.hexdigest(),
         versions={"python": sys.version.split()[0], "numpy": np.__version__, "tblite": "0.8.0"},
+        **(opt.profile(job) if descent else {}),
     )
+    if descent:
+        release(np, neb, opt, job, evaluate, emit)
+        return
     diagnostic = {}
     try:
         band = neb.Band(job)

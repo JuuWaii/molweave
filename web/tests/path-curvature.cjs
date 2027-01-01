@@ -336,6 +336,7 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
   console.log('PASS',type,real?'real tblite CI-NEB and curvature':'synthetic responses only', 'keyboard, dark 320px, two independent ZIP downloads and re-review')
   return {source,review,download:{...download,preview_id:opened.preview_id}}
 }
+module.exports.synthetic=synthetic
 module.exports.fixture=fixture
 module.exports.weak=weak
 
