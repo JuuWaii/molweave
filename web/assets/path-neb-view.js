@@ -2,8 +2,9 @@ import { $, $$, esc, icon, warnings } from './ui.js'
 import { model } from './path-seed-view.js'
 import { sceneHTML } from './scene.js'
 
-export const button=(key,label,glyph='',cls='outline',attrs='')=>
-  `<button type="button" id="pn-${key}" class="${cls}" ${attrs}>${glyph?icon(glyph):''}${label}</button>`
+export const pathButton=prefix=>(key,label,glyph='',cls='outline',attrs='')=>
+  `<button type="button" id="${prefix}-${key}" class="${cls}" ${attrs}>${glyph?icon(glyph):''}${label}</button>`
+export const button=pathButton('pn')
 export const fmt=(x,d=3)=>x===0?'0':Math.abs(x)<10**-d?x.toExponential(3):x.toFixed(d)
 const delta=x=>(x>0?'+':'')+fmt(x,4)
 const value=(title,text)=>`<div><small>${title}</small><b>${text}</b></div>`
@@ -71,8 +72,8 @@ function summary(r,s) {
     ${warnings(r.warnings)}`
 }
 
-export function resultView(r,s,expires) {
-  return `${summary(r,s)}
+export function resultView(r,s,expires,next='') {
+  return `${summary(r,s)}${next}
     <div class="pn-view">
       <div class="ps-read">
         <div class="row wrap between"><strong>相对 A · kJ/mol</strong><div class="row wrap"><span class="pn-before">┄ 初值</span><span class="pn-after">━ 末轮</span></div></div>

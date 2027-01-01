@@ -13,7 +13,7 @@ export function start(xtb) {
   return `<div id="ps" class="stack">
     <section id="ps-start" class="stack">
       <h3 tabindex="-1">1　选择同一分子的两个构象</h3>
-      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。几何检查不运行求解器，也不修改项目。4–12 个原子的初值通过检查后，可另行授权本机 GFN2-xTB 能量路径（NEB）。</p>
+      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。几何检查不运行求解器，也不修改项目。4–12 个原子的初值通过检查后，可另行授权本机 GFN2-xTB 能量路径（NEB）。若收敛到单一内峰，还能再核对峰顶曲率。</p>
       ${xtb?`<div class="ps-band">已从双构型对照带入 A 和 B。重新读取两份精细松弛末态，热校正和能量不参与插值。</div>
         ${button('reload','重新核对两份末态','reset')}`:`
       <div class="ps-band row wrap between">

@@ -13,6 +13,7 @@ STEPS = (0.005, 0.010)  # angstrom
 ACCURACY = 0.0001
 FORCE_LIMIT = 0.0005
 MIN_DISTANCE = 0.50
+PROBE = 0.05
 DIPOLE_SOURCE = "tblite-result-dipole-v1"
 
 
@@ -41,7 +42,12 @@ def emit(**event):
     print(json.dumps(event, allow_nan=False, separators=(",", ":")), flush=True)
 
 
-def calculate():
+def probes():
+    # Separate, opt-in second job. Never add points to an ordinary frequency record.
+    return ((-2, -PROBE), (-2, PROBE))
+
+
+def calculate(*, sides=False):
     import numpy as np
     from tblite import library
     from tblite.exceptions import TBLiteRuntimeError
@@ -54,7 +60,7 @@ def calculate():
     job = json.loads(payload)
     n = len(job["numbers"])
     if (
-        job["task"] != "frequencies"
+        job["task"] != ("peak-probes" if sides else "frequencies")
         or job["dipole_source"] != DIPOLE_SOURCE
         or job["method"] != "GFN2-xTB"
         or job["tblite"] != version
@@ -64,7 +70,7 @@ def calculate():
         or type(job["charge"]) is not int
         or abs(job["charge"]) > 6
         or not 2 <= n <= 32
-        or job["max_evaluations"] != 12 * n + 1
+        or job["max_evaluations"] != (2 if sides else 12 * n + 1)
         or tuple(job["steps_angstrom"]) != STEPS
         or job["bohr_angstrom"] != BOHR
         or job["force_threshold_eh_bohr"] != FORCE_LIMIT
@@ -87,6 +93,19 @@ def calculate():
         ).all()
     ):
         raise SystemExit("INVALID_XTB_GEOMETRY")
+    if sides:
+        direction = np.asarray(job["direction"], dtype=float)
+        if (
+            not 4 <= n <= 12
+            or job["charge"] != 0
+            or not np.isin(numbers, [1, 6, 7, 8, 9]).all()
+            or job["max_iter"] != 250
+            or job["timeout_s"] != 300
+            or direction.shape != center.shape
+            or not np.isfinite(direction).all()
+            or abs(np.linalg.norm(direction, axis=1).max() - 1) > 1e-10
+        ):
+            raise SystemExit("INVALID_XTB_JOB")
     input_sha256 = hashlib.sha256(payload).hexdigest()
     emit(
         event="start",
@@ -94,10 +113,12 @@ def calculate():
         versions={"tblite": version, "numpy": np.__version__, "python": sys.version.split()[0]},
     )
     evaluations = 0
-    for index, h in stencil(n):
+    for index, h in probes() if sides else stencil(n):
         x = center.copy()
         if index >= 0:
             x.flat[index] += h
+        elif sides:
+            x += h * direction
         if not geometry_ok(x):
             emit(event="end", reason="geometry", evaluations=evaluations)
             return
@@ -163,7 +184,7 @@ if __name__ == "__main__":
     dlls = Path(sys.prefix) / "Library" / "bin"
     try:
         with os.add_dll_directory(dlls) if os.name == "nt" and dlls.is_dir() else nullcontext():
-            calculate()
+            calculate(sides=sys.argv[1:] == ["peak-probes"])
     except (ImportError, OSError):
         raise SystemExit("TBLITE_INSTALLATION_ERROR") from None
     except (ValueError, KeyError, TypeError, RuntimeError, ArithmeticError):

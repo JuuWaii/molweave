@@ -155,6 +155,21 @@ def stage_browser_inputs(app, bundles, commit, target):
     return tests
 
 
+def site_grid_browser(target, flags):
+    """Only the CI directory picker needs Playwright's locked headless shell."""
+    if (
+        target != "linux-x86_64"
+        or flags != {"MW_WEB_SITE_GRID": "1"}
+        or os.environ.get("GITHUB_ACTIONS") != "true"
+        or "MW_CI_SITE_GRID_SHELL" not in os.environ
+    ):
+        return {}
+    folder = Path(os.environ["MW_CI_SITE_GRID_SHELL"])
+    if not folder.is_absolute() or not folder.is_dir():
+        raise ValueError("目录上传测试需要已安装的 Chromium Headless Shell 绝对目录")
+    return {"MW_CHROMIUM_BUNDLED": "1", "PLAYWRIGHT_BROWSERS_PATH": str(folder)}
+
+
 def browser_checks(root, bundles, commit, interpreter):
     """Use the ZIP's application, assets, dependencies and interpreter in a fresh profile."""
     root.mkdir()
@@ -289,9 +304,14 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_BIB_FILES": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_SEED": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_NEB": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_PATH_CURVATURE": "1"}),
     ):
         subprocess.run(
-            ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360
+            ["node", tests / script, *options],
+            env=env | flags | site_grid_browser(target, flags),
+            cwd=app,
+            check=True,
+            timeout=360,
         )
 
 

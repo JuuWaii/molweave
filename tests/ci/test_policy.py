@@ -19,7 +19,7 @@ RUNNERS = {
 
 
 def test_python_suite_budget_only():
-    assert re.findall(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW) == ["180", "20", "40", "15"]
+    assert re.findall(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW) == ["180", "20", "65", "15"]
     assert "run: python -B tests/ci/regression.py\n" in WORKFLOW
     assert (
         "node --test web/tests/*.test.mjs tests/literature/method_clues.test.mjs tests/compute/ir_compare.test.mjs tests/core/task_finder.test.mjs\n"
@@ -63,6 +63,25 @@ def test_public_read_only_workflow():
     assert "needs: [native, xtb]" in collect
     assert "pattern: tested-${{ github.sha }}-*" in collect
     assert "--collect dist/bundles --tested dist/tested" in collect
+
+
+def test_only_xtb_linux_x64_installs_locked_directory_picker_browser():
+    xtb = WORKFLOW.split("\n  xtb:\n")[1].split("\n  collect:\n")[0]
+    setup, checks = xtb.split("      - name: Verify installer,")
+    commands = (
+        "if: matrix.target == 'linux-x86_64'",
+        "id: site_grid_browser",
+        "env:",
+        "  PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/molweave-site-grid",
+        "run: |",
+        "  npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund",
+        "  tests/ci/node_modules/.bin/playwright install chromium --only-shell",
+        '  echo "browsers=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_OUTPUT"',
+    )
+    assert "\n        ".join(commands) + "\n" in setup
+    assert WORKFLOW.count("playwright install") == 1
+    assert "MW_CI_SITE_GRID_SHELL: ${{ steps.site_grid_browser.outputs.browsers }}" in checks
+    assert "continue-on-error" not in xtb and "MW_CHROMIUM_BUNDLED" not in WORKFLOW
 
 
 def test_dispatch_platforms_share_a_single_axis_and_fixed_runners():

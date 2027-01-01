@@ -1,5 +1,6 @@
 import { $, esc } from './ui.js'
 import { sha, kjMolPerEh } from './precision.js'
+import { curvatureStage, curvatureEntry } from './path-curvature.js'
 import { button, plan, progressLine, resultView, viewer } from './path-neb-view.js'
 
 const base='/api/path-neb/',filename='MolWeave-path-neb.zip'
@@ -69,9 +70,23 @@ export function validResult(v,seed,c) {
     Math.abs(r.forward_kj_mol-peak.relative_a_kj_mol)<1e-7&&Math.abs(r.reverse_kj_mol-peak.relative_b_kj_mol)<1e-7
 }
 
-export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,invalid}) {
+export function pathNeb(ctx) {
+  return pathStage(ctx,{
+    prefix:'pn',base,filename,button,plan,progressLine,resultView,viewer,validPlan,validJob,validResult,
+    request:{input:ctx.input},name:'本机能量路径',preparing:'4　核对本机能量路径',running:'5　本机 NEB 计算',
+    checking:'5　复核能量路径',title:r=>'5　能量路径 · '+(r.converged?'达到带力阈值':'未收敛')
+  })
+}
+
+// The two stages have separate jobs and single-use grants. Only one stage
+// may own the dialog, polling timer, scene and pending download at a time.
+function pathStage(ctx,stage) {
+  const {root,seed,api,downloadPath,live,unchanged,back,invalid}=ctx
+  const {prefix,base,filename,button,plan,progressLine,resultView,viewer,validPlan,validJob,validResult,request}=stage
+  const parent=prefix==='pn'
+  let child,previous
   let serial=0,closed=false,permit,expires,timer,job,config,starting=false,cancelRequested=false,stop,transfer
-  const get=id=>$('#pn-'+id,root)
+  const get=id=>$('#'+prefix+'-'+id,root)
   const revoke=id=>{if(ticket(id)) api(base+'revoke',{preview_id:id}).catch(()=>{})}
   const cancel=id=>api(base+'cancel',{task_id:id})
   const current=n=>n===serial&&!closed&&live()&&root.isConnected
@@ -84,6 +99,8 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
   }
   function drop() {
     serial++
+    child?.destroy()
+    child=null
     clearTimeout(timer)
     revoke(permit)
     permit=null
@@ -99,15 +116,16 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
     if(job?.status==='running'&&!cancelRequested) cancel(job.task_id).catch(()=>{})
   }
   function show(title,html,running=false) {
+    const returnLabel=parent?(job?.status==='succeeded'?'清除结果并返回设置':'返回路径设置'):'返回能量路径'
     root.innerHTML=`<div class="row wrap between"><h3 tabindex="-1">${title}</h3>
-      ${running?'':button('back',job?.status==='succeeded'?'清除结果并返回设置':'返回路径设置','back','text')}</div>${html}`
+      ${running?'':button('back',returnLabel,'back','text')}</div>${html}`
     if(!running) get('back').onclick=back
     $('h3',root).focus({preventScroll:true})
     root.scrollIntoView({block:'start'})
   }
   function problem(message,retry=prepare) {
     drop()
-    show('本机能量路径',`<p id="pn-error" class="ps-risk" role="alert">${esc(message)}</p>
+    show(stage.name,`<p id="${prefix}-error" class="ps-risk" role="alert">${esc(message)}</p>
       ${retry?`<div>${button('retry',retry===review?'重新核对结果':'重新核对计算条件','reset')}</div>`:''}`)
     if(retry) get('retry').onclick=retry
   }
@@ -122,17 +140,17 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
     const n=drop()
     job=null
     starting=false
-    show('4　核对本机能量路径','<p role="status">正在重建初值并检查本机环境…</p>')
+    show(stage.preparing,'<p role="status">正在重核原件和本机环境…</p>')
     if(!await check(n)) return
     const started=Date.now()
     let v
     try {
-      v=await api(base+'prepare',{input})
+      v=await api(base+'prepare',request)
       if(!await check(n)) return revoke(v?.preview_id)
       if(!validPlan(v,seed)) throw Error(invalidReply)
       config=v.config
       if(v.runnable&&!lease(v,started,prepare)) return
-      show('4　核对本机能量路径',plan(v,seed))
+      show(stage.preparing,plan(v,seed))
       if(!v.runnable) return
       get('consent').onchange=()=>{get('start').disabled=!get('consent').checked}
       get('start').onclick=()=>start(n)
@@ -151,14 +169,15 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
     permit=null
     clearTimeout(timer)
     cancelRequested=false
+    stage.remember?.(null)
     job=null
-    show('5　本机 NEB 计算',`<div class="ps-band" id="pn-progress" role="status">正在提交本次任务…</div>
+    show(stage.running,`<div class="ps-band" id="${prefix}-progress" role="status">正在提交本次任务…</div>
       <p>正在使用本机计算资源。关闭对话框将请求取消。请在此等待，或先取消再离开，刷新可能无法通知服务。</p>
       <div class="row wrap">${button('cancel','取消计算','close')}${button('poll','重新读取进度','reset','outline','hidden')}</div>`,true)
     get('cancel').onclick=stopJob
     get('poll').onclick=()=>poll(false)
     try {
-      const v=await api(base+'start',{input,preview_id:id,confirmed:true})
+      const v=await api(base+'start',{...request,preview_id:id,confirmed:true})
       starting=false
       if(!validJob(v,null,config)) throw Error(invalidReply)
       // A start already sent cannot be unsent. If its view has closed, only
@@ -218,17 +237,22 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
   }
   async function review() {
     const n=drop()
-    show('5　复核能量路径','<p role="status">正在复核初值、端点和逐帧能量…</p>')
+    show(stage.checking,'<p role="status">正在复核来源、坐标和计算结果…</p>')
     if(!await check(n)) return
     const started=Date.now()
     let v
     try {
-      v=await api(base+'review',{input,task_id:job.task_id})
+      v=await api(base+'review',{...request,task_id:job.task_id})
       if(!await check(n)) return revoke(v?.preview_id)
       if(!validResult(v,seed,config)) throw Error(invalidReply)
       if(!lease(v,started,review)) return
       const r=v.result
-      show('5　能量路径 · '+(r.converged?'达到带力阈值':'未收敛'),resultView(r,seed,v.expires_in))
+      const next=parent?curvatureEntry(r,!!previous):''
+      show(stage.title(r),resultView(r,seed,v.expires_in,next))
+      if(parent) {
+        if(get('curvature')) get('curvature').onclick=()=>openCurvature(n,r,false)
+        if(get('reopen')) get('reopen').onclick=()=>openCurvature(n,r,true)
+      } else stage.remember({id:job.task_id,config})
       stop=viewer(root,r,seed)
       get('review').onclick=review
       get('share').onchange=()=>{get('save').disabled=!get('share').checked}
@@ -238,14 +262,29 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
       if(current(n)) problem(e.message,review)
     }
   }
+  function openCurvature(n,r,resume) {
+    if(!current(n)||transfer||!parent) return
+    if(Date.now()>=expires) return problem(stale,review)
+    drop()
+    const stage=curvatureStage(ctx.input,job.task_id,r,record=>{previous=record})
+    child=pathStage({...ctx,back:review},stage)
+    if(resume) child.restore(previous)
+    else child.prepare()
+  }
+  function restore(record) {
+    config=record.config
+    job={task_id:record.id,status:'succeeded'}
+    review()
+  }
   async function save(n) {
     if(!current(n)||!permit||transfer||!get('share').checked) return
     transfer=new AbortController()
     get('save').disabled=get('share').disabled=get('review').disabled=true
+    for(const id of ['curvature','reopen']) if(get(id)) get(id).disabled=true
     try {
       if(!await check(n)) return
       if(!get('share').checked||Date.now()>=expires) return problem(stale,review)
-      const file=await api(base+'download',{input,task_id:job.task_id,preview_id:permit,confirmed:true},{attachment:filename},transfer.signal)
+      const file=await api(base+'download',{...request,task_id:job.task_id,preview_id:permit,confirmed:true},{attachment:filename},transfer.signal)
       if(!await check(n)) return
       if(!file.size||Date.now()>=expires) return problem(stale,review)
       const url=URL.createObjectURL(file)
@@ -254,11 +293,12 @@ export function pathNeb({root,input,seed,api,downloadPath,live,unchanged,back,in
       transfer=null
       get('share').checked=false
       get('review').disabled=false
+      for(const id of ['curvature','reopen']) if(get(id)) get(id).disabled=false
       get('review').focus()
       get('save').textContent='已请求下载'
     } catch(e) {
       if(current(n)) problem(e.message,review)
     }
   }
-  return {prepare,destroy}
+  return {prepare,destroy,restore}
 }

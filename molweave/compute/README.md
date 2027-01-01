@@ -335,7 +335,7 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0、0.112.0、0.113.0、0.114.0、0.115.0、0.116.0、0.117.0、0.118.0、0.119.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0、0.112.0、0.113.0、0.114.0、0.115.0、0.116.0、0.117.0、0.118.0、0.119.0、0.120.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
 
@@ -438,3 +438,11 @@ Gaussian 读取末张完整的 Å 坐标表（末表损坏时不回退）、SCF�
 从项目根目录运行 `python -m pytest tests/compute`。配置上述解释器并明确授权后，可分别设置 `MOLWEAVE_TEST_XTB=1` 和 `MOLWEAVE_TEST_PYSCF=1` 开启真实复算。回放外部样本时将 `MOLWEAVE_TEST_G09_LOGS` 指向 [cclib-data Gaussian09](https://github.com/cclib/cclib-data/tree/master/Gaussian/Gaussian09) 样本目录，文件名见 test_gaussian.py。缺少配置时跳过对应测试。样本不随模块分发。
 
 已在 macOS ARM64、Python 3.11 上完成锂离子与二甘醇二甲醚、四水合锂离子、86 原子封端聚醚的真实 GFN2-xTB 局部松弛，另用单点脚本核对三者末点能量和逐原子力。既往验证还包括梯度差分核查、五组 PySCF 计算、九份 Gaussian 09 日志回放和 Cube 截面读取。请在对应版本源码 ZIP 中查阅实算记录 `tests/compute/evidence/README.md`。本模块本轮未执行商业 Gaussian，也未在原生 Windows 或 Linux 机器上实测。
+
+## CI-NEB 峰顶曲率和负模
+
+仅同一进程仍能重放的收敛单峰路径可继续。`path_curvature` 复核原件与峰号，`path_curvature_runner` 采用两次依次启动的受控调用，共享 300 秒总时限。第一次用现有 `xtb-frequencies`，第二次仅在可靠负模存在时走 `xtb-peak`，同一个 `_freq_worker.py` 由固定参数选择两侧模式，禁止从普通频率输入选择。原有频率作业、偶极和逐点校验不变。计算和下载授权分开。离线包中有 NEB 和曲率两级输入与求值日志。
+
+中心与 NEB 末轮最高内点比较绝对能量与梯度。使用 `H[:,j]=(g(+h)−g(−h))/(2h)`，h 从 Å 转为 bohr。`_harmonic` 先测未对称化误差，再在质量加权平移转动空间的正交补中求解，两种步长独立投影。两套方向以质量加权绝对内积比较，和切线则取笛卡尔非质量加权绝对余弦。显示向量 d 以最大单原子范数归一，负模两侧 `x±0.05d`（Å）。沿向外幅度的能量导数为 `±(g·d)/a₀`，g 用 Eh/bohr，a₀ 用 Å。限值和复核规则见[峰顶曲率](../../MANUAL.md#核对峰顶曲率)。双步长不能给出统计误差，三点单点不验证 IRC。
+
+有独立 tblite 0.8.0 时，在源码根目录显式设 `MOLWEAVE_TEST_XTB=1` 与已有 `MOLWEAVE_XTB_PYTHON`，运行 `python -B -m pytest -q tests/core/test_path_curvature.py::test_live_peak_stencil_and_real_probes`。不设开关的解析和二次型测试不代表实算。

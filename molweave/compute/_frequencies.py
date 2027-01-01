@@ -19,6 +19,7 @@ from ._freq_worker import (
     STEPS,
     geometry_ok,
     point_digest,
+    probes,
     stencil,
 )
 from ._process import executable, execute
@@ -45,6 +46,8 @@ REASONS = {
 
 def _positions(job, index, offset):
     x = [row.copy() for row in job["positions_angstrom"]]
+    if index == -2:
+        return (np.asarray(x) + offset * np.asarray(job["direction"])).tolist()
     if index >= 0:
         atom, axis = divmod(index, 3)
         x[atom][axis] += offset
@@ -140,7 +143,7 @@ def _gradient(job, row, number, index, offset):
     return g
 
 
-def _read(job, raw, log):
+def _read(job, raw, log, *, sides=False, energies=None):
     """Require one center and every +/- gradient in the prescribed order."""
     lines = iter(log.splitlines())
     infrared = "dipole_source" in job
@@ -170,7 +173,8 @@ def _read(job, raw, log):
     raw["versions"] = versions
     gradients = []
     dipoles = []
-    for number, (index, offset) in enumerate(stencil(len(job["numbers"])), 1):
+    sequence = probes() if sides else stencil(len(job["numbers"]))
+    for number, (index, offset) in enumerate(sequence, 1):
         mark = event()
         _require(
             mark["event"] == "evaluate"
@@ -210,7 +214,9 @@ def _read(job, raw, log):
             }
         )
         gradients.append(g)
-        if number == 1:
+        if energies is not None:
+            energies.append(row["energy_eh"])
+        if not sides and number == 1:
             raw["energy_eh"] = row["energy_eh"]
             raw["max_force_eh_bohr"] = max(math.hypot(*v) for v in g)
             if raw["max_force_eh_bohr"] > FORCE_LIMIT:

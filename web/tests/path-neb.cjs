@@ -371,3 +371,5 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
   return {review:q,download:permission}
 }
 module.exports.fixture=fixture
+module.exports.makeFixture=makeFixture
+module.exports.readZip=readZip

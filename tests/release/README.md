@@ -480,7 +480,7 @@ python -I -B tests/release/native.py dist/bundles
 
 ## 0.98.0 位点网格对照
 
-- `MW_WEB_SITE_GRID=1 node web/tests/workflows.cjs chromium webkit` 是第 95 项。用教学构造日志检查下载、错配、重新选择、核对、换向与复核包。沿用第 91 至 93 项原位点和报告入口。
+- `MW_WEB_SITE_GRID=1 node web/tests/workflows.cjs chromium webkit` 是第 95 项。仅 GitHub Linux x64 的实包这一项从临时目录使用 `npm ci` 锁定的 Playwright Chromium Headless Shell，以便通过真实目录选择器交回文件。其它场景默认系统 Chrome。安装或启动失败即停止，不回退、不跳过。用教学构造日志检查下载、错配、重新选择、核对、换向与复核包。沿用第 91 至 93 项原位点和报告入口。
 - `python -B -m pytest -q tests/core/test_site_grid.py tests/core/test_site_energy.py` 核对原件、晶胞和角色边界、逐点日志、十进制差、受限回传和重启失效。真实 CP2K 2025.1 原件须另在隔离环境验证，不随源码提供。
 
 ## 0.99.0 本机位点网格
@@ -590,3 +590,7 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.119.0 · 本机能量路径
 
 沿用准备构型路径，用 7 帧甲酸核对直线阻断与弧线方向。`MW_WEB_PATH_NEB=1` 为第 116 项，检查无引擎、授权、取消、离开、复核和下载。不把模拟浏览器响应当成实算。真实检查时给测试解释器配置独立的 tblite 0.8.0，运行[计算模块](../../molweave/compute/README.md#气相-gfn2-xtb-爬山图像路径)中的正反向用例，再核对 `job.json`、`events.jsonl` 与 `review.json`。旧的几何 ZIP 不应因新增求解器而变化或获得提交权限。
+
+## 0.120.0 · 核对峰顶曲率
+
+第 117 项 `MW_WEB_PATH_CURVATURE=1`。从甲酸正向 7 帧 CI-NEB 结果核实唯一峰顶，检查曲率需另行确认。配置独立 tblite 后，核对 0.005 与 0.010 Å、全部九个内部模式、负向与正向实际单点及报告原始证据。验证返回 NEB 仍可单独保存，重启拒绝旧任务。受控合成响应只用于交互与异常路径。数值入口见[计算模块](../../molweave/compute/README.md#ci-neb-峰顶曲率和负模)。Linux x64 的 xtb 实包任务总时限 65 分钟，逐项时限不变。

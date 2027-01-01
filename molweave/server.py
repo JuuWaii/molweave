@@ -67,6 +67,7 @@ from . import (
     mrc_handoff,
     neighbors,
     neutral_cp,
+    path_curvature,
     path_neb,
     path_seed,
     periodic_neighbors,
@@ -381,6 +382,7 @@ def guard(req, token):
                 *isotopes.ACTIONS,
                 *infrared.ACTIONS,
                 *xtb_pair.ACTIONS,
+                *path_curvature.ACTIONS,
                 *path_neb.ACTIONS,
                 *path_seed.ACTIONS,
                 *xtb_pbe0_api.ACTIONS,
@@ -435,6 +437,7 @@ def guard(req, token):
                     isotopes,
                     infrared,
                     xtb_pair,
+                    path_curvature,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -484,6 +487,7 @@ def guard(req, token):
                     site_grid_compare,
                     site_grid_local,
                     xtb_pair,
+                    path_curvature,
                     path_neb,
                     path_seed,
                     xtb_pbe0_api,
@@ -545,6 +549,7 @@ def create_app(home=None):
         finally:
             close_pubchem()
             jobs.close()
+            peaks.close()
             paths.close()
 
     app = FastAPI(
@@ -698,6 +703,7 @@ def create_app(home=None):
     assembly.register(app, error)
     path_seed.register(app, store, jobs, previews, error)
     paths = path_neb.register(app, store, jobs, previews, error)
+    peaks = path_curvature.register(app, paths, previews, error)
     close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")

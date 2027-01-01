@@ -126,7 +126,7 @@ jobs:
       fail-fast: false
       matrix: *platforms
     runs-on: *native_runner
-    timeout-minutes: 40
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,8 +145,16 @@ jobs:
           package-manager-cache: false
       - name: Prepare headless Chrome tests for the packaged UI
         if: matrix.target == 'linux-x86_64'
-        run: npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
+        id: site_grid_browser
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/molweave-site-grid
+        run: |
+          npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
+          tests/ci/node_modules/.bin/playwright install chromium --only-shell
+          echo "browsers=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_OUTPUT"
       - name: Verify installer, xTB gas and ALPB pair, multi-solvent series, batches, distance, refinement, frequencies and ISSN
+        env:
+          MW_CI_SITE_GRID_SHELL: ${{ steps.site_grid_browser.outputs.browsers }}
         run: |
           python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
           python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$GITHUB_SHA" --receipt dist/tested ${{ matrix.target == 'linux-x86_64' && '--ui' || '' }}

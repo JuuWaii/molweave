@@ -47,6 +47,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.116.0",
         "0.117.0",
         "0.118.0",
+        "0.119.0",
         __version__,
     ],
 )
@@ -107,6 +108,62 @@ def test_dont_issue_receipts_on_failure(tmp_path, monkeypatch, failure):
     assert not folder.exists()
 
 
+def test_site_grid_shell_needs_the_explicit_linux_ci_step(tmp_path, monkeypatch):
+    flags = {"MW_WEB_SITE_GRID": "1"}
+    get = xtb.site_grid_browser
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("MW_CHROMIUM_BUNDLED", "1")
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path))
+    monkeypatch.delenv("MW_CI_SITE_GRID_SHELL", raising=False)
+    assert get("linux-x86_64", flags) == {}
+    for bad in ("", "relative", str(tmp_path / "missing")):
+        monkeypatch.setenv("MW_CI_SITE_GRID_SHELL", bad)
+        with pytest.raises(ValueError, match="绝对目录"):
+            get("linux-x86_64", flags)
+    monkeypatch.setenv("MW_CI_SITE_GRID_SHELL", str(tmp_path))
+    for target in ("linux-arm64", "macos-arm64", "windows-x64"):
+        assert get(target, flags) == {}
+    for other in ({}, {"MW_WEB_SITE_GRID": "0"}, {**flags, "MW_WEB_SITE_GRID_RUN": "1"}):
+        assert get("linux-x86_64", other) == {}
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    assert get("linux-x86_64", flags) == {}
+
+
+def test_only_site_grid_child_gets_shell_and_failure_stops_checks(tmp_path, monkeypatch):
+    directory = tmp_path / "带 空格"
+    directory.mkdir()
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("MW_CI_SITE_GRID_SHELL", str(directory))
+    monkeypatch.setenv("MW_CHROMIUM_BUNDLED", "ambient")
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "ambient")
+    monkeypatch.setattr(xtb.native, "native_target", lambda: "linux-x86_64")
+    monkeypatch.setattr(xtb.native, "install", lambda *args: None)
+    monkeypatch.setattr(xtb, "stage_browser_inputs", lambda *args: tmp_path)
+    calls = []
+
+    def inspect(command, *, env, cwd, check, timeout):
+        calls.append(env)
+        assert check and timeout == 360
+        if "MW_WEB_SITE_GRID" in env:
+            assert command == ["node", tmp_path / "workflows.cjs", "chromium"]
+            assert env["MW_CHROMIUM_BUNDLED"] == "1"
+            assert env["PLAYWRIGHT_BROWSERS_PATH"] == str(directory)
+            if stop:
+                raise xtb.subprocess.CalledProcessError(1, command)
+        else:
+            assert "MW_CHROMIUM_BUNDLED" not in env and "PLAYWRIGHT_BROWSERS_PATH" not in env
+
+    monkeypatch.setattr(xtb.subprocess, "run", inspect)
+    stop = False
+    xtb.browser_checks(tmp_path / "ok", tmp_path, "1" * 40, tmp_path / "python")
+    assert len(calls) == 117 and [i for i, e in enumerate(calls, 1) if "MW_WEB_SITE_GRID" in e] == [95]
+    calls.clear()
+    stop = True
+    with pytest.raises(xtb.subprocess.CalledProcessError):
+        xtb.browser_checks(tmp_path / "fail", tmp_path, "1" * 40, tmp_path / "python")
+    assert len(calls) == 95
+
+
 def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkeypatch):
     calls = []
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
@@ -114,7 +171,8 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
     monkeypatch.setattr(xtb.native, "install", lambda *args: None)
 
     def capture(command, *, env, cwd, check, timeout):
-        assert check and timeout > 0 and command[1].is_file()
+        assert check and timeout == 360 and command[1].is_file()
+        assert "MW_CHROMIUM_BUNDLED" not in env and "PLAYWRIGHT_BROWSERS_PATH" not in env
         assert (cwd / "web/tests/offline_service.py").is_file()
         assert (cwd / "tests/solid/grid_fixture.py").is_file()
         assert (cwd / "tests/solid/kpoint_fixture.py").is_file()
@@ -246,6 +304,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_BIB_FILES",
             "MW_WEB_PATH_SEED",
             "MW_WEB_PATH_NEB",
+            "MW_WEB_PATH_CURVATURE",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -333,6 +392,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "bib-files.cjs",
         "path-seed.cjs",
         "path-neb.cjs",
+        "path-curvature.cjs",
         "project-comparison.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
@@ -465,6 +525,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_BIB_FILES": "1"}),
         ("workflows.cjs", {"MW_WEB_PATH_SEED": "1"}),
         ("workflows.cjs", {"MW_WEB_PATH_NEB": "1"}),
+        ("workflows.cjs", {"MW_WEB_PATH_CURVATURE": "1"}),
     ]
 
 

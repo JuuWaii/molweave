@@ -22,8 +22,8 @@ const catalog = [
     'gaussian g09 gaussian09 高斯 热化学 热化学核对 核对热化学 核对gaussian热化学 频率热化学 热校正 零点能 零点校正 自由能 吉布斯自由能 吉布斯 吉布斯能 熵 焓 热容 gibbs entropy enthalpy thermochemistry zpe rrho'],
   ['ir-compare', files, '对照红外曲线', '两列 CSV / TSV 和一份计算棒谱，或合成示例', '手选原采样点与振型，核对波数差',
     '红外曲线 红外 红外对照 红外对比 透射比 透射率 透过率 百分透射 吸光度 吸收光谱 仪器 实测谱 csv tsv txt ftir ir 对峰 指认峰 读峰 波数 峰位 叠图 absorbance transmittance %t'],
-  ['path-seed', start, '准备构型路径', '同一普通中性气相分子的两份同序 XYZ，或精细 xTB 双构型末态', '先查映射与近接，再按需授权本机 GFN2-xTB 爬山图像 NEB',
-    '准备构型路径 构型路径 初始路径 路径准备 路径初值 路径插值 插值 单键转动 旋转单键 直线插值 甲酸路径 甲酸反转 NEB CI-NEB 能量路径 弹性带 爬山图像 path seed'],
+  ['path-seed', start, '准备构型路径', '同一普通中性气相分子的两份同序 XYZ，或精细 xTB 双构型末态', '先查映射与近接，再按需授权本机 GFN2-xTB 爬山图像 NEB 和峰顶曲率',
+    '准备构型路径 构型路径 初始路径 路径准备 路径初值 路径插值 插值 单键转动 旋转单键 直线插值 甲酸路径 甲酸反转 NEB CI-NEB 能量路径 弹性带 爬山图像 峰顶曲率 核对峰顶曲率 一阶鞍点 负模 CI-NEB curvature path seed'],
   ['assembly', start, '搭建双片段', '两个已核实的普通中性单重态分子 XYZ，或水二聚体、水与乙醇示例', '固定 A、摆放 B，核对锚距和最近接触，带入新草稿或保存模型',
     '搭建双片段 组装双片段 双片段 两片段 拼接xyz 合并xyz 两个xyz 组装复合物 搭水二聚体 摆放单体 摆放分子 锚距 氢键初猜 片段朝向 水与乙醇 水和乙醇 两个中性分子 双中性片段 反平衡相互作用 neutral cp dimer assembly'],
   ['pubchem', start, 'PubChem 找结构', '公开化合物名称或单个 CID，分两次确认联网', '核对身份和 3D 模型，保存 SDF 或带入空白体系',
@@ -499,7 +499,7 @@ function navigator(s, options) {
       case 'gaussian': return direct(gaussian,'选独立的标准精度 Freq 文件，或打开合成示例。无需安装 Gaussian。')
       case 'ir-compare': return ir('在红外棒谱内选步长，再点「对照红外曲线」。换步长前请导出标记。') ||
         direct(gaussian,offlineIR)
-      case 'path-seed': return direct(button(0,'pathSeed','准备构型路径'),'先核实编号与连接，再预览各帧。初值通过后，符合条件的小分子可另行授权本机能量路径。')
+      case 'path-seed': return direct(button(0,'pathSeed','准备构型路径'),'先核实编号与连接，再预览各帧。初值通过后，符合条件的小分子可另行授权本机能量路径，再核对峰顶曲率。')
       case 'assembly': return direct(button(0,'assembly','搭建双片段'),'分别核实两个中性单重态分子，选择锚和方向。只预览摆放，带入、下载和计算另行确认。')
       case 'pubchem': return direct(button(0,'pubchem','PubChem 找结构'),'先预览公开名称或 CID，再确认查身份。选定 CID 后另行同意获取模型构象，仍须核对氢和电子态。')
       case 'sdf': return direct(button(0,'molfileOpen','MOL / SDF'),'选文件后先核对条号、氢原子和电荷。不会替你确定电子态。')

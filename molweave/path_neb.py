@@ -7,6 +7,7 @@ import threading
 import time
 from contextlib import ExitStack
 from hashlib import sha256
+from typing import ClassVar
 
 import numpy as np
 from fastapi import Request, Response
@@ -80,8 +81,16 @@ def _plan(q, store, jobs):
 
 
 class Record:
+    phases: ClassVar = {
+        "neb": "正在优化普通弹性带。",
+        "ci": "正在优化爬山图像与其他内点。",
+        "audit": "核对各步的原子坐标、梯度和带力。",
+    }
+
     def __init__(self, ident):
         self.ident = ident
+        self.environment = None
+        self.valid_until = float("inf")
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.expires = float("inf")
@@ -111,11 +120,7 @@ class Record:
             if self.stop.is_set():
                 return
             self.row["progress"] = {**self.row["progress"], **changes}
-            self.row["message"] = {
-                "neb": "正在优化普通弹性带。",
-                "ci": "正在优化爬山图像与其他内点。",
-                "audit": "核对各步的原子坐标、梯度和带力。",
-            }[changes["phase"]]
+            self.row["message"] = self.phases[changes["phase"]]
 
     def status(self, cancel=False):
         with self.lock:
@@ -130,29 +135,7 @@ class Record:
         data = None
         message = "计算未能完成，请检查本机 tblite 0.8.0 环境和端点后重试。"
         try:
-            seed, job, ident = _plan(q, store, jobs)
-            exe, current = _engine()
-            if environment != current or not exe:
-                raise runner.Failed("本机计算环境已变，请重新准备。")
-            if ident != self.ident:
-                raise Conflict(STALE)
-            result, trace, raw = runner.run(job, seed, exe, self.progress, self.stop.is_set)
-            if isinstance(q.source, path_seed.Archived) and _plan(q, store, jobs)[2] != self.ident:
-                raise Conflict(STALE)
-            message = (
-                "计算已收敛，可核对最高内点。"
-                if result["converged"]
-                else "达到步数上限，可检查末轮记录，未给出势垒。"
-            )
-            self.progress(
-                {
-                    "phase": "audit",
-                    "step": result["steps"],
-                    "evaluations": result["evaluations"],
-                    "max_force_ev_angstrom": result["max_force_ev_angstrom"],
-                }
-            )
-            data = (result, trace, raw, _digest((result, trace)))
+            data, message = self.calculate(q, store, jobs, environment)
         except runner.Failed as exc:
             message = str(exc)
         except (ValueError, Conflict, Forbidden):
@@ -168,17 +151,48 @@ class Record:
                 else:
                     self.data = data
                     self.row.update(status="succeeded", message=message)
-                self.expires = time.monotonic() + TTL
+                lifetime = min(TTL, max(0, self.valid_until - time.monotonic()))
+                self.expires = time.monotonic() + lifetime
                 if self.data:
                     # Release coordinates even if the browser never sends another request.
-                    self.timer = threading.Timer(TTL, self.forget)
+                    self.timer = threading.Timer(lifetime, self.forget)
                     self.timer.daemon = True
                     self.timer.start()
+
+    def calculate(self, q, store, jobs, environment):
+        seed, job, ident = _plan(q, store, jobs)
+        exe, current = _engine()
+        if environment != current or not exe:
+            raise runner.Failed("本机计算环境已变，请重新准备。")
+        if ident != self.ident:
+            raise Conflict(STALE)
+        result, trace, raw = runner.run(job, seed, exe, self.progress, self.stop.is_set)
+        if isinstance(q.source, path_seed.Archived) and _plan(q, store, jobs)[2] != self.ident:
+            raise Conflict(STALE)
+        message = (
+            "计算已收敛，可核对最高内点。"
+            if result["converged"]
+            else "达到步数上限，可检查末轮记录，未给出势垒。"
+        )
+        self.progress(
+            {
+                "phase": "audit",
+                "step": result["steps"],
+                "evaluations": result["evaluations"],
+                "max_force_ev_angstrom": result["max_force_ev_angstrom"],
+            }
+        )
+        return (result, trace, raw, _digest((result, trace))), message
 
     def evidence(self, ident, job):
         with self.lock:
             data = self.data
-        if not data or self.ident != ident:
+        if (
+            not data
+            or self.ident != ident
+            or self.row["status"] != "succeeded"
+            or self.expires <= time.monotonic()
+        ):
             raise Conflict(STALE)
         result, trace, raw, seal = data
         if (
@@ -210,7 +224,10 @@ class Registry:
             self.items.clear()
 
     def start(self, q, ident, environment):
-        record = Record(ident)
+        return self.submit(Record(ident), q, environment)
+
+    def submit(self, record, q, environment):
+        record.environment = environment
         with self.lock:
             self._expire()
             self.jobs.submit_path(
@@ -285,7 +302,11 @@ def _respond(registry, previews, action, r):
 
 
 def register(app, store, jobs, previews, error):
-    registry = Registry(store, jobs)
+    return bind(app, Registry(store, jobs), previews, error, _MODELS, ACTIONS, SCOPE, _respond)
+
+
+def bind(app, registry, previews, error, models, urls, scope, respond):
+    """Same limits, disjoint models, records and single-use scopes for the two stages."""
     slots = threading.BoundedSemaphore(2)
 
     def handle(action, body):
@@ -298,8 +319,8 @@ def register(app, store, jobs, previews, error):
                     and isinstance(args, dict)
                     and isinstance(args.get("preview_id"), str)
                 ):
-                    stack.callback(previews.discard, args["preview_id"], scope=SCOPE)
-                request = _MODELS[action].model_validate(args)
+                    stack.callback(previews.discard, args["preview_id"], scope=scope)
+                request = models[action].model_validate(args)
             except (ValueError, TypeError, ArithmeticError, RecursionError):
                 raise ValueError(INVALID) from None
             if isinstance(request, Prepare):
@@ -307,7 +328,7 @@ def register(app, store, jobs, previews, error):
                     raise Conflict("正在核对其他路径，请稍后重试。")
                 stack.callback(slots.release)
             try:
-                return _respond(registry, previews, action, request)
+                return respond(registry, previews, action, request)
             except TooLarge as exc:
                 return error(413, str(exc))
             except (np.linalg.LinAlgError, ArithmeticError):
@@ -319,6 +340,6 @@ def register(app, store, jobs, previews, error):
 
         return post
 
-    for action, url in zip(_MODELS, ACTIONS, strict=True):
+    for action, url in zip(models, urls, strict=True):
         app.post(url)(endpoint(action))
     return registry

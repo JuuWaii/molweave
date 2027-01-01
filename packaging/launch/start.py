@@ -1206,6 +1206,17 @@ def check_text_planning():
     ):
         raise RuntimeError("本机能量路径的准备或界面不完整，请核对安装包。")
 
+    from molweave.compute import _curvature
+
+    if (
+        _curvature.STEPS != (0.005, 0.010)
+        or _curvature.PROBE != 0.05
+        or b"export function validCurvature(" not in (WEB / "assets" / "path-curvature.js").read_bytes()
+        or b"export function curvatureView("
+        not in (WEB / "assets" / "path-curvature-view.js").read_bytes()
+    ):
+        raise RuntimeError("峰顶曲率的双步长核对或界面不完整，请核对安装包。")
+
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])
     _, right = delivery.read(practice["received"]["csl-json"])

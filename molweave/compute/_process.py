@@ -28,6 +28,7 @@ _WORKERS = {
     "xtb-relax": "_opt_worker.py",
     "xtb-neb": "_neb_worker.py",
     "xtb-frequencies": "_freq_worker.py",
+    "xtb-peak": "_freq_worker.py",
 }
 _WINDOWS = os.name == "nt"
 
@@ -60,7 +61,7 @@ def capabilities() -> dict:
         if engine == "gaussian":
             detail += "需本地许可，可单独导出输入或导入日志。"
         elif engine == "xtb":
-            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛、谐振频率核验和独立授权的构象能量路径，可独立导出输入。"
+            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛、谐振频率核验和独立授权的构象能量路径与峰顶曲率核对，可独立导出输入。"
         else:
             detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。六水合铁(II) 两态试算也需 2.15.0，独立授权。"
         result[engine] = {"available": present, "detail": detail}
@@ -101,7 +102,7 @@ def _environment(work, engine):
     ):
         env[key] = "1"
     env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
-    if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb"):
+    if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb", "xtb-peak"):
         env["OMP_THREAD_LIMIT"] = "1"
     if engine == "pyscf-xtb-pbe0":
         env["OMP_THREAD_LIMIT"] = "1"
@@ -160,6 +161,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
         command += ["-I", "-B", "-u", str(Path(__file__).with_name(_WORKERS[engine]).absolute())]
         if engine == "pyscf-xtb-pbe0":
             command.append("xtb-pbe0")
+        if engine == "xtb-peak":
+            command.append("peak-probes")
     elif _WINDOWS:
         command += ["input.gjf", "output.log"]
     failure = ""
@@ -211,7 +214,7 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
                 b"IT92_VERSION": "请在独立 Python 安装 Gemmi 0.7.5，再重新预览。",
                 b"IT92_ELEMENT": "Gemmi 没有该元素的中性 IT92 参数。可保留几何结果。",
             }.get(diag.strip(), "本机 Gemmi 未能完成 IT92 计算。请检查独立环境。")
-        elif engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb"):
+        elif engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb", "xtb-neb", "xtb-peak"):
             messages = {
                 b"XTB_SCC_NOT_CONVERGED": "GFN2-xTB 电荷自洽迭代未收敛，未采纳数值。",
                 b"TBLITE_VERSION_MISMATCH": "tblite 版本不匹配，请配置 0.8.0。",
