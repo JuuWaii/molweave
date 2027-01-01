@@ -1194,6 +1194,18 @@ def check_text_planning():
     ):
         raise RuntimeError("构型路径的几何检查或界面不完整，请核对安装包。")
 
+    from molweave import path_neb_runner
+    from molweave.compute import _neb
+
+    seed = path_geometry.seed(endpoints, "arc", 7, [4, 1, 3, 5], "positive")
+    job = path_neb_runner.build(seed)
+    if (
+        _neb.Band(job).x.shape != (7, 5, 3)
+        or b"export function pathNeb(" not in (WEB / "assets" / "path-neb.js").read_bytes()
+        or b"export function resultView(" not in (WEB / "assets" / "path-neb-view.js").read_bytes()
+    ):
+        raise RuntimeError("本机能量路径的准备或界面不完整，请核对安装包。")
+
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])
     _, right = delivery.read(practice["received"]["csl-json"])

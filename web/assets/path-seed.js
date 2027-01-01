@@ -1,4 +1,5 @@
 import { $, $$ } from './ui.js'
+import { pathNeb } from './path-neb.js'
 import { sha } from './precision.js'
 import { start, setup, review, player, model } from './path-seed-view.js'
 
@@ -173,13 +174,14 @@ export function pathSeed({state,api,dialog,downloadPath}) {
     const live=()=>active===c&&root.isConnected&&state.project===p&&state.step===step&&
       p?.updated_at===revision&&p?.selected_plan_id===plan
     const c=active={trigger,destroy(){invalidate();form?.destroy()}}
-    let op,source,ends,form,result,timer,stop,expires
+    let op,source,ends,form,result,timer,stop,expires,neb
     function sync() {
       get('cancel').hidden=!op
       for(const id of ['inspect','example','reload']) if(get(id)) get(id).disabled=!!op
       if(get('preview')) get('preview').disabled=!!op||!form?.payload(source)
       if(get('download')) get('download').disabled=!!op||!result?.preview_id||!get('confirm').checked
       if(get('confirm')) get('confirm').disabled=!!op||!result?.preview_id
+      if(get('neb-open')) get('neb-open').disabled=!!op
     }
     function note(text='',bad=false) {
       status.textContent=text
@@ -200,12 +202,15 @@ export function pathSeed({state,api,dialog,downloadPath}) {
       return false
     }
     function show(page) {
-      for(const id of ['start','setup','review']) get(id).hidden=page!==id
+      for(const id of ['start','setup','review','neb']) get(id).hidden=page!==id
       const heading=$('h3',get(page))
       heading.focus({preventScroll:true})
       heading.scrollIntoView({block:'start'})
     }
     function invalidate() {
+      neb?.destroy()
+      neb=null
+      get('neb').replaceChildren()
       clearTimeout(timer)
       op?.controller.abort()
       op=null
@@ -230,7 +235,7 @@ export function pathSeed({state,api,dialog,downloadPath}) {
       note(message,bad)
     }
     function change() {
-      if(stop) return adjust('条件已更改，请重新预览。')
+      if(stop||neb) return adjust('条件已更改，请重新预览。')
       const pending=!!op
       invalidate()
       note(pending?'已放弃上次请求，请按新条件重新核对。':'')
@@ -263,14 +268,18 @@ export function pathSeed({state,api,dialog,downloadPath}) {
     const matches=input=>JSON.stringify(form?.payload(source))===JSON.stringify(input)
     // Re-read the browser's selected File, not a client path. Some browsers expose
     // a snapshot, so a changed file on disk still needs to be explicitly reselected.
-    async function currentInput(job,input) {
-      if(!current(job)) return false
+    async function unchanged(input) {
       let fresh=input.source
       if(fresh.kind==='xyz') {
         try {fresh=await read()} catch {fresh=null}
       }
+      return matches(input)&&fresh?.a===source?.a&&fresh?.b===source?.b
+    }
+    async function currentInput(job,input) {
       if(!current(job)) return false
-      if(!matches(input)||fresh?.a!==source.a||fresh?.b!==source.b) {
+      const same=await unchanged(input)
+      if(!current(job)) return false
+      if(!same) {
         reset('端点已改变或无法读取，请重新选择并核对。',true)
         return false
       }
@@ -297,6 +306,18 @@ export function pathSeed({state,api,dialog,downloadPath}) {
         get('adjust').onclick=()=>adjust()
         if(v.ready) {
           timer=setTimeout(()=>adjust('预览已过期，请重新核对。',true),expires-Date.now())
+          if(get('neb-open')) get('neb-open').onclick=()=>{
+            if(op||neb||!live()) return
+            if(Date.now()>=expires||!matches(input)) return adjust('请重新核对初值。',true)
+            // The solver receives the complete input, never the geometry ZIP permit.
+            invalidate()
+            note()
+            get('review').hidden=true
+            get('neb').hidden=false
+            neb=pathNeb({root:get('neb'),input,seed:v,api,downloadPath,live,
+              unchanged:()=>unchanged(input),back:()=>adjust(),invalid:()=>reset('端点已改变，请重新核对。',true)})
+            neb.prepare()
+          }
           get('confirm').onchange=sync
           get('download').onclick=()=>save(input)
         } else get('fix').onclick=()=>adjust()

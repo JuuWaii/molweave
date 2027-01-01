@@ -126,9 +126,9 @@ def _endpoints(source, store, jobs):
             raise Conflict(_STALE) from None
 
 
-def _respond(store, jobs, previews, request):
-    download = isinstance(request, Download)
-    q = request.input if download else request
+@contextmanager
+def checked(q, store, jobs):
+    """Build from both originals and verify the archive again before releasing it."""
     if isinstance(q, Preview) and not (q.mapping_confirmed and q.state_confirmed):
         raise Forbidden("请分别核实两端同号原子对应、相同连接及中性闭壳层单重态。未知状态只能看端点。")
     with _endpoints(q.source, store, jobs) as (texts, snapshots, evidence):
@@ -139,9 +139,17 @@ def _respond(store, jobs, previews, request):
         view.update(kind=q.source.kind, source_digest=source_digest)
         if evidence:
             view["archive_sha256"] = evidence
+        if isinstance(q, Preview):
+            view = path_geometry.seed(view, q.method, q.images, q.atoms, q.direction)
+        yield view
+
+
+def _respond(store, jobs, previews, request):
+    download = isinstance(request, Download)
+    q = request.input if download else request
+    with checked(q, store, jobs) as view:
         if not isinstance(q, Preview):
             return view
-        view = path_geometry.seed(view, q.method, q.images, q.atoms, q.direction)
         proof = {"input": _digest(q.model_dump()), "result": _digest(view)}
         if download:
             previews.verify(KIND, _LOCAL, proof, request.preview_id)

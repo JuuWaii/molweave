@@ -6673,3 +6673,36 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .ps-four {grid-template-columns:repeat(2,minmax(0,1fr))}
   .ps-track button {font-size:13px}
 }
+
+/* Discrete path images. Select either curve to inspect the same image number. */
+.pn-view {display:grid;grid-template-columns:1.16fr 1fr;gap:20px}
+.pn-view .scene {height:228px}
+.pn-view .ps-read {gap:6px}
+.pn-view strong {line-height:1.5}
+#pn-source {width:auto;height:36px}
+.pn-plot {display:block;width:100%;overflow:visible}
+.pn-view .ps-track {gap:0;align-items:center}
+.pn-view .ps-track>span {flex:0 0 15%;text-align:center;color:var(--dim)}
+.pn-view .ps-track button {margin-inline:1px}
+#pn-coords span span {display:inline-block;margin-right:10px;max-width:100%}
+.pn-plot text {font-size:14px;fill:var(--body)}
+.pn-plot [data-pn-slot] {cursor:pointer}
+.pn-before {color:var(--warning)}
+.pn-before polyline {stroke-dasharray:6 6}
+.pn-after {color:var(--active)}
+.pn-slide {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px}
+#pn-frame {height:34px;margin:0;cursor:pointer;accent-color:var(--teal)}
+#ps-neb [data-pn-frame][aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:currentColor;font-weight:700}
+#ps-neb .ps-values b {word-break:break-word}
+#ps-neb details p {margin:8px 0}
+@media(max-width:760px) {
+  .pn-view {grid-template-columns:1fr;gap:12px}
+  .pn-view .scene {height:240px}
+  .pn-view>.ps-read:first-child {width:min(100%,500px);justify-self:center}
+}
+@media(max-width:425px) {
+  .pn-plot text {font-size:18px}
+  #pn-values .ps-values {grid-template-columns:1fr}
+  #pn-values .ps-values>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+  #pn-values .ps-values b {margin:0}
+}

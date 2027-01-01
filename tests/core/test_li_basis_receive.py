@@ -130,6 +130,7 @@ def test_receiver_rebuilds_signed_differences_and_handoff(service, tmp_path, mon
         (_historical(current, version="0.115.0"), "0.115.0", "0.115.0"),
         (_historical(current, version="0.116.0"), "0.116.0", "0.116.0"),
         (_historical(current, version="0.117.0"), "0.117.0", "0.117.0"),
+        (_historical(current, version="0.118.0"), "0.118.0", "0.118.0"),
         (_historical(current, reexport=True), "0.84.0", __version__),
     ):
         source = unpack(raw)
@@ -336,7 +337,8 @@ def test_only_the_declared_versions_and_complete_canonical_files(service):
         ("version", "0.116.1"),
         ("version", "0.117.1"),
         ("version", "0.118.1"),
-        ("version", "0.119.0"),
+        ("version", "0.119.1"),
+        ("version", "0.120.0"),
         ("commit", "PrivateDemo"),
         ("plan_id", "pbe0"),
         ("run_id", "0" * 12),

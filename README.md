@@ -2,7 +2,7 @@
 
 **写下体系和研究方向，先比较方法、基组和计算代价。** 有结构时可以准备输入、运行本机计算和出图。选定方案后可以查中英文论文，核对方法依据，把选中的书目交给 EndNote。
 
-**怎样从两份构象准备一条初始路径？** 在首屏“文件工具 → [准备构型路径](MANUAL.md#准备构型路径)”试用甲酸示例。对比第 4 帧，看看直线插值为什么会把 O–H 挤得过短，改为绕单键转动后再核对距离和二面角。无需项目或引擎。可以下载多帧 XYZ，尚未计算能量或寻找过渡态。
+**同一个分子转过一根单键，能量怎样变化？** 在“文件工具 → [准备构型路径](MANUAL.md#准备构型路径)”试用甲酸，选 7 帧。先看直线插值怎样挤短 O–H，再用正向弧线绕 C1–O3 转动。无需项目即可核对几何。已配置本机 xTB 时，另行确认后可[计算能量路径](MANUAL.md#本机能量路径)，对照初值与末轮，下载逐帧坐标、能量和力。最高内点仍需核查曲率与连接。
 
 [下载便携版](https://github.com/JuuWaii/molweave/releases/latest) · [用户手册](MANUAL.md) · [AI 助手指南](README_AI.md) · [引用本软件](MANUAL.md#在论文或演示中引用)
 
@@ -20,7 +20,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.118.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.119.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 

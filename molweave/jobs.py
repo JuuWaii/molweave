@@ -36,13 +36,34 @@ class Jobs:
         self.items = {}
         self.grids = {}
         self.batches = {}
+        self.path_stop = None
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="simulation")
 
     def close(self):
         with self.lock:
+            if self.path_stop is not None:
+                self.path_stop.set()
             for batch in (*self.grids.values(), *self.batches.values()):
                 batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def submit_path(self, stop, run):
+        """Share the local single worker without attaching a path to any project."""
+
+        def execute():
+            try:
+                run()
+            finally:
+                with self.lock:
+                    self.path_stop = None
+
+        with self.lock:
+            if self.path_stop is not None or any(
+                j["status"] in {"queued", "running"} for j in self.items.values()
+            ):
+                raise Conflict("本机仍有计算任务，请待完成或取消后再准备能量路径。")
+            self.pool.submit(execute)
+            self.path_stop = stop
 
     def pbe0_active(self, pid, query):
         with self.lock:
@@ -321,7 +342,11 @@ class Jobs:
             else:
                 workflow.authorize(p, request)
             with self.lock:
-                if sum(j["status"] in {"queued", "running"} for j in self.items.values()) >= 4:
+                if (
+                    sum(j["status"] in {"queued", "running"} for j in self.items.values())
+                    + (self.path_stop is not None)
+                    >= 4
+                ):
                     raise Conflict("本地计算队列已满，请稍后再试")
                 if len(self.items) >= 128:
                     oldest = next(

@@ -171,8 +171,6 @@ def solve(np, job, evaluate):
 def calculate():
     import numpy as np
     from tblite import library
-    from tblite.exceptions import TBLiteRuntimeError
-    from tblite.interface import Calculator
 
     version = ".".join(map(str, library.get_version()))
     if version != "0.8.0":
@@ -223,6 +221,14 @@ def calculate():
         **profile(job),
     )
 
+    solve(np, job, evaluator(np, job, numbers))
+
+
+def evaluator(np, job, numbers):
+    """Independent, checked electronic solutions shared with the path worker."""
+    from tblite.exceptions import TBLiteRuntimeError
+    from tblite.interface import Calculator
+
     def evaluate(x):
         # A fresh electronic solution at each trial prevents a rejected trial's
         # density from becoming the next accepted point's electronic state.
@@ -261,7 +267,7 @@ def calculate():
             {"atomic_charges_e": charges.tolist(), "orbital_occupations_e": occupations.tolist()},
         )
 
-    solve(np, job, evaluate)
+    return evaluate
 
 
 if __name__ == "__main__":

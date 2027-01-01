@@ -586,3 +586,7 @@ python -I -B tests/release/native.py dist/bundles
 
 - 无项目、无引擎，从“文件工具 → [准备构型路径](../../MANUAL.md#准备构型路径)”进甲酸示例。测试 4、1、3、5，7 帧，对比直线第 4 帧阻止下载和正负弧线。核对 ZIP 解出的每帧坐标、规范摘要及旋向，分帧用 RDKit 读取十进制 XYZ。测试资料不含本机私有信息。
 - 第 115 项 `MW_WEB_PATH_SEED=1 node web/tests/workflows.cjs chromium webkit` 使用本机服务，含独立下载回读、窄屏、撤销、重启和合成 xTB 记录。实算用户项目另核。源码测试 `python -B -m pytest -q tests/core/test_path_geometry.py tests/core/test_path_seed.py`，不调用求解器。
+
+## 0.119.0 · 本机能量路径
+
+沿用准备构型路径，用 7 帧甲酸核对直线阻断与弧线方向。`MW_WEB_PATH_NEB=1` 为第 116 项，检查无引擎、授权、取消、离开、复核和下载。不把模拟浏览器响应当成实算。真实检查时给测试解释器配置独立的 tblite 0.8.0，运行[计算模块](../../molweave/compute/README.md#气相-gfn2-xtb-爬山图像路径)中的正反向用例，再核对 `job.json`、`events.jsonl` 与 `review.json`。旧的几何 ZIP 不应因新增求解器而变化或获得提交权限。

@@ -67,6 +67,7 @@ from . import (
     mrc_handoff,
     neighbors,
     neutral_cp,
+    path_neb,
     path_seed,
     periodic_neighbors,
     periodic_rdf,
@@ -380,6 +381,7 @@ def guard(req, token):
                 *isotopes.ACTIONS,
                 *infrared.ACTIONS,
                 *xtb_pair.ACTIONS,
+                *path_neb.ACTIONS,
                 *path_seed.ACTIONS,
                 *xtb_pbe0_api.ACTIONS,
                 *xtb_thermo.ACTIONS,
@@ -433,6 +435,7 @@ def guard(req, token):
                     isotopes,
                     infrared,
                     xtb_pair,
+                    path_neb,
                     path_seed,
                     xtb_pbe0_api,
                     xtb_thermo,
@@ -481,6 +484,7 @@ def guard(req, token):
                     site_grid_compare,
                     site_grid_local,
                     xtb_pair,
+                    path_neb,
                     path_seed,
                     xtb_pbe0_api,
                     xtb_thermo,
@@ -541,6 +545,7 @@ def create_app(home=None):
         finally:
             close_pubchem()
             jobs.close()
+            paths.close()
 
     app = FastAPI(
         title="MolWeave",
@@ -692,6 +697,7 @@ def create_app(home=None):
     molfile_import.register(app, error, store)
     assembly.register(app, error)
     path_seed.register(app, store, jobs, previews, error)
+    paths = path_neb.register(app, store, jobs, previews, error)
     close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")

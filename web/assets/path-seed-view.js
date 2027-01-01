@@ -13,7 +13,7 @@ export function start(xtb) {
   return `<div id="ps" class="stack">
     <section id="ps-start" class="stack">
       <h3 tabindex="-1">1　选择同一分子的两个构象</h3>
-      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。只在本机准备几何，不运行计算或修改项目。</p>
+      <p>先核对原子对应，再逐帧检查扭转或直线插值。仅限有权使用的普通非生物气相分子，4–32 个原子（H、C、N、O、F）。几何检查不运行求解器，也不修改项目。4–12 个原子的初值通过检查后，可另行授权本机 GFN2-xTB 能量路径（NEB）。</p>
       ${xtb?`<div class="ps-band">已从双构型对照带入 A 和 B。重新读取两份精细松弛末态，热校正和能量不参与插值。</div>
         ${button('reload','重新核对两份末态','reset')}`:`
       <div class="ps-band row wrap between">
@@ -33,6 +33,7 @@ export function start(xtb) {
     </section>
     <section class="stack" id="ps-setup" hidden></section>
     <section class="stack" id="ps-review" hidden></section>
+    <section class="stack" id="ps-neb" hidden></section>
     <div class="row wrap"><span id="ps-status" role="status" tabindex="-1"></span>${button('cancel','取消本次操作','','outline','hidden')}</div>
   </div>`
 }
@@ -129,11 +130,12 @@ function arm(v,f) {
 export function review(v) {
   const risks=v.frames.filter(f=>f.risks.length).map(f=>f.index)
   return `<div class="row wrap between"><h3 tabindex="-1">3　逐帧检查 · ${v.images} 帧</h3>
-    ${button('adjust','调整设置','back','outline')}</div>
+    <div class="row wrap">${button('adjust','调整设置','back','outline')}
+    ${v.ready&&v.atoms_count<=12?button('neb-open','准备本机能量路径','profile','outline'):''}</div></div>
     <div><strong>${v.method==='linear'?'笛卡尔直线':`弧线 · ${names(v,v.atoms.slice(1,3))} · ${v.turn_deg>0?'+':''}${v.turn_deg.toFixed(3)}°`} · ${sourceName[v.kind]}</strong>
-      <small>A → 对齐后的 B。帧号不代表时间，初值不能证明真实路径、过渡态、能量或速率。</small>
+      <small>A → 对齐后的 B。帧号不代表时间，初值不能证明真实路径、过渡态、能量或速率。${!v.ready?'':v.atoms_count>12?'本机 NEB 限 4–12 个原子。本次可保存初值。':'可直接下载初值，或先查看 NEB 条件，确认前不计算。'}</small>
     </div>
-    ${risks.length?`<p class="ps-risk">第 ${risks.join('、')} 帧有风险，已阻止下载。请试${v.method==='linear'?'绕单键转动':'另一旋向或转轴'}，并复核原子对应。</p>`:''}
+    ${risks.length?`<p class="ps-risk">第 ${risks.join('、')} 帧有风险，已阻止下载和计算。请试${v.method==='linear'?'绕单键转动':'另一旋向或转轴'}，并复核原子对应。</p>`:''}
     <div class="ps-player">
       <div class="ps-left">${sceneHTML()}
         <div class="ps-scrub">
