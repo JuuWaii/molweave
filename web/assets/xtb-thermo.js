@@ -59,7 +59,7 @@ export function matches(v,q,r) {
     })
 }
 
-export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
+export function xtbThermo({state,api,endpoint,dialog,downloadPath,openPath}) {
   let active
   const live=c=>active===c&&c.root.isConnected&&state.step===3&&state.project===c.p&&
     c.p.id===c.pid&&c.p.results[c.index]===c.r&&c.r.run_id===c.q.run_id&&
@@ -90,6 +90,7 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
   }
   function clear(c,submitted=false) {
     if(!submitted) leaveReview(c)
+    c.pathSource=null
     c.review=null
     clearTimeout(c.timer)
     c.op?.controller?.abort()
@@ -200,6 +201,7 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       }
       c.result.innerHTML=html
       if(b) {
+        c.pathSource={query:q,evidence:{a:v.a.source,b:v.b.source}}
         c.clearScenes=pairScenes(c.result,v)
         if(v.ready) c.review={q,v,nameA:c.p.name,nameB:b.name,expires:c.expires}
       }
@@ -269,7 +271,17 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     })
     panel.open()
   }
+  function preparePath() {
+    const c=active
+    if(!c?.pair||!c.pathSource||c.op||c.refine) return
+    if(!live(c)||snapshot(c)!==c.snapshot||c.id&&Date.now()>=c.expires)
+      return discard(c,'构型或条件已改变，请重新对照。')
+    // Only send the query. Check the fresh archive digests against both displayed records.
+    const {query,evidence}=c.pathSource
+    openPath(c.trigger,{kind:'xtb',project_id:c.pid,query},evidence)
+  }
   const actions={
+    xtbPathOpen:preparePath,
     xtbRefineOpen:()=>refine(true),xtbRefineHistory:()=>refine(false),
     xtbThermoOpen:open,xtbThermoPreview:preview,xtbThermoDownload:download,
     xtbPairOpen:()=>toggle(true),xtbPairBack:()=>toggle(false),

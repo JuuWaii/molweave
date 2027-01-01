@@ -59,7 +59,7 @@ test('Finder: startup file and draft routes require no execution and all tasks b
     ['搭建双片段','assembly','assembly'],['两个 XYZ','assembly','assembly'],
     ['按名称找结构','pubchem','pubchem'],['查 CID','pubchem','pubchem'],
     ['CUBE 转 MRC','mrc-handoff','mrcOpen'],
-    ['核对两份书目','bib-files','bibFiles'],
+    ['核对两份书目','bib-files','bibFiles'],['准备构型路径','path-seed','pathSeed'],
     ['核对报告 ZIP','report-check','reportCheck'],
     ['核对检索与筛读','screening-receive','screeningReceive'],
     ['读取 Gaussian 输入','gaussian-input','g09InputOpen'],

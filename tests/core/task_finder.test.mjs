@@ -39,6 +39,7 @@ function bulk() {
 
 test('goals, short names, bilingual fragments, filenames and full-width input',()=>{
   const cases={
+    'path-seed':['准备构型路径','路径插值','绕单键转动','甲酸路径','NEB'],
     assembly:['搭建双片段','两个 XYZ','锚距','dimer'],
     pubchem:['PubChem','CID','名称找结构','查 CID'],
     'li-receive':['核对换基组 ZIP','复核换基组结果','收到换基组结果','li_basis.zip','锂氧距离','两份换基组结果','单锂 A/B 对照','锂氧距离变化'],
@@ -85,6 +86,7 @@ test('MRC handoff is independent of the old Cube slice and all rendering engines
 
 test('report inspection goes straight to the read-only tool even without a project',()=>{
   for (const s of [{step:0,boot:without},state(),bulk()]) {
+    assert.equal(selector('path-seed',s),action('pathSeed'))
     assert.equal(selector('assembly',s),action('assembly'))
     assert.equal(selector('pubchem',s),action('pubchem'))
     assert.equal(selector('li-receive',s),action('liReceive'))

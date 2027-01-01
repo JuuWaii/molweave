@@ -105,6 +105,8 @@
 
 第 103 项 `MW_WEB_SIBLING_AXIS=1` 使用同一合成工厂，核对同源模型几何量和电子能的交互与交付。运行时包含 `sibling-geometry.js`、测量模块与矢量图模块。启动自检核对有向高度符号和界面资源。题名初筛的 320px 长词菜单回归继续由 `MW_WEB_FOCUS_SCREEN=1` 检查。
 
+第 115 项 `MW_WEB_PATH_SEED=1` 检查两份 XYZ 或已归档末态的几何初值与下载。运行时包含 `molweave/path_{arc,geometry,report,seed}.py`、`web/assets/path-seed.js` 和 `path-seed-view.js`。离线启动自检用内置甲酸核对直线风险与单键转动，不运行引擎。浏览器测试留在 CI 暂存区。
+
 第 114 项 `MW_WEB_BIB_FILES=1` 在无项目下核对两个文件，含跨格式练习和脱敏清单。发布包收录 `molweave/bib_files.py`、`molweave/bibliography/handoff.py` 和 `web/assets/bib-files.js`。浏览器测试仅在 CI 暂存区运行。
 
 第 113 项 `MW_WEB_BIB_RETURN=1` 从已保存勾选导出并只读回查三种格式。应用包含 `molweave/bib_return.py`、`molweave/bibliography/delivery.py` 与 `web/assets/bib-return.js`。浏览器场景和虚构数据仅暂存用于验证。
@@ -171,7 +173,7 @@
 
 单锂换基组复算使用已有可选 PySCF 环境，安装包不内置求解器。启动自检只核对教学输入、两档共 10 个任务及前端入口。第 81 个浏览器场景 `MW_WEB_LI_BASIS=1` 沿用原有打包浏览器任务和单项 360 秒上限。默认不在持续集成启动本项的 PySCF 复算。真实教学小簇可由测试者另行指定 `MW_WEB_PYSCF_PYTHON`。
 
-Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.117.0 共 9,900 项，包含 0.116.0 的 9,702 项。两个完整回归任务各限 180 分钟，原生包、可选引擎和收集任务的时限不变。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
+Linux 两个 Python 环境各自运行 `python -B tests/ci/regression.py`。先以 pytest 收集全套用例，再以从 0.19.0 开始的每个归档版本、所有不晚于它的运行版本、PBE 和 PBE-D3 两个方案独立计算应有的四点结果回读组合。0.118.0 共 10,100 项，包含 0.117.0 的 9,900 项。两个完整回归任务各限 180 分钟，原生包、可选引擎和收集任务的时限不变。其余用例保持一个完整分组。进程数按可用 CPU 限制，最多四个，回读分成两个或三个等量组，使用独立用户目录、临时区和缓存。用例过多时仍全部执行。
 
 逐个核实收集、分配、执行和回执。缺失、重复、回读跳过或子进程异常都会让任务失败。最后一行列出实际通过与正常跳过数，耗时包含收集和并行等待。常规本机命令 `python -B -m pytest -q` 不受影响。用 `python -B -m pytest -q tests/ci/test_regression.py` 可单独核对调度和失败路径。
 

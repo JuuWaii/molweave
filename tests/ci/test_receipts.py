@@ -45,6 +45,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.114.0",
         "0.115.0",
         "0.116.0",
+        "0.117.0",
         __version__,
     ],
 )
@@ -242,6 +243,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_EUROPE_DOI",
             "MW_WEB_BIB_RETURN",
             "MW_WEB_BIB_FILES",
+            "MW_WEB_PATH_SEED",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -327,6 +329,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "europe-doi.cjs",
         "bib-return.cjs",
         "bib-files.cjs",
+        "path-seed.cjs",
         "project-comparison.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
@@ -457,6 +460,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_EUROPE_DOI": "1"}),
         ("workflows.cjs", {"MW_WEB_BIB_RETURN": "1"}),
         ("workflows.cjs", {"MW_WEB_BIB_FILES": "1"}),
+        ("workflows.cjs", {"MW_WEB_PATH_SEED": "1"}),
     ]
 
 

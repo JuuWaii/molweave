@@ -174,15 +174,19 @@ function tag(ctx,text,x,y,bg,fg,pad=9) {
 
 // A projected pair of anchors can nearly coincide on a small screen.
 // Move only colliding labels and keep each leader tied to the actual atom.
-function torsionTags(ctx,data,points,w,h) {
+function atomTags(ctx,data,points,w,h,marked=null) {
   const boxes=[]
-  data.anchors.forEach((n,i)=>{
-    const p=points[n],label='ABCD'[i]+'·'+data.atoms[n].element+(n+1)
-    const ink=i<2?'#006e68ed':'#9b4909ed',half=ctx.measureText(label).width/2+6
+  const indices=marked?[...new Set([...marked,...points.keys()])]:data.anchors
+  indices.forEach((n,i)=>{
+    const p=points[n],label=(marked?'':'ABCD'[i]+'·')+data.atoms[n].element+(n+1)
+    const ink=marked?(marked.includes(n)?'#00685e':'#183b49de'):i<2?'#006e68ed':'#9b4909ed'
+    const half=ctx.measureText(label).width/2+6
     if(p.x<0||p.y<0||p.x>w||p.y>h) return
     const offsets=[[0,0],[0,-28],[0,28],[-48,0],[48,0],[-36,-28],[36,-28],[-36,28],[36,28]]
+    if(marked) offsets.push([0,-56],[0,56],[-48,-56],[48,-56],[-48,56],[48,56])
     for(const [dx,dy] of offsets) {
       const x=clamp(p.x+dx,half,w-half),y=clamp(p.y+dy,13,h-13)
+      if(marked&&((x+half>w-54&&Math.abs(y-h/2)<78)||(x-half<66&&y<44))) continue
       if(boxes.some(b=>Math.abs(b.x-x)<b.half+half&&Math.abs(b.y-y)<25)) continue
       if(dx||dy) {
         ctx.strokeStyle=ink
@@ -192,11 +196,12 @@ function torsionTags(ctx,data,points,w,h) {
         ctx.lineTo(x,y)
         ctx.stroke()
       }
-      boxes.push({x,y,half,label,ink})
+      boxes.push({x,y,half,label,ink,n})
       break
     }
   })
   for(const b of boxes) tag(ctx,b.label,b.x,b.y,b.ink,'#fff',5)
+  return boxes
 }
 
 export class Scene {
@@ -290,6 +295,7 @@ export class Scene {
   }
   set(data,title,detail,empty,initialPair=[]) {
     this.data=data
+    this.tagBoxes=null
     this.defaultPair=initialPair
     this.root.querySelector('.scene-title').innerHTML=title
     this.root.classList.toggle('empty',!data?.atoms?.length)
@@ -325,6 +331,8 @@ export class Scene {
     this.request()
   }
   pick(x,y) {
+    const label=this.tagBoxes?.find(b=>Math.abs(x-b.x)<b.half&&Math.abs(y-b.y)<12)
+    if(label) return this.pickIndex(label.n)
     let index=-1, nearest=-Infinity
     this.points?.forEach((p,i)=>{
       const d=Math.hypot(p.x-x,p.y-y)
@@ -451,7 +459,7 @@ export class Scene {
     }
     if(data.anchors&&!this.measuring&&!this.labels) {
       ctx.font='600 12px system-ui'
-      if(data.torsion) torsionTags(ctx,data,this.points,w,h)
+      if(data.torsion) atomTags(ctx,data,this.points,w,h)
       else data.anchors.forEach((index,i)=>{
         const p=this.points[index]
         tag(ctx,atoms[index].element+(index+1),p.x,p.y,i?'#6055a5ed':'#006e68ed','#fff',5)
@@ -470,8 +478,9 @@ export class Scene {
           ctx.lineWidth=3
           ctx.stroke()
         }
-        tag(ctx,atoms[index].element+(index+1),p.x,p.y,marked?'#00685e':'#183b49de','#fff',5)
+        if(!data.separateLabels) tag(ctx,atoms[index].element+(index+1),p.x,p.y,marked?'#00685e':'#183b49de','#fff',5)
       }
+      if(data.separateLabels) this.tagBoxes=atomTags(ctx,data,this.points,w,h,this.marked)
       if(this.labels && atoms.length>300) this.root.querySelector('.scene-help').textContent='仅标注前 300 个原子'
     } else if(!this.measuring) this.hint()
     if(!small) axes(ctx,v,60,h-65,33)

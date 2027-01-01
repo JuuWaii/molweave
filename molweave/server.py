@@ -67,6 +67,7 @@ from . import (
     mrc_handoff,
     neighbors,
     neutral_cp,
+    path_seed,
     periodic_neighbors,
     periodic_rdf,
     pubchem,
@@ -379,6 +380,7 @@ def guard(req, token):
                 *isotopes.ACTIONS,
                 *infrared.ACTIONS,
                 *xtb_pair.ACTIONS,
+                *path_seed.ACTIONS,
                 *xtb_pbe0_api.ACTIONS,
                 *xtb_thermo.ACTIONS,
                 *media.ACTIONS,
@@ -431,6 +433,7 @@ def guard(req, token):
                     isotopes,
                     infrared,
                     xtb_pair,
+                    path_seed,
                     xtb_pbe0_api,
                     xtb_thermo,
                     media,
@@ -478,6 +481,7 @@ def guard(req, token):
                     site_grid_compare,
                     site_grid_local,
                     xtb_pair,
+                    path_seed,
                     xtb_pbe0_api,
                     xtb_thermo,
                     doi_finder,
@@ -687,6 +691,7 @@ def create_app(home=None):
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
     assembly.register(app, error)
+    path_seed.register(app, store, jobs, previews, error)
     close_pubchem = pubchem.register(app, error)
 
     @app.get("/api/terms")

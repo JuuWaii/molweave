@@ -581,3 +581,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/bibliography/test_files.py tests/core/test_bib_files.py tests/core/test_bib_return.py` 覆盖三种格式交叉、换序、冲突、原位置和服务重开后失效，保留项目内的单文件核对。
 - 第 114 项 `MW_WEB_BIB_FILES=1 node web/tests/workflows.cjs chromium webkit` 使用[虚构练习](../../MANUAL.md#核对两份书目)核对两份文件与脱敏下载。确认桌面程序另存的字段需另行取得授权样本。
+
+## 0.118.0 · 准备构型路径
+
+- 无项目、无引擎，从“文件工具 → [准备构型路径](../../MANUAL.md#准备构型路径)”进甲酸示例。测试 4、1、3、5，7 帧，对比直线第 4 帧阻止下载和正负弧线。核对 ZIP 解出的每帧坐标、规范摘要及旋向，分帧用 RDKit 读取十进制 XYZ。测试资料不含本机私有信息。
+- 第 115 项 `MW_WEB_PATH_SEED=1 node web/tests/workflows.cjs chromium webkit` 使用本机服务，含独立下载回读、窄屏、撤销、重启和合成 xTB 记录。实算用户项目另核。源码测试 `python -B -m pytest -q tests/core/test_path_geometry.py tests/core/test_path_seed.py`，不调用求解器。

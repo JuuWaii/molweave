@@ -1167,6 +1167,7 @@ def check_text_planning():
         bib_files,
         bib_return,
         journal_retry,
+        path_geometry,
         reference_day,
         xtb_pair,
         xtb_pbe0_api,
@@ -1183,6 +1184,15 @@ def check_text_planning():
         or b"export function returnBaseline(" not in (WEB / "assets" / "bib-return.js").read_bytes()
     ):
         raise RuntimeError("核对交付书目入口或解析器不完整，请核对安装包。")
+
+    endpoints = path_geometry.inspect(*path_geometry.EXAMPLE)
+    if (
+        not path_geometry.seed(endpoints, "arc", 7, [4, 1, 3, 5], "positive")["ready"]
+        or path_geometry.seed(endpoints, "linear", 7, [], None)["ready"]
+        or b"export function pathSeed(" not in (WEB / "assets" / "path-seed.js").read_bytes()
+        or b"export function player(" not in (WEB / "assets" / "path-seed-view.js").read_bytes()
+    ):
+        raise RuntimeError("构型路径的几何检查或界面不完整，请核对安装包。")
 
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])

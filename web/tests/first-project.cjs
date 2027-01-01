@@ -196,7 +196,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.equal(await page.locator(tools+'[open]').count(),0)
   for(const id of ['assembly','pubchem','structureFile','molfileOpen','examples'])
     assert.ok(await el('#input '+act(id)).isVisible(),id)
-  const actions=['reportCheck','bibFiles','screeningReceive','liReceive','g09InputOpen','g09OptOpen','g09ModesOpen','g09CombinedOpen',
+  const actions=['pathSeed','reportCheck','bibFiles','screeningReceive','liReceive','g09InputOpen','g09OptOpen','g09ModesOpen','g09CombinedOpen',
     'g09PairOpen','g09ThermoOpen','periodicRdfOpen','lammpsMsdOpen','mrcOpen']
   assert.deepEqual((await page.locator(tools+' button').evaluateAll(bs=>bs.map(b=>b.dataset.act))).sort(),actions.sort())
   await revealFileTool(page,act('g09InputOpen'))
@@ -257,5 +257,5 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await click(act('new'))
   await blank()
   assert.ok(writes.every(w=>/\/(projects|select|export|literature\/preview)$/.test(w.path)),JSON.stringify(writes.map(w=>w.path)))
-  console.log('PASS',type,'prior project unchanged, long title, 320px dark, all 13 file tools, Enter/Escape, finder focus only, named draft file cancel and undo, example to empty')
+  console.log('PASS',type,'prior project unchanged, long title, 320px dark, all 14 file tools, Enter/Escape, finder focus only, named draft file cancel and undo, example to empty')
 }

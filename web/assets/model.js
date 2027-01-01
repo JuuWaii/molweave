@@ -124,7 +124,7 @@ function numeric(field,title,value,min) {
 // These tools are independent of project creation. A native disclosure keeps
 // every original button discoverable to both the finder and study routes.
 const fileTools=`<details id="start-tools">
-    <summary>文件工具 <span>Gaussian、轨迹、CUBE、书目与 ZIP</span></summary>
+    <summary>文件工具 <span>构型路径、Gaussian、轨迹、CUBE 与归档</span></summary>
     <section><h2>Gaussian 输入与日志</h2>
       <div class="rdf-direct">
         ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}
@@ -135,8 +135,9 @@ const fileTools=`<details id="start-tools">
         ${btn('g09ThermoOpen','核对 Gaussian 热化学','ruler','text','aria-haspopup="dialog"')}
       </div>
     </section>
-    <section><h2>周期轨迹与体数据</h2>
+    <section><h2>构型路径、周期轨迹与体数据</h2>
       <div class="rdf-direct">
+        ${btn('pathSeed','准备构型路径','orbit','text','aria-haspopup="dialog" title="从两个 XYZ 核对原子对应与逐帧几何，可试甲酸示例"')}
         ${btn('periodicRdfOpen','周期径向分布','cube','text','aria-haspopup="dialog"')}
         ${btn('lammpsMsdOpen','LAMMPS 均方位移','profile','text','aria-haspopup="dialog"')}
         ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}

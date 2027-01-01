@@ -74,6 +74,10 @@ export function pairReport(v,nameA,nameB) {
     ${v.ready?breakdown(v)+values(v):''}
     <p>请分别展开 A 和 B 核对结构、键连和角度。组成相同不能证明是同一分子，也不能证明构型不同。两侧编号各自独立，不按行号配对等价原子。</p>
     ${evidence(v.a,'A',nameA)}${evidence(v.b,'B',nameB)}
+    <div class="row wrap">
+      ${btn('xtbPathOpen','用两份末态准备路径','orbit','outline','aria-haspopup="dialog"')}
+      <small>关闭本次对照，重新核对两份几何。限同序同键连的中性单重态，4–32 个 H、C、N、O、F 原子。</small>
+    </div>
     <small>基准是归档模型能量，不能替代零温从头算电子能或实验标准生成量。气相 RRHO 初筛不能确定势垒、丰度、稳定性、溶液或实验结果。</small>
     ${v.ready?`<div id="xb-entry" class="row wrap">
       ${btn('xtbRefineOpen','用 PBE0 复核','profile','outline')}
