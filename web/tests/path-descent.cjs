@@ -11,7 +11,7 @@ const geometry='/api/path-seed/',band='/api/path-neb/',parent='/api/path-curvatu
 const fake='合成交互夹具 · 非真实计算'
 const token=n=>String(n).padStart(32,'x')
 
-module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,env,reopen,boot,base})=>{
+async function prepareSides({page,el,latest,writes,act,type,python,env,reopen,boot,base},cold=route) {
   const real=!!env.MW_WEB_XTB_PYTHON
   const press=(s,key='Enter')=>el(s).press(key)
   const check=s=>press(s,'Space')
@@ -57,16 +57,16 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
   await seen('#ps-neb-open')
   if(reopen) {
     if(real) {
-      await direct(route+'prepare',reopen.source,409)
-      await direct(route+'review',reopen.review,409)
-      await direct(route+'download',reopen.download,409)
+      await direct(cold+'prepare',reopen.source,409)
+      await direct(cold+'review',reopen.review,409)
+      await direct(cold+'download',reopen.download,409)
     }
     const off=await post('#ps-neb-open',band+'prepare')
     assert.equal(off.runnable,false)
     await seen('#ps-neb .ps-band')
-    await absent('#pn-start,#pcr-descent,#pd-start,#pd-save')
+    await absent('#pn-start,#pcr-descent,#pd-start,#pd-save,#pd-minima,#pm-start,#pm-save')
     assert.equal(starts(),0)
-    console.log('PASS',type,'restarted without engine',real?'descent source, review and download rejected':'geometry only')
+    console.log('PASS',type,'restarted without engine',real?cold+' source, review and download rejected':'geometry only')
     return
   }
   const previous=real?null:await peak.synthetic(page,seed,python,env)
@@ -112,6 +112,16 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
     assert.deepEqual(latest(route+'start'),{...source,confirmed:true,preview_id:offer.preview_id})
     return res.json()
   }
+  return {real,press,check,seen,absent,text,starts,response,post,direct,seed,reverse,input,
+    previous,first,source,test,ready,back,begin}
+}
+
+module.exports=async ctx=>{
+  const {page,el,shot,resize,latest,writes,type,work,python,env}=ctx
+  const setup=await prepareSides(ctx)
+  if(!setup) return
+  const {real,press,check,seen,absent,text,starts,response,post,direct,seed,reverse,input,
+    previous,first,source,test,ready,back,begin}=setup
   if(!real) {
     previous.mode='weak'
     await post('#pcr-review',parent+'review')
@@ -304,7 +314,7 @@ module.exports=async ({page,el,shot,resize,latest,writes,act,type,work,python,en
 const route='/api/path-descent/'
 
 function fixture(band,parent,order='BA',indices=[1,2,3,4]) {
-  const config={...parent.config,dihedral_atoms:indices,algorithm:'L-BFGS',accuracy:.0001,max_force_eh_bohr:1e-5,max_step_angstrom:.2,
+  const config={...parent.config,bohr_angstrom:.529177,eh_kj_mol:2625.5,dihedral_atoms:indices,algorithm:'L-BFGS',accuracy:.0001,max_force_eh_bohr:1e-5,max_step_angstrom:.2,
     max_steps_per_side:240,max_evaluations_per_side:481,max_evaluations:962,timeout_s:600,
     rmsd_limit_angstrom:.1,angle_limit_deg:15,energy_limit_kj_mol:1,
     probe_log_sha256:parent.probe_log_sha256,probe_input_sha256:parent.probe_input_sha256,
@@ -325,11 +335,12 @@ function fixture(band,parent,order='BA',indices=[1,2,3,4]) {
         rmsd_angstrom:ref===item?0:.4,energy_difference_kj_mol:(ref.energy_eh-item.energy_eh)*conversion,
         dihedral_difference_deg:ref===item?0:-178}))}
   })
-  return {config,peak_energy_eh:parent.energy_eh,evaluations:10,matched:!!order,assignment:order,
+  return {config,versions:{python:'3.11.0',numpy:'2.0.0',tblite:'0.8.0'},peak_energy_eh:parent.energy_eh,evaluations:10,matched:!!order,assignment:order,
     verdict:fake,reasons:order?[]:['两个落点过近。'],limits:[fake],reference_rmsd_angstrom:.4,landing_rmsd_angstrom:order ? .4 : 0,
     references,sides,pairings:['AB','BA'].map(assignment=>({assignment,matched:assignment===order}))}
 }
 module.exports.fixture=fixture
+module.exports.prepareSides=prepareSides
 
 async function synthetic(page,seed,python,env) {
   let serial=0,handoff,release

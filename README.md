@@ -2,7 +2,7 @@
 
 **写下体系和研究方向，先比较方法、基组和计算代价。** 有结构时可以准备输入、运行本机计算和出图。选定方案后可以查中英文论文，核对方法依据，把选中的书目交给 EndNote。
 
-**越过单键转动的能量峰，两侧会回到原来的构象吗？** 从“文件工具 → [准备构型路径](MANUAL.md#准备构型路径)”选甲酸，或用正丁烷练习[按原子数选帧](MANUAL.md#路径计算预算)。配置本机 xTB 后，分别授权[能量路径](MANUAL.md#本机能量路径)和[峰顶曲率](MANUAL.md#核对峰顶曲率)。通过初筛后可[独立松弛两侧](MANUAL.md#核对两侧落点)，逐步看结构和能量，核对落点与 A、B 的相似性。没有求解器也能导出通过检查的几何初值。
+**越过单键转动的能量峰，两侧会回到原来的构象吗？** 从“文件工具 → [准备构型路径](MANUAL.md#准备构型路径)”选甲酸，或用正丁烷练习[按原子数选帧](MANUAL.md#路径计算预算)。配置本机 xTB 后，分别授权[能量路径](MANUAL.md#本机能量路径)和[峰顶曲率](MANUAL.md#核对峰顶曲率)。通过初筛后可[独立松弛两侧](MANUAL.md#核对两侧落点)，核对落点与 A、B 的相似性。两侧均收敛后，用[末态频率](MANUAL.md#核对两侧末态频率)检查各自是否接近局部极小值。没有求解器也能导出通过检查的几何初值。
 
 **收到同事的两侧松弛 ZIP？** 打开“文件工具 → [核对两侧松弛 ZIP](MANUAL.md#核对两侧松弛-zip)”，无需原项目或求解器，就能按日志回放结构、比较两种落点配对并保存 SVG 图。核对通过只说明包内记录自洽，不能证明来源或反应路径。
 
@@ -22,7 +22,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.123.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.124.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 

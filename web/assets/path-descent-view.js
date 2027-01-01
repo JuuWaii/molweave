@@ -6,7 +6,7 @@ import { sceneHTML } from './scene.js'
 export const button=pathButton('pd')
 const sideName=s=>s.sign<0?'负侧':'正侧'
 const phase={check:'重核峰顶与两个探针',negative:'负侧松弛',positive:'正侧松弛',audit:'复核两侧记录与落点'}
-const scope='仅检查局部松弛与参考构象的相似性。未做 IRC 或末态频率检查，不能确认极小值、过渡态、自由能、实验结果或反应机理。'
+const scope='此松弛报告只检查与参考构象的相似性。未做 IRC，报告本身不含末态频率，不能确认极小值、过渡态、自由能、实验结果或反应机理。'
 const signed=(v,d=4)=>(v>0?'+':'')+fmt(v,d)
 const angle=v=>v===null?'无读数':signed(v,3)+'°'
 const assignment=order=>`负侧 → ${order[0]}，正侧 → ${order[1]}`
@@ -53,8 +53,8 @@ function pairTable(r,hasAxis) {
   </section>`
 }
 
-export function descentView(r,seed,expires) {
-  return `${landingView(r,seed)}
+export function descentView(r,seed,expires,next='') {
+  return `${landingView(r,seed,next)}
     <div class="ps-ack">
       <label class="check"><input id="pd-share" type="checkbox">确认下载含结构坐标、两侧轨迹、能量表、原始计算日志与来源的 ZIP（含离线报告、JSON 和校验清单）。</label>
       <small>本次核对 ${expires} 秒内可下载一次。返回峰顶曲率可另存上一阶段的报告。</small>
@@ -64,11 +64,11 @@ export function descentView(r,seed,expires) {
     <button type="button" class="text" id="pd-replay" data-act="pathReplay" hidden>离开本次计算，另选 ZIP 复核</button>`
 }
 
-export function landingView(r,seed) {
+export function landingView(r,seed,next='') {
   const c=r.config
   return `<div class="ps-band"><strong>${esc(r.verdict)}</strong>
     <small>负、正只表示沿同一振型的两个方向。峰顶 ${r.peak_energy_eh} Eh 为能差零点。</small></div>
-    ${warnings(r.reasons)}
+    ${warnings(r.reasons)}${next}
     <div class="pd-sides" role="group" aria-label="选择松弛侧，显示相对峰顶能差">${r.sides.map((s,i)=>`<button type="button" class="outline" data-pd-side="${i}">
       <b>${sideName(s)} · ${s.converged?'已收敛':'未收敛'} · ${s.steps} 步</b>
       <span>探针 ${signed(s.trajectory[0].delta_kj_mol)} → 末态 ${signed(s.trajectory.at(-1).delta_kj_mol)} kJ/mol</span>

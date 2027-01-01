@@ -12,7 +12,7 @@ const tools=[
 export function replayPicker() {
   return `<div id="ps" class="stack pr-replay">
     <div id="pr-intro"><strong>两侧松弛后，分别接近 A 还是 B？</strong>
-      <small>选择机理谱 0.122.0 或 0.123.0 的原始 MolWeave-path-descent.zip。无需解压、项目或求解器。仅有 NEB 或峰顶曲率报告时，请向发件人索取两侧松弛包。</small>
+      <small>选择机理谱 0.122.0、0.123.0 或 0.124.0 的原始 MolWeave-path-descent.zip。无需解压、项目或求解器。仅有 NEB 或峰顶曲率报告时，请向发件人索取两侧松弛包。</small>
     </div>
     <div class="row wrap report-pick">
       <label class="outline">${icon('archive')}<span id="pr-label">选择原始 ZIP</span>

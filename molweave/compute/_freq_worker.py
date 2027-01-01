@@ -59,8 +59,9 @@ def calculate(*, sides=False):
     payload = Path("job.json").read_bytes()
     job = json.loads(payload)
     n = len(job["numbers"])
+    minimum = not sides and job["task"] == "minimum-frequencies"
     if (
-        job["task"] != ("peak-probes" if sides else "frequencies")
+        (not minimum and job["task"] != ("peak-probes" if sides else "frequencies"))
         or job["dipole_source"] != DIPOLE_SOURCE
         or job["method"] != "GFN2-xTB"
         or job["tblite"] != version
@@ -73,7 +74,7 @@ def calculate(*, sides=False):
         or job["max_evaluations"] != (2 if sides else 12 * n + 1)
         or tuple(job["steps_angstrom"]) != STEPS
         or job["bohr_angstrom"] != BOHR
-        or job["force_threshold_eh_bohr"] != FORCE_LIMIT
+        or job["force_threshold_eh_bohr"] != (1e-5 if minimum else FORCE_LIMIT)
         or job["accuracy"] != ACCURACY
         or not 1 <= job["max_iter"] <= 250
         or job["electronic_kbt_eh"] != 300 * 1.380649e-23 / 4.3597447222060e-18
@@ -93,8 +94,8 @@ def calculate(*, sides=False):
         ).all()
     ):
         raise SystemExit("INVALID_XTB_GEOMETRY")
-    if sides or "config" in job:
-        # Peak continuations share the original path budget, including the
+    if sides or minimum or "config" in job:
+        # All path continuations share the original path budget, including the
         # selected number of images. Ordinary harmonic jobs have no config.
         from importlib.util import module_from_spec, spec_from_file_location
 
@@ -109,11 +110,21 @@ def calculate(*, sides=False):
             or job["max_iter"] != 250
             or job["timeout_s"] != budget.PEAK_TIMEOUT
             or cfg["atoms_count"] != n
-            or cfg["max_evaluations"] != 12 * n + 3
-            or cfg["timeout_s"] != job["timeout_s"]
+            or cfg["max_evaluations"] != (2 * (12 * n + 1) if minimum else 12 * n + 3)
+            or cfg["timeout_s"] != (2 if minimum else 1) * job["timeout_s"]
             or not 1 < cfg["peak_index"] < cfg["images"]
         ):
             raise SystemExit("INVALID_XTB_JOB")
+    if minimum and (
+        type(job["sign"]) is not int
+        or job["sign"] not in (-1, 1)
+        or job["accepted_step"] != cfg["last_steps"][int(job["sign"] > 0)]
+        or cfg["max_evaluations_per_side"] != job["max_evaluations"]
+        or cfg["max_force_eh_bohr"] != 1e-5
+        or cfg["center_energy_tolerance_eh"] != 1e-9
+        or cfg["center_gradient_tolerance_eh_bohr"] != 1e-8
+    ):
+        raise SystemExit("INVALID_XTB_JOB")
     if sides:
         direction = np.asarray(job["direction"], dtype=float)
         if (
@@ -190,6 +201,18 @@ def calculate(*, sides=False):
             "orbital_occupations_e": occ.tolist(),
         }
         emit(**point, point_sha256=point_digest(input_sha256, point))
+        if (
+            minimum
+            and index == -1
+            and (
+                max(math.hypot(*v) for v in g) > cfg["max_force_eh_bohr"]
+                or abs(e - job["source_energy_eh"]) > cfg["center_energy_tolerance_eh"]
+                or np.max(np.abs(g - job["source_gradient_eh_bohr"]))
+                > cfg["center_gradient_tolerance_eh_bohr"]
+            )
+        ):
+            emit(event="end", reason="center_mismatch", evaluations=evaluations)
+            return
         if index == -1 and max(math.hypot(*v) for v in g) > FORCE_LIMIT:
             emit(event="end", reason="force_limit", evaluations=evaluations)
             return

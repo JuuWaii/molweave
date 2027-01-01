@@ -6769,3 +6769,15 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   #pr-result .pr-switch button {padding-inline:1px;white-space:normal}
   #pr-result #pr-save {width:100%}
 }
+
+/* Each side has its own mode ordering and step-size diagnostics. */
+.pm-view .scene {height:clamp(222px,27vh,288px)}
+.pm-menus {display:grid;grid-template-columns:1fr 1.1fr;gap:8px}
+.pm-menus label,.pm-view .ps-read,.pm-view select {min-width:0}
+#ps-neb .pm-view .ps-track button[aria-pressed=true] {background:var(--aqua);color:var(--active);border-color:currentColor}
+#pm-coords span span {display:block;overflow-wrap:anywhere}
+#pm-side-note .warning {margin-top:6px}
+@media (max-width:740px) {
+  .pm-view .scene {height:210px}
+  .pm-menus {grid-template-columns:minmax(0,1fr)}
+}

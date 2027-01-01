@@ -47,7 +47,7 @@ export function staticFigure(svg) {
 export function validReplay(v,{hash,bytes,expected,version}) {
   try {
     const {seed:s,neb:n,peak:p,result:r}=v,c=n.config
-    return version===currentRelease&&v.version===version&&['0.122.0','0.123.0'].includes(v.package_version)&&
+    return version===currentRelease&&v.version===version&&['0.122.0','0.123.0','0.124.0'].includes(v.package_version)&&
       v.kind==='path-descent'&&v.file_count===25&&v.bytes===bytes&&sha(hash)&&v.sha256===hash&&
       v.compared===!!expected&&(!expected||hash===expected)&&Array.isArray(v.limits)&&v.limits.every(plain)&&
       geometry(s)&&c.atoms_count===s.atoms_count&&c.images===s.images&&c.method==='GFN2-xTB'&&

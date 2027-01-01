@@ -168,11 +168,11 @@ class Registry(path_neb.Registry):
         self.peaks = peaks
 
 
-def _ticket(previews, kind, proof, expires):
+def _ticket(previews, kind, proof, expires, scope=SCOPE):
     seconds = min(previews.TTL, int(expires - time.monotonic()))
     if seconds < 1:
         raise Conflict(STALE)
-    ticket = previews.issue(kind, path_seed._LOCAL, proof, scope=SCOPE)
+    ticket = previews.issue(kind, path_seed._LOCAL, proof, scope=scope)
     return {"preview_id": ticket["preview_id"], "expires_in": seconds}
 
 

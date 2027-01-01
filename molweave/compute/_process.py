@@ -62,7 +62,7 @@ def capabilities() -> dict:
         if engine == "gaussian":
             detail += "需本地许可，可单独导出输入或导入日志。"
         elif engine == "xtb":
-            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛、谐振频率核验和独立授权的构象能量路径与峰顶曲率核对，可独立导出输入。"
+            detail += "需安装 tblite 0.8.0 的 Python。支持 GFN2-xTB 气相单点、独立的气相与 ALPB 对照、力、部分电荷、实验性局部几何松弛、谐振频率核验和独立授权的构象能量路径、峰顶曲率、两侧松弛与末态频率核对，可独立导出输入。"
         else:
             detail += "需要安装 PySCF 的 Python，支持气相 HF/STO-3G 和 PBE0/def2-SVP 单点。双中性片段反平衡和单锂换基组复算另需 PySCF 2.15.0，后者含 def2-TZVP。六水合铁(II) 两态试算也需 2.15.0，独立授权。"
         result[engine] = {"available": present, "detail": detail}

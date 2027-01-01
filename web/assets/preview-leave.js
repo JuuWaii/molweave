@@ -17,7 +17,7 @@ export function previewDeparture() {
     },
     keep(url,body,file,signal) {
       if(!closing||file||signal||typeof url!=='string'||typeof body!=='string') return false
-      if(!((revoke.test(url)||url==='/api/path-seed/revoke'||url==='/api/path-neb/revoke'||url==='/api/path-curvature/revoke'||url==='/api/path-descent/revoke')&&ticket.test(body)||doiRevoke.test(url)&&doiTicket.test(body))) return false
+      if(!((revoke.test(url)||url==='/api/path-seed/revoke'||url==='/api/path-neb/revoke'||url==='/api/path-curvature/revoke'||url==='/api/path-descent/revoke'||url==='/api/path-minima/revoke')&&ticket.test(body)||doiRevoke.test(url)&&doiTicket.test(body))) return false
       discarded=true
       return true
     },

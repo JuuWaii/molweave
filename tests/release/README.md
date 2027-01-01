@@ -610,3 +610,7 @@ python -I -B tests/release/native.py dist/bundles
 第 120 项 `MW_WEB_PATH_REPLAY=1` 在 `MW_WEB_PATH_DESCENT` 后运行。可独立运行 `MW_WEB_PATH_REPLAY=1 node web/tests/workflows.cjs chromium webkit`。设置 `MW_WEB_XTB_PYTHON` 指向已有的独立 tblite 0.8.0 Python，先完成甲酸实算并保存原包，再在空工作区、无求解器的接收端核对。无此设置时成功响应采用标明的合成数据，仅验交互。
 
 另用留存的真实 0.122.0 原包验证兼容，核对独立摘要、两种配对、步号、能量零点和 SVG。用已重写清单的错误坐标或结论包确认拒收。检查同名换包、较迟返回、取消、清除和重开后不能沿用旧图或运行许可。收件端不得执行原包、保存项目或启动求解器。
+
+## 0.124.0 · 两侧末态频率
+
+第 121 项 `MW_WEB_PATH_MINIMA=1` 紧接 `MW_WEB_PATH_REPLAY`。按既有设置指定 `MW_WEB_PYTHON`、`MW_WEB_OUTPUT` 和受控 `MW_WEB_XTB_PYTHON`，运行 `MW_WEB_PATH_MINIMA=1 node web/tests/workflows.cjs chromium`。只有显式使用真实 tblite 的四阶段链才算实算。合成软模和故障仅测交互与守门。另可在源码环境显式设 `MOLWEAVE_TEST_XTB=1` 与 `MOLWEAVE_XTB_PYTHON`，运行 `python -B -m pytest -q -s tests/core/test_path_minima.py::test_live_formic_acid_both_orders`，核对两种端点顺序、双侧模式、下载与内层松弛原包的无引擎重放。切勿向测试程序提供私有项目或未授权数据。

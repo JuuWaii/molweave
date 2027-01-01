@@ -20,7 +20,7 @@ function fixture(buffer,compared=true,assignment='BA') {
     bonds:[[1,2],[2,3],[3,4]],ready:true,atoms:[1,2,3,4],images:5,atoms_count:4,
     frames:Array.from({length:5},(_,i)=>({atoms:atoms.map(a=>a.index===4?{...a,z:a.z+i*.2}:a),dihedral_deg:i*20}))}
   const n=band.fixture(seed),p=peak.fixture(n),result=landing.fixture(n,p,assignment)
-  return {version:'0.123.0',package_version:'0.123.0',kind:'path-descent',file_count:25,
+  return {version:'0.124.0',package_version:'0.124.0',kind:'path-descent',file_count:25,
     bytes:buffer.length,sha256:digest(buffer),compared,limits:[fake],seed,neb:n,peak:p,result,
     figure_svg:'<svg xmlns="http://www.w3.org/2000/svg"><text>'+fake+' '+digest(buffer)+'</text></svg>'}
 }
@@ -161,7 +161,7 @@ module.exports=async ({page,el,shot,resize,writes,act,type,work,python,env,reope
   await seen('#pr-title:focus')
   assert.equal(await text('#pr-sha'),hash)
   assert.match(await text('#pr-result'),/来源真伪.*VMD.*negative\/trajectory\.xyz.*positive\/trajectory\.xyz.*试算号/s)
-  await absent('.pr-replay iframe,.pr-replay script,.pr-replay object,#pd-share,#pd-start,#pd-replay,#pcr-save')
+  await absent('.pr-replay iframe,.pr-replay script,.pr-replay object,#pd-share,#pd-start,#pd-replay,#pd-minima,#pd-reopen,#pm-start,#pcr-save')
   assert.equal(requests(),1)
   const frame=async f=>{
     assert.ok((await text('#pd-read')).includes(f.energy_eh+' Eh'))

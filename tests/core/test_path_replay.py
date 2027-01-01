@@ -155,15 +155,16 @@ def test_real_writer_originals_reopen_without_provider_or_source(
     assert PRIVATE not in caplog.text
 
 
-def test_legacy_offline_and_illustration(bundle, service):
+@pytest.mark.parametrize("version", ["0.122.0", "0.123.0"])
+def test_legacy_offline_and_illustration(bundle, service, version):
     c = service[0]
     files = unpack(bundle)
     m = json.loads(files["manifest.json"])
     files["manifest.json"] = encode(dict(m, commit="b" * 40))
     legacy = pack(
         {
-            name: body.replace(__version__.encode(), b"0.122.0").replace(
-                __version__.replace(".", "_").encode(), b"0_122_0"
+            name: body.replace(__version__.encode(), version.encode()).replace(
+                __version__.replace(".", "_").encode(), version.replace(".", "_").encode()
             )
             if name.startswith("software/") or name in ("review.json", "manifest.json", "report.html")
             else body
@@ -171,7 +172,7 @@ def test_legacy_offline_and_illustration(bundle, service):
         }
     )
     old = send(c, legacy)
-    assert old["package_version"] == "0.122.0" and old["version"] == __version__
+    assert old["package_version"] == version and old["version"] == __version__
     assert old["result"] == send(c, bundle)["result"]
     assert not old["result"]["matched"] and not old["result"]["sides"][1]["converged"]
     assert old["result"]["sides"][1]["steps"] == 0
@@ -195,7 +196,7 @@ def test_legacy_offline_and_illustration(bundle, service):
         "未收敛",
         "未做 IRC",
         "GFN2-xTB",
-        "0.122.0",
+        version,
         "MolWeave",
     ):
         assert word in svg
@@ -358,6 +359,7 @@ def test_untrusted_summary_is_not_evidence_even_after_new_checksums(bundle, key,
     [
         ("manifest.json", ("version",), "0.121.0"),
         ("manifest.json", ("version",), "0.123.1"),
+        ("manifest.json", ("version",), "0.124.1"),
         ("manifest.json", ("kind",), "path-curvature"),
         ("manifest.json", ("commit",), PRIVATE),
         ("manifest.json", ("matched",), 0),

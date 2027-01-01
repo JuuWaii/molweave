@@ -25,7 +25,7 @@ LIMITS = [
 ]
 
 
-def _guard(job, displacements):
+def _guard(job, displacements, location="峰顶"):
     center = np.array(job["positions_angstrom"])
     neighbors = {i: set(g) for i, g in enumerate(job["neighbors"], 1)}
     before = _handedness(center, neighbors)
@@ -42,7 +42,7 @@ def _guard(job, displacements):
                 risks = _check(trial, center, job["pairs"], t, before, neighbors)[2]
             if not risks:
                 continue
-        raise ValueError("峰顶附近位移出现过近接触、取向或键长风险，请核实几何与路径。")
+        raise ValueError(f"{location}附近位移出现过近接触、取向或键长风险，请核实几何与路径。")
 
 
 def build(parent, neb):
@@ -78,7 +78,7 @@ def build(parent, neb):
     return job
 
 
-def _read(job, log, versions, sides):
+def _read(job, log, versions, sides, invalid=INVALID):
     """Use the original frequency verifier, including point digests and electronic data."""
     raw = {"input_sha256": sha256(encode_job(job)).hexdigest()}
     energies = []
@@ -95,7 +95,7 @@ def _read(job, log, versions, sides):
             and log.endswith(b"\n")
             and log.count(b"\n") <= job["max_evaluations"] * 2 + 2
         ):
-            raise Failed(INVALID)
+            raise Failed(invalid)
         reason, grads, _ = freq._read(job, raw, log, sides=sides, energies=energies)
         if reason != "completed":
             raise Failed(freq.REASONS[reason])
@@ -110,7 +110,7 @@ def _read(job, log, versions, sides):
         ArithmeticError,
         RecursionError,
     ):
-        raise Failed(INVALID) from None
+        raise Failed(invalid) from None
     return energies, grads
 
 
@@ -190,6 +190,37 @@ def replay(job, neb, logs):
         raise Failed(INVALID) from exc
 
 
+def evaluate(request, sides, exe, deadline, cancelled, observed, invalid=INVALID):
+    """Capture exactly one isolated stencil or probe job. Progress is advisory."""
+    engine = "xtb-peak" if sides else "xtb-frequencies"
+    with TemporaryDirectory(prefix="mw-peak-") as folder:
+        root = Path(folder)
+        payload = encode_job(request)
+        (root / "job.json").write_bytes(payload)
+        stream = root / "stdout.txt"
+
+        def observe():
+            if cancelled():
+                return True
+            if not sides and stream.is_file() and not stream.is_symlink():
+                with stream.open("rb") as f:
+                    f.seek(max(0, stream.stat().st_size - 32768))
+                    tail = f.read(32768)
+                # Hints only. No progress message forms part of the accepted calculation.
+                matches = re.findall(rb'\{"event":"gradient","evaluation":([0-9]{1,3}),', tail)
+                if matches and 1 <= (n := int(matches[-1])) <= request["max_evaluations"]:
+                    phase = "fine" if n <= 6 * len(request["numbers"]) + 1 else "coarse"
+                    observed({"phase": phase, "evaluations": n})
+            return False
+
+        log, diag, failure = _process.execute(engine, exe, root, deadline, cancelled=observe)
+        if failure:
+            raise Failed(failure)
+        if diag or _process._capture(root / "job.json", len(payload)) != payload:
+            raise Failed(invalid)
+    return log
+
+
 def run(job, neb, exe, progress, cancelled):
     deadline = time.monotonic() + job["timeout_s"]
 
@@ -197,45 +228,20 @@ def run(job, neb, exe, progress, cancelled):
         if cancelled() or time.monotonic() >= deadline:
             raise Failed("已取消、原路径失效或运行超时，未采纳本次结果。")
 
-    def evaluate(request, sides):
+    def capture(request, sides):
         check()
-        engine = "xtb-peak" if sides else "xtb-frequencies"
-        with TemporaryDirectory(prefix="mw-peak-") as folder:
-            root = Path(folder)
-            payload = encode_job(request)
-            (root / "job.json").write_bytes(payload)
-            stream = root / "stdout.txt"
-
-            def observe():
-                if cancelled():
-                    return True
-                if not sides and stream.is_file() and not stream.is_symlink():
-                    with stream.open("rb") as f:
-                        f.seek(max(0, stream.stat().st_size - 32768))
-                        tail = f.read(32768)
-                    # Hints only. No progress message forms part of the accepted calculation.
-                    matches = re.findall(rb'\{"event":"gradient","evaluation":([0-9]{1,3}),', tail)
-                    if matches and 1 <= (n := int(matches[-1])) <= job["max_evaluations"]:
-                        phase = "fine" if n <= 6 * len(job["numbers"]) + 1 else "coarse"
-                        progress({"phase": phase, "evaluations": n})
-                return False
-
-            log, diag, failure = _process.execute(engine, exe, root, deadline, cancelled=observe)
-            if failure:
-                raise Failed(failure)
-            if diag or _process._capture(root / "job.json", len(payload)) != payload:
-                raise Failed(INVALID)
+        log = evaluate(request, sides, exe, deadline, cancelled, progress)
         check()
         return log
 
-    logs = [evaluate(job, False)]
+    logs = [capture(job, False)]
     try:
         analysis = _analyze(job, neb, logs[0])
         probe = analysis[2]
         n = job["max_evaluations"]
         if probe:
             progress({"phase": "sides", "evaluations": n})
-            logs.append(evaluate(probe, True))
+            logs.append(capture(probe, True))
             n += 2
         progress({"phase": "audit", "evaluations": n})
         result, _, _ = _finish(job, neb, logs, *analysis)

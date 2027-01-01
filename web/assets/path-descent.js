@@ -1,3 +1,4 @@
+import { minimaEntry, minimaStage } from './path-minima.js'
 import { kjMolPerEh, sha } from './precision.js'
 import { button as peakButton } from './path-curvature-view.js'
 import { button, plan, progressLine, descentView, viewer } from './path-descent-view.js'
@@ -108,6 +109,7 @@ export function descentStage(input,nebID,peakID,neb,peak,remember) {
     name:'两侧松弛',backLabel:'返回峰顶曲率',preparing:'8　核对两侧松弛条件',running:'9　独立松弛两侧',
     checking:'9　重核两侧轨迹与原端点',title:r=>'9　两侧落点 · '+(r.matched?'得到唯一相似配对':'未确定唯一对应'),
     request:{input,neb_task_id:nebID,curvature_task_id:peakID},plan:v=>plan(v,peak),progressLine,
+    next:{id:'minima',entry:minimaEntry,create:(q,taskID,r,save)=>minimaStage(q,nebID,peakID,taskID,r,save)},
     resultView:descentView,viewer:(root,r,seed)=>viewer(root,r,seed,peak),validJob,
     validPlan:(v,seed)=>validDescentPlan(v,peak)&&sameAxis(v.config,seed),
     validResult:(v,seed,c)=>validDescent(v,neb,peak,c)&&sameAxis(v.result.config,seed)
