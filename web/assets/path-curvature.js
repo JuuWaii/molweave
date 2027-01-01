@@ -66,8 +66,12 @@ function validJob(j,id,c) {
 // The service decides the verdict from its replay, including cases with no
 // unique mode to probe. Refuse incomplete, contradictory or unrelated displays.
 export function validCurvature(v,neb,config) {
-  const r=v?.result,c=r?.config
-  if(!grant(v)||!samePath(c,neb)||!keys.every(k=>c[k]===config[k])||!sha(r.input_sha256)||!sha(r.log_sha256)||
+  return !!v&&grant(v)&&validPeakRecord(v.result,neb,config)
+}
+
+export function validPeakRecord(r,neb,config) {
+  const c=r?.config
+  if(!samePath(c,neb)||!keys.every(k=>c[k]===config[k])||!sha(r.input_sha256)||!sha(r.log_sha256)||
     typeof r.candidate!=='boolean'||typeof r.verdict!=='string'||!r.verdict||!strings(r.reasons)||!strings(r.limits)||
     (!r.candidate&&!r.reasons.length)) return false
   const n=c.atoms_count,peak=neb.frames[c.peak_index-1]

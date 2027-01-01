@@ -146,6 +146,7 @@ const fileTools=`<details id="start-tools">
     <section><h2>只读核对收到的文件</h2>
       <div class="report-tools rdf-direct">
         ${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="只读核对收到的机理谱完整报告，无需项目"')}
+        ${btn('pathReplay','核对两侧松弛 ZIP','orbit','text','aria-haspopup="dialog" title="从原始 path-descent.zip 重放能量路径、曲率与两侧落点，保存 SVG"')}
         ${btn('bibFiles','核对两份书目','book','text','aria-haspopup="dialog" title="原交付与修改版，支持 ENW、RIS、CSL-JSON"')}
         ${btn('screeningReceive','核对检索与筛读','book','text','aria-haspopup="dialog" title="只读核对公开汇总或获准查看的私人筛读 ZIP"')}
         ${btn('liReceive','复核换基组结果','layers','text','aria-haspopup="dialog" title="打开单锂换基组复算独立 ZIP，核对两档能量与 Li–O 距离"')}

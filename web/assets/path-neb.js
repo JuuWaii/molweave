@@ -39,7 +39,11 @@ export function validJob(v,id,c) {
 
 // Only present matching server results. Do not reconstruct barriers from the plot.
 export function validResult(v,seed,c) {
-  const r=v?.result,n=seed.images
+  return !!v&&grant(v)&&validNebRecord(v.result,seed,c)
+}
+
+export function validNebRecord(r,seed,c) {
+  const n=seed.images
   const inside=i=>Number.isInteger(i)&&i>1&&i<n
   const row=(f,i,fixed)=>f?.index===i+1&&[f.energy_eh,f.relative_a_kj_mol,f.relative_b_kj_mol].every(Number.isFinite)&&
     force(f.true_max_ev_angstrom)&&(inside(i+1)?force(f.band_max_ev_angstrom):f.band_max_ev_angstrom===null)&&
@@ -49,7 +53,7 @@ export function validResult(v,seed,c) {
       return a?.index===j+1&&a.element===orig.element&&['x','y','z'].every(k=>Number.isFinite(a[k])&&
         (!(fixed||!inside(i+1))||Math.abs(a[k]-orig[k])<1e-7))
     })
-  if(!r||!grant(v)||!sha(r.input_sha256)||!sha(r.log_sha256)||!controls.every(k=>c[k]===r.config?.[k])||typeof r.converged!=='boolean'||
+  if(!r||!sha(r.input_sha256)||!sha(r.log_sha256)||!controls.every(k=>c[k]===r.config?.[k])||typeof r.converged!=='boolean'||
     r.reason!==(r.converged?'converged':'step_limit')||
     typeof r.reason!=='string'||!texts(r.warnings)||!texts(r.limits)||!inside(r.peak_index)||
     !Array.isArray(r.peaks)||!r.peaks.every(inside)||(r.climb_index!==null&&!inside(r.climb_index))||
@@ -305,6 +309,7 @@ function pathStage(ctx,stage) {
       if(next) for(const id of [next.id,'reopen']) if(get(id)) get(id).disabled=false
       get('review').focus()
       get('save').textContent='已请求下载'
+      if(get('replay')) get('replay').hidden=false
     } catch(e) {
       if(current(n)) problem(e.message,review)
     }

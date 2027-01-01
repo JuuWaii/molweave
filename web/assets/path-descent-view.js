@@ -54,6 +54,17 @@ function pairTable(r,hasAxis) {
 }
 
 export function descentView(r,seed,expires) {
+  return `${landingView(r,seed)}
+    <div class="ps-ack">
+      <label class="check"><input id="pd-share" type="checkbox">确认下载含结构坐标、两侧轨迹、能量表、原始计算日志与来源的 ZIP（含离线报告、JSON 和校验清单）。</label>
+      <small>本次核对 ${expires} 秒内可下载一次。返回峰顶曲率可另存上一阶段的报告。</small>
+      <div class="row wrap">${button('save','下载两侧松弛 ZIP','download','primary','disabled')}${button('review','重核原件','reset','text')}</div>
+    </div>
+    <small>重启或换电脑后，可从「文件工具 → 核对两侧松弛 ZIP」重放并保存 SVG 图。</small>
+    <button type="button" class="text" id="pd-replay" data-act="pathReplay" hidden>离开本次计算，另选 ZIP 复核</button>`
+}
+
+export function landingView(r,seed) {
   const c=r.config
   return `<div class="ps-band"><strong>${esc(r.verdict)}</strong>
     <small>负、正只表示沿同一振型的两个方向。峰顶 ${r.peak_energy_eh} Eh 为能差零点。</small></div>
@@ -83,12 +94,7 @@ export function descentView(r,seed,expires) {
       <p>${esc(c.engine)} · 气相 GFN2-xTB · 两侧独立无约束 L-BFGS。最大原子力目标 ${c.max_force_eh_bohr} Eh/Bohr。能量未加热修正或零点能。</p>
       ${r.sides.map(s=>`<p>${sideName(s)} · ${s.steps} 步 · 求值 ${s.evaluations} 次 · ${esc(s.reason)}</p>
         <small>输入 SHA-256　<code>${s.input_sha256}</code></small><small>日志 SHA-256　<code>${s.log_sha256}</code></small>`).join('')}
-      ${hashes(c)}${r.limits.map(t=>`<p>${esc(t)}</p>`).join('')}</details>
-    <div class="ps-ack">
-      <label class="check"><input id="pd-share" type="checkbox">确认下载含结构坐标、两侧轨迹、能量表、原始计算日志与来源的 ZIP（含离线报告、JSON 和校验清单）。</label>
-      <small>本次核对 ${expires} 秒内可下载一次。返回峰顶曲率可另存上一阶段的报告。</small>
-      <div class="row wrap">${button('save','下载两侧松弛 ZIP','download','primary','disabled')}${button('review','重核原件','reset','text')}</div>
-    </div>`
+      ${hashes(c)}${r.limits.map(t=>`<p>${esc(t)}</p>`).join('')}</details>`
 }
 
 const left=88,width=290

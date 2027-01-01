@@ -50,6 +50,7 @@ def fixture_zip(folder, target, body=b"fixture", *, version="0.4.0"):
         "0.119.0",
         "0.120.0",
         "0.121.0",
+        "0.122.0",
         __version__,
     ],
 )
@@ -158,7 +159,7 @@ def test_only_site_grid_child_gets_shell_and_failure_stops_checks(tmp_path, monk
     monkeypatch.setattr(xtb.subprocess, "run", inspect)
     stop = False
     xtb.browser_checks(tmp_path / "ok", tmp_path, "1" * 40, tmp_path / "python")
-    assert len(calls) == 119 and [i for i, e in enumerate(calls, 1) if "MW_WEB_SITE_GRID" in e] == [95]
+    assert len(calls) == 120 and [i for i, e in enumerate(calls, 1) if "MW_WEB_SITE_GRID" in e] == [95]
     calls.clear()
     stop = True
     with pytest.raises(xtb.subprocess.CalledProcessError):
@@ -309,6 +310,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
             "MW_WEB_PATH_CURVATURE",
             "MW_WEB_PATH_BUDGET",
             "MW_WEB_PATH_DESCENT",
+            "MW_WEB_PATH_REPLAY",
         )
         calls.append((command[1].name, {key: env[key] for key in flags if key in env}))
 
@@ -399,6 +401,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         "path-curvature.cjs",
         "path-budget.cjs",
         "path-descent.cjs",
+        "path-replay.cjs",
         "project-comparison.cjs",
         "file-tools.cjs",
         "rdf-neighbors.cjs",
@@ -534,6 +537,7 @@ def test_browser_checks_keep_each_packaged_workflow_independent(tmp_path, monkey
         ("workflows.cjs", {"MW_WEB_PATH_CURVATURE": "1"}),
         ("workflows.cjs", {"MW_WEB_PATH_BUDGET": "1"}),
         ("workflows.cjs", {"MW_WEB_PATH_DESCENT": "1"}),
+        ("workflows.cjs", {"MW_WEB_PATH_REPLAY": "1"}),
     ]
 
 

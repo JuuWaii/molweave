@@ -6753,3 +6753,19 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .pd-view .scene {height:202px}
   #pd-plot text {font-size:17px}
 }
+
+/* A replay has no run controls and keeps just one structure viewer mounted. */
+.pr-replay .report-pick {padding-block:0}
+#pr-source {flex:1 1 160px;overflow-wrap:anywhere;unicode-bidi:isolate}
+#pr-zip {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+#pr-expected {font:14px ui-monospace,monospace}
+#pr-error:empty,.pr-replay .row:has(>#pr-status:empty+#pr-cancel[hidden]) {display:none}
+#pr-result h3 {margin:0}
+#pr-result .pr-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pr-result .pr-switch button[aria-pressed=true] {color:var(--active);border-color:currentColor;background:var(--aqua);font-weight:700}
+#pr-result .pr-switch button {padding-inline:4px;min-height:38px}
+@media(max-width:520px) {
+  #pr-result .pr-switch {gap:3px}
+  #pr-result .pr-switch button {padding-inline:1px;white-space:normal}
+  #pr-result #pr-save {width:100%}
+}

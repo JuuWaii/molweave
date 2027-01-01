@@ -604,3 +604,9 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.122.0 · 核对两侧落点
 
 第 119 项 `MW_WEB_PATH_DESCENT=1` 紧随 `MW_WEB_PATH_BUDGET`。检查从曲率结果继续、独立许可、取消、重核、两侧探针与接受步、正反配对、原件下载和返回。默认合成响应只检验浏览器交互。实算需明确设置 `MW_WEB_XTB_PYTHON` 指向已安装 tblite 0.8.0 的独立 Python。选甲酸正向 7 帧，分别确认 NEB、峰顶曲率、两侧松弛。重新核实两个落点与 A、B 的四种比较，不能依赖振型符号固定。完整步骤见[核对两侧落点](../../MANUAL.md#核对两侧落点)。
+
+## 0.123.0 · 收件人复核两侧松弛 ZIP
+
+第 120 项 `MW_WEB_PATH_REPLAY=1` 在 `MW_WEB_PATH_DESCENT` 后运行。可独立运行 `MW_WEB_PATH_REPLAY=1 node web/tests/workflows.cjs chromium webkit`。设置 `MW_WEB_XTB_PYTHON` 指向已有的独立 tblite 0.8.0 Python，先完成甲酸实算并保存原包，再在空工作区、无求解器的接收端核对。无此设置时成功响应采用标明的合成数据，仅验交互。
+
+另用留存的真实 0.122.0 原包验证兼容，核对独立摘要、两种配对、步号、能量零点和 SVG。用已重写清单的错误坐标或结论包确认拒收。检查同名换包、较迟返回、取消、清除和重开后不能沿用旧图或运行许可。收件端不得执行原包、保存项目或启动求解器。

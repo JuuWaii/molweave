@@ -75,6 +75,15 @@ function summary(r,s) {
 }
 
 export function resultView(r,s,expires,next='') {
+  return `${nebView(r,s,next)}
+    <div class="ps-ack">
+      <label class="check"><input id="pn-share" type="checkbox">确认保存含两端与逐帧坐标、能量、梯度和求值记录的 ZIP（离线 HTML、JSON、CSV、XYZ 和校验清单）。</label>
+      <small>${expires} 秒内一次。服务仅在内存暂存最近 4 次任务，最长 30 分钟，关闭前请保存，分享前请核实坐标权限。</small>
+      <div class="row wrap">${button('save','下载能量路径 ZIP','download','primary','disabled')}${button('review','重新核对结果','reset','text')}</div>
+    </div>`
+}
+
+export function nebView(r,s,next='') {
   return `${summary(r,s)}${next}
     <div class="pn-view">
       <div class="ps-read">
@@ -97,12 +106,7 @@ export function resultView(r,s,expires,next='') {
     ${details(r.config,s)}
     <details><summary>本次计算范围 · ${r.evaluations} 次梯度求值</summary>${r.limits.map(t=>`<p>${esc(t)}</p>`).join('')}
       <small>计算输入 SHA-256　<code>${r.input_sha256}</code></small>
-      <small>求值记录 SHA-256　<code>${r.log_sha256}</code></small></details>
-    <div class="ps-ack">
-      <label class="check"><input id="pn-share" type="checkbox">确认保存含两端与逐帧坐标、能量、梯度和求值记录的 ZIP（离线 HTML、JSON、CSV、XYZ 和校验清单）。</label>
-      <small>${expires} 秒内一次。服务仅在内存暂存最近 4 次任务，最长 30 分钟，关闭前请保存，分享前请核实坐标权限。</small>
-      <div class="row wrap">${button('save','下载能量路径 ZIP','download','primary','disabled')}${button('review','重新核对结果','reset','text')}</div>
-    </div>`
+      <small>求值记录 SHA-256　<code>${r.log_sha256}</code></small></details>`
 }
 
 export function frameValues(r,i,key) {

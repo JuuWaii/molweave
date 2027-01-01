@@ -67,6 +67,15 @@ function diagnostics(r,s) {
 }
 
 export function curvatureView(r,s,expires,next='') {
+  return `${peakView(r,s,next)}
+    <div class="ps-ack">
+      <label class="check"><input id="pcr-share" type="checkbox">确认下载含完整 NEB 路径坐标和原始梯度、峰顶坐标、两步长振型、位移与能量的 ZIP（离线报告、JSON、CSV、多帧 XYZ、原始证据和校验清单）。</label>
+      <small>${expires} 秒内一次。分享前请确认坐标权限。可返回能量路径另存 NEB 报告。</small>
+      <div class="row wrap">${button('save','下载峰顶曲率 ZIP','download','primary','disabled')}${button('review','重新核对结果','reset','text')}</div>
+    </div>`
+}
+
+export function peakView(r,s,next='') {
   return `${summary(r)}${next}
     <div class="ps-player pcr-view">
       <div class="ps-read">
@@ -86,12 +95,7 @@ export function curvatureView(r,s,expires,next='') {
         <b>模式 ${m.index}</b><span>0.005 Å · ${wave(m.frequency_cm1)}</span><span>0.010 Å · ${wave(m.coarse_cm1)}</span>
         <span>重叠 ${fmt(m.overlap,5)} · ${m.stable?'一致':'待核'}</span></button>`).join('')}</div></details>
     ${diagnostics(r,s)}
-    <small>两侧只检查局部变化，没有做 IRC，也未验证能回到 A 或 B。${scope}</small>
-    <div class="ps-ack">
-      <label class="check"><input id="pcr-share" type="checkbox">确认下载含完整 NEB 路径坐标和原始梯度、峰顶坐标、两步长振型、位移与能量的 ZIP（离线报告、JSON、CSV、多帧 XYZ、原始证据和校验清单）。</label>
-      <small>${expires} 秒内一次。分享前请确认坐标权限。可返回能量路径另存 NEB 报告。</small>
-      <div class="row wrap">${button('save','下载峰顶曲率 ZIP','download','primary','disabled')}${button('review','重新核对结果','reset','text')}</div>
-    </div>`
+    <small>两侧只检查局部变化，没有做 IRC，也未验证能回到 A 或 B。${scope}</small>`
 }
 
 const axes=['x','y','z']

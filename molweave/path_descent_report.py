@@ -12,7 +12,7 @@ from .review_archive import build_commit, review_zip
 from .storage import encode
 
 
-def _html(r, origin):
+def _html(r, origin, *, version=__version__):
     cfg = r["config"]
     numbers = "–".join(map(str, cfg["dihedral_atoms"])) or "未指定"
     issues = "".join(f"<li>{escape(t)}</li>" for t in r["reasons"] + r["limits"])
@@ -52,7 +52,7 @@ def _html(r, origin):
 h1{{font-size:1.6rem;color:#084f4a}}h2{{font-size:1.2rem}}div{{overflow:auto}}table{{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}}
 th,td{{padding:.4em;text-align:right;white-space:nowrap;border-bottom:1px solid #a7bec4}}th{{background:#ecf6f6}}
 @media print{{div{{overflow:visible}}table{{font-size:8pt}}tr{{break-inside:avoid}}}}</style>
-<p>机理谱 MolWeave {__version__} · GFN2-xTB / 气相 / 中性单重态 · tblite {r["versions"]["tblite"]}</p>
+<p>机理谱 MolWeave {version} · GFN2-xTB / 气相 / 中性单重态 · tblite {r["versions"]["tblite"]}</p>
 <h1>{escape(r["verdict"])}</h1>
 <p>{escape(origin)} 峰顶为第 {cfg["peak_index"]} / {cfg["images"]} 帧。通过双步长曲率初筛后，从沿负模最大单原子位移 ±{cfg["displacement_angstrom"]} Å 的探针分别释放。</p>
 <ul>{issues}</ul>
@@ -69,29 +69,15 @@ th,td{{padding:.4em;text-align:right;white-space:nowrap;border-bottom:1px solid 
 <p>先查 SHA256SUMS 与 manifest.json。review.json 含来源、判据、轨迹及配对。neb/、curvature/ 含上游输入、梯度日志及探针。negative/ 与 positive/ 各含 job.json、events.jsonl 和按接受顺序的 trajectory.xyz（Å）。energies.csv 按求值序号保留回退试算，comparisons.csv 列出四种核对。原子从 1 编号。摘要只检查内部一致性，软件许可与引用见 software/。</p></html>""".encode()
 
 
-def archive(src, result, logs):
-    files = {}
+def trajectory(side):
+    return "".join(path_geometry.coordinates(f["atoms"]) for f in side["trajectory"]).encode()
 
-    def evidence(folder, job, log, source, stem="", prefix=""):
-        body = encode_job(job)
-        for data, key in ((body, "input_sha256"), (log, "log_sha256")):
-            if sha256(data).hexdigest() != source[prefix + key]:
-                raise ValueError("输入或日志与当前松弛结果不符，请重新核对。")
-        files[folder + "/" + (stem or "job") + ".json"] = body
-        files[folder + "/" + (stem or "events") + ".jsonl"] = log
 
-    evidence("neb", src.parent, src.raw, src.neb)
-    evidence("curvature", src.stencil, src.logs[0], src.peak)
-    evidence("curvature", src.probe, src.logs[1], src.peak, "probes", "probe_")
+def tables(result, logs):
+    """Use the identical row layout and formatting for export and offline verification."""
     rows = []
     checks = []
-    for folder, job, log, side in zip(
-        ("negative", "positive"), src.plan[1], logs, result["sides"], strict=True
-    ):
-        evidence(folder, job, log, side)
-        files[f"{folder}/trajectory.xyz"] = "".join(
-            path_geometry.coordinates(f["atoms"]) for f in side["trajectory"]
-        ).encode()
+    for folder, log, side in zip(("negative", "positive"), logs, result["sides"], strict=True):
         checks.extend(dict(side=folder, **pair) for pair in side["comparisons"])
         for line in log.splitlines():
             row = decode(line.decode())
@@ -107,6 +93,28 @@ def archive(src, result, logs):
                         "max_force_eh_bohr": row.get("max_force_eh_bohr"),
                     }
                 )
+    return {"energies.csv": _table(rows), "comparisons.csv": _table(checks)}
+
+
+def archive(src, result, logs):
+    files = {}
+
+    def evidence(folder, job, log, source, stem="", prefix=""):
+        body = encode_job(job)
+        for data, key in ((body, "input_sha256"), (log, "log_sha256")):
+            if sha256(data).hexdigest() != source[prefix + key]:
+                raise ValueError("输入或日志与当前松弛结果不符，请重新核对。")
+        files[folder + "/" + (stem or "job") + ".json"] = body
+        files[folder + "/" + (stem or "events") + ".jsonl"] = log
+
+    evidence("neb", src.parent, src.raw, src.neb)
+    evidence("curvature", src.stencil, src.logs[0], src.peak)
+    evidence("curvature", src.probe, src.logs[1], src.peak, "probes", "probe_")
+    for folder, job, log, side in zip(
+        ("negative", "positive"), src.plan[1], logs, result["sides"], strict=True
+    ):
+        evidence(folder, job, log, side)
+        files[f"{folder}/trajectory.xyz"] = trajectory(side)
     seed = src.seed
     source = {
         k: seed[k]
@@ -123,8 +131,7 @@ def archive(src, result, logs):
             "result": result,
         }
     )
-    files["energies.csv"] = _table(rows)
-    files["comparisons.csv"] = _table(checks)
+    files.update(tables(result, logs))
     files["report.html"] = _html(result, path_report._SOURCES[seed["kind"]])
     return review_zip(
         files,

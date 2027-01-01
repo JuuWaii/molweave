@@ -1237,6 +1237,15 @@ def check_text_planning():
     ):
         raise RuntimeError("两侧松弛核对或界面不完整，请核对安装包。")
 
+    from molweave import path_replay
+
+    if (
+        path_replay.VERSIONS != ("0.122.0", "0.123.0")
+        or b"export function pathReplay(" not in (WEB / "assets" / "path-replay.js").read_bytes()
+        or b"export function replayView(" not in (WEB / "assets" / "path-replay-view.js").read_bytes()
+    ):
+        raise RuntimeError("两侧松弛 ZIP 的离线接收或回放不完整，请核对安装包。")
+
     practice = bib_files.exercise()
     _, left = delivery.read(practice["baseline"]["endnote"])
     _, right = delivery.read(practice["received"]["csl-json"])

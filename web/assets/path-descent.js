@@ -60,8 +60,12 @@ function validJob(j,id,c) {
 // Never derive a pairing from the graph. Bind the service's reviewed
 // trajectories to both original probes and the NEB endpoints before display.
 export function validDescent(v,neb,p,config) {
-  const r=v?.result,c=r?.config
-  if(!grant(v)||!samePeak(c,p)||!controls.every(k=>c[k]===config[k])||
+  return !!v&&grant(v)&&validLandingRecord(v.result,neb,p,config)
+}
+
+export function validLandingRecord(r,neb,p,config) {
+  const c=r?.config
+  if(!samePeak(c,p)||!controls.every(k=>c[k]===config[k])||
     r.peak_energy_eh!==p.energy_eh||!nonnegative(r.reference_rmsd_angstrom)||!nonnegative(r.landing_rmsd_angstrom)||
     typeof r.matched!=='boolean'||typeof r.verdict!=='string'||!r.verdict||!strings(r.limits)||!strings(r.reasons)||
     !list(r.pairings,2,(a,i)=>a?.assignment===(i?'BA':'AB')&&typeof a.matched==='boolean')) return false

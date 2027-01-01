@@ -153,6 +153,7 @@ test('foreign k-point receipts are isolated from real-space runs, earlier versio
     assert.ok(valid({...view,origin:{...origin,run_version,archive_version:'0.120.0'}}))
     assert.ok(valid({...view,origin:{...origin,run_version,archive_version:'0.121.0'}}))
     assert.ok(valid({...view,origin:{...origin,run_version,archive_version:'0.122.0'}}))
+    assert.ok(valid({...view,origin:{...origin,run_version,archive_version:'0.123.0'}}))
   }
   assert.ok(valid({...view,origin:{...origin,run_version:'0.101.0',archive_version:'0.101.0'}}))
   assert.ok(valid({...view,origin:{...origin,run_version:'0.101.0',archive_version:'0.102.0'}}))
@@ -200,6 +201,8 @@ test('foreign k-point receipts are isolated from real-space runs, earlier versio
   assert.ok(valid({...view,origin:{...origin,run_version:'0.121.0',archive_version:'0.121.0'}}))
   assert.ok(valid({...view,origin:{...origin,run_version:'0.121.0',archive_version:'0.122.0'}}))
   assert.ok(valid({...view,origin:{...origin,run_version:'0.122.0',archive_version:'0.122.0'}}))
+  assert.ok(valid({...view,origin:{...origin,run_version:'0.122.0',archive_version:'0.123.0'}}))
+  assert.ok(valid({...view,origin:{...origin,run_version:'0.123.0',archive_version:'0.123.0'}}))
   assert.ok(!valid({...view,origin:{...origin,run_version:'0.29.0',archive_version:'0.28.0'}}))
   assert.ok(!valid({...view,origin:{...origin,run_version:'0.30.0',archive_version:'0.29.0'}}))
   assert.ok(!valid({...view,origin:{...origin,archive_version:'0.101.1'}}))
@@ -224,7 +227,8 @@ test('foreign k-point receipts are isolated from real-space runs, earlier versio
   assert.ok(!valid({...view,origin:{...origin,archive_version:'0.120.1'}}))
   assert.ok(!valid({...view,origin:{...origin,archive_version:'0.121.1'}}))
   assert.ok(!valid({...view,origin:{...origin,archive_version:'0.122.1'}}))
-  assert.ok(!valid({...view,origin:{...origin,archive_version:'0.123.0'}}))
+  assert.ok(!valid({...view,origin:{...origin,archive_version:'0.123.1'}}))
+  assert.ok(!valid({...view,origin:{...origin,archive_version:'0.124.0'}}))
   assert.ok(!validImportPreview(p,view,origin.archive_sha256))
   assert.match(importReviewHTML(view,p.structures[0],true),/三份计算输入完全相同/)
   const earlier={...origin,run_version:'0.26.0'}
