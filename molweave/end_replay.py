@@ -21,7 +21,7 @@ from .storage import encode
 ROUTE = "/api/end-replay/check"
 EXCHANGE = "/api/end-replay/exchange"
 ROUTES = (ROUTE, EXCHANGE)
-VERSIONS = ("0.124.0", "0.125.0", "0.126.0", "0.127.0")
+VERSIONS = ("0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0")
 MAX_UPLOAD = 48 * MIB
 MAX_TOTAL = 64 * MIB
 LIMIT = "末态频率原包限 48 MiB，展开合计限 64 MiB，内含一份不超过 32 MiB 的两侧松弛 ZIP。"
@@ -106,7 +106,7 @@ def _inspect(z):
     version = manifest["version"]
     require(
         version in VERSIONS and manifest["kind"] == "path-minima",
-        "仅支持机理谱 0.124.0、0.125.0、0.126.0 和 0.127.0 的两侧末态频率原包。",
+        "仅支持机理谱 0.124.0、0.125.0、0.126.0、0.127.0 和 0.128.0 的两侧末态频率原包。",
     )
     report_check.check_software(z, version)
     with io.BytesIO(z.read(_SOURCE, path_replay.MAX_UPLOAD)) as inner:

@@ -6776,8 +6776,8 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 }
 
 /* One optional handoff, keeping the checked frequency viewer intact. */
-#px,#pp-panel,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
-#px-open,#pp-open {color:var(--active);font-weight:650;cursor:pointer}
+#px,#pg-panel,#pp-panel,#px-reason {border:1px solid var(--line);border-radius:var(--r);padding:11px 14px}
+#px-open,#pg-open,#pp-open {color:var(--active);font-weight:650;cursor:pointer}
 #px-reason b {color:var(--warning)}
 #px .px-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #px .px-frames button {display:grid;justify-content:stretch;text-align:left;gap:2px;white-space:normal;overflow-wrap:anywhere;min-width:0;padding:9px 12px;font-weight:400}
@@ -6793,20 +6793,31 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   #px-save {width:100%}
 }
 
-/* One explicit local calculation, separate from both read-only exports. */
-#pp-body {margin-top:10px;overflow-wrap:anywhere}
-#pp-body :is(p,h3) {margin:0}
-#pp-body :is(button,div,code) {min-width:0}
-#pp-body summary {cursor:pointer;color:var(--active);padding-block:6px}
-#pp-body details details {border-top:1px solid var(--line)}
-#pp-body ol {max-height:180px;overflow:auto;padding-left:34px}
+/* Local log verification and computation share only the chart styles. */
+#pg-body .report-pick {padding:4px 0}
+#pg-logs {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+#pg-body .ps-band {margin-block:6px}
+#pg-body code {white-space:normal}
+#pg-title {scroll-margin-block-start:20px}
+#pg-body .pg-trace {max-height:210px;overflow:auto;margin-block:5px;font-size:13px}
+#pg-body .pg-trace li {border-bottom:1px solid var(--line);padding-block:4px}
+#pg-body .pg-trace :is(b,span) {display:inline-block;min-width:min(100%,170px);margin-right:6px}
+#pg-body .pg-gaps {padding-block:5px}
+#pg-body .pg-gaps summary {font-weight:600}
+#pg-body .pg-gaps small {display:block;margin-block:5px}
+:is(#pp-body,#pg-body) {margin-top:10px;overflow-wrap:anywhere}
+:is(#pp-body,#pg-body) :is(p,h3) {margin:0}
+:is(#pp-body,#pg-body) :is(button,div,code) {min-width:0}
+:is(#pp-body,#pg-body) summary {cursor:pointer;color:var(--active);padding-block:6px}
+:is(#pp-body,#pg-body) details details {border-top:1px solid var(--line)}
+:is(#pp-body,#pg-body) ol {max-height:180px;overflow:auto;padding-left:34px}
 .pp-points {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pp-points>div {background:var(--bg);padding:10px;border-radius:var(--r)}
-#pp-energy {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#pp-energy caption {text-align:left;padding:12px 0 6px;font-weight:600}
-#pp-energy :is(th,td) {text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:normal}
-#pp-energy th:first-child {text-align:left}
-#pp-energy td:nth-child(2),#pp-energy td:nth-child(3) {width:35%}
+.path-energy {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.path-energy caption {text-align:left;padding:12px 0 6px;font-weight:600}
+.path-energy :is(th,td) {text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:normal}
+.path-energy th:first-child {text-align:left}
+.path-energy td:nth-child(2),.path-energy td:nth-child(3) {width:35%}
 .pp-value {display:grid;grid-template-columns:1fr minmax(80px,auto);align-items:center;gap:6px}
 .pp-value span {position:relative;background:var(--bg);height:10px}
 .pp-value span::before,.pp-value span::after {position:absolute;content:''}
@@ -6816,12 +6827,12 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 .pp-dft span::before {background:var(--teal)}
 @media(max-width:670px) {
   .pp-points,.pp-value {grid-template-columns:minmax(0,1fr)}
-  #pp-energy {table-layout:fixed}
-  #pp-energy :is(th,td) {padding:8px 3px}
-  #pp-energy th:first-child {width:17%}
-  #pp-energy td:nth-child(2),#pp-energy td:nth-child(3) {width:auto}
+  .path-energy {table-layout:fixed}
+  .path-energy :is(th,td) {padding:8px 3px}
+  .path-energy th:first-child {width:17%}
+  .path-energy td:nth-child(2),.path-energy td:nth-child(3) {width:auto}
   .pp-value span {grid-row:2;height:7px}
-  #pp-body .ps-band .row {display:grid;gap:3px}
+  :is(#pp-body,#pg-body) .ps-band .row {display:grid;gap:3px}
 }
 
 /* Each side has its own mode ordering and step-size diagnostics. */

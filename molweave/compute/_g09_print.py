@@ -69,7 +69,7 @@ def _archive(lines):
     return start, end, (header.split(delim), route, title, geom.split(delim), values.split(delim))
 
 
-def envelope(raw, route):
+def envelope(raw, route, *, path=False):
     _require(type(raw) is bytes and 1 <= len(raw) <= 2097152, "每份日志须为 1 字节至 2 MiB。")
     text = raw.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n").decode("ascii", "replace")
     _require(text.count("\n") <= 50000 and not re.search(r"[\x00-\x08\x0b\x0d-\x1f\x7f]", text))
@@ -102,7 +102,10 @@ def envelope(raw, route):
     version = re.fullmatch(_VERSION, lines[ver])
     _require(version, "缺少明确的 Gaussian 09 修订版本。")
     r = _unique(lines, "#", _METHOD)
-    t = _unique(lines, "MW034-", "缺少或重复本批次的独立 MW034 题行。")
+    if path:
+        t = _unique(lines, "MW126-", "缺少或重复本次路径的 MW126 题行。")
+    else:
+        t = _unique(lines, "MW034-", "缺少或重复本批次的独立 MW034 题行。")
     end = _unique(lines, "Normal termination")
     _require(
         start < ver < r < t < archive_start < end == len(lines) - 1 and re.fullmatch(_END, lines[end])

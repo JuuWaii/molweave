@@ -634,3 +634,9 @@ python -I -B tests/release/native.py dist/bundles
 第 124 项 `MW_WEB_PATH_PBE0=1` 紧接 `MW_WEB_PATH_EXCHANGE`。沿用上项的浏览器、工作台和测试输出目录。用 `MW_WEB_XTB_PYTHON` 生成甲酸原件，或显式设置测试专用 `MW_WEB_PATH_PBE0_SOURCE` 指向独立可信的合格末态 ZIP。仅当另设 `MW_WEB_PYSCF_PYTHON` 为独立 PySCF 2.15.0 的解释器时执行三个单点。缺 PySCF 必须核实没有启动许可和明确标识的合成交互，勿计入活算。CI 单项上限仍为 360 秒，Linux x64 实包任务 65 分钟。三点运行本身每帧 300 秒、合计 900 秒。
 
 `python -B -m pytest tests/core/test_path_pbe0.py tests/compute/test_path_pbe0.py` 默认只用合成记录和受控短进程。要另验真实单点，请用户提供本机可用的合格末态原包，设置 `MOLWEAVE_PATH_MINIMA` 为文件路径、`MOLWEAVE_PYSCF_PYTHON` 为独立解释器、`MOLWEAVE_TEST_PYSCF=1`，单跑 `tests/core/test_path_pbe0.py::test_live_three_points`。确认三帧全部收敛，按角色核对 XYZ、原摘要、电子数和两条相对能量列。复查后重复下载应逐字节一致。换包或重启后复用旧许可须失败。不得将任何外部样本、许可或 Python 环境放进源码或便携包。
+
+## 0.128.0 · 核对 Gaussian 09 三点日志
+
+第 125 项 `MW_WEB_PATH_G09=1` 紧随 `MW_WEB_PATH_PBE0`。使用原浏览器设置。可单设 `MW_WEB_PATH_G09_SOURCE` 指到隔离测试的合格末态频率 ZIP，或用 `MW_WEB_XTB_PYTHON` 生成甲酸原件。先从对应原包导出三份 GJF，利用已列入 CI 暂存的 `tests/compute/g09_synthetic.py` 在内存生成带标识的格式夹具。所有 G09 数值均为构造，不能归作 Gaussian 实算。暂存目录和运行时分别检查，不向源码或应用包添加日志和 QA 原件。
+
+单独运行 `python -B -m pytest tests/core/test_path_g09.py tests/core/test_minima_upload_errors.py tests/compute/test_g09_path.py tests/compute/test_g09_exchange.py`。核对 AB/BA、旧题行、同源乱序、改内容拒绝、取消、重启与离线记录。没有公开授权的原有代表构象日志时，相关 opt-in 测试会跳过。

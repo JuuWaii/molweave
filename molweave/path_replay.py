@@ -17,13 +17,15 @@ from ._report_zip import MIB, Archive, Limit, digest, require
 from .storage import encode
 
 ROUTE = "/api/path-replay/check"
-VERSIONS = ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0")
+VERSIONS = ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0")
 MAX_UPLOAD = 32 * MIB
 MAX_TOTAL = 64 * MIB
 _LIMIT = "两侧松弛原包限 32 MiB，展开合计限 64 MiB，单项须符合路径预算。"
 _INVALID = "无法重放这份两侧松弛 ZIP，请确认包内原件完整且未改动。"
 _LAYOUT = "请选「核对两侧落点」下载的原始两侧松弛 ZIP。单独的 NEB、峰顶或项目报告不能在这里打开。"
-_VERSION = "仅支持机理谱 0.122.0、0.123.0、0.124.0、0.125.0、0.126.0 和 0.127.0 的原始两侧松弛 ZIP。"
+_VERSION = (
+    "仅支持机理谱 0.122.0、0.123.0、0.124.0、0.125.0、0.126.0、0.127.0 和 0.128.0 的原始两侧松弛 ZIP。"
+)
 _METADATA = "报告版本、清单、署名或原件摘要不一致。请索取未修改的原包。"
 _FILES = {
     **dict.fromkeys(

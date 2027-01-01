@@ -21,14 +21,14 @@ test('separate local ZIP choices, initial consent off, limits specific to each t
   const picker=replayPicker()
   assert.match(picker,/pr-kind-descent.*pr-kind-minima.*pr-consent" disabled.*pr-check" class="primary" disabled/s)
   assert.doesNotMatch(picker,/checked|id="pr-save"/)
-  assert.match(replayHint(true),/0\.124\.0.*0\.125\.0.*0\.126\.0.*0\.127\.0.*path-minima\.zip.*梯度/)
+  assert.match(replayHint(true),/0\.124\.0.*0\.125\.0.*0\.126\.0.*0\.127\.0.*0\.128\.0.*path-minima\.zip.*梯度/)
   assert.match(replayHint(false),/0\.122\.0.*path-descent\.zip/)
 })
 
 test('end replay binds two generations without granting a live result or upgrading a warning',()=>{
   for(const issue of ['','negative','soft']) for(const order of ['AB','BA',null]) {
     const v=fixture(issue,order)
-    for(const version of ['0.124.0','0.125.0','0.126.0',currentRelease]) {
+    for(const version of ['0.124.0','0.125.0','0.126.0','0.127.0',currentRelease]) {
       v.package_version=v.descent.package_version=version
       assert.ok(validEndReplay(v,request))
       assert.ok(validEndReplay({...v,compared:false},{...request,expected:''}))

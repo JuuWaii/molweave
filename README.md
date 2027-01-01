@@ -4,7 +4,7 @@
 
 **越过单键转动的能量峰，两侧会回到原来的构象吗？** 从“文件工具 → [准备构型路径](MANUAL.md#准备构型路径)”选甲酸，或用正丁烷练习[按原子数选帧](MANUAL.md#路径计算预算)。配置本机 xTB 后，分别授权[能量路径](MANUAL.md#本机能量路径)和[峰顶曲率](MANUAL.md#核对峰顶曲率)。通过初筛后可[独立松弛两侧](MANUAL.md#核对两侧落点)，核对落点与 A、B 的相似性。两侧均收敛后，用[末态频率](MANUAL.md#核对两侧末态频率)检查各自是否接近局部极小值。没有求解器也能导出通过检查的几何初值。
 
-**同事发来一份 ZIP，换方法后三个构型的能量高低会变吗？** 在“体系与机理 → 文件工具 → 核对两侧松弛 ZIP / 末态频率”[核对末态频率](MANUAL.md#离线核对两侧末态频率)。两侧通过正曲率筛查且能唯一对应 A、B 时，可用[本机 PySCF 对照三点电子能](MANUAL.md#用本机-pyscf-对照三点电子能)。单独确认后计算两个实际落点和离散峰帧，各方法以自己的 A 为零。无需引擎也能保存频谱图、[交给 Gaussian 09 / VMD](MANUAL.md#导出路径三点给-gaussian-09--vmd)或单独[回放松弛包](MANUAL.md#核对两侧松弛-zip)。包内一致性和三点单点能都不能证明反应路径。
+**同事发来一份 ZIP，换方法后三个构型的能量高低会变吗？** 在“体系与机理 → 文件工具 → 核对两侧松弛 ZIP / 末态频率”[核对末态频率](MANUAL.md#离线核对两侧末态频率)。两侧通过正曲率筛查且能唯一对应 A、B 时，可用[本机 PySCF 对照三点电子能](MANUAL.md#用本机-pyscf-对照三点电子能)。单独确认后计算两个实际落点和离散峰帧，各方法以自己的 A 为零。无需引擎也能保存频谱图、[交给 Gaussian 09 / VMD](MANUAL.md#导出路径三点给-gaussian-09--vmd)或单独[回放松弛包](MANUAL.md#核对两侧松弛-zip)。已有 Gaussian 09 的三份完整输出时，在同一处[核对三点日志](MANUAL.md#核对-gaussian-09-三点日志)。程序按题行和几何逐一配对，保存脱敏报告。三点电子能不能证明反应路径。
 
 [下载便携版](https://github.com/JuuWaii/molweave/releases/latest) · [用户手册](MANUAL.md) · [AI 助手指南](README_AI.md) · [引用本软件](MANUAL.md#在论文或演示中引用)
 
@@ -22,7 +22,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.127.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.128.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 

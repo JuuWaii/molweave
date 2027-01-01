@@ -55,6 +55,30 @@ def single_point(xyz, title):
     return f"{ROUTE}\n\n{title}\n\n0 1\n".encode("ascii") + coords + b"\n"
 
 
+def protocol(numbers):
+    """Fixed neutral singlet SP checks common to conformers and pathway inputs."""
+    electrons = sum(numbers)
+    heavy = sum(z != 1 for z in numbers)
+    return {
+        "charge": 0,
+        "multiplicity": 1,
+        "orientation": "Input",
+        "unit": "Angstrom",
+        "method": "RPBE1PBE",
+        "basis": "6-31G(d,p)",
+        "polarization": "5D",
+        "symmetry": False,
+        "basis_functions": 14 * heavy + 5 * (len(numbers) - heavy),
+        "grid": "UltraFine",
+        "scf": "Tight",
+        "alpha": electrons // 2,
+        "beta": electrons // 2,
+        "atomic_numbers": numbers,
+        "energy_unit": "Eh",
+        "termination": "normal",
+    }
+
+
 def _prepare(project, plan, frames, batch_id):
     _check(type(batch_id) is str and re.fullmatch("[0-9a-f]{24}", batch_id), _INVALID)
     _check(type(frames) is list and 1 <= len(frames) <= 4, _INVALID)
@@ -85,7 +109,8 @@ def _prepare(project, plan, frames, batch_id):
             )
         }
         atoms = data["atoms"]
-        heavy = data["heavy_atom_count"]
+        _check(data["electrons"] == sum(Z[e] for e, _ in atoms))
+        _check(data["heavy_atom_count"] == sum(e != "H" for e, _ in atoms))
         jobs.append(
             dict(
                 identity,
@@ -94,22 +119,7 @@ def _prepare(project, plan, frames, batch_id):
                 title=title,
                 route=ROUTE,
                 gjf_sha256=_hash(gjf),
-                charge=0,
-                multiplicity=1,
-                orientation="Input",
-                unit="Angstrom",
-                method="RPBE1PBE",
-                basis="6-31G(d,p)",
-                polarization="5D",
-                symmetry=False,
-                basis_functions=14 * heavy + 5 * (len(atoms) - heavy),
-                grid="UltraFine",
-                scf="Tight",
-                alpha=data["electrons"] // 2,
-                beta=data["electrons"] // 2,
-                atomic_numbers=[Z[e] for e, _ in atoms],
-                energy_unit="Eh",
-                termination="normal",
+                **protocol([Z[e] for e, _ in atoms]),
             )
         )
     for key in ("source_run_id", "source_digest"):

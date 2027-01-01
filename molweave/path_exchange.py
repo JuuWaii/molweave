@@ -131,38 +131,43 @@ def _evidence(report, row):
     }
 
 
-def _record(report, frames, elements):
+def source_evidence(report):
+    """Stable binding to original inputs and logs, shared by export and return."""
     cfg = report["result"]["config"]
+    return {
+        "package_version": report["package_version"],
+        "minima_zip_sha256": report["sha256"],
+        "descent_zip_sha256": report["descent"]["sha256"],
+        "assignment": report["result"]["assignment"],
+        "dihedral_atoms": report["descent"]["result"]["config"]["dihedral_atoms"],
+        **{
+            key: cfg[key]
+            for key in (
+                "method",
+                "engine",
+                "medium",
+                "electronic_temperature_k",
+                "steps_angstrom",
+                "images",
+                "peak_index",
+                "neb_input_sha256",
+                "neb_log_sha256",
+                "curvature_input_sha256",
+                "curvature_log_sha256",
+                "probe_input_sha256",
+                "probe_log_sha256",
+            )
+        },
+    }
+
+
+def _record(report, frames, elements):
     numbers = [ELEMENTS.index(e) for e in elements]
     electrons = sum(numbers)
     return {
         "schema": "molweave.path-exchange/1",
         "version": __version__,
-        "source": {
-            "package_version": report["package_version"],
-            "minima_zip_sha256": report["sha256"],
-            "descent_zip_sha256": report["descent"]["sha256"],
-            "assignment": report["result"]["assignment"],
-            "dihedral_atoms": report["descent"]["result"]["config"]["dihedral_atoms"],
-            **{
-                key: cfg[key]
-                for key in (
-                    "method",
-                    "engine",
-                    "medium",
-                    "electronic_temperature_k",
-                    "steps_angstrom",
-                    "images",
-                    "peak_index",
-                    "neb_input_sha256",
-                    "neb_log_sha256",
-                    "curvature_input_sha256",
-                    "curvature_log_sha256",
-                    "probe_input_sha256",
-                    "probe_log_sha256",
-                )
-            },
-        },
+        "source": source_evidence(report),
         "atom_index_base": 1,
         "image_index_base": 1,
         "frame_index_base": 0,
@@ -237,16 +242,26 @@ PBE1PBE（PBE0）用于检查改变电子结构模型时相对能量的变化。
 """.encode()
 
 
-def archive(report):
-    """Called only with a fresh server-side replay of the entire frequency archive."""
+def inputs(report):
+    """One definition of the three MW126 positions, titles and exact GJF bytes."""
     reasons = _problems(report["result"])
     require(not reasons, "暂不能交接。" + "".join(reasons))
-    files, frames, rows = {}, [], []
+    jobs = []
     for row, atoms in _positions(report):
         role = row["role"]
         xyz = path_geometry.coordinates(atoms).encode("ascii")
         title = f"MW126-{row['frame']}-{role}-{report['sha256'][:24]}-{digest(xyz)[:20]}"
         gjf = gaussian.single_point(xyz, title)
+        jobs.append((row, xyz, title, gjf))
+    require(len({digest(xyz) for _, xyz, _, _ in jobs}) == 3, _INVALID)
+    return jobs
+
+
+def archive(report):
+    """Called only with a fresh server-side replay of the entire frequency archive."""
+    files, frames, rows = {}, [], []
+    for row, xyz, title, gjf in inputs(report):
+        role = row["role"]
         files[role + ".xyz"] = xyz
         files[role + ".gjf"] = gjf
         evidence = _evidence(report, row)
@@ -254,7 +269,6 @@ def archive(report):
         frames.append(
             dict(row, title=title, xyz_sha256=digest(xyz), gjf_sha256=digest(gjf), evidence=evidence)
         )
-    require(len({f["xyz_sha256"] for f in frames}) == 3, _INVALID)
     files["path.xyz"] = b"".join(files[role + ".xyz"] for role in _ROLES)
     files["view.tcl"] = gaussian.PATH_VIEW
     files["frames.csv"] = _table(rows)

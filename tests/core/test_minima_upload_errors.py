@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from molweave import end_replay, path_pbe0, server
+from molweave import end_replay, path_g09, path_pbe0, server
 
-ROUTES = (*end_replay.ROUTES, path_pbe0.PREPARE)
+ROUTES = (*end_replay.ROUTES, path_pbe0.PREPARE, *path_g09.UPLOADS)
 
 
 def reject(service, path, status, *, mode="unread", remove=(), extra=()):
@@ -25,6 +25,11 @@ def reject(service, path, status, *, mode="unread", remove=(), extra=()):
         headers["x-molweave-prepare"] = "confirm"
     elif path == end_replay.EXCHANGE:
         headers["x-molweave-export"] = "confirm"
+    if path in path_g09.UPLOADS:
+        headers["x-molweave-sizes"] = "600000,100000,100000,100000"
+        if path == path_g09.DOWNLOAD:
+            headers["x-molweave-export"] = "confirm"
+            headers["x-molweave-preview"] = "p" * 32
     pairs = [(k.encode(), v.encode()) for k, v in headers.items() if k not in remove]
     pairs.extend((k.encode(), v.encode()) for k, v in extra)
     scope = {
@@ -78,7 +83,12 @@ def test_declared_local_request_discarded_before_sending_header_rejection(servic
         422,
         mode="complete",
         remove=("content-type", "x-molweave-check"),
-        extra=(("content-type", "application/zip"),),
+        extra=(
+            (
+                "content-type",
+                "application/octet-stream" if path in path_g09.UPLOADS else "application/zip",
+            ),
+        ),
     )
     reject(service, path, 415, mode="disconnect")
     monkeypatch.setattr(server, "_DISCARD_SECONDS", 0.01)
@@ -106,3 +116,13 @@ def test_before_auth_and_outside_boundaries_not_even_one_read(service):
     reject(service, path, 403, extra=(("sec-fetch-site", "cross-site"),))
     reject(service, "/api/path-replay/check", 415)
     reject(service, "/api/path-pbe0/start", 415)
+
+
+@pytest.mark.parametrize("path", path_g09.UPLOADS)
+def test_incomplete_g09_framing_never_drains(service, path):
+    field = "x-molweave-sizes"
+    reject(service, path, 403, remove=("x-molweave-token",))
+    reject(service, path, 415, remove=("content-length",))
+    reject(service, path, 415, remove=(field,))
+    for sizes in ("600000,100000,100000", "1,1,1,1", "50331649,1,1,1", "1,1,1,2097153", "20,20,21,0"):
+        reject(service, path, 415, remove=(field,), extra=((field, sizes),))

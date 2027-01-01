@@ -72,6 +72,7 @@ from . import (
     neutral_cp,
     path_curvature,
     path_descent,
+    path_g09,
     path_minima,
     path_neb,
     path_pbe0,
@@ -236,7 +237,10 @@ def guard(req, token):
         ):
             return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
-        if req.url.path == path_pbe0.PREPARE:
+        if req.url.path in path_g09.UPLOADS:
+            if problem := path_g09.headers(req, error):
+                return problem
+        elif req.url.path == path_pbe0.PREPARE:
             if problem := path_pbe0.headers(req, error):
                 return problem
         elif req.url.path in end_replay.ROUTES:
@@ -267,6 +271,8 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
+        if req.url.path in path_g09.UPLOADS:
+            return path_g09.check_size(req, int(length), error)
         if req.url.path in end_replay.ROUTES or req.url.path == path_pbe0.PREPARE:
             if int(length) > end_replay.MAX_UPLOAD:
                 return error(413, end_replay.LIMIT)
@@ -409,6 +415,7 @@ def guard(req, token):
                 *path_curvature.ACTIONS,
                 *path_descent.ACTIONS,
                 *path_minima.ACTIONS,
+                *path_g09.ACTIONS,
                 *path_pbe0.ACTIONS,
                 *path_neb.ACTIONS,
                 *path_seed.ACTIONS,
@@ -467,6 +474,7 @@ def guard(req, token):
                     path_curvature,
                     path_descent,
                     path_minima,
+                    path_g09,
                     path_pbe0,
                     path_neb,
                     path_seed,
@@ -520,6 +528,7 @@ def guard(req, token):
                     path_curvature,
                     path_descent,
                     path_minima,
+                    path_g09,
                     path_pbe0,
                     path_neb,
                     path_seed,
@@ -575,6 +584,8 @@ async def _discard_rejected_minima(req):
     """After loopback and token checks only. Keep a pending send from resetting the error response."""
     h = req.headers
     length = h.get("content-length", "")
+    four_parts = req.url.path in path_g09.UPLOADS
+    maximum = path_g09.MAX_UPLOAD if four_parts else end_replay.MAX_UPLOAD
     if (
         req.scope["query_string"]
         or len(h.getlist("x-molweave-token")) != 1
@@ -584,7 +595,8 @@ async def _discard_rejected_minima(req):
             for k in ("transfer-encoding", "content-encoding", "expect", "authorization", "x-api-key")
         )
         or not re.fullmatch(r"[0-9]{1,10}", length)
-        or not 0 < int(length) <= end_replay.MAX_UPLOAD
+        or not 0 < int(length) <= maximum
+        or (four_parts and path_g09.discard_size(h) != int(length))
     ):
         return
     remaining = int(length)
@@ -637,7 +649,7 @@ def create_app(home=None):
             response is not None
             and response.status_code in (415, 422)
             and req.method == "POST"
-            and req.url.path in (*end_replay.ROUTES, path_pbe0.PREPARE)
+            and req.url.path in (*end_replay.ROUTES, path_pbe0.PREPARE, *path_g09.UPLOADS)
         ):
             await _discard_rejected_minima(req)
         if response is None:
@@ -776,6 +788,7 @@ def create_app(home=None):
     screening_receive.register(app, error)
     path_replay.register(app, error)
     slot = end_replay.register(app, error)
+    path_g09.register(app, previews, error, slot)
     points = path_pbe0.register(app, jobs, previews, error, slot)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
