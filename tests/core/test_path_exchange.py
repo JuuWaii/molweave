@@ -206,7 +206,7 @@ def positive():
     return sample()
 
 
-@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"])
+@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0"])
 def test_old_receipt_works_after_restart_without_credentials_or_solver(
     legacy, positive, tmp_path, monkeypatch
 ):

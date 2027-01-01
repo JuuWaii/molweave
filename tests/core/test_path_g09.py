@@ -183,7 +183,7 @@ def test_real_receivers_synthetic_return_reordered(
     assert c.get("/api/bootstrap").json()["projects"] == []
 
 
-@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"])
+@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0"])
 def test_legacy_input_and_restart_with_all_permutations(tmp_path, monkeypatch, original, legacy):
     for name in ("MOLWEAVE_GAUSSIAN_EXE", "MOLWEAVE_PYSCF_PYTHON", "MOLWEAVE_XTB_PYTHON"):
         monkeypatch.delenv(name, raising=False)

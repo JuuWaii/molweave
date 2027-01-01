@@ -8,13 +8,15 @@ from datetime import date
 from urllib.parse import quote
 
 from ..curation._fields import plain
-from . import doi, online
+from . import doi, online, updates
 from .journal import article_issns, journal_code
 from .matching import preserve_exponents
 from .query import _private_text, _structures
 
 LIMIT = 5
-_SELECT = "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number"
+_SELECT = (
+    "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number,update-to,updated-by"
+)
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*")
 _PAGE = re.compile(r"([A-Za-z]*[0-9]+)\s*[-–—－−]\s*[A-Za-z]*[0-9]+")
 _SUB = re.compile(r"<(?:jats:)?sub>([0-9]{1,8})</(?:jats:)?sub>", re.IGNORECASE)
@@ -226,16 +228,19 @@ def results(response, view, source, original, existing):
     """Preserve positions and missing evidence. An eligible DOI is never a verified match."""
     code = view["params"].get("filter", "").removeprefix("issn:")
     rows = _items(response)
+    flags = updates.collect(rows)
     items, skipped = [], []
     for pos, raw in enumerate(rows, 1):
         item = _project(raw, code, pos)
         if isinstance(item, str):
             skipped.append({"position": pos, "reason": item})
+        elif updates.blocked(flag := flags.get(item["doi"], "none")):
+            skipped.append({"position": pos, "reason": updates.rejection(flag)})
         else:
             items.append(item)
     for item in items:
         checks = _checks(source, original, item)
-        warnings = []
+        warnings = [updates.NOTE] if item["doi"] in flags else []
         if item["title"] and any(
             other["title"] == item["title"] and other["doi"] != item["doi"] for other in items
         ):

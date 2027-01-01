@@ -12,7 +12,7 @@ const defaults=finderDefaults(original)
 const body={reference_id:'a',query:finderQuery('index',defaults)}
 const preview={reference_id:'a',provider:'Crossref',endpoint:'https://api.crossref.org/works',
   params:{rows:'5','query.bibliographic':'2023 12 00109',filter:'issn:0567-7351',
-    select:'DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number'},
+    select:'DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number,update-to,updated-by'},
   expires_in:600,preview_id:'a'.repeat(32)}
 function results() {
   const v=structuredClone(preview)
@@ -28,6 +28,11 @@ function results() {
 }
 
 check('每路只选择公开字段，保留大小写、前导零和原页码',()=>{
+  for(const field of ['updated-by','update-to']) {
+    const v=structuredClone(preview)
+    v.params.select=v.params.select.replace(','+field,'')
+    assert.equal(validFinderPreview(v,body),false)
+  }
   assert.deepEqual(defaults,{title:'示范 CO 与 Co',year:'2023',volume:'12',issn:'0567-7351',locator:'00109'})
   assert.equal(original.pages,'00109–00116')
   assert.equal(finderDefaults({...original,pages:'S012-S034'}).locator,'S012')

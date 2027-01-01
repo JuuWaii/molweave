@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from datetime import UTC, date, datetime
 from http.client import HTTPException
 from time import monotonic
 from urllib.parse import quote, unquote
 
-from . import _europe_doi, _openalex, online
+from . import _europe_doi, _openalex, online, updates
 from .online import EuropeDenied
 from .records import LABELS
 from .search import References, _reference, apply_rankings
@@ -25,6 +26,7 @@ _UNSAFE = re.compile(
     r"|(?:^|/)(?:[a-z0-9-]+\.)+(?:com|cn|net|org|edu|gov|io|local|test|invalid)(?:/|$)"
 )
 _MAX_SECONDS = 45.0
+dispatch_guard = ContextVar("doi_dispatch_guard", default=None)
 _PREFIXES = {"crossref": "/", "openalex": "/doi:"}
 
 
@@ -104,10 +106,22 @@ def preview_dois(dois: list[str], *, source: str = "crossref") -> dict:
 
 
 def _request_doi(doi, deadline):
-    with online.crossref_slot(deadline, single=True):
-        return online._read_json(
-            online._ENDPOINTS["crossref"][0], _path(doi), min(deadline, monotonic() + 10)
-        )
+    dispatched = False
+    try:
+        with online.crossref_slot(deadline, single=True):
+            # A queued update check can be revoked while it waits its turn.
+            if verify := dispatch_guard.get():
+                verify()
+                if monotonic() >= deadline:
+                    raise TimeoutError
+            dispatched = True
+            return online._read_json(
+                online._ENDPOINTS["crossref"][0], _path(doi), min(deadline, monotonic() + 10)
+            )
+    except TimeoutError:
+        if not dispatched and dispatch_guard.get():
+            raise online._NotDispatched from None
+        raise
 
 
 def _request_openalex_doi(doi, deadline, *, openalex_api_key=None):
@@ -123,11 +137,14 @@ def _request_europe_pmc_doi(doi, deadline):
     return _europe_doi.request(doi, deadline)
 
 
-def _one(doi, deadline, source, *, openalex_api_key=None):
+def _one(doi, deadline, source, *, flags, openalex_api_key=None):
     try:
         if source == "europe_pmc":
             response = _request_europe_pmc_doi(doi, deadline)
             paper, status, message = _europe_doi.resolve(response, doi)
+            if status == "unsupported":
+                _, raw = _europe_doi._page(response, doi)
+                flags.update(updates.other_source(raw))
             if not paper:
                 return None, status, message
         elif source == "openalex":
@@ -137,6 +154,7 @@ def _one(doi, deadline, source, *, openalex_api_key=None):
                 alternate and online.doi_key(alternate) != doi
             ):
                 return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
+            flags.update(updates.other_source([item]))
             paper = online._openalex(item, exact=True)
             if _openalex.reflected(paper, openalex_api_key):
                 raise _openalex.UnsafeResponse(_openalex.UNSAFE_MESSAGE)
@@ -147,6 +165,10 @@ def _one(doi, deadline, source, *, openalex_api_key=None):
             item = response["message"]
             if online.doi_key(item.get("DOI")) != doi:
                 return None, "mismatch", "返回的 DOI 缺失或不一致，已拒收。"
+            for identifier, status in updates.collect([item], exact=True).items():
+                updates.combine(flags, identifier, status)
+            if updates.blocked(flags.get(doi, "none")):
+                return None, "unsupported", updates.rejection(flags[doi])
             paper = online._parse(item, exact=True)
         if not paper:
             return None, "unsupported", "题录缺少必要的发表信息、属于更新记录或类型不支持。"
@@ -209,6 +231,7 @@ def lookup_dois(
     searched_at = datetime.now(UTC).isoformat(timespec="seconds")
     deadline = monotonic() + _MAX_SECONDS
     rows, providers, warnings = [], [], []
+    flags = {}
     stopped = ""
     for index, query in enumerate(preview["queries"], 1):
         doi = query["doi"]
@@ -219,7 +242,9 @@ def lookup_dois(
             paper, status, text = None, "skipped", "本批时间预算已用完，未发送。"
         else:
             try:
-                paper, status, text = _one(doi, deadline, source, **_openalex.options(openalex_api_key))
+                paper, status, text = _one(
+                    doi, deadline, source, flags=flags, **_openalex.options(openalex_api_key)
+                )
             except _openalex.RateLimited as exc:
                 timing, text = _openalex.retry_info(exc.seconds)
                 paper, status, stopped = None, "rate_limited", "上游限流"
@@ -266,7 +291,22 @@ def lookup_dois(
             + searched_at,
         )
         rows.append(ref)
-    result = apply_rankings(rows, project.get("rankings", {}), as_of=as_of)
+    # A later notice in the same batch can refer back to an earlier hit.
+    for outcome in providers:
+        code = outcome["doi"]
+        if code not in flags or not outcome["count"]:
+            continue
+        if updates.blocked(flags[code]):
+            outcome.update(
+                status="unsupported",
+                count=0,
+                message=label + " · " + code + " · " + updates.rejection(flags[code]),
+            )
+        else:
+            outcome["message"] += " " + updates.NOTE
+        warnings.append(outcome["message"])
+    result = apply_rankings(updates.screen(rows, flags), project.get("rankings", {}), as_of=as_of)
+    result.update_blocked = any(updates.blocked(flags.get(k, "none")) for k in preview["dois"])
     result.warnings.extend(warnings)
     result.search_info = {
         **preview,

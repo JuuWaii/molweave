@@ -162,7 +162,66 @@ def sample_europe_doi(doi, deadline):
     return {"hitCount": len(rows), "resultList": {"result": rows}}
 
 
+def sample_updates(identifier):
+    """Fictional Crossref-shaped data. Never call a network transport."""
+    key = identifier.removeprefix("10.5555/ru-")
+    if key == "missing":
+        raise online._NotFound
+    if key == "timeout":
+        raise TimeoutError("DO-NOT-STORE")
+    if key == "limit":
+        raise online._RateLimited("45")
+    original = "10.5555/ru-original"
+    notice = "10.5555/ru-notice"
+    event = {
+        "type": "retraction",
+        "DOI": notice,
+        "updated": {"date-parts": [[2024, 2, 29]]},
+        "source": "publisher",
+    }
+    record = {
+        "type": "journal-article",
+        "DOI": "10.5555/not-this-one" if key == "wrong" else identifier,
+        "title": ["虚构晶格样本 " + key],
+        "author": [{"family": "Example", "given": "A"}],
+        "container-title": ["合成材料测试刊"],
+        "published-print": {"date-parts": [[2009, 4, 7]]},
+        "volume": "1",
+        "page": "30-44",
+        "URL": "https://invalid.invalid/DO-NOT-STORE",
+        "abstract": "DO-NOT-STORE",
+    }
+    if key == "cn-title":
+        record["title"] = ["撤稿声明：合成晶格教学材料"]
+    elif key == "en-title":
+        record["title"] = ["Retraction: Fictional lattice example"]
+    elif key == "plain":
+        record["title"] = ["Correctional factors in a fictional lattice model"]
+    elif key == "original":
+        record["updated-by"] = [
+            event,
+            {**event, "source": "retraction-watch", "updated": {"date-parts": [[2024, 3]]}},
+        ]
+    elif key == "notice":
+        record["update-to"] = [{**event, "DOI": original}]
+    elif key == "corrected":
+        record["updated-by"] = [
+            {**event, "DOI": "10.5555/ru-erratum", "type": "erratum", "updated": {"date-parts": [[2023]]}}
+        ]
+    elif key == "concern":
+        record["updated-by"] = [{**event, "type": "expression-of-concern", "DOI": "10.5555/ru-eoc"}]
+    elif key == "conflict":
+        record["updated-by"] = [event, {**event, "type": "correction"}]
+    elif key == "unknown":
+        record["updated-by"] = [{"type": "DO-NOT-STORE", "DOI": record["URL"]}]
+    else:
+        assert key == "wrong", "Unexpected request or automatic follow-up"
+    return {"status": "ok", "message-type": "work", "message": record}
+
+
 def sample_doi(identifier, deadline):
+    if os.getenv("MW_WEB_REFERENCE_UPDATES") == "1":
+        return sample_updates(identifier)
     if os.getenv("MW_WEB_EUROPE_DOI") == "1" and identifier.startswith("10.5555/compare-"):
         return {
             "status": "ok",
@@ -730,7 +789,7 @@ def finder_results(source, params):
     """Invented records only. A catalog ISSN exercises filtering, not attribution."""
     assert source == "crossref"
     assert params["rows"] == "5" and params["select"] == (
-        "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number"
+        "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number,update-to,updated-by"
     )
     term = params["query.bibliographic"]
     assert set(params) <= {"rows", "select", "query.bibliographic", "filter"}

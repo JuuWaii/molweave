@@ -622,3 +622,31 @@ def test_retained_partial_date_by_route_and_canonical_journal(case, monkeypatch,
     planned = d.send("/literature/preview", {**d.plan, **v["options"]})
     assert planned["queries"][0]["topics"] == ["自旋"] and planned["sources"] == [source]
     assert len(pages) == 1
+
+
+def test_legacy_crossref_page_keeps_issued_query_while_new_preview_asks_both_directions(
+    case, monkeypatch, tmp_path
+):
+    from molweave.cnjournals import _query
+
+    d, calls = case
+    original = _query._preview
+
+    def historical(source, host, upstream, params, *a):
+        params["select"] = params["select"].removesuffix(",updated-by")
+        return original(source, host, upstream, params, *a)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_query, "_preview", historical)
+        old = run(d, "spin")
+    assert calls[0]["select"].endswith(",update-to")
+    document = tmp_path / old["id"] / "project.json"
+    archived = document.read_bytes()
+    assert b"updated-by" not in archived
+    changed = d.send(ROUTE, {**form(old), "topics": ["自旋"]})
+    view = d.send(
+        "/literature/preview", {**changed["options"], **d.plan, "updated_at": old["updated_at"]}
+    )
+    assert view["queries"][0]["params"]["select"].endswith(",update-to,updated-by")
+    assert document.read_bytes() == archived and len(calls) == 1
+    assert compare(d, old, 0)["rows"][0]["doi"] == item()["DOI"]

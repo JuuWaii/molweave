@@ -180,6 +180,8 @@ def check_distance_and_journal():
         locator["endpoint"] != "https://api.crossref.org/works"
         or locator["params"]["filter"] != "issn:" + code
         or locator["params"]["query.bibliographic"] != "2025 2 03"
+        or b"export function referenceUpdates("
+        not in (WEB / "assets" / "reference-updates.js").read_bytes()
         or b"export function doiFinder(" not in (WEB / "assets" / "doi-finder.js").read_bytes()
     ):
         raise RuntimeError("本机 DOI 查找预览或界面文件不符，请核对程序版本。")
@@ -1241,8 +1243,19 @@ def check_text_planning():
 
     if (
         path_replay.VERSIONS
-        != ("0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0")
-        or end_replay.VERSIONS != ("0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0")
+        != (
+            "0.122.0",
+            "0.123.0",
+            "0.124.0",
+            "0.125.0",
+            "0.126.0",
+            "0.127.0",
+            "0.128.0",
+            "0.129.0",
+            "0.130.0",
+        )
+        or end_replay.VERSIONS
+        != ("0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0", "0.130.0")
         or end_replay.EXCHANGE != "/api/end-replay/exchange"
         or not (WEB / "assets" / "path-exchange.js").is_file()
         or path_g09.UPLOADS != ("/api/path-g09/preview", "/api/path-g09/download")

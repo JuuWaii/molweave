@@ -33,7 +33,7 @@ test('no preview or grant on read, uncertain endpoints keep the original viewers
 })
 
 test('pbe0 preview is locked to replay, actual ordered endpoints, version and settings',()=>{
-  for(const order of ['AB','BA']) for(const version of ['0.124.0','0.125.0','0.126.0','0.127.0','0.128.0','0.129.0']) {
+  for(const order of ['AB','BA']) for(const version of ['0.124.0','0.125.0','0.126.0','0.127.0','0.128.0','0.129.0','0.130.0']) {
     const v=replay(order)
     v.package_version=version
     const plan=example.plan(v)

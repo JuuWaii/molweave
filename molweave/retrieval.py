@@ -1,7 +1,7 @@
 """Bind an OpenAlex access choice to one preview, without putting credentials in it."""
 
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from . import literature
 from .literature import _openalex
@@ -42,6 +42,27 @@ def check_outcome(hit, query):
         raise Conflict(_CANNOT_RESTORE)
 
 
+def _matches(saved, current):
+    if _same(saved, current):
+        return True
+    # Rebuild the entire historical query dialect locally, including the URL
+    # and domestic preview text. A new request always gets both directions.
+    previous = []
+    for q in current:
+        if q["source"] in ("crossref", "cn_crossref"):
+            selected = q["params"]["select"]
+            if not selected.endswith(",update-to,updated-by"):
+                return False
+            legacy = selected.removesuffix(",updated-by")
+            params = {**q["params"], "select": legacy}
+            label = q["query"]
+            if q["source"] == "cn_crossref":
+                label = label.replace("select=" + selected, "select=" + legacy, 1)
+            q = dict(q, params=params, query=label, url=q["endpoint"] + "?" + urlencode(params))
+        previous.append(q)
+    return _same(saved, previous)
+
+
 def replay_topic(project, plan, hit, *, as_of=None):
     """Rebuild public request parameters locally, without executing a stored URL."""
     if any(hit.get(k) is None for k in _REQUIRED):
@@ -53,7 +74,7 @@ def replay_topic(project, plan, hit, *, as_of=None):
     previous = literature.preview_search(project, plan, **kwargs)
     # Reject missing, swapped or non-reproducible parameters, e.g. a changed
     # domestic ISSN directory. Do not rebuild a relative date range.
-    if not _same(hit["queries"], previous["queries"]) or not _same(hit["terms"], previous["terms"]):
+    if not _matches(hit["queries"], previous["queries"]) or not _same(hit["terms"], previous["terms"]):
         raise Conflict(_CANNOT_RESTORE)
     return original, previous
 
@@ -90,7 +111,9 @@ def restore(project, plan, request):
                 removed.append("openalex_journals_only")
                 warnings.append("已去掉只适用于通用 OpenAlex 的期刊论文和综述选项。")
         single = literature.preview_search(project, plan, **options)
-        if not _same(single["queries"], [original_query]) or not _same(single["terms"], hit["terms"]):
+        if not _matches([original_query], single["queries"]) or not _same(
+            single["terms"], hit["terms"]
+        ):
             raise Conflict(_CANNOT_RESTORE)
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OverflowError):
         raise Conflict(_CANNOT_RESTORE) from None

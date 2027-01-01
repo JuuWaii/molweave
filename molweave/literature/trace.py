@@ -9,7 +9,7 @@ from http.client import HTTPException
 from time import monotonic
 
 from . import doi as _doi
-from . import online
+from . import online, updates
 from ._openalex import retry_info
 
 _LIMIT = 1000
@@ -208,4 +208,10 @@ def fetch_trace(doi: str) -> dict:
         raise TraceUnavailable("Crossref 未返回有效的单篇论文记录。")
     if _doi._normalize(work.get("DOI")) != parent:
         raise TraceUnavailable("Crossref 返回的 DOI 缺失或与请求不一致，已拒收。")
-    return _project(work, parent)
+    result = _project(work, parent)
+    flags = updates.collect([work], exact=True)
+    if parent in flags:
+        result["warnings"].insert(
+            0, updates.LABELS[flags[parent]] + "。参考文献表不代表原文有效，请用“复查文献更新”核对。"
+        )
+    return result

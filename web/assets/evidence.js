@@ -159,6 +159,7 @@ function reference(ref,s,i,bookIndex,reader) {
       ${ref.metadata_incomplete?'<span class="badge amber">题录不完整</span>':''}
       ${ref.method_verified===false?'<span class="badge amber">方法待核对</span>':''}</div>
     ${general?`<small>${esc(classifications(ref))}${enabled||ref.metadata_incomplete?'':' · 缺少可导出信息'}</small>`:''}
+    ${ref.update_note?`<small class="ru-note">文献更新 · ${esc(ref.update_note)}</small>`:''}
     ${bylineNote(ref)}
     ${!general&&bookIndex<0?'<small>原候选仍保留。校补副本只用于普通书目，可在一般文库核对或撤回。</small>':
       ref.metadata_incomplete&&!enabled?`<small class="incomplete-note">题录可能缺列，署名也可能未完整读取。${correct&&editable(ref)?'请对照期刊原页后校补普通书目。':'请对照期刊原页，在一般文库校补。'}</small>`:''}
@@ -273,6 +274,7 @@ export function evidenceView({project:p,search:s,archive,boot,advice}) {
             ${btn('traceOpen','追溯参考文献','book','text','aria-haspopup="dialog"')}
             ${btn('traceReview','离线比对追溯清单','layers','text','aria-haspopup="dialog"')}
             ${btn('doiOpen','按 DOI 补录','plus','text')}
+            ${btn('referenceUpdates','复查文献更新','search','text','id="ru-open" aria-haspopup="dialog"')}
             ${general?btn('bookManual','手工录入','edit','text')+btn('bookReuse','复用本机书目','folder','text'):''}
           </div></div>
         ${historyPanel(p)}

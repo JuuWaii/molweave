@@ -88,6 +88,7 @@ from . import (
     records,
     reference_day,
     reference_trace,
+    reference_updates,
     relaxation,
     report_check,
     research_doc,
@@ -448,6 +449,7 @@ def guard(req, token):
                 *gaussian_exchange.ACTIONS,
                 *journal_lookup.ACTIONS,
                 *doi_finder.ACTIONS,
+                *reference_updates.ACTIONS,
             )
         ):
             endpoint = next(
@@ -508,6 +510,7 @@ def guard(req, token):
                     gaussian_exchange,
                     journal_lookup,
                     doi_finder,
+                    reference_updates,
                 )
                 if req.url.path.endswith(module.ACTIONS)
             )
@@ -544,6 +547,7 @@ def guard(req, token):
                     xtb_pbe0_api,
                     xtb_thermo,
                     doi_finder,
+                    reference_updates,
                 )
             ) and (
                 "content-disposition" in headers
@@ -883,6 +887,7 @@ def create_app(home=None):
     questions.register(app, route, store, jobs, previews)
     library.register(app, route, store, jobs, previews)
     doi_finder.register(app, route, store, jobs, previews)
+    reference_updates.register(app, route, store, previews)
     merged_library.register(app, route, store, jobs, previews)
     search_summary.register(app, route, store, jobs, previews)
     screening.register(app, route, store, jobs, previews)

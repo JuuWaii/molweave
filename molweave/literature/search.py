@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import reference_day
 from ..reference_day import window_start
-from . import _openalex, matching
+from . import _openalex, matching, updates
 from .export import bibliography_exportable, candidate_exportable
 from .online import TOPICS, UPSTREAMS, crossref, doi_key, retrieve, validate_article_wait
 from .query import build_preview, validate_page
@@ -712,7 +712,8 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
     rows_online = []
     checked = []
     warnings.extend(preview["warnings"])
-    for rows, status in retrieve(preview, **_openalex.options(openalex_api_key)):
+    pages = retrieve(preview, **_openalex.options(openalex_api_key))
+    for rows, status in pages:
         providers.append(status)
         if status["status"] != "ok":
             warnings.append(status["message"])
@@ -728,7 +729,8 @@ def _interactive(refs, plan, preview, warnings, *, openalex_api_key=None):
             if source["source"] == "openalex" and preview.get("openalex_journals_only") is True:
                 source["openalex_journals_only"] = True
             rows_online.append(ref)
-    combined = merge_references([*refs.values(), *rows_online])
+    available = updates.screen(refs.values(), getattr(pages, "flags", {}))
+    combined = merge_references([*available, *rows_online])
     refs.clear()
     count = 0
     for ref in combined:
@@ -813,7 +815,11 @@ def search_literature(
     if online:
         if terms is None and sources is None and date_from is None and date_to is None and limit == 15:
             # Backwards-compatible controlled query, even if the project has a recognisable system.
-            for paper in crossref(topics, method, start, today, warnings):
+            papers = crossref(topics, method, start, today, warnings)
+            refs = {
+                reference_key(r): r for r in updates.screen(refs.values(), getattr(papers, "flags", {}))
+            }
+            for paper in papers:
                 raw = paper["date"]
                 if start.isoformat()[: len(raw)] <= raw <= today.isoformat()[: len(raw)]:
                     ref = _reference(paper, None, plan)

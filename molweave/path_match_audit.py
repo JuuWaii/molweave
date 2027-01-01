@@ -21,7 +21,10 @@ from .storage import encode
 _LAYOUT = "仅接收单独导出的 MW-path-PBE0 或 MW-path-G09 原始结果 ZIP，请勿选择交接包、日志或重看报告。"
 _BAD = "结果包缺项、压缩数据损坏或记录格式不符，请重新取得原件。"
 _SIZE = "结果 ZIP 限 2 MiB，展开合计限 4 MiB，单项或数据结构超限。"
-_PRODUCERS = {"pyscf": ("0.127.0", "0.128.0", "0.129.0"), "g09": ("0.128.0", "0.129.0")}
+_PRODUCERS = {
+    "pyscf": ("0.127.0", "0.128.0", "0.129.0", "0.130.0"),
+    "g09": ("0.128.0", "0.129.0", "0.130.0"),
+}
 _KINDS = {"pyscf": "path-pbe0", "g09": "path-g09"}
 _ROLES = path_pbe0_runner.ROLES
 _FIXED = {
@@ -84,7 +87,7 @@ def _metadata(z, report):
         and meta["kind"] == _KINDS[z.method]
         and int(version.split(".")[1]) >= int(report["package_version"].split(".")[1])
         and (commit is None or re.fullmatch("[0-9a-f]{40}", commit)),
-        "报告类型、生成版本或来源版本不兼容。PySCF 支持 0.127–0.129，G09 支持 0.128–0.129。",
+        "报告类型、生成版本或来源版本不兼容。PySCF 支持 0.127–0.130，G09 支持 0.128–0.130。",
     )
     expected = {
         "kind": _KINDS[z.method],

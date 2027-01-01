@@ -216,7 +216,7 @@ def preview_crossref(
         ),
         "rows": limit,
         "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
-        "published,published-online,published-print,ISSN,update-to",
+        "published,published-online,published-print,ISSN,update-to,updated-by",
     }
     if page > 1:
         params["offset"] = (page - 1) * limit

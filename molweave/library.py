@@ -136,12 +136,14 @@ def _collect(p, request, previews, cache, key, grant):
     ref = _candidate(p, request)
     view = grant[2]
     options, warnings, states = {}, [], {}
+    blocked = False
     for src in view["sources"]:
         previews.verify(*grant)
         rows = retrieval.fetch(
             literature.lookup_dois, p, workflow.selected(p), key, dois=[view["doi"]], source=src
         )
         warnings.extend(getattr(rows, "warnings", []))
+        blocked |= getattr(rows, "update_blocked", False)
         if len(rows) > 1:
             raise Conflict("来源返回多条不确定记录，未保存比对")
         options[src] = rows[0] if rows else None
@@ -150,6 +152,10 @@ def _collect(p, request, previews, cache, key, grant):
             if rows
             else "unavailable"
         )
+    if blocked:
+        warnings.append("同一 DOI 有更新风险，本次不从任一来源采纳字段。请先复查文献更新。")
+        options = dict.fromkeys(options)
+        states = dict.fromkeys(states, "unavailable")
     result = curation.compare(ref, options=options)
     result.update(compared_at=timestamp(), source_status=states)
     result["warnings"] = list(dict.fromkeys([*result["warnings"], *warnings]))

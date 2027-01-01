@@ -11,6 +11,7 @@ from hashlib import sha256
 from urllib.parse import unquote, urlsplit
 
 from .. import reference_day
+from . import updates
 from .byline import SOURCES as BYLINE_SOURCES
 from .byline import valid_review
 from .online import UPSTREAMS, doi_key
@@ -494,6 +495,12 @@ def _merge_pair(old, new):
     else:
         winner = max([new, old], key=_quality)
     result = deepcopy(winner)
+    if (
+        old.get("doi")
+        and old.get("doi") == new.get("doi")
+        and updates.NOTE in (old.get("update_note"), new.get("update_note"))
+    ):
+        result["update_note"] = updates.NOTE
     if (
         winner is old
         and old.get("user_review")

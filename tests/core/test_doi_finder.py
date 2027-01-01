@@ -156,7 +156,7 @@ def test_preview_single_journal_source_positions_and_only_doi_roundtrip(service,
         "query.bibliographic": "2025 83 52",
         "filter": "issn:" + ISSN,
         "rows": "5",
-        "select": "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number",
+        "select": "DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number,update-to,updated-by",
     }
     operation = dict(body, preview_id=v["preview_id"], consent=True)
     result = d.post(SEARCH, operation)
@@ -586,3 +586,26 @@ def test_index_with_article_number_uses_input_spelling_and_checks_filters(servic
     assert [r["position"] for r in page["items"]] == [1, 2]
     assert set(d.post(APPLY, pick(body, page))) == {"reference_id", "position", "doi"}
     assert source in d.project()["literature"]
+
+
+def test_issn_search_keeps_positions_but_cannot_apply_a_notice_or_retracted_doi(service, wire):
+    d = Books(service)
+    ref = imported(d)
+    body = target(d, ref, INDEX)
+    event = {"type": "retraction", "DOI": "10.5555/model-note"}
+    wire.data = response(
+        deposit(),
+        deposit(**{"updated-by": [event]}),
+        deposit(DOI=event["DOI"], **{"update-to": [dict(event, DOI=DOI)]}),
+        deposit(
+            DOI="10.5555/model-new",
+            **{"updated-by": [dict(event, DOI="10.5555/model-fix", type="erratum")]},
+        ),
+    )
+    result = d.post(SEARCH, confirm(d, body))
+    assert [r["position"] for r in result["skipped"]] == [1, 2, 3]
+    assert "撤稿" in result["skipped"][0]["reason"] and "通知" in result["skipped"][2]["reason"]
+    (hit,) = result["items"]
+    assert hit["position"] == 4 and "勘误" in str(hit["warnings"])
+    d.post(APPLY, pick(body, result), 409)
+    assert not d.project()["curated"] and len(wire.calls) == 1

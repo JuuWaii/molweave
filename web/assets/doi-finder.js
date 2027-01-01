@@ -6,7 +6,7 @@ import { normalizeISSN } from './issn.js'
 import { candidate, fileFinder, fileForm, imprint, list, notes, text, ticket, validCandidate } from './doi-file.js'
 
 const endpoint='https://api.crossref.org/works'
-const columns='DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number'
+const columns='DOI,type,title,container-title,ISSN,issued,volume,issue,page,article-number,update-to,updated-by'
 const mismatch='回执与这条题录或本次请求不符，已清除结果。请重新预览。'
 
 export function finderDefaults(r) {

@@ -3,6 +3,7 @@
 import re
 from urllib.parse import quote
 
+from molweave.literature import updates
 from molweave.literature.byline import crossref_byline
 
 from ._catalog import edition_matches, title_matches
@@ -57,9 +58,10 @@ def _journal(item, catalog, allowed, year):
 
 
 def parse_item(item, catalog, query):
+    signal = updates.inspect(item)["status"]
     if (
         item.get("type") != "journal-article"
-        or item.get("update-to")
+        or updates.blocked(signal)
         or item.get("is-retracted")
         or item.get("subtype") in ("retraction", "correction", "withdrawal")
     ):
@@ -91,6 +93,7 @@ def parse_item(item, catalog, query):
         "issn": codes[0],
         "issns": codes,
         **byline,
+        **({"update_note": updates.NOTE} if signal == "correction" else {}),
         "doi": doi,
         "volume": _text(item.get("volume")),
         "issue": _text(item.get("issue")),

@@ -128,7 +128,7 @@ def test_fresh_writer_then_reopen_with_no_engine_or_permission(
         assert PRIVATE not in caplog.text
 
 
-@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"])
+@pytest.mark.parametrize("legacy", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0"])
 def test_original_version_namespace_and_each_negative_or_uncertain_result(service, pair, legacy):
     old = _change_source(_version(pair, legacy), pack(_version(unpack(pair[SOURCE]), legacy)))
     v = send(service[0], pack(old))
@@ -149,7 +149,8 @@ def test_original_version_namespace_and_each_negative_or_uncertain_result(servic
         "0.127.1",
         "0.128.1",
         "0.129.1",
-        "0.130.0",
+        "0.130.1",
+        "0.131.0",
     ):
         send(service[0], pack(_version(pair, version)), 422)
     send(service[0], pack(_version(pair, "0.124.0")), 422)

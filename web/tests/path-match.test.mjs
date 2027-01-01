@@ -30,7 +30,7 @@ test('path receipts only appear for an eligible minima ZIP, with no live job or 
 })
 
 test('AB and BA, independent columns, current and historic minima, receipt order and exact lineage',()=>{
-  for(const assignment of ['AB','BA']) for(let version=124;version<=129;version++) {
+  for(const assignment of ['AB','BA']) for(let version=124;version<=130;version++) {
     const original=exchange.fixture(raw,assignment)
     original.package_version=original.descent.package_version=`0.${version}.0`
     for(const methods of [['pyscf'],['g09'],['pyscf','g09']]) {
@@ -57,7 +57,7 @@ test('reject mismatched identities, method versions, fingerprints, original step
     r=>r.electrons++,r=>r.atoms_count--,r=>r.synthetic=false,r=>r.reports[0].synthetic=1,r=>r.reports[1].synthetic=false,
     r=>r.reports[1].method='pyscf',r=>r.reports[1].index=1,r=>r.reports.reverse(),r=>r.reports[0].engine='Injected',
     r=>r.reports[0].version='0.126.0',r=>r.reports[1].version='0.127.0',r=>r.reports[0].version='0.129.1',
-    r=>r.reports[0].version='0.130.0',r=>r.reports[1].sha256=hashes[0],r=>r.frames.reverse(),
+    r=>r.reports[0].version='0.130.1',r=>r.reports[0].version='0.131.0',r=>r.reports[1].sha256=hashes[0],r=>r.frames.reverse(),
     r=>r.frames[1].image++,r=>r.frames[0].sign*=-1,r=>r.frames[2].step--,r=>r.frames[1].xyz_sha256=r.frames[0].xyz_sha256,
     r=>r.frames[0].eh.xtb='0',r=>r.frames[1].eh.g09='-1e999',r=>r.frames[0].eh.pyscf='</b>',r=>r.frames[0].cycles.g09=0,
     r=>r.frames[0].evidence_sha256.pyscf='x',r=>delete r.frames[2].eh.pyscf,r=>r.frames[2].relative.extra=0,

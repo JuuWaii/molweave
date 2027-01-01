@@ -10,7 +10,7 @@ from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 from molweave import __version__
-from molweave.literature import _openalex
+from molweave.literature import _openalex, updates
 
 from ._catalog import catalog, edition_matches, title_matches
 from ._dates import date_bounds
@@ -264,7 +264,7 @@ def _record(item, selected, query):
     if type(day) is not str or not day.startswith(str(year)):
         return None
     title = _text(item["title"])
-    if not title or re.match(r"(?i)^(?:retract(?:ed|ion)\b|撤稿|撤回声明)", title):
+    if not title or updates.notice(title):
         return None
     authorships = item.get("authorships") or []
     if not isinstance(authorships, list):
@@ -412,9 +412,19 @@ def retrieve(query, start, end, *, openalex_api_key=None, include_partial_dates=
         )
     except (OSError, HTTPException, ValueError, TypeError, RuntimeError, AttributeError, OverflowError):
         return Records(status="error", message="国内期刊元数据暂不可用，未切换来源。")
+    flags = (
+        updates.collect(items)
+        if provider == "Crossref"
+        else updates.other_source(items, doaj=provider == "DOAJ")
+    )
     rows = _filter_page(items, parse_item, query, start, end, include_partial_dates)
-    if _openalex.reflected(rows, openalex_api_key):
+    if _openalex.reflected([rows, flags], openalex_api_key):
         return Records(status="error", message=_openalex.UNSAFE_MESSAGE, unsafe_response=True)
+    if flags:
+        rows[:] = updates.screen(rows, flags)
+        rows.update_flags = flags
+        rows.warnings.append(updates.warning(flags))
+        rows.status = "partial" if rows else "empty"
     return rows
 
 

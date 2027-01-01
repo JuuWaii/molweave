@@ -163,7 +163,7 @@ def test_real_writer_originals_reopen_without_provider_or_source(
 
 
 @pytest.mark.parametrize(
-    "version", ["0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"]
+    "version", ["0.122.0", "0.123.0", "0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0"]
 )
 def test_legacy_offline_and_illustration(bundle, service, version):
     c = service[0]
@@ -374,6 +374,7 @@ def test_untrusted_summary_is_not_evidence_even_after_new_checksums(bundle, key,
         ("manifest.json", ("version",), "0.127.1"),
         ("manifest.json", ("version",), "0.128.1"),
         ("manifest.json", ("version",), "0.129.1"),
+        ("manifest.json", ("version",), "0.130.1"),
         ("manifest.json", ("kind",), "path-curvature"),
         ("manifest.json", ("commit",), PRIVATE),
         ("manifest.json", ("matched",), 0),

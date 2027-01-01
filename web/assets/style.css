@@ -6873,3 +6873,26 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
   .pm-view .scene {height:210px}
   .pm-menus {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Crossref updates share the saved bibliography but never change it. */
+dialog.ru-modal {width:min(680px,95vw);scroll-padding-top:66px}
+#reference-updates,#reference-updates .stack {gap:11px}
+#ru-output:empty,#ru-saved:empty,#ru-feedback:has(#ru-status:empty) {display:none}
+#ru-feedback,#ru-request,#ru-result {border-top:1px solid var(--line);padding-top:12px}
+#ru-status {flex:1 1 180px;color:var(--body)}
+#ru-dois,#ru-request code {font:13px/1.65 "SFMono-Regular",Consolas,monospace}
+#ru-request li code {word-break:break-all}
+#ru-request ol,.ru-event ul {margin:0;padding-left:1.45em}
+#ru-request li+li,.ru-event li+li {margin:2px 0}
+#ru-request ol {padding-block:9px;padding-right:9px;padding-left:2.4em;background:var(--bg);border-radius:var(--r)}
+.ru-row {display:grid;gap:7px;border-top:1px solid var(--line);padding-top:13px}
+.ru-row h3 {font-size:15px}
+.ru-row .badge {white-space:normal}
+.ru-event {padding:10px 12px;background:var(--bg);border-left:3px solid var(--edge);border-radius:0 8px 8px 0}
+.ru-event small {margin-block:2px 5px;color:var(--body)}
+.ru-event li {font-size:13px}
+.ru-note,.ru-row[data-status=retraction] .ru-event strong,.ru-row[data-status=concern] .ru-event strong {color:var(--warning)}
+@media(max-width:480px) {
+  .ru-modal .modal-body {padding:15px}
+  #ru-result>.row button {width:100%}
+}

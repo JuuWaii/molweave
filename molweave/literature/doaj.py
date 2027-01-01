@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from . import updates
 from .online import _clean, _notice, doi_key
 from .rankings import _issn
 from .records import normalize_paper
@@ -84,7 +85,7 @@ def _byline(entries):
 def _parse(item):
     bib = item["bibjson"]
     title = _clean(bib.get("title"))
-    if _notice(title) or bib.get("is_retracted") or item.get("is_retracted"):
+    if _notice(title) or updates.notice(title) or bib.get("is_retracted") or item.get("is_retracted"):
         return None
     source_id = item.get("id", "")
     if source_id and not re.fullmatch("[0-9a-fA-F]{32}", source_id):

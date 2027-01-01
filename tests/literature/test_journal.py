@@ -429,6 +429,13 @@ def test_openalex_default_broad_without_issn_and_date_and_notice_rules_retained(
         alex(publication_date="2026-01-01"),
         alex(publication_date="2026-12-23"),
     ]
+    # An explicit retraction must survive an otherwise usable duplicate.
+    blocked = run(sources=["openalex"])
+    assert not blocked
+    (warning,) = blocked.search_info["providers"]
+    assert warning["count"] == 0 and DOI in warning["message"] and "撤稿" in warning["message"]
+    # Check the original date/type gates independently with a different work.
+    items[0] = alex(is_retracted=True, doi="10.5555/withdrawn-fixture", id="https://openalex.org/W9999")
     refs = run(sources=["openalex"])
     (info,) = refs.search_info["providers"]
     (row,) = refs

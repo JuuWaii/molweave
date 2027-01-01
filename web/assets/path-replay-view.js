@@ -21,9 +21,9 @@ const tabs=v=>spectrum(v)?withEnd:tools
 
 export function replayHint(end) {
   return end?`<strong>两个落点附近，还有下降的振动方向吗？</strong>
-    <small>选择 0.124.0、0.125.0、0.126.0、0.127.0、0.128.0 或 0.129.0 的 MolWeave-path-minima.zip 原包。先核对两侧松弛、原始梯度与双步长振型。有 PySCF 或 Gaussian 09 三点结果 ZIP？通过后展开「重看三点结果」，无需安装引擎。</small>`:
+    <small>选择 0.124.0、0.125.0、0.126.0、0.127.0、0.128.0、0.129.0 或 0.130.0 的 MolWeave-path-minima.zip 原包。先核对两侧松弛、原始梯度与双步长振型。有 PySCF 或 Gaussian 09 三点结果 ZIP？通过后展开「重看三点结果」，无需安装引擎。</small>`:
     `<strong>两侧松弛后，分别接近 A 还是 B？</strong>
-    <small>选择 0.122.0 至 0.129.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
+    <small>选择 0.122.0 至 0.130.0 的 MolWeave-path-descent.zip 原包。可重放路径和落点，保存结构对照图。如收到 path-minima.zip，请切到「末态频率」。</small>`
 }
 
 export function replayPicker() {

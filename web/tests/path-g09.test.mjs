@@ -32,7 +32,7 @@ test('local three-log picker requires the original accepted handoff and individu
 })
 
 test('unordered inputs bind to MW126 by title, geometry, assignment and the three raw digests',()=>{
-  for(const order of ['AB','BA']) for(const ver of ['0.124.0','0.125.0','0.126.0','0.127.0','0.128.0','0.129.0']) {
+  for(const order of ['AB','BA']) for(const ver of ['0.124.0','0.125.0','0.126.0','0.127.0','0.128.0','0.129.0','0.130.0']) {
     const original=exchange.fixture(raw,order)
     original.package_version=original.descent.package_version=ver
     const x=g09.example(original,logs)

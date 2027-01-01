@@ -3,19 +3,20 @@ import assert from 'node:assert/strict'
 import {previewDeparture} from '../assets/preview-leave.js'
 
 const base='/api/projects/'+'a9'.repeat(16)+'/'
-const endpoints=['site-grid/local-revoke','xtb/frequencies/thermo/revoke','xtb/frequencies/thermo-pair/revoke','xtb/frequencies/thermo-pair/pbe0/revoke','site-grid/revoke','site-grid/compare-revoke','site-energy/revoke','doi-finder/revoke','complete-model/revoke','sibling-energy/revoke','metal-spin/revoke','metal-spin/run-revoke','metal-spin/compare-revoke']
+const endpoints=['site-grid/local-revoke','xtb/frequencies/thermo/revoke','xtb/frequencies/thermo-pair/revoke','xtb/frequencies/thermo-pair/pbe0/revoke','site-grid/revoke','site-grid/compare-revoke','site-energy/revoke','doi-finder/revoke','reference-updates/revoke','complete-model/revoke','sibling-energy/revoke','metal-spin/revoke','metal-spin/run-revoke','metal-spin/compare-revoke']
 const id='aZ0_-n45'.repeat(4)
 const body=JSON.stringify({preview_id:id})
 const url=base+endpoints[0]
 
-test('MW_WEB_PREVIEW_LEAVE · only thirteen small project revocations during synchronous pagehide cleanup',async()=>{
+test('MW_WEB_PREVIEW_LEAVE · only fourteen small project revocations during synchronous pagehide cleanup',async()=>{
   const departure=previewDeparture()
   const keep=(path=url,payload=body,file=false,signal)=>departure.keep(path,payload,file,signal)
   assert.equal(keep(),false)
   let late
   departure.hide(()=>{
     for(const path of endpoints) assert.equal(keep(base+path),true)
-    for(const path of ['xtb/frequencies/thermo-pair/pbe0/preview','xtb/frequencies/thermo-pair/pbe0/run',
+    for(const path of ['reference-updates/preview','reference-updates/selected','reference-updates/check','reference-updates/download',
+      'xtb/frequencies/thermo-pair/pbe0/preview','xtb/frequencies/thermo-pair/pbe0/run',
       'xtb/frequencies/thermo-pair/pbe0/history','xtb/frequencies/thermo-pair/pbe0/result',
       'xtb/frequencies/thermo-pair/pbe0/download','xtb/frequencies/thermo-pair/pbe0/cancel','xtb/frequencies/thermo/pbe0/revoke',
       'site-grid/local','site-grid/run','site-grid/review','site-grid/inputs','site-grid/verify',

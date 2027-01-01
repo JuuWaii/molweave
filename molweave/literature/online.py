@@ -18,6 +18,7 @@ from urllib.parse import quote, urlencode
 from molweave import __version__
 
 from . import _openalex as access
+from . import updates
 from ._openalex import RateLimited as _RateLimited
 from .byline import crossref_byline, valid_review
 from .journal import article_issns, journal_code, openalex_journal_article
@@ -282,7 +283,7 @@ def parameters(
             **({"offset": (page - 1) * limit} if page > 1 else {}),
             "filter": filters,
             "select": "DOI,type,title,author,container-title,volume,issue,page,article-number,"
-            "published-online,published-print,published,ISSN,update-to",
+            "published-online,published-print,published,ISSN,update-to,updated-by",
         }
     quoted = [f'"{term}"' for term in terms]
     expr = quoted[0]
@@ -488,6 +489,7 @@ def _notice(title):
 
 def _parse(item, *, exact=False):
     doi = doi_key(item.get("DOI"))
+    signal = updates.inspect(item)["status"]
     typ = item.get("type")
     kind = {
         "journal-article": "journal-article",
@@ -502,7 +504,7 @@ def _parse(item, *, exact=False):
         not doi
         or not kind
         or (not exact and kind != "journal-article")
-        or item.get("update-to")
+        or updates.blocked(signal)
         or item.get("is-retracted")
         or item.get("subtype") in {"retraction", "correction", "withdrawal"}
     ):
@@ -551,6 +553,8 @@ def _parse(item, *, exact=False):
         "pages": _clean(item.get("page")),
         "article_number": _clean(item.get("article-number")),
     }
+    if signal == "correction":
+        record["update_note"] = updates.NOTE
     # Keep truncated results visible, never export a silently shortened citation.
     record["metadata_incomplete"] = "byline_review" in byline or any(
         isinstance(v, str) and len(v) > 600 for v in record.values()
@@ -571,6 +575,9 @@ def crossref(topics, method, start, end, warnings):
         warnings.append("Crossref 未返回可用数据，仅保留本地结果。请检查网络或稍后重试。")
         return []
     result = []
+    flags = updates.collect(items)
+    if flags:
+        warnings.append(updates.warning(flags))
     for item in items:
         try:
             candidate = _parse(item)
@@ -578,9 +585,10 @@ def crossref(topics, method, start, end, warnings):
             candidate = None
         if candidate:
             result.append(candidate)
+    result = updates.screen(result, flags)
     if not result:
         warnings.append("Crossref 本次没有返回可用的期刊题录。")
-    return result
+    return updates.Screened(result, flags)
 
 
 def _europe_pmc(item, *, publication=None):
@@ -588,7 +596,11 @@ def _europe_pmc(item, *, publication=None):
     pub_types = {t.casefold() for t in item["pubTypeList"]["pubType"]}
     if (
         not pub_types.intersection({"journal article", "research-article", "journal-article"})
-        or any(re.search("retract|correction|erratum|preprint|withdrawn", t) for t in pub_types)
+        or any(
+            re.search("retract|correction|erratum|preprint|withdrawn|expression of concern", t)
+            for t in pub_types
+        )
+        or updates.notice(item.get("title"))
         or item.get("isRetracted") in ("Y", True)
     ):
         return None
@@ -695,6 +707,7 @@ def _openalex(item, *, exact=False):
         item.get("is_retracted")
         or item.get("type") in {"retraction", "erratum", "correction", "withdrawal"}
         or _notice(title)
+        or updates.notice(title)
     ):
         return None
     source = (item.get("primary_location") or {}).get("source") or {}
@@ -816,6 +829,7 @@ def _fetch(
     rejected_issn = 0
     rejected_journal_type = 0
     date_stats = None
+    flags = {}
 
     def result(status, rows, detail):
         imprecise = sum(len(r["date"]) < 10 for r in rows)
@@ -861,6 +875,7 @@ def _fetch(
             "page": page,
             "limit": requested_limit,
             **scope,
+            **({"_updates": flags} if flags else {}),
             "status": status,
             "count": len(rows),
             "imprecise_dates": imprecise,
@@ -959,6 +974,12 @@ def _fetch(
         return result("error", [], "题录格式异常，未切换来源。")
     from .matching import direct_hits, title_text
 
+    if source == "crossref":
+        flags = updates.collect(data[:limit])
+    elif source in DOMESTIC_SOURCES:
+        flags = getattr(data, "update_flags", {})
+    elif source in ("openalex", "europe_pmc", "doaj"):
+        flags = updates.other_source(data[:limit], doaj=source == "doaj")
     rows = []
     for position, raw in enumerate(data[:limit], 1):
         try:
@@ -1016,7 +1037,8 @@ def _fetch(
     status = getattr(data, "status", None)
     if status == "auth_error":
         return denied(getattr(data, "denied_status", None))
-    if getattr(data, "unsafe_response", False) or access.reflected(rows, openalex_api_key):
+    if getattr(data, "unsafe_response", False) or access.reflected([rows, flags], openalex_api_key):
+        flags = {}
         return unsafe()
     if status == "timeout":
         return result("timeout", rows, "请求超时，未切换来源。")
@@ -1113,4 +1135,4 @@ def retrieve(preview, *, openalex_api_key=None):
             for upstream, group in groups.items()
         ]
         by_source = {info["source"]: (rows, info) for task in tasks for rows, info in task.result()}
-    return [by_source[q["source"]] for q in preview["queries"]]
+    return updates.screen_pages([by_source[q["source"]] for q in preview["queries"]])

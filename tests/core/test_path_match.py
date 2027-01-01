@@ -206,17 +206,18 @@ def historic(blob, version):
     return seal(records)
 
 
-@pytest.mark.parametrize("version", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0"])
+@pytest.mark.parametrize("version", ["0.124.0", "0.125.0", "0.126.0", "0.127.0", "0.128.0", "0.129.0"])
 def test_compatible_legacy_dialects(group, version):
     files = unpack(group[0])
     inner = pack(replay._version(unpack(files[replay.SOURCE]), version))
     source = pack(replay._change_source(replay._version(files, version), inner))
     doc, now_p, now_g = make(source)
-    ep = "0.128.0" if version == "0.128.0" else "0.127.0"
+    ep = version if version in ("0.128.0", "0.129.0") else "0.127.0"
+    eg = "0.129.0" if version == "0.129.0" else "0.128.0"
     p = historic(now_p, ep)
-    g = historic(now_g, "0.128.0")
+    g = historic(now_g, eg)
     data = match.review(doc, [p, g])[0]
-    assert [v["version"] for v in data["reports"]] == [ep, "0.128.0"]
+    assert [v["version"] for v in data["reports"]] == [ep, eg]
     assert data["package_version"] == version
     with pytest.raises(Invalid, match="版本"):
         match.review(doc, [historic(now_p, "0.126.0")])
@@ -253,7 +254,7 @@ def test_archive_and_metadata_boundaries(group, idx):
         with pytest.raises(Invalid):
             match.review(doc, [seal({**parts, key: parts[key] + b"<script>alert(1)</script>"})])
     for name, field, value in (
-        ("manifest.json", "version", "0.130.0"),
+        ("manifest.json", "version", "0.131.0"),
         ("manifest.json", "commit", "unknown"),
         ("manifest.json", "descent_zip_sha256", "1" * 64),
         ("manifest.json", "minima_zip_sha256", "a" * 64),

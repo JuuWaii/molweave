@@ -22,7 +22,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.129.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.130.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -56,6 +56,8 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 ## 文献与 EndNote
 
 在“文献与导出”选择[本机导入](MANUAL.md#逐条导入题录)，或[按方案选公开词](MANUAL.md#按方案选词)，核对文章来源、日期和实际请求后再确认联网。[按刊名找 ISSN](MANUAL.md#按刊名找-issn)只核对期刊，查文章需另行确认。国内单刊查不到时，先[同刊换词](MANUAL.md#同刊换词)核对已有中英文结果。国内入口不提供付费数据库全库访问。用“本次返回”[核对命中词](MANUAL.md#核对题名和摘要命中)，分清 `CO` 与 `Co`。
+
+- **引用前想知道原文有没有撤稿或更正？** 点[复查文献更新](MANUAL.md#复查文献更新)，带入已保存普通书目或粘贴公开 DOI。先预览，再同意向 Crossref 查询。可下载通知清单，原勾选不变。未见记录仍要查原刊。
 
 - **昨天能选的文献，今天变了？** 展开[核对日](MANUAL.md#文献核对日)，对照当时的检索范围，再点“按今天核对”。只读本机记录。
 

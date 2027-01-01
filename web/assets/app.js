@@ -28,6 +28,7 @@ import { lammpsMsd } from './lammps-msd.js'
 import { periodicRdf } from './periodic-rdf.js'
 import { evidenceMatrix } from './evidence-matrix.js'
 import { bibFiles } from './bib-files.js'
+import { referenceUpdates } from './reference-updates.js'
 import { bibReturn } from './bib-return.js'
 import { mergedLibrary } from './merged-library.js'
 import { returnsController } from './search-returns.js'
@@ -184,6 +185,7 @@ const summaryUI=summaryController({state,api,endpoint,dialog,downloadPath,render
 const rankUI=rankPreview({state,api,endpoint,dialog,busy,readFile,downloadPath,updated:rankingUpdated})
 const researchUI=researchDoc({state,api,endpoint,dialog,downloadPath,dirty:()=>hasChanges(true)})
 const matrixUI=evidenceMatrix({state,api,endpoint,dialog,downloadPath,unsaved:()=>hasChanges(true)})
+const updatesUI=referenceUpdates({state,api,endpoint,dialog,downloadPath})
 const bibReturnUI=bibReturn({state,api,endpoint,dialog,downloadPath,openFiles:button=>bibFilesUI.open(button,true)})
 const bibFilesUI=bibFiles({state,api,dialog,downloadPath,openSaved:button=>bibReturnUI.open(button)})
 const mergedUI=mergedLibrary({state,api,endpoint,dialog,downloadPath})
@@ -247,6 +249,7 @@ async function api(url,body,file=false,signal) {
       throw Error('未收到本次研究路线简报。')
     if((file==='csv'||file==='json')&&response.headers.get('content-disposition')!==`attachment; filename="MolWeave-checklist.${file}"`)
       throw Error('未收到可下载的核对清单，请重新打开。')
+    if(file.checkZip) return file.checkZip(response)
     return response.blob()
   }
   const data=await response.json().catch(()=>null)
@@ -292,7 +295,7 @@ async function busy(message,fn) {
 }
 function closeModal() {
   finderUI.reset()
-  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||replayUI.trigger||pathUI.trigger||xtbThermoUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||metalUI.trigger||siblingUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||bibFilesUI.trigger||bibReturnUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
+  const returnTrigger=modal.open&&keyboard&&!locked&&(neutralUI.trigger||rankUI.trigger||mrcUI.trigger||reportCheckUI.trigger||liReceiveUI.trigger||receiveUI.trigger||studyUI.trigger||researchUI.trigger||espUI.trigger||liBasisUI.trigger||frontierUI.trigger||msdUI.trigger||rdfUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||replayUI.trigger||pathUI.trigger||xtbThermoUI.trigger||infraredUI.trigger||isotopeUI.trigger||solventUI.trigger||siteUI.trigger||forceUI.trigger||xrdUI.trigger||periodicUI.trigger||energyUI.trigger||metalUI.trigger||siblingUI.trigger||modelUI.trigger||frameUI.trigger||g09InputUI.trigger||assemblyUI.trigger||pubchemUI.trigger||molfileUI.trigger||gaussianUI.trigger||conformerUI.trigger||torsionUI.trigger||geometryUI.trigger||questionsUI.trigger||gridUI.trigger||citingUI.trigger||matrixUI.trigger||bibFilesUI.trigger||updatesUI.trigger||bibReturnUI.trigger||mergedUI.trigger||summaryUI.trigger||returnsUI.trigger||methodUI.trigger||readingUI.trigger||traceUI.trigger||differenceUI.trigger||discoveryUI.trigger||booksUI.trigger)
   const returnToCp=modal.open&&modal.classList.contains('li-cp-modal')&&keyboard&&!locked
   const returnToChecklist=modal.open&&modal.classList.contains('checklist-modal')&&keyboard&&!locked
   siteUI.destroy()
@@ -323,6 +326,7 @@ function closeModal() {
   researchUI.destroy()
   matrixUI.destroy()
   bibFilesUI.destroy()
+  updatesUI.destroy()
   bibReturnUI.destroy()
   mergedUI.destroy()
   returnsUI.destroy()
@@ -408,7 +412,7 @@ window.addEventListener('pagehide',()=>departure.hide(()=>{
   questionsUI.forget()
   if(modal.open||$('#openalex-key')||$('#doi-finder')||pubchemUI.trigger||mrcUI.trigger||combinedUI.trigger||g09ThermoUI.trigger||g09PairUI.trigger||g09OptUI.trigger||g09ModesUI.trigger||replayUI.trigger||pathUI.trigger||xtbThermoUI.trigger||infraredUI.trigger) closeModal()
   else {
-    gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();bibFilesUI.destroy();bibReturnUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()
+    gaussianUI.destroy();conformerUI.destroy();torsionUI.destroy();checklistUI.destroy();gridUI.destroy();matrixUI.destroy();bibFilesUI.destroy();updatesUI.destroy();bibReturnUI.destroy();mergedUI.destroy();returnsUI.destroy();summaryUI.destroy();methodUI.destroy();readingUI.destroy();citingUI.destroy();traceUI.destroy();differenceUI.destroy()
   }
 }))
 window.addEventListener('pageshow',event=>{
@@ -921,6 +925,7 @@ async function act(button) {
   if(Object.hasOwn(researchUI.actions,action)) return researchUI.actions[action](button)
   if(action==='evidenceCompareOpen') return matrixUI.open(button)
   if(action==='bibFiles') return bibFilesUI.open(button)
+  if(action==='referenceUpdates') return updatesUI.open(button)
   if(action==='bibReturn') return bibReturnUI.open(button)
   if(Object.hasOwn(mergedUI.actions,action)) return mergedUI.actions[action](button)
   if(Object.hasOwn(summaryUI.actions,action)) return summaryUI.actions[action](button)
