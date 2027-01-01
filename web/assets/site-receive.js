@@ -123,7 +123,7 @@ function layout(report,runs) {
       <button type="button" class="outline" id="sr-manual" aria-pressed="false">只用报告自选</button>
     </div>
     <div id="sr-files">
-      <p id="sr-hint">再选发件人从「位点能量对照」下载的 ZIP（0.94.0 至 0.124.0）。系统会从完整报告的计算原件重新核数。</p>
+      <p id="sr-hint">再选发件人从「位点能量对照」下载的 ZIP（0.94.0 至 0.125.0）。系统会从完整报告的计算原件重新核数。</p>
       <div class="row wrap report-pick">
         <label class="outline">${icon('archive',16)}<span id="sr-label">选择位点包</span>
           <input type="file" id="sr-zip" accept=".zip,application/zip" autocomplete="off" aria-describedby="sr-file"></label>

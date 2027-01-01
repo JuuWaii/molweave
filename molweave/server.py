@@ -32,6 +32,7 @@ from . import (
     conformer_records,
     difference,
     doi_finder,
+    end_replay,
     evidence_compare,
     forces,
     frame_energies,
@@ -232,7 +233,10 @@ def guard(req, token):
         ):
             return error(422, "检索设置仅接受 JSON 正文。请仅在确认时填写本次 OpenAlex 密钥。")
         grid_upload = req.url.path.endswith(grid.UPLOAD_ROUTES)
-        if req.url.path == path_replay.ROUTE:
+        if req.url.path == end_replay.ROUTE:
+            if problem := path_replay.headers(req, error, end_replay.LAYOUT):
+                return problem
+        elif req.url.path == path_replay.ROUTE:
             if problem := path_replay.headers(req, error):
                 return problem
         elif req.url.path == report_check.ROUTE:
@@ -257,6 +261,10 @@ def guard(req, token):
         length = headers.get("content-length", "")
         if not re.fullmatch(r"[0-9]{1,10}", length) or len(headers.getlist("content-length")) != 1:
             return error(411, "请求缺少有效的内容长度")
+        if req.url.path == end_replay.ROUTE:
+            if int(length) > end_replay.MAX_UPLOAD:
+                return error(413, end_replay.LIMIT)
+            return None
         if req.url.path == path_replay.ROUTE:
             if int(length) > path_replay.MAX_UPLOAD:
                 return error(413, "请选择不超过 32 MiB 的原始两侧松弛 ZIP。")
@@ -717,6 +725,7 @@ def create_app(home=None):
     retire_site = site_receive.register(app, error)
     screening_receive.register(app, error)
     path_replay.register(app, error)
+    end_replay.register(app, error)
     retire_li_export = li_basis_receive.register(app, error)
     molfile_import.register(app, error, store)
     assembly.register(app, error)

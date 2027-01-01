@@ -61,7 +61,7 @@ function diagnostics(r) {
     </details>`
 }
 
-export function minimaView(r,seed,expires) {
+export function frequencyView(r) {
   return `<div class="${r.both_positive?'ps-band':'ps-risk'}"><strong>${esc(r.verdict)}</strong>
       <small>${r.matched?'A、B 对应沿用松弛时的相似性筛查。':'两侧与 A、B 的配对仍未确定。'}频率不决定配对。${scope}</small></div>
     <div class="pd-sides" role="group" aria-label="选择查看哪一侧末态">
@@ -69,9 +69,10 @@ export function minimaView(r,seed,expires) {
         <b>${landing(s,s.reference)} · ${status[s.status]}</b>
         <span>最低 ${s.lowest_cm1.map(wave).join(' / ')} cm⁻¹</span>
         <span>残余最大原子力 ${fmt(s.max_force_eh_bohr,7)} Eh/Bohr</span>
+        <span>虚频 ${s.negative_counts.join(' / ')} · 软模 ${s.soft_counts.join(' / ')} · 待定 ${s.modes.filter(m=>m.status==='uncertain').length} 模</span>
       </button>`).join('')}
     </div>
-    <small>波数按 0.005 / 0.010 Å 步长并列。选择一侧查看原因和振型，两侧的模式号各自从低到高排序。</small>
+    <small>波数与计数按 0.005 / 0.010 Å 步长并列。软模和虚频可重叠，待定按两档合判。选择一侧查看原因和振型，两侧的模式号各自从低到高排序。</small>
     <div id="pm-side-note" aria-live="polite"></div>
     <div class="ps-player pm-view">
       <div class="ps-read">
@@ -88,11 +89,16 @@ export function minimaView(r,seed,expires) {
       </div>
     </div>
     <details><summary id="pm-coords-title"></summary><div class="ps-xyz" id="pm-coords"></div></details>
-    ${diagnostics(r)}
+    ${diagnostics(r)}`
+}
+
+export function minimaView(r,seed,expires) {
+  return `${frequencyView(r)}
     <div class="ps-ack">
       <label class="check"><input id="pm-share" type="checkbox" autocomplete="off">确认下载两份末态 XYZ、梯度求值、双步长矩阵、完整模式与结论、离线报告和一份原两侧松弛 ZIP。</label>
       <small>含结构和原始记录，内含的两侧松弛 ZIP 最大 32 MiB。分享前请核实权限。${expires} 秒内可下载一次。返回可单独重核并保存两侧松弛报告。</small>
       <div class="row wrap">${button('save','下载末态频率 ZIP','download','primary','disabled')}${button('review','重核原件','reset','text')}</div>
+      <button type="button" class="text" id="pm-replay" data-act="pathReplay" hidden>离开本次计算，另选末态频率 ZIP 核对</button>
     </div>`
 }
 

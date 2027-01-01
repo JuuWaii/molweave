@@ -1237,10 +1237,12 @@ def check_text_planning():
     ):
         raise RuntimeError("两侧松弛核对或界面不完整，请核对安装包。")
 
-    from molweave import path_replay
+    from molweave import end_replay, path_replay
 
     if (
-        path_replay.VERSIONS != ("0.122.0", "0.123.0", "0.124.0")
+        path_replay.VERSIONS != ("0.122.0", "0.123.0", "0.124.0", "0.125.0")
+        or end_replay.VERSIONS != ("0.124.0", "0.125.0")
+        or b"export function validEndReplay(" not in (WEB / "assets" / "end-replay.js").read_bytes()
         or b"export function pathReplay(" not in (WEB / "assets" / "path-replay.js").read_bytes()
         or b"export function replayView(" not in (WEB / "assets" / "path-replay-view.js").read_bytes()
     ):

@@ -61,6 +61,7 @@ test('Finder: startup file and draft routes require no execution and all tasks b
     ['CUBE 转 MRC','mrc-handoff','mrcOpen'],
     ['核对两份书目','bib-files','bibFiles'],['准备构型路径','path-seed','pathSeed'],
     ['核对报告 ZIP','report-check','reportCheck'],['核对两侧松弛 ZIP','path-replay','pathReplay'],
+    ['核对两侧末态频率 ZIP','path-replay','pathReplay'],['path-minima.zip','path-replay','pathReplay'],
     ['核对检索与筛读','screening-receive','screeningReceive'],
     ['读取 Gaussian 输入','gaussian-input','g09InputOpen'],
     ['读取 Gaussian 连算','gaussian-combined','g09CombinedOpen'],

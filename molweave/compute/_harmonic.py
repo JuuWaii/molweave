@@ -217,7 +217,7 @@ def _same(saved, expected, atol=1e-10):
         raise InvalidHessian("归档梯度、Hessian 或模式与复算不符。")
 
 
-def verify_evidence(saved, proof, modes):
+def verify_stencils(saved, proof):
     """Compare eigenspaces through their equations, allowing rotation in degenerate spaces."""
     for name in proof.keys() - {"projection", "stencils"}:
         if saved[name] != proof[name]:
@@ -234,9 +234,9 @@ def verify_evidence(saved, proof, modes):
     m = np.array(proof["masses_amu"])
     n = len(m)
     count = 3 * n - p["rigid_modes"]
-    if len(modes) != count or len(saved["stencils"]) != 2:
+    if len(saved["stencils"]) != 2:
         raise InvalidHessian("所存双步长模式数量不符。")
-    for j, (src, ref) in enumerate(zip(saved["stencils"], proof["stencils"], strict=True)):
+    for src, ref in zip(saved["stencils"], proof["stencils"], strict=True):
         for key in (
             "step_angstrom",
             "raw_hessian_eh_bohr2",
@@ -257,9 +257,18 @@ def verify_evidence(saved, proof, modes):
         h = np.asarray(ref["symmetric_hessian_eh_bohr2"]) / np.outer(roots, roots)
         _same(weighted @ h @ weighted.T, np.diag(eigenvalues), 1e-9)
         _same(src["reduced_masses_amu"], 1 / np.sum(cart**2, axis=(1, 2)))
+    return count
+
+
+def verify_evidence(saved, proof, modes):
+    """Check a single-frequency record and its display convention."""
+    if len(modes) != verify_stencils(saved, proof):
+        raise InvalidHessian("所存双步长模式数量不符。")
+    for j, src in enumerate(saved["stencils"]):
         key = "frequency_cm1" if j == 0 else "check_frequency_cm1"
         _same([mode[key] for mode in modes], src["frequencies_cm1"])
         if j == 0:
+            cart = np.asarray(src["mass_normalized_cartesian_modes"])
             peak = np.linalg.norm(cart, axis=2).max(axis=1)
             _same([mode["displacements"] for mode in modes], cart / peak[:, None, None])
     for i, mode in enumerate(modes, 1):

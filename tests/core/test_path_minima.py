@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from molweave import __version__, path_geometry, path_minima, path_neb, path_replay
+from molweave import __version__, end_replay, path_geometry, path_minima, path_neb, path_replay
 from molweave.compute import _process
 from molweave.consent import Previews
 from molweave.server import create_app
@@ -76,6 +76,8 @@ def run(c, req):
 
 
 def check_zip(blob, result, save, descent):
+    received = end_replay.check(io.BytesIO(blob))
+    assert received["result"] == result and received["descent"]["result"] == descent
     with ZipFile(io.BytesIO(blob)) as z:
         manifest = json.loads(z.read("manifest.json"))
         assert manifest["kind"] == "path-minima" and manifest["version"] == __version__

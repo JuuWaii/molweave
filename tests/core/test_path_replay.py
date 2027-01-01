@@ -67,6 +67,10 @@ def pack(files, *, update=True):
 
 @pytest.fixture(scope="module")
 def bundle():
+    return api.path_descent_report.archive(*release_pair(reject_positive=True))
+
+
+def release_pair(*, reject_positive):
     # The writer is exercised over HTTP below as well. Use it directly here
     # to amortize the synthetic job across tamper tests.
     from types import SimpleNamespace
@@ -88,7 +92,9 @@ def bundle():
     logs = [log, synthetic(probe)]
     peak, *_ = curvature.replay(stencil, neb, logs)
     plan = descent.build(parent, neb, peak, seed)
-    branches = [synthetic_release(job, reject_all=job["sign"] > 0) for job in plan[1]]
+    branches = [
+        synthetic_release(job, reject_all=reject_positive and job["sign"] > 0) for job in plan[1]
+    ]
     r = descent.replay(plan, neb, peak, branches)
     src = SimpleNamespace(
         seed=seed,
@@ -101,7 +107,7 @@ def bundle():
         logs=logs,
         plan=plan,
     )
-    return api.path_descent_report.archive(src, r, branches)
+    return src, r, branches
 
 
 def test_real_writer_originals_reopen_without_provider_or_source(
@@ -155,7 +161,7 @@ def test_real_writer_originals_reopen_without_provider_or_source(
     assert PRIVATE not in caplog.text
 
 
-@pytest.mark.parametrize("version", ["0.122.0", "0.123.0"])
+@pytest.mark.parametrize("version", ["0.122.0", "0.123.0", "0.124.0"])
 def test_legacy_offline_and_illustration(bundle, service, version):
     c = service[0]
     files = unpack(bundle)
@@ -360,6 +366,7 @@ def test_untrusted_summary_is_not_evidence_even_after_new_checksums(bundle, key,
         ("manifest.json", ("version",), "0.121.0"),
         ("manifest.json", ("version",), "0.123.1"),
         ("manifest.json", ("version",), "0.124.1"),
+        ("manifest.json", ("version",), "0.125.1"),
         ("manifest.json", ("kind",), "path-curvature"),
         ("manifest.json", ("commit",), PRIVATE),
         ("manifest.json", ("matched",), 0),

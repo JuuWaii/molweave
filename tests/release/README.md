@@ -614,3 +614,9 @@ python -I -B tests/release/native.py dist/bundles
 ## 0.124.0 · 两侧末态频率
 
 第 121 项 `MW_WEB_PATH_MINIMA=1` 紧接 `MW_WEB_PATH_REPLAY`。按既有设置指定 `MW_WEB_PYTHON`、`MW_WEB_OUTPUT` 和受控 `MW_WEB_XTB_PYTHON`，运行 `MW_WEB_PATH_MINIMA=1 node web/tests/workflows.cjs chromium`。只有显式使用真实 tblite 的四阶段链才算实算。合成软模和故障仅测交互与守门。另可在源码环境显式设 `MOLWEAVE_TEST_XTB=1` 与 `MOLWEAVE_XTB_PYTHON`，运行 `python -B -m pytest -q -s tests/core/test_path_minima.py::test_live_formic_acid_both_orders`，核对两种端点顺序、双侧模式、下载与内层松弛原包的无引擎重放。切勿向测试程序提供私有项目或未授权数据。
+
+## 0.125.0 · 离线核对两侧末态频率
+
+第 122 项 `MW_WEB_END_REPLAY=1` 紧接 `MW_WEB_PATH_MINIMA`。按既有设置指定 `MW_WEB_PYTHON`、`MW_WEB_OUTPUT`，运行 `MW_WEB_END_REPLAY=1 node web/tests/workflows.cjs chromium`。配置 `MW_WEB_XTB_PYTHON` 后，发送端用现有 tblite 0.8.0 完成甲酸四阶段，接收端重启、停用引擎后只读核对外包和内包，检查两侧、两档、振型、来源、上游重放和实际保存的 SVG。未设置时使用明确标记的合成交互，不能据此声称实算。
+
+另用旧版原包和另行取得的整包 SHA-256 复验。选错类别、改摘要、改选同名文件、撤销、晚响应、重复打开或核对失败时不可显示旧图。用 `tests/core/test_end_replay.py` 检查重算摘要后的矩阵、坐标、结论、网页及内包篡改，正交简并变换与整体反号，重启后只读且不创建项目。原 120、121 项独立保留。

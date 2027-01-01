@@ -32,7 +32,7 @@ def _section(label, side):
 <tbody>{"".join(rows)}</tbody></table></section>"""
 
 
-def _html(result):
+def _html(result, *, version=__version__):
     cfg = result["config"]
     parts = "".join(
         _section(label, s) for label, s in zip(("负侧", "正侧"), result["sides"], strict=True)
@@ -47,7 +47,7 @@ section{{overflow:auto}}table{{border-collapse:collapse;font-variant-numeric:tab
 td,th{{border-bottom:1px solid #abc;text-align:right;padding:.35rem}}td:last-child{{text-align:left}}
 caption,h2,strong{{color:#075b63}}@media print{{section{{overflow:visible}}tr{{break-inside:avoid}}table{{font-size:9pt}}}}
 </style><h1>两侧末态频率核对</h1>
-<p>MolWeave 机理谱 {__version__} · 气相 GFN2-xTB · tblite 0.8.0 · {cfg["atoms_count"]} 原子 · 共 {result["evaluations"]} 次能量与梯度</p>
+<p>MolWeave 机理谱 {version} · 气相 GFN2-xTB · tblite 0.8.0 · {cfg["atoms_count"]} 原子 · 共 {result["evaluations"]} 次能量与梯度</p>
 <p><strong>{escape(result["verdict"])}</strong></p><ul>{limits}</ul>
 <h2>怎样读表</h2><p>两个落点分别重算。中心与最后接受步的能量偏差须 ≤ {cfg["center_energy_tolerance_eh"]} Eh，梯度最大分量偏差须 ≤ {cfg["center_gradient_tolerance_eh_bohr"]} Eh/bohr，
 最大原子残余力须 ≤ {cfg["max_force_eh_bohr"]} Eh/bohr。以两档中心差分构造 Hessian，按自然质量加权并投影去除平移与转动。</p>
@@ -70,7 +70,6 @@ def archive(src, result, proofs, logs):
             {"schema": "molweave.path-minima/1", "result": result, "descent_zip_sha256": digest}
         ),
     }
-    summary, modes = [], []
     for name, side, job, proof, log in zip(
         ("negative", "positive"), result["sides"], src.plan[1], proofs, logs, strict=True
     ):
@@ -84,6 +83,22 @@ def archive(src, result, proofs, logs):
         files[f"{name}/job.json"] = raw
         files[f"{name}/events.jsonl"] = log
         files[f"{name}/hessian.json"] = encode(proof)
+    files.update(tables(result))
+    if len(nested) > 32 * 1024**2 or sum(map(len, files.values())) > 64 * 1024**2:
+        raise ValueError("末态频率报告超过体积限制，可单独保存原两侧松弛报告。")
+    return review_zip(
+        files,
+        "path-minima",
+        commit=build_commit(),
+        descent_zip_sha256=digest,
+        both_positive=result["both_positive"],
+        log_sha256=[s["log_sha256"] for s in result["sides"]],
+    )
+
+
+def tables(result):
+    summary, modes = [], []
+    for name, side in zip(("negative", "positive"), result["sides"], strict=True):
         summary.append(
             dict(
                 side=name,
@@ -123,14 +138,4 @@ def archive(src, result, proofs, logs):
                     "issues": "，".join(mode["reasons"]),
                 }
             )
-    files.update({"summary.csv": _table(summary), "modes.csv": _table(modes)})
-    if len(nested) > 32 * 1024**2 or sum(map(len, files.values())) > 64 * 1024**2:
-        raise ValueError("末态频率报告超过体积限制，可单独保存原两侧松弛报告。")
-    return review_zip(
-        files,
-        "path-minima",
-        commit=build_commit(),
-        descent_zip_sha256=digest,
-        both_positive=result["both_positive"],
-        log_sha256=[s["log_sha256"] for s in result["sides"]],
-    )
+    return {"summary.csv": _table(summary), "modes.csv": _table(modes)}

@@ -905,7 +905,7 @@ async function act(button) {
   if(action==='periodicRdfOpen') return rdfUI.open(button)
   if(action.startsWith('periodic')) return periodicUI.act(button)
   if(action.startsWith('energy')) return energyUI.act(button)
-  if(action==='pathReplay') return replayUI.open(pathUI.trigger||button)
+  if(action==='pathReplay') return replayUI.open(pathUI.trigger||button,button.id==='pm-replay')
   if(action==='pathSeed') return pathUI.open(button)
   if(action==='assembly') return assemblyUI.open(button)
   if(action==='pubchem') return pubchemUI.open(button)

@@ -218,4 +218,4 @@ def replay(z, review):
         result = descent.replay(plan, neb, peak, logs)
     with _stage(REVIEW):
         _same(review["result"], result)
-    return seed, neb, peak, result, logs
+    return seed, parent, neb, peak, result, logs

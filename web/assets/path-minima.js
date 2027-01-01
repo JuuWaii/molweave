@@ -84,8 +84,13 @@ function validModes(s,c) {
 // Check both centers against the last accepted steps, even if neither side
 // can be assigned to A/B. Assignment is never inferred from a frequency.
 export function validMinima(v,d,planConfig) {
-  const r=v?.result,c=r?.config
-  if(!r||!grant(v)||!sameSource(c,d)||c.max_log_bytes_per_side!==planConfig.max_log_bytes_per_side||
+  return !!v&&grant(v)&&validMinimaRecord(v.result,d,planConfig)
+}
+
+// Recipients check the same data without ever obtaining a run or save ticket.
+export function validMinimaRecord(r,d,planConfig) {
+  const c=r?.config
+  if(!r||!sameSource(c,d)||c.max_log_bytes_per_side!==planConfig?.max_log_bytes_per_side||
     r.assignment!==d.assignment||r.matched!==d.matched||r.evaluations!==c.max_evaluations||
     !text(r.verdict)||!r.verdict||!lines(r.limits)||!list(r.masses_amu,c.atoms_count,positive)||
     !['python','numpy','tblite'].every(k=>text(r.versions?.[k])&&r.versions[k]===d.versions?.[k])) return false

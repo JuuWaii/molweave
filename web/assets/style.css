@@ -6759,10 +6759,15 @@ dialog.ps-modal {width:min(940px,96vw);font-variant-numeric:tabular-nums}
 #pr-source {flex:1 1 160px;overflow-wrap:anywhere;unicode-bidi:isolate}
 #pr-zip {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
 #pr-expected {font:14px ui-monospace,monospace}
-#pr-error:empty,.pr-replay .row:has(>#pr-status:empty+#pr-cancel[hidden]) {display:none}
+#pr-error:empty,#pr-wait[hidden] {display:none}
 #pr-result h3 {margin:0}
 #pr-result .pr-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#pr-result .pr-switch button[aria-pressed=true] {color:var(--active);border-color:currentColor;background:var(--aqua);font-weight:700}
+.pr-kinds,#pr-result .pr-four {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+@media(min-width:521px) {
+  #pr-result .pr-four {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.pr-kinds button {min-width:0;white-space:normal;padding-inline:4px}
+.pr-kinds button[aria-pressed=true],#pr-result .pr-switch button[aria-pressed=true] {color:var(--active);border-color:currentColor;background:var(--aqua);font-weight:700}
 #pr-result .pr-switch button {padding-inline:4px;min-height:38px}
 @media(max-width:520px) {
   #pr-result .pr-switch {gap:3px}

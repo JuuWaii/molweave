@@ -17,13 +17,13 @@ from ._report_zip import MIB, Archive, Limit, digest, require
 from .storage import encode
 
 ROUTE = "/api/path-replay/check"
-VERSIONS = ("0.122.0", "0.123.0", "0.124.0")
+VERSIONS = ("0.122.0", "0.123.0", "0.124.0", "0.125.0")
 MAX_UPLOAD = 32 * MIB
 MAX_TOTAL = 64 * MIB
 _LIMIT = "两侧松弛原包限 32 MiB，展开合计限 64 MiB，单项须符合路径预算。"
 _INVALID = "无法重放这份两侧松弛 ZIP，请确认包内原件完整且未改动。"
 _LAYOUT = "请选「核对两侧落点」下载的原始两侧松弛 ZIP。单独的 NEB、峰顶或项目报告不能在这里打开。"
-_VERSION = "仅支持机理谱 0.122.0、0.123.0 和 0.124.0 的原始两侧松弛 ZIP。"
+_VERSION = "仅支持机理谱 0.122.0、0.123.0、0.124.0 和 0.125.0 的原始两侧松弛 ZIP。"
 _METADATA = "报告版本、清单、署名或原件摘要不一致。请索取未修改的原包。"
 _FILES = {
     **dict.fromkeys(
@@ -60,6 +60,10 @@ _LIMITS = [
 
 class _Package(Archive):
     def check_layout(self):
+        require(
+            "source/path-descent.zip" not in self.entries,
+            "这可能是末态频率 ZIP。请改选「末态频率」后再核对。",
+        )
         require(self.entries.keys() == _FILES.keys() and all(self.size(k) for k in _FILES), _LAYOUT)
         if self.total > MAX_TOTAL or any(self.size(k) > limit for k, limit in _FILES.items()):
             raise Limit(_LIMIT)
@@ -74,6 +78,7 @@ def _metadata(z):
     require(version in VERSIONS and manifest["kind"] == "path-descent", _VERSION)
     commit = manifest["commit"]
     require(commit is None or re.fullmatch("[a-f0-9]{40}", commit), _METADATA)
+    require(type(manifest["matched"]) is bool, _METADATA)
     report_check.check_software(z, version)
     expected = {
         "kind": "path-descent",
@@ -101,8 +106,9 @@ def _inspect(z):
         and review["coordinate_unit"] == "angstrom",
         _METADATA,
     )
+    # Only pretty-print after the replay has bounded the entire review tree.
+    seed, parent, neb, peak, result, logs = path_replay_audit.replay(z, review)
     z.match("review.json", encode(review), _METADATA)
-    seed, neb, peak, result, logs = path_replay_audit.replay(z, review)
     require(manifest["matched"] is result["matched"], path_replay_audit.REVIEW)
     for folder, side in zip(("negative", "positive"), result["sides"], strict=True):
         name = folder + "/trajectory.xyz"
@@ -124,7 +130,7 @@ def _inspect(z):
         limits.append(
             "已复核两份规范末态 XYZ 的摘要。原项目的松弛、频率和输出文件未随包提供，不能独立核实其摘要。"
         )
-    return {
+    data = {
         "kind": "path-descent",
         "version": __version__,
         "package_version": version,
@@ -135,9 +141,11 @@ def _inspect(z):
         "result": result,
         "limits": limits,
     }
+    return data, manifest, parent, logs
 
 
-def check(source, expected=None):
+def verified_chain(source, expected=None):
+    """Keep the exact checked parent job and accepted steps for dependent audits."""
     with source.getbuffer() as raw:
         if len(raw) > MAX_UPLOAD:
             raise Limit(_LIMIT)
@@ -145,18 +153,22 @@ def check(source, expected=None):
         if expected is not None and expected.lower() != actual:
             raise report_check.Mismatch("整包 SHA-256 与另行提供的值不符，请核对文件和摘要。")
         try:
-            data = _inspect(_Package(source, raw))
+            data, manifest, parent, logs = _inspect(_Package(source, raw))
         except Limit as exc:
             raise Limit(_LIMIT) from exc
         data.update(sha256=actual, compared=expected is not None, bytes=len(raw))
         data["figure_svg"] = path_replay_figure.render(data)
-        return data
+        return data, manifest, parent, logs
 
 
-def headers(req, error):
+def check(source, expected=None):
+    return verified_chain(source, expected)[0]
+
+
+def headers(req, error, layout=_LAYOUT):
     allowed = {"x-molweave-token", "x-molweave-sha256", "x-molweave-check"}
     if req.headers.getlist("content-type") != ["application/zip"]:
-        return error(415, _LAYOUT)
+        return error(415, layout)
     if any(h.startswith("x-molweave-") and h not in allowed for h in req.headers):
         return error(422, "仅需本次只读确认和可选的独立 SHA-256，不接受额外参数。")
     return report_check.headers(req, error)
