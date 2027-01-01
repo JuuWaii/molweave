@@ -31,6 +31,10 @@ METAL_DIRECTORY = "metal-spin-local"
 METAL_LIMIT = 16
 METAL_RESERVE = 2 * 1024**2
 METAL_FILES = 5
+PBE0_DIRECTORY = "xtb-pbe0-local"
+PBE0_LIMIT = 16
+PBE0_RESERVE = 2 * 1024**2
+PBE0_FILES = 7
 
 
 class Missing(Exception):
@@ -212,7 +216,7 @@ def site_capacity(project, batches):
     )
 
 
-def check_private_capacity(root, project, *, extra_metal=0):
+def check_private_capacity(root, project, *, extra_metal=0, extra_pbe0=0):
     # Independent records reserve their full envelope, including failures.
     def batches(name, limit):
         if not os.path.lexists(root / name):
@@ -224,6 +228,7 @@ def check_private_capacity(root, project, *, extra_metal=0):
 
     sites = batches(SITE_DIRECTORY, SITE_LIMIT)
     metals = batches(METAL_DIRECTORY, METAL_LIMIT) + extra_metal
+    refinements = batches(PBE0_DIRECTORY, PBE0_LIMIT) + extra_pbe0
     if sites and not site_capacity(project, sites):
         raise Conflict("位点网格记录已占用项目余量，请核对本机目录或另建项目。")
     if metals:
@@ -234,6 +239,16 @@ def check_private_capacity(root, project, *, extra_metal=0):
             or count + sites * SITE_FILES + metals * METAL_FILES > MAX_FILES
         ):
             raise Conflict("本机两态试算每项目最多 16 批，且与原项目共享容量。请检查余量或另建项目。")
+
+    if refinements:
+        size, count = usage(project)
+        if (
+            refinements > PBE0_LIMIT
+            or size + sites * SITE_RESERVE + metals * METAL_RESERVE + refinements * PBE0_RESERVE
+            > MAX_TOTAL
+            or count + sites * SITE_FILES + metals * METAL_FILES + refinements * PBE0_FILES > MAX_FILES
+        ):
+            raise Conflict("两点复核每个 A 项目最多 16 批，且与原项目共享容量。请检查余量或另建项目。")
 
 
 class Store:

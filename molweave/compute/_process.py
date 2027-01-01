@@ -15,6 +15,7 @@ _KEYS = {
 }
 _WORKERS = {
     "pyscf": "_worker.py",
+    "pyscf-xtb-pbe0": "_conformer_worker.py",
     "pyscf-conformer": "_conformer_worker.py",
     "pyscf-neutral-cp": "_neutral_worker.py",
     "pyscf-metal-pair": "_metal_worker.py",
@@ -101,6 +102,8 @@ def _environment(work, engine):
     env.update({"PYSCF_MAX_MEMORY": "512", "PYSCF_DISABLE_EVAL": "1", "LC_ALL": "C"})
     if engine in ("xtb", "xtb-relax", "xtb-frequencies", "xtb-alpb"):
         env["OMP_THREAD_LIMIT"] = "1"
+    if engine == "pyscf-xtb-pbe0":
+        env["OMP_THREAD_LIMIT"] = "1"
     if engine == "pyscf-metal-pair":
         env.update(PYSCF_MAX_MEMORY="1152", OMP_THREAD_LIMIT="1")
     if engine == "pyscf-li-basis":
@@ -154,6 +157,8 @@ def execute(engine, exe, work, deadline, *, cancelled=None):
     use_stdin = engine == "gaussian" and not _WINDOWS
     if engine in _WORKERS:
         command += ["-I", "-B", "-u", str(Path(__file__).with_name(_WORKERS[engine]).absolute())]
+        if engine == "pyscf-xtb-pbe0":
+            command.append("xtb-pbe0")
     elif _WINDOWS:
         command += ["input.gjf", "output.log"]
     failure = ""

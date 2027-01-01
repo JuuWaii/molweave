@@ -18,7 +18,7 @@
 | Linux ARM64 | `-linux-arm64.zip` | `sh start.sh` |
 | 自备 Python 3.11 或 3.12 | `-source.zip` | 按[源码包说明](MANUAL.md#打开工作台)安装依赖 |
 
-Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.113.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
+Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)。Linux 需要 glibc 2.28 或更高版本。先[比对 ZIP 的 SHA-256](MANUAL.md#打开工作台) 与发行页校验值。本文对应 **0.114.0** 代码，预览构建与公开发行版可能不同，请以发行页实际版本和包内 `BUILD.json` 为准。
 
 ## 只有名称和问题
 
@@ -36,7 +36,7 @@ Windows 需要 [Microsoft Visual C++ v14 x64 运行库](https://learn.microsoft.
 | --- | --- |
 | 想先做一次本机计算 | “示例库”选丁烷，生成方案后选 ETKDGv3 + MMFF94s。在“计算与导入”核对并授权本次内置 RDKit 筛查，再到“结果图谱”[选代表构象出图](MANUAL.md#从计算结果出图)。力场势能差不能代替自由能差。 |
 | 有结构，想准备计算输入 | “导入文件”选 XYZ、CIF 或 POSCAR，或用 [MOL / SDF](MANUAL.md#从-mol-或-sdf-挑选三维结构)。核对原子、坐标单位、电子态或晶胞。选择条件已齐的方案后检查生成的输入。只有公开名称或 CID 时可另行确认 [PubChem 查询](MANUAL.md#从名称或-cid-找-pubchem-结构)。 |
-| 已有精细松弛后的 xTB 频率 | 在“结果图谱”点[气相热化学](MANUAL.md#气相热化学)，核对温压和转动对称数。点[比较另一份](MANUAL.md#两份气相热化学对照)可拆看模型能量、焓校正和熵项对差值的贡献。无需重跑。 |
+| 已有精细松弛后的 xTB 频率 | 在“结果图谱”点[气相热化学](MANUAL.md#气相热化学)，核对温压和转动对称数。点[比较另一份](MANUAL.md#两份气相热化学对照)可直接读 B−A。另可授权[用 PBE0 复核两个单点](MANUAL.md#用-pbe0-复核两个单点)。 |
 | 想比较单中心配合物的两种自旋 | 用“示例库 → 六水合铁(II)”生成方案，选“比较交换比例与自旋分裂”。在[配位与自旋准备单](MANUAL.md#配位与自旋准备单)核对 Fe1、六个氧和 M=1、5。另行授权[试算两态](MANUAL.md#六水合铁的两态垂直试算)，已有记录可[比较 PBE 与 PBE0 并交付](MANUAL.md#复核与交付垂直自旋差)。 |
 | 想比较晶面上的吸附位点 | 填“铂 (111) 表面的 CO”和“比较不同位点的吸附能和红外频移”，核对[三份参照](MANUAL.md#晶面吸附的三份参照)，再选方案查论文。 |
 | 想算水与乙醇的相互作用 | “搭建双片段”填入水与乙醇示例，核对两片段，预览后带入新草稿，选择[双中性片段反平衡](MANUAL.md#双中性片段反平衡)。生成输入与运行分开。五次单点另需本机 PySCF 和本次授权。 |

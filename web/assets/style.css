@@ -6469,17 +6469,17 @@ dialog.xt-modal {width:min(760px,95vw)}
 .xp-option:focus-visible {outline-offset:-3px}
 .xp-option:not(:disabled):is(:hover,:focus-visible) {background:var(--aqua)}
 #xt.xt-pair .xt-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
-#xp-basis,.xp-overview,.xp-evidence,#xp-values {font-variant-numeric:tabular-nums}
+#xp-basis,.xp-overview,.xp-evidence,:is(#xp-values,#xb-values) {font-variant-numeric:tabular-nums}
 .xp-overview {border:1px solid var(--edge);padding:14px;border-radius:var(--r)}
-#xp-g {font-size:20px;color:var(--active)}
+#xp-g,#xb-delta {font-size:20px;color:var(--active)}
 .xp-contribution {display:grid;grid-template-columns:11em 1fr 9em;align-items:center;gap:8px}
 .xp-contribution b {text-align:right}
 .xp-contribution svg {width:100%;height:16px;background:var(--bg);border-radius:4px}
 .xp-minus {fill:var(--warning)}
 .xp-plus {fill:var(--teal)}
-#xt #xp-values .comparison-table {max-height:min(50vh,550px)}
-#xp-values tbody td:last-child {font-weight:600;color:var(--active)}
-#xp-values .comparison-table th {white-space:normal}
+#xt :is(#xp-values,#xb-values) .comparison-table {max-height:min(50vh,550px)}
+:is(#xp-values,#xb-values) tbody td:last-child {font-weight:600;color:var(--active)}
+:is(#xp-values,#xb-values) .comparison-table th {white-space:normal}
 .xp-evidence .scene {height:365px;border-radius:var(--r)}
 .xp-evidence .scene canvas {height:calc(100% - 86px)}
 .xp-evidence .scene-zoom {transform:none}
@@ -6491,11 +6491,11 @@ dialog.xt-modal {width:min(760px,95vw)}
 @media(max-width:740px) {
   #xt.xt-pair .xt-fields {grid-template-columns:1fr 1fr}
   #xt.xt-pair .xt-fields label:last-child {grid-column:auto}
-  #xp-values :is(table,tbody) {display:block}
-  #xp-values thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  #xp-values tr {display:grid;grid-template-columns:1fr;border-bottom:1px solid var(--edge);padding:5px}
-  #xp-values .comparison-table :is(td,th) {display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:normal;border:none;padding:4px}
-  #xp-values td:before {content:attr(data-name);flex:none}
+  :is(#xp-values,#xb-values) :is(table,tbody) {display:block}
+  :is(#xp-values,#xb-values) thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  :is(#xp-values,#xb-values) tr {display:grid;grid-template-columns:1fr;border-bottom:1px solid var(--edge);padding:5px}
+  :is(#xp-values,#xb-values) .comparison-table :is(td,th) {display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:normal;border:none;padding:4px}
+  :is(#xp-values,#xb-values) td:before {content:attr(data-name);flex:none}
   .xp-contribution {grid-template-columns:1fr auto;gap:4px}
   .xp-contribution svg {grid-column:1/-1;grid-row:2}
 }
@@ -6510,3 +6510,21 @@ dialog.xt-modal {width:min(760px,95vw)}
   .xp-evidence .scene-tools button:not(.square) {padding-inline:7px;min-width:48px}
   .xp-evidence .scene-help {bottom:5px;font-size:12px;width:95%;white-space:normal}
 }
+
+/* The PBE0 review occupies the same thermal dialog, never a second modal. */
+#xb-status:empty,#xb-plan:empty {display:none}
+#xb-status {line-height:1.55}
+#xb .check {display:flex;align-items:flex-start;gap:8px}
+#xb-basis {max-width:100%;min-width:0;margin-top:4px}
+#xb .xb-summary,#xb .xb-settings,#xb-save,#xb-entry,.xb-alternatives>div {
+  border-radius:var(--r);padding:12px;background:var(--bg)
+}
+#xb #xb-plan:not(:empty) {border-top:1px solid var(--edge);padding-top:12px}
+.xb-record {border-top:1px solid var(--edge);padding:10px 0}
+.xb-record button,.xb-sources details+details {margin-top:8px}
+.xb-record ol {max-height:180px;overflow:auto;font-variant-numeric:tabular-nums}
+.xb-summary,.xb-settings,.xb-record,.xb-alternatives {font-variant-numeric:tabular-nums}
+.xb-alternatives {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))}
+#xb-entry small {flex:1 1 230px}
+#xb .xp-overview strong {overflow-wrap:anywhere}
+#xb .xp-evidence .scene {margin-top:8px}

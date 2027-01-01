@@ -97,6 +97,7 @@ from . import (
     workflow,
     xrd,
     xtb_pair,
+    xtb_pbe0_api,
     xtb_thermo,
 )
 from .attribution import ATTRIBUTION, DOWNLOADS, notices, software_citation, software_files
@@ -373,6 +374,7 @@ def guard(req, token):
                 *isotopes.ACTIONS,
                 *infrared.ACTIONS,
                 *xtb_pair.ACTIONS,
+                *xtb_pbe0_api.ACTIONS,
                 *xtb_thermo.ACTIONS,
                 *media.ACTIONS,
                 *frontier.ACTIONS,
@@ -422,6 +424,7 @@ def guard(req, token):
                     isotopes,
                     infrared,
                     xtb_pair,
+                    xtb_pbe0_api,
                     xtb_thermo,
                     media,
                     frontier,
@@ -466,6 +469,7 @@ def guard(req, token):
                     site_grid_compare,
                     site_grid_local,
                     xtb_pair,
+                    xtb_pbe0_api,
                     xtb_thermo,
                     doi_finder,
                 )
@@ -730,6 +734,7 @@ def create_app(home=None):
     isotopes.register(app, route, store, jobs, previews)
     infrared.register(app, route, store, jobs, previews)
     xtb_pair.register(app, route, store, jobs, previews)
+    xtb_pbe0_api.register(app, route, store, jobs, previews)
     xtb_thermo.register(app, route, store, jobs, previews)
     media.register(app, route, store, jobs, previews)
     frontier.register(app, route, store, jobs, previews)

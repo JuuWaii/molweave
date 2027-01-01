@@ -1163,7 +1163,14 @@ def check_text_planning():
 
     from datetime import date
 
-    from molweave import journal_retry, reference_day, xtb_pair, xtb_thermo
+    from molweave import journal_retry, reference_day, xtb_pair, xtb_pbe0_api, xtb_thermo
+
+    if (
+        xtb_pbe0_api.ACTIONS[0] != "/xtb/frequencies/thermo-pair/pbe0/preview"
+        or b"export function pbe0Review(" not in (WEB / "assets" / "xtb-pbe0.js").read_bytes()
+        or b"export function result(" not in (WEB / "assets" / "xtb-pbe0-view.js").read_bytes()
+    ):
+        raise RuntimeError("PBE0 两点复核入口或结果视图不完整，请核对安装包。")
 
     if (
         xtb_pair.ACTIONS[1] != "/xtb/frequencies/thermo-pair/preview"

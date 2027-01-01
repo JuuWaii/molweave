@@ -560,3 +560,9 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/compute/test_xtb_pair.py tests/core/test_xtb_pair.py` 覆盖原质量组成、近零差量、对称数和分压、重复几何、方向、原件重核、异步撤销和重启。保留上版单份检查。
 - 第 110 项 `MW_WEB_XTB_PAIR=1 node web/tests/workflows.cjs chromium webkit`，另跑 `node --test web/tests/xtb-pair.test.mjs`。用合成归档走真实本机请求和交付，核对两侧来源及下载失效，不能作为真实求解的证据。
+
+## 0.114.0 · xTB 末态的 PBE0 两点复核
+
+- `python -B -m pytest -q tests/compute/test_xtb_pbe0.py tests/core/test_xtb_pbe0.py` 校验两套输入、差值、原件、失败路径、取消、只读重核与下载。另回归旧 `test_conformer_pbe0.py` 和 `test_xtb_pair.py`。
+- 第 111 项 `MW_WEB_XTB_REFINEMENT=1 node web/tests/workflows.cjs chromium webkit` 和 `node --test web/tests/xtb-pbe0.test.mjs`。浏览器用合成水记录与受控测试桩，检查双许可、取消、回读和禁用引擎时的历史。不将其当成真实能量。
+- 真机另备两份完整的普通中性小分子精细气相频率。配置可信的 PySCF 2.15.0 后按[手册](../../MANUAL.md#用-pbe0-复核两个单点)对两档基组分别授权。核对原始频率中心与两份 `job.json` 的顺序和完整坐标。重启停用引擎，复核 SCF 日志、Eh 与 kJ/mol、原校正和组合量，核对两项目原件摘要。

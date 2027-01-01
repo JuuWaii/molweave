@@ -1108,6 +1108,9 @@ def synthetic_pubchem():
 
 def serve():
     sys.addaudithook(block_remote)
+    if os.getenv("MW_WEB_XTB_REFINEMENT") == "1" and os.getenv("MW_FIXTURE_XTB_PBE0") == "1":
+        assert os.getenv("MOLWEAVE_HOME") and not os.getenv("MOLWEAVE_PYSCF_PYTHON")
+        runpy.run_path("tests/compute/xtb_pbe0_fixture.py")["enable"]()
     if os.getenv("MW_WEB_METAL_FAKE") == "1" and (
         os.getenv("MW_WEB_METAL_PAIR") == "1" or os.getenv("MW_WEB_METAL_COMPARE") == "1"
     ):

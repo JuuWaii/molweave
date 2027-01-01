@@ -86,6 +86,18 @@ class Previews:
             for key, expected in checks:
                 self._verified(self._tickets.get(key), expected, now)
 
+    def consume_all(self, bindings):
+        """Spend distinct linked permissions together, or start no task."""
+        checks = [(key, self._digest(kind, project, data)) for kind, project, data, key in bindings]
+        with self._lock:
+            now = time.monotonic()
+            if not checks or len({key for key, _ in checks}) != len(checks):
+                raise Conflict("请重新核对每一步的许可。")
+            for key, expected in checks:
+                self._verified(self._tickets.get(key), expected, now)
+            for key, _ in checks:
+                del self._tickets[key]
+
     def _check(self, kind, project, data, key, *, consume, view=False, used_message=None):
         expected = self._digest(kind, project, data)
         with self._lock:

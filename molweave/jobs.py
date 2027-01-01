@@ -21,6 +21,7 @@ from . import (
     torsion,
     torsion_followup,
     workflow,
+    xtb_pbe0,
 )
 from .models import AlpbRun, BatchRun, FrequencyRun, LithiumRun, RelaxRun
 from .storage import Conflict, Missing, check_id, uid
@@ -42,6 +43,30 @@ class Jobs:
             for batch in (*self.grids.values(), *self.batches.values()):
                 batch.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def pbe0_active(self, pid, query):
+        with self.lock:
+            for jid, task in self.batches.items():
+                if (
+                    isinstance(task, xtb_pbe0.Task)
+                    and self.items[jid]["project_id"] == pid
+                    and task.matches(query)
+                ):
+                    return task.progress(self.items[jid].copy())
+        return None
+
+    def cancel_pbe0(self, pid, query):
+        with self.lock:
+            task = self.batches.get(query.job_id)
+            if (
+                not isinstance(task, xtb_pbe0.Task)
+                or self.items[query.job_id]["project_id"] != pid
+                or not task.matches(query)
+                or task.id != query.batch_id
+                or not task.cancel()
+            ):
+                raise Conflict("当前记录没有可取消的两点复核，或已进入保存。")
+            return {"cancelled": True}
 
     def metal_active(self, pid):
         with self.lock:
@@ -183,6 +208,7 @@ class Jobs:
                         neutral_cp.Task,
                         site_grid_local.Batch,
                         metal_pair.Task,
+                        xtb_pbe0.Task,
                     ),
                 )
                 or batch.query.plan_id != query.plan_id
@@ -235,7 +261,7 @@ class Jobs:
                 raise Missing("未找到任务，重启服务后请直接检查项目结果")
             item = self.items[key].copy()
             batch = self.batches.get(key)
-            if isinstance(batch, (site_grid_local.Batch, metal_pair.Task)):
+            if isinstance(batch, (site_grid_local.Batch, metal_pair.Task, xtb_pbe0.Task)):
                 return batch.progress(item)
             if isinstance(batch, torsion.Scan) and batch.position and not batch.stopped():
                 item["message"] = f"扭转扫描 · 第 {batch.position}/12 点 · 正在计算或核验"
@@ -254,7 +280,12 @@ class Jobs:
     def submit(self, pid, request, *, previews=None):
         self.claim(pid)
         jid = uid()
+        peer = None
         try:
+            if isinstance(request, xtb_pbe0.Run) and request.other.project_id != pid:
+                # Non-blocking even for reverse submissions. Hold both until publication.
+                self.claim(request.other.project_id)
+                peer = request.other.project_id
             p = self.store.load(pid)
             torsion_followup.verify_project(self.store, p)
             if isinstance(request, geometry.Run):
@@ -267,6 +298,8 @@ class Jobs:
                 request = media.authorize(self.store, p, request, previews)
             elif isinstance(request, conformer_pbe0.Run):
                 request = conformer_pbe0.authorize(self.store, p, request, previews)
+            elif isinstance(request, xtb_pbe0.Run):
+                request = xtb_pbe0.authorize(self.store, p, request, previews)
             elif isinstance(request, metal_pair.Run):
                 request = metal_pair.authorize(self.store, p, request, previews)
             elif isinstance(request, site_grid_local.Run):
@@ -303,7 +336,10 @@ class Jobs:
                 }
                 if isinstance(request, geometry.Drawing):
                     self.items[jid]["geometry_id"] = request.id
-                if isinstance(request, metal_pair.Task):
+                if isinstance(request, xtb_pbe0.Task):
+                    self.batches[jid] = request
+                    self.items[jid]["xtb_pbe0_run_id"] = request.id
+                elif isinstance(request, metal_pair.Task):
                     self.batches[jid] = request
                     self.items[jid]["metal_run_id"] = request.id
                 elif isinstance(request, site_grid_local.Batch):
@@ -327,6 +363,8 @@ class Jobs:
                 self.items.pop(jid, None)
                 self.grids.pop(jid, None)
                 self.batches.pop(jid, None)
+            if peer is not None:
+                self.release(peer)
             self.release(pid)
             raise
         return self.get(jid)
@@ -345,6 +383,7 @@ class Jobs:
                 grid.Experiment: grid.run,
                 site_grid_local.Batch: site_grid_local.run,
                 metal_pair.Task: metal_pair.run,
+                xtb_pbe0.Task: xtb_pbe0.run,
                 neutral_cp.Task: neutral_cp.run,
                 lithium.Single: lithium.run,
                 solvation.Pair: solvation.run,
@@ -354,7 +393,7 @@ class Jobs:
             }.get(type(request), workflow.run)
             if runner(self.store, p, request):
                 status, message = "success", "任务完成，文件和结果已保存"
-            elif isinstance(request, (site_grid_local.Batch, metal_pair.Task)):
+            elif isinstance(request, (site_grid_local.Batch, metal_pair.Task, xtb_pbe0.Task)):
                 message = request.message
             elif isinstance(request, neutral_cp.Task):
                 message = p["results"][-1]["summary"]
@@ -382,6 +421,8 @@ class Jobs:
         finally:
             with self.lock:
                 self.busy.discard(p["id"])
+                if isinstance(request, xtb_pbe0.Task):
+                    self.busy.discard(request.selection.other.project_id)
                 self.grids.pop(jid, None)
                 self.batches.pop(jid, None)
                 self.items[jid].update(status=status, message=message)

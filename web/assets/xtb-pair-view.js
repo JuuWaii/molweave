@@ -39,16 +39,16 @@ function values(v) {
     <small>本次 1 Eh = ${v.eh_to_kj_mol} kJ/mol。完整精度见报告的 comparison.json。</small>
   </details>`
 }
-function evidence(v,side,name) {
+export function evidence(v,side,name,prefix='xp') {
   const s=v.source
-  return `<details id="xp-${side}" class="xp-evidence" ${v.ready?'':'open'}>
+  return `<details id="${prefix}-${side}" class="xp-evidence" ${v.ready?'':'open'}>
     <summary>${side} · ${esc(name)} · ${esc(s.run_id)}</summary>
     <small>${v.atom_count} 原子 · ${v.linear?'线性':'非线性'} · 电荷 ${s.charge} · 多重度 ${s.multiplicity} · σ = ${v.conditions.symmetry_number}
       <br>精细松弛 ${esc(s.source_run_id)} · 频率 ${esc(s.recorded_at)}
       <br>原版本 ${esc(s.source_version)} · tblite ${esc(s.tblite_version)} · 电子占据展宽 ${esc(s.electronic_temperature_k)} K
       <br>末态 SHA-256 <code>${s.geometry_sha256}</code><br>原件联合摘要 <code>${s.source_sha256}</code></small>
     ${warnings([...v.blockers,...v.warnings])}
-    ${!v.ready?modeRows(v,'xp-modes-'+side):''}
+    ${!v.ready?modeRows(v,prefix+'-modes-'+side):''}
     ${sceneHTML()}
     <small>${side} 的原始编号和末态坐标（Å），方向键旋转，选表中两个编号测距。图中不推断化学键。两个视图独立居中，比例和取向可能不同。</small>
     <div class="comparison-table table-scroll" role="region" tabindex="0" aria-label="${side} 原子、质量和坐标">
@@ -59,7 +59,7 @@ function evidence(v,side,name) {
           ${a.xyz_angstrom.map(n=>`<td>${n}</td>`).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
-    ${v.ready?modeRows(v,'xp-modes-'+side):''}
+    ${v.ready?modeRows(v,prefix+'-modes-'+side):''}
   </details>`
 }
 export function pairReport(v,nameA,nameB) {
@@ -75,17 +75,21 @@ export function pairReport(v,nameA,nameB) {
     <p>请分别展开 A 和 B 核对结构、键连和角度。组成相同不能证明是同一分子，也不能证明构型不同。两侧编号各自独立，不按行号配对等价原子。</p>
     ${evidence(v.a,'A',nameA)}${evidence(v.b,'B',nameB)}
     <small>基准是归档模型能量，不能替代零温从头算电子能或实验标准生成量。气相 RRHO 初筛不能确定势垒、丰度、稳定性、溶液或实验结果。</small>
-    ${v.ready?`<div id="xt-save" class="stack">
+    ${v.ready?`<div id="xb-entry" class="row wrap">
+      ${btn('xtbRefineOpen','用 PBE0 复核','profile','outline')}
+      <small>保留两份 xTB 末态，只换电子能。先看设置，再决定是否运行。</small>
+    </div>
+    <div id="xt-save" class="stack">
       <label class="check"><input id="xt-confirm" type="checkbox">我已核实两份结构适合比较，确认保存含两份坐标、质量、振型、运行号和来源摘要的报告。</label>
       <div class="row wrap">${btn('xtbPairDownload','下载对照 ZIP','download','outline','disabled')}
         <small>离线 HTML、JSON、CSV 和校验 · 10 分钟内限一次</small></div>
     </div>`:''}`
 }
 
-export function pairScenes(root,v) {
+export function pairScenes(root,v,prefix='xp') {
   const scenes=[]
   for(const side of ['A','B']) {
-    const node=$('#xp-'+side,root)
+    const node=$('#'+prefix+'-'+side,root)
     const setup=()=>{
       if(!node.open||!root.contains(node)) return
       node.removeEventListener('toggle',setup)

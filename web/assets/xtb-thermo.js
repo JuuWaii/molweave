@@ -4,6 +4,7 @@ import { completeFrequencies } from './vibrations.js'
 import { form, report } from './xtb-thermo-view.js'
 import { otherQuery, pairMatches, pairPicker } from './xtb-pair.js'
 import { pairReport, pairScenes } from './xtb-pair-view.js'
+import { pbe0Review } from './xtb-pbe0.js'
 
 const route='/xtb/frequencies/thermo/'
 const pairRoute='/xtb/frequencies/thermo-pair/'
@@ -82,13 +83,20 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
   function error(c) {
     try {values(c);return ''} catch(e) {return e.message}
   }
-  function clear(c) {
+  function leaveReview(c) {
+    c.refine?.destroy()
+    c.refine=null
+    $('#xt-main',c.root).hidden=false
+  }
+  function clear(c,submitted=false) {
+    if(!submitted) leaveReview(c)
+    c.review=null
     clearTimeout(c.timer)
     c.op?.controller?.abort()
     c.op=null
     c.clearScenes?.()
     c.clearScenes=null
-    revoke(c.base,c.id)
+    if(!submitted) revoke(c.base,c.id)
     c.id=null
     c.result.replaceChildren()
   }
@@ -97,7 +105,7 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     active=null
   }
   function discard(c,message) {
-    const focus=c.result.contains(document.activeElement)
+    const focus=!!c.refine||c.result.contains(document.activeElement)
     clear(c)
     feedback(c,message,true)
     if(focus||document.activeElement===document.body) button(c,'Preview').focus()
@@ -186,12 +194,15 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       if(v.ready) {
         c.id=v.preview_id
         c.expires=started+1000*Math.min(600,v.expires_in??600)
-        const expire=()=>discard(c,'预览已过期，请重新核对后下载。')
+        const expire=()=>discard(c,'预览已过期，请重新核对后继续。')
         if(Date.now()>=c.expires) return expire()
         c.timer=setTimeout(expire,c.expires-Date.now())
       }
       c.result.innerHTML=html
-      if(b) c.clearScenes=pairScenes(c.result,v)
+      if(b) {
+        c.clearScenes=pairScenes(c.result,v)
+        if(v.ready) c.review={q,v,nameA:c.p.name,nameB:b.name,expires:c.expires}
+      }
       c.op=null
       feedback(c,v.ready?'原件核对通过。':'存在不适用项，请检查下方诊断。',!v.ready)
       const heading=$('h3',c.result)
@@ -221,7 +232,9 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       try {downloadPath(url,filename)} finally {setTimeout(()=>URL.revokeObjectURL(url),30000)}
       if(!c.pair) clearTimeout(c.timer)
       c.op=c.id=null
-      const saved='已请求下载。再次下载请重新核对。'
+      c.review=null
+      $('#xb-entry',c.root)?.remove()
+      const saved=c.pair?'已请求下载。再次下载或用 PBE0 复核请重新对照 B − A。':'已请求下载。再次下载请重新核对。'
       feedback(c,saved)
       const end=$('#xt-save',c.root)
       end.textContent=saved
@@ -231,7 +244,33 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       if(current(c,op)) discard(c,e.message+' 报告未保存，请重新核对。')
     }
   }
+  function refine(fromPair) {
+    const c=active
+    if(!c||c.op||c.refine||!live(c)) return
+    if(fromPair&&(!c.review||!c.id||Date.now()>=c.expires||snapshot(c)!==c.snapshot))
+      return discard(c,'两份对照已失效，请重新核对。')
+    if(fromPair) {
+      $('#xt-confirm',c.root).checked=false
+      button(c,'Download').disabled=true
+    } else clear(c)
+    $('#xt-main',c.root).hidden=true
+    const panel=c.refine=pbe0Review({
+      root:$('#xb',c.root),api,downloadPath,path:endpoint(pairRoute+'pbe0/'),pid:c.pid,
+      left:c.q,record:c.r,review:c.review,
+      current:()=>live(c)&&c.refine===panel&&(!c.review||snapshot(c)===c.snapshot),
+      submitted:()=>clear(c,true),invalid:msg=>discard(c,msg),
+      back(){
+        leaveReview(c)
+        const target=c.review?$('[data-act=xtbRefineOpen]',c.root):
+          fromPair?button(c,'Preview'):$('[data-act=xtbRefineHistory]',c.root)
+        feedback(c,c.review?'原件核对通过。':error(c)||'请重新核对后继续。')
+        target.focus()
+      },
+    })
+    panel.open()
+  }
   const actions={
+    xtbRefineOpen:()=>refine(true),xtbRefineHistory:()=>refine(false),
     xtbThermoOpen:open,xtbThermoPreview:preview,xtbThermoDownload:download,
     xtbPairOpen:()=>toggle(true),xtbPairBack:()=>toggle(false),
     xtbPairChoose:b=>active?.pair?.choose(b),xtbPairChange:()=>active?.pair?.load(),

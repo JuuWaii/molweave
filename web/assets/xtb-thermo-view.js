@@ -3,12 +3,13 @@ import { waveNumber } from './vibrations.js'
 
 export function form(r) {
   const hint=r.linear?'线性分子只可填 1 或 2。':'正整数 1–120。'
-  return `<section id="xt" class="stack">
+  return `<section id="xt" class="stack"><div id="xt-main" class="stack">
     <div>
       <h3>GFN2-xTB · ${r.linear?'线性':'非线性'} · ${r.atom_count} 原子 · ${r.mode_count} 振型</h3>
       <small>精细松弛末态 · 频率记录 ${esc(r.run_id)} · ${esc(r.recorded_at)}<br>
-        仅在本机重核原件，使用原始质量和全部振型，不运行引擎或改写项目。</small>
+        热校正只读取原件，使用原始质量和全部振型。PBE0 单点需另行授权。</small>
     </div>
+    <div>${btn('xtbRefineHistory','两点复核记录','history','text')} <small>当前频率的 PBE0 历史</small></div>
     <div id="xp" hidden></div>
     <div id="xt-conditions" class="stack">
       <div class="xt-fields">
@@ -30,7 +31,7 @@ export function form(r) {
     <div id="xt-result" class="stack" aria-busy="false"></div>
     <small>仅供普通气相分子的粗筛。假设理想气体、闭壳层非简并基态、高温刚性转子和未缩放谐振子（RRHO）。
       不套用 xTB 命令行的低频修正，不等同于 Gaussian 输出。不能据此判定稳定性、溶液性质、自旋态、反应速率或丰度。</small>
-  </section>`
+  </div><section id="xb" class="stack" hidden></section></section>`
 }
 const number=n=>n===0?'0':Math.abs(n)<.00001||Math.abs(n)>=1e6?n.toExponential(5):n.toFixed(6)
 const cell=(n,name='')=>`<td data-name="${name}" title="${n}">${number(n)}</td>`

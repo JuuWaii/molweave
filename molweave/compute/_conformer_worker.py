@@ -144,6 +144,55 @@ def validate(payload):
     return expected
 
 
+# A distinct input grammar for already reviewed xTB frequency centres. Do
+# not round them to the precision of the RDKit XYZ interchange format.
+PAIR_KEYS = {"batch_id", "side", "source_run_id", "source_sha256", "geometry_sha256", "pair_sha256"}
+
+
+def pair_settings(basis):
+    require(basis in ("def2-SVP", "def2-TZVP"))
+    return {
+        k: v
+        for k, v in dict(SETTINGS, basis=basis).items()
+        if k not in ("schema", "plan_id", "system_id", "task")
+    }
+
+
+def pair_job(atoms, basis, identity):
+    settings = pair_settings(basis)
+    require(identity.keys() == PAIR_KEYS and identity["side"] in ("A", "B"))
+    for key in ("batch_id", "source_run_id"):
+        require(re.fullmatch("[0-9a-f]{12}", identity[key]))
+    for key in ("source_sha256", "geometry_sha256", "pair_sha256"):
+        require(re.fullmatch("[0-9a-f]{64}", identity[key]))
+    require(type(atoms) is list and 2 <= len(atoms) <= 12)
+    hydrogen, heavy = (5, 14) if basis == "def2-SVP" else (6, 31)
+    ne = nao = 0
+    for index, (element, xyz) in enumerate(atoms):
+        require(element in Z and type(xyz) is list and len(xyz) == 3)
+        require(all(type(x) is float and abs(x) < 1e5 for x in xyz))
+        require(all(math.dist(xyz, other) >= 0.5 for _, other in atoms[:index]))
+        ne += Z[element]
+        nao += hydrogen if element == "H" else heavy
+    require(ne % 2 == 0 and ne <= 60 and nao <= 240)
+    return dict(
+        settings,
+        **identity,
+        schema="molweave.xtb-pbe0.v1",
+        atoms=atoms,
+        atom_count=len(atoms),
+        electrons=ne,
+        basis_functions=nao,
+    )
+
+
+def validate_pair(payload):
+    data = json.loads(payload)
+    expected = pair_job(data["atoms"], data["basis"], {k: data[k] for k in PAIR_KEYS})
+    require(payload == encode(expected))
+    return expected
+
+
 def metadata(data, payload, versions):
     return {
         **{k: v for k, v in data.items() if k not in ("atoms", "bonds", "xyz_title")},
@@ -155,7 +204,7 @@ def metadata(data, payload, versions):
 def _solver(data, mol, mf, lib):
     require(lib.num_threads() == 1 and mol.natm == data["atom_count"])
     require(mol.charge == mol.spin == 0 and mol.nelectron == data["electrons"])
-    require(mol.nao_nr() == data["basis_functions"] and not mol.cart and mol.basis == "def2-SVP")
+    require(mol.nao_nr() == data["basis_functions"] and not mol.cart and mol.basis == data["basis"])
     require(mol.max_memory == mf.max_memory == 512 and type(mf).__name__ == "RKS")
     require(mf.grids.level == 3 and mf.xc == "PBE0" and mf.direct_scf and mf.chkfile is None)
     require(
@@ -172,7 +221,7 @@ def _solver(data, mol, mf, lib):
 
 def main():
     payload = Path("job.json").read_bytes()
-    data = validate(payload)
+    data = validate_pair(payload) if sys.argv[1:] == ["xtb-pbe0"] else validate(payload)
     import numpy as np
     import pyscf
     import scipy
@@ -192,7 +241,7 @@ def main():
     buffer = io.StringIO()
     mol = gto.M(
         atom=data["atoms"],
-        basis="def2-SVP",
+        basis=data["basis"],
         unit="Angstrom",
         charge=0,
         spin=0,

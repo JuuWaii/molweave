@@ -31,7 +31,7 @@ export function otherQuery(b,sigma) {
 }
 
 const keys=['model_eh','model','zpe','model_zpe','u','model_u','h','model_h','s','minus_ts','g','model_g']
-function validSide(v,q,source) {
+export function validSide(v,q,source) {
   const s=v?.source,t=v?.conditions
   if(!s||!t||v.preview_id||s.run_id!==q.run_id||s.plan_id!==q.plan_id||s.recorded_at!==source.recorded_at||
     s.geometry_sha256!==source.geometry_sha256||!sha(s.source_sha256)||!run(s.source_run_id)||

@@ -123,7 +123,8 @@ def _values(view, t):
     return _energies(_decimal(view["source"]["energy_eh"]), terms, t)
 
 
-def _differences(a, b):
+def terms_by_side(a, b):
+    """Two Decimal columns and their unrounded B−A before display or energy substitution."""
     # Subtract corresponding terms first. A common ideal-gas pressure term
     # cancels here, even when summing it into S first would lose a small ΔS.
     with localcontext() as ctx:
@@ -138,20 +139,25 @@ def _differences(a, b):
             pieces.append(terms)
         totals = {k: sum(part[k] for part in pieces) for k in TERMS}
         delta = _energies(y["model_eh"] - x["model_eh"], totals, t)
-        rows = [
-            {
-                "key": k,
-                "label": label,
-                "unit": unit,
-                "a": float(x[k]),
-                "b": float(y[k]),
-                "delta": float(delta[k]),
-            }
-            for k, label, unit in FIELDS
-        ]
-        if not all(math.isfinite(row[key]) for row in rows for key in ("a", "b", "delta")):
-            raise ValueError("热校正差值超出范围。")
-        return rows
+        return x, y, delta
+
+
+def _differences(a, b):
+    x, y, delta = terms_by_side(a, b)
+    rows = [
+        {
+            "key": k,
+            "label": label,
+            "unit": unit,
+            "a": float(x[k]),
+            "b": float(y[k]),
+            "delta": float(delta[k]),
+        }
+        for k, label, unit in FIELDS
+    ]
+    if not all(math.isfinite(row[key]) for row in rows for key in ("a", "b", "delta")):
+        raise ValueError("热校正差值超出范围。")
+    return rows
 
 
 def compare(a, b):

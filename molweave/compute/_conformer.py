@@ -238,7 +238,8 @@ def _transcript(meta, summary, raw, log, history, digest):
     _check(final and _close(final[1], energy))
 
 
-def _verify(payload, files):
+def verify_transcript(payload, files):
+    """Replay the isolated RKS worker against an independently rebuilt input."""
     _check(
         type(files) is dict
         and files.keys() == {"result.json", "output.log"}
@@ -277,11 +278,16 @@ def _verify(payload, files):
         and data["grid_points"] > 0
     )
     _transcript(meta, summary, raw, files["output.log"], h, data["scf_log_sha256"])
+    return data
+
+
+def _verify(payload, files):
+    data = verify_transcript(payload, files)
     return {
         "status": "success",
         "energy_eh": data["energy_eh"],
         "cycles": data["cycles"],
-        "pyscf_version": versions["pyscf"],
+        "pyscf_version": data["versions"]["pyscf"],
         "message": "固定几何 RKS PBE0/def2-SVP 单点收敛。",
     }
 
