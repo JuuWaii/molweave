@@ -6,7 +6,7 @@ const path=require('node:path')
 const os=require('node:os')
 const assert=require('node:assert/strict')
 async function main(){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'molweave-grid-'))
+  const created=[]
   const results=[]
   try{
     for(const [id,prefix,root,sandbox] of [
@@ -19,7 +19,9 @@ async function main(){
       ['separate-both','mw 安装 xxxxxxxx','MolWeave/.local/web','both'],
       ['standard-temp','mw 安装 xxxxxxxx','MolWeave/.local/web','standard'],
     ]){
-      const home=path.join(tmp,id,prefix,'ui')
+      const tmp=fs.mkdtempSync(path.join(os.tmpdir(),prefix.includes('安装')?'mw 安装 ci':'mw-ci-'))
+      created.push(tmp)
+      const home=path.join(tmp,'ui')
       const work=path.join(home,root,'flows-AbCcde')
       const under=(sandbox==='files'||sandbox==='both')?path.join(tmp,id,'ordinary'):work
       const folder=path.join(under,'chromium-sg-local-only')
@@ -55,6 +57,6 @@ async function main(){
     }
     assert.equal(results.length,8)
     assert.ok(results.some(r=>r.passed),'No verified directory import')
-  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+  }finally{for(const tmp of created)fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(error=>{console.error(error);process.exitCode=1})
