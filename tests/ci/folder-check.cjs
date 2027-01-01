@@ -5,25 +5,22 @@ const fs=require('node:fs')
 const path=require('node:path')
 const os=require('node:os')
 const assert=require('node:assert/strict')
+const http=require('node:http')
+const target=process.env.GRID_BROWSER
+assert.ok(['headed','stable','shell'].includes(target))
+const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<label>目录<input type="file" id="sg-folder" webkitdirectory multiple></label>')})
 async function main(){
   const created=[]
   const results=[]
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   try{
-    for(const [id,prefix,root,sandbox] of [
-      ['packaged','mw 安装 xxxxxxxx','MolWeave/.local/web','work'],
-      ['visible','mw 安装 xxxxxxxx','MolWeave/session/web','work'],
-      ['ascii','molweave-test','MolWeave/.local/web','work'],
-      ['ascii-visible','molweave-test','MolWeave/session/web','work'],
-      ['separate-temp','mw 安装 xxxxxxxx','MolWeave/.local/web','tmp'],
-      ['separate-files','mw 安装 xxxxxxxx','MolWeave/.local/web','files'],
-      ['separate-both','mw 安装 xxxxxxxx','MolWeave/.local/web','both'],
-      ['standard-temp','mw 安装 xxxxxxxx','MolWeave/.local/web','standard'],
-    ]){
-      const tmp=fs.mkdtempSync(path.join(os.tmpdir(),prefix.includes('安装')?'mw 安装 ci':'mw-ci-'))
+    for(const [id,local] of [['packaged',false],['home',true]]){
+      const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'mw 安装 ci'))
       created.push(tmp)
       const home=path.join(tmp,'ui')
-      const work=path.join(home,root,'flows-AbCcde')
-      const under=(sandbox==='files'||sandbox==='both')?path.join(tmp,id,'ordinary'):work
+      const work=path.join(home,'MolWeave/.local/web/flows-AbCcde')
+      const under=local?fs.mkdtempSync(path.join(os.homedir(),'molweave-')):work
+      if(local)created.push(under)
       const folder=path.join(under,'chromium-sg-local-only')
       fs.mkdirSync(work,{recursive:true})
       for(const k of 'abcd') for(const j of '12'){
@@ -32,13 +29,13 @@ async function main(){
         for(const name of ['deck.inp','run.out']) fs.writeFileSync(path.join(point,name),k+j+'\n')
       }
       fs.writeFileSync(path.join(folder,'secret.txt'),'ignore me')
-      const td=sandbox==='standard'?os.tmpdir():(sandbox==='tmp'||sandbox==='both')?path.join(tmp,id,'scratch'):work
+      const td=work
       fs.mkdirSync(td,{recursive:true})
-      const browser=await chromium.launch({channel:'chrome',env:{PATH:process.env.PATH,HOME:home,LANG:'C.UTF-8',TMPDIR:td,TEMP:td,TMP:td}})
+      const browser=await chromium.launch({...(target==='shell'?{}:{channel:'chrome'}),headless:target!=='headed',env:{...(process.env.DISPLAY?{DISPLAY:process.env.DISPLAY}:{}),...(process.env.XAUTHORITY?{XAUTHORITY:process.env.XAUTHORITY}:{}),PATH:process.env.PATH,HOME:home,LANG:'C.UTF-8',TMPDIR:td,TEMP:td,TMP:td}})
       try{
-        if(!results.length)console.log('Runtime',process.platform,process.version,browser.version(),require('playwright/package.json').version)
+        if(!results.length)console.log('Runtime',process.platform,target,process.version,browser.version(),require('playwright/package.json').version)
         const page=await browser.newPage({viewport:{width:320,height:760},colorScheme:'dark'})
-        await page.setContent('<label>目录<input type="file" id="sg-folder" webkitdirectory multiple></label>')
+        await page.goto('http://127.0.0.1:'+server.address().port+'/')
         const s='#sg-folder'
         await page.locator(s).evaluate(el=>{
           el.seen=[]
@@ -52,11 +49,11 @@ async function main(){
         }))
         const passed=!error&&evidence.length===17&&evidence.complete===16&&evidence.seen.join(',')==='input,change'
         results.push({id,passed})
-        console.log('CASE',id,JSON.stringify({passed,...evidence,ms:Date.now()-start,error}))
+        console.log('CASE',target,id,JSON.stringify({passed,...evidence,ms:Date.now()-start,error}))
       }finally{await browser.close()}
     }
-    assert.equal(results.length,8)
-    assert.ok(results.some(r=>r.passed),'No verified directory import')
-  }finally{for(const tmp of created)fs.rmSync(tmp,{recursive:true,force:true})}
+    assert.equal(results.length,2)
+    assert.ok(results.every(r=>r.passed),'No verified directory import')
+  }finally{server.close();for(const tmp of created)fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

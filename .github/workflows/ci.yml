@@ -15,6 +15,12 @@ jobs:
   folder:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [stable, shell, headed]
+    env:
+      GRID_BROWSER: ${{ matrix.browser }}
     steps:
       - name: Confirm requested reproduction
         env:
@@ -27,7 +33,10 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      - name: Check eight Chrome file chooser environments
+      - name: Use an actual loopback origin and verify directory contents
         run: |
           npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-          node tests/ci/folder-check.cjs
+          if test "$GRID_BROWSER" = shell; then
+            tests/ci/node_modules/.bin/playwright install chromium --only-shell
+          fi
+          xvfb-run -a node tests/ci/folder-check.cjs
