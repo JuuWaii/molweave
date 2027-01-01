@@ -1,42 +1,98 @@
 name: MolWeave tests and native packages
 
+# Manual, isolated replay of a previously built and accepted ZIP. This branch is
+# never used as a release source. The product, assertions and test inputs stay
+# pinned to the candidate, including every browser scenario and its time limit.
 on:
   workflow_dispatch:
     inputs:
       commit:
         type: string
         required: true
-        description: Exact commit containing the folder reproduction
+        description: Exact candidate below
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  folder:
+  linux-x86_64:
+    name: Linux x64 packaged application and directory chooser
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [stable, shell, headed]
+    timeout-minutes: 65
     env:
-      GRID_BROWSER: ${{ matrix.browser }}
+      CANDIDATE: 148e69943f08fa5500e49f46179096d0e7fef8ab
     steps:
-      - name: Confirm requested reproduction
+      - name: Verify exact candidate
         env:
           ACCEPTED: ${{ inputs.commit }}
-        run: test "$GITHUB_SHA" = "$ACCEPTED"
+        run: test "$ACCEPTED" = "$CANDIDATE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 148e69943f08fa5500e49f46179096d0e7fef8ab
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 53153134929
+          name: checked-148e69943f08fa5500e49f46179096d0e7fef8ab-linux-x86_64
+          path: dist/bundles
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           package-manager-cache: false
-      - name: Use an actual loopback origin and verify directory contents
+      - name: Verify downloaded Linux and source packages
+        shell: bash
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git diff --exit-code HEAD
+          python -IB -X utf8 packaging/release.py --commit "$CANDIDATE"
+          python -IB -X utf8 packaging/bundle.py verify dist/bundles/*.zip
+          cd dist/bundles
+          sha256sum --check --strict <<'SUMS'
+          3c639c987c31c60501b198e9e35f2099b0d088bd7f842c89964029641fc66115  MolWeave-0.101.0-148e69943f08-linux-x86_64.zip
+          794ebe922129fcafacabfa84dc5d2bc4a5d13a50f3554cd2a0e4e872069e65d8  MolWeave-0.101.0-148e69943f08-source.zip
+          SUMS
+      - name: Select the pinned Chromium shell only for the directory chooser
+        shell: bash
+        run: |
+          set -euo pipefail
           npm ci --prefix tests/ci --ignore-scripts --omit=optional --no-audit --no-fund
-          if test "$GRID_BROWSER" = shell; then
-            tests/ci/node_modules/.bin/playwright install chromium --only-shell
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/mw-opt/browsers"
+          tests/ci/node_modules/.bin/playwright install chromium --only-shell
+          mkdir -p "$RUNNER_TEMP/mw-opt/bin"
+          ln -s "$(command -v node)" "$RUNNER_TEMP/mw-opt/bin/node-real"
+          # xtb.py starts isolated browser processes with a clean environment.
+          # Use their existing MW_CHROMIUM_BUNDLED option for one scenario only.
+          cat > "$RUNNER_TEMP/mw-opt/bin/node" <<'LAUNCHER'
+          #!/bin/bash
+          set -euo pipefail
+          bin="$(cd "$(dirname "$0")" && pwd)"
+          if [[ "${MW_WEB_SITE_GRID:-}" == 1 ]]; then
+            export PLAYWRIGHT_BROWSERS_PATH="$bin/../browsers"
+            export MW_CHROMIUM_BUNDLED=1
+            echo 'Using locked Playwright Chromium shell for actual MW_WEB_SITE_GRID directory selection'
           fi
-          xvfb-run -a node tests/ci/folder-check.cjs
+          exec "$bin/node-real" "$@"
+          LAUNCHER
+          chmod 755 "$RUNNER_TEMP/mw-opt/bin/node"
+      - name: Verify installer, xTB and all browser workflows on the same ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/mw-opt/bin:$PATH"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git diff --exit-code HEAD
+          python -IB -X utf8 tests/ci/xtb.py dist/bundles --commit "$CANDIDATE" --receipt dist/tested --ui
+          git diff --exit-code HEAD
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-148e69943f08fa5500e49f46179096d0e7fef8ab-linux-x86_64
+          path: dist/tested/linux-x86_64.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
