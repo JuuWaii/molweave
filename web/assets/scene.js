@@ -330,7 +330,10 @@ export class Scene {
       const d=Math.hypot(p.x-x,p.y-y)
       if(d<=Math.max(9,p.r)&&p.z>nearest) {index=i;nearest=p.z}
     })
-    if(index<0) return
+    this.pickIndex(index)
+  }
+  pickIndex(index) {
+    if(!Number.isInteger(index)||index<0||!this.data?.atoms?.[index]) return
     if(this.onAtomPick) return this.onAtomPick(index+1)
     if(this.pair.length===2) this.pair=[]
     if(!this.pair.includes(index)) this.pair.push(index)

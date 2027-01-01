@@ -2,9 +2,11 @@ import { $ } from './ui.js'
 import { sha } from './precision.js'
 import { completeFrequencies } from './vibrations.js'
 import { form, report } from './xtb-thermo-view.js'
+import { otherQuery, pairMatches, pairPicker } from './xtb-pair.js'
+import { pairReport, pairScenes } from './xtb-pair-view.js'
 
 const route='/xtb/frequencies/thermo/'
-const filename='MolWeave-xtb-thermo.zip'
+const pairRoute='/xtb/frequencies/thermo-pair/'
 const ticket=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{32}$/.test(id)
 const finite=Number.isFinite
 const numbers=a=>Array.isArray(a)&&a.every(finite)
@@ -61,11 +63,15 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
   const live=c=>active===c&&c.root.isConnected&&state.step===3&&state.project===c.p&&
     c.p.id===c.pid&&c.p.results[c.index]===c.r&&c.r.run_id===c.q.run_id&&
     c.p.selected_plan_id===c.q.plan_id&&c.p.updated_at===c.q.updated_at
-  const button=(c,name)=>$('[data-act=xtbThermo'+name+']',c.root)
-  const values=c=>conditions(c.r,...c.inputs.map(el=>el.valueAsNumber))
-  const snapshot=c=>c.inputs.map(el=>el.value).join('|')
-  function revoke(c,id) {
-    if(ticket(id)) api(c.base+'revoke',{preview_id:id}).catch(()=>{})
+  const button=(c,name)=>$('[data-act=xtb'+(c.pair?'Pair':'Thermo')+name+']',c.root)
+  function values(c) {
+    const data=conditions(c.r,...c.inputs.map(el=>el.valueAsNumber))
+    if(c.pair) data.other=otherQuery(c.pair.selected,c.sigmaB.valueAsNumber)
+    return data
+  }
+  const snapshot=c=>[...c.inputs,c.sigmaB].map(el=>el.value).join('|')
+  function revoke(base,id) {
+    if(ticket(id)) api(base+'revoke',{preview_id:id}).catch(()=>{})
   }
   function feedback(c,message,bad=false) {
     c.status.textContent=message
@@ -80,12 +86,14 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     clearTimeout(c.timer)
     c.op?.controller?.abort()
     c.op=null
-    revoke(c,c.id)
+    c.clearScenes?.()
+    c.clearScenes=null
+    revoke(c.base,c.id)
     c.id=null
     c.result.replaceChildren()
   }
   function destroy() {
-    if(active) clear(active)
+    if(active) {active.pair?.destroy();clear(active)}
     active=null
   }
   function discard(c,message) {
@@ -101,7 +109,7 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     const reset=c.op||c.result.childElementCount
     clear(c)
     const reason=error(c)
-    feedback(c,reason||(reset?'条件已改，请重新核对。':'按回车或点「核对热校正」。'),!!reason)
+    feedback(c,reason||(reset?'条件已改，请重新核对。':c.pair?'按回车或点「对照 B − A」。':'按回车或点「核对热校正」。'),!!reason)
   }
   function current(c,op) {
     if(active!==c||c.op!==op) return false
@@ -109,12 +117,41 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     discard(c,'记录或条件已改变，请重开项目并核对。')
     return false
   }
+  function toggle(pair) {
+    const c=active
+    if(!c||!live(c)||!!c.pair===pair) return
+    clear(c)
+    c.pair?.destroy()
+    const panel=$('#xp',c.root)
+    panel.replaceChildren()
+    panel.hidden=!pair
+    c.base=endpoint(pair?pairRoute:route)
+    c.root.classList.toggle('xt-pair',pair)
+    c.sigmaB.value=''
+    c.sigmaB.disabled=true
+    $('#xp-b-label',c.root).hidden=!pair
+    $('#xt-s-label',c.root).textContent=pair?'A 的转动对称数 σ':'外部转动对称数 σ'
+    $('#xt-s-range',c.root).textContent=pair?'两份分别填 1–120 的整数，线性仅 1 或 2。':
+      c.r.linear?'线性分子只可填 1 或 2。':'正整数 1–120。'
+    $('[data-act=xtbThermoPreview]',c.root).hidden=pair
+    $('[data-act=xtbPairOpen]',c.root).hidden=pair
+    $('[data-act=xtbPairPreview]',c.root).hidden=!pair
+    const reset=()=>{
+      clear(c)
+      c.snapshot=snapshot(c)
+      feedback(c,error(c)||'条件已改，请重新核对。')
+    }
+    c.pair=pair?pairPicker(c,api,live,reset):null
+    reset()
+    if(pair) return c.pair.load()
+    c.inputs[2].focus()
+  }
   function open(trigger) {
     if(active||state.step!==3) return
     const p=state.project,index=Number(trigger.dataset.i),r=p.results[index],q=thermoQuery(p,r)
     dialog('气相热化学',form(r),'xt-modal')
     const c=active={trigger,p,pid:p.id,index,r,q,base:endpoint(route),root:$('#xt'),status:$('#xt-status'),
-      result:$('#xt-result'),inputs:[$('#xt-t'),$('#xt-p'),$('#xt-sigma')]}
+      result:$('#xt-result'),sigmaB:$('#xp-sigma'),inputs:[$('#xt-t'),$('#xt-p'),$('#xt-sigma')]}
     c.snapshot=snapshot(c)
     const group=$('#xt-conditions')
     for(const event of ['input','change']) group.addEventListener(event,()=>edited(c))
@@ -129,23 +166,23 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
     })
     c.inputs[2].focus()
   }
-  async function preview() {
+  async function preview(trigger) {
     const c=active
-    if(!c||c.op) return
+    if(!c||c.op||trigger!==button(c,'Preview')) return
     if(!live(c)) return discard(c,'记录已改变，请重开项目。')
     clear(c)
     if(error(c)) return feedback(c,error(c),true)
     c.snapshot=snapshot(c)
-    const q={...c.q,...values(c)},op=c.op={},started=Date.now()
-    feedback(c,'正在本机核对精细松弛与频率原件…')
+    const q={...c.q,...values(c)},op=c.op={},started=Date.now(),base=c.base
+    feedback(c,c.pair?'正在重核两份松弛与频率原件…':'正在本机核对精细松弛与频率原件…')
     let v
     try {
       // Let delayed responses return so that discarded tickets can also be revoked.
-      v=await api(c.base+'preview',q)
-      if(!current(c,op)) return revoke(c,v.preview_id)
-      if(!matches(v,q,c.r)) throw Error('热校正与本次条件、波数或来源不符，请重开项目核对。')
-      const html=report(v)
-      c.op=null
+      v=await api(base+'preview',q)
+      if(!current(c,op)) return revoke(base,v.preview_id)
+      const b=c.pair?.selected
+      if(!(b?pairMatches(v,q,c.r,b):matches(v,q,c.r))) throw Error('热校正与本次条件、波数或来源不符，请重开项目核对。')
+      const html=b?pairReport(v,c.p.name,b.name):report(v)
       if(v.ready) {
         c.id=v.preview_id
         c.expires=started+1000*Math.min(600,v.expires_in??600)
@@ -154,20 +191,23 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
         c.timer=setTimeout(expire,c.expires-Date.now())
       }
       c.result.innerHTML=html
+      if(b) c.clearScenes=pairScenes(c.result,v)
+      c.op=null
       feedback(c,v.ready?'原件核对通过。':'存在不适用项，请检查下方诊断。',!v.ready)
       const heading=$('h3',c.result)
       heading.focus({preventScroll:true})
       heading.scrollIntoView({block:'start'})
     } catch(e) {
-      revoke(c,v?.preview_id)
+      if(c.id!==v?.preview_id) revoke(base,v?.preview_id)
       if(current(c,op)) discard(c,e.message+' 请修正后重新核对。')
     }
   }
-  async function download() {
+  async function download(trigger) {
     const c=active
-    if(!c||c.op||!c.id||!$('#xt-confirm',c.root)?.checked) return
+    if(!c||c.op||!c.id||trigger!==button(c,'Download')||!$('#xt-confirm',c.root)?.checked) return
     if(!live(c)||Date.now()>=c.expires||snapshot(c)!==c.snapshot)
       return discard(c,'预览已失效，请重新核对。')
+    const filename=c.pair?'MolWeave-xtb-thermo-pair.zip':'MolWeave-xtb-thermo.zip'
     const op=c.op={controller:new AbortController()}
     const payload={...c.q,...values(c),preview_id:c.id,confirmed:true}
     button(c,'Download').disabled=true
@@ -179,7 +219,7 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       if(Date.now()>=c.expires||!file.size) return discard(c,'报告未保存，请重新核对。')
       const url=URL.createObjectURL(file)
       try {downloadPath(url,filename)} finally {setTimeout(()=>URL.revokeObjectURL(url),30000)}
-      clearTimeout(c.timer)
+      if(!c.pair) clearTimeout(c.timer)
       c.op=c.id=null
       const saved='已请求下载。再次下载请重新核对。'
       feedback(c,saved)
@@ -191,5 +231,13 @@ export function xtbThermo({state,api,endpoint,dialog,downloadPath}) {
       if(current(c,op)) discard(c,e.message+' 报告未保存，请重新核对。')
     }
   }
-  return {actions:{xtbThermoOpen:open,xtbThermoPreview:preview,xtbThermoDownload:download},destroy,get trigger(){return active?.trigger}}
+  const actions={
+    xtbThermoOpen:open,xtbThermoPreview:preview,xtbThermoDownload:download,
+    xtbPairOpen:()=>toggle(true),xtbPairBack:()=>toggle(false),
+    xtbPairChoose:b=>active?.pair?.choose(b),xtbPairChange:()=>active?.pair?.load(),
+    xtbPairFind:()=>active?.pair?.load(),xtbPairAll:()=>active?.pair?.all(),
+    xtbPairPrev:()=>active?.pair?.move(-1),xtbPairNext:()=>active?.pair?.move(1),
+    xtbPairPreview:preview,xtbPairDownload:download,
+  }
+  return {actions,destroy,get trigger(){return active?.trigger}}
 }

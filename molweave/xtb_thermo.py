@@ -84,8 +84,7 @@ def _files(p, row):
     return files
 
 
-def _time(row):
-    text = row["recorded_at"]
+def checked_time(text):
     if not re.fullmatch(r"[0-9T:.+-]{19,40}", text) or datetime.fromisoformat(text).tzinfo is None:
         raise Conflict(SOURCE_ERROR)
     return text
@@ -146,10 +145,10 @@ def _view(store, p, q, row):
             "source_run_id": row["source_run_id"],
             "source_version": record.version,
             "source_sha256": source,
-            "recorded_at": _time(row),
+            "recorded_at": checked_time(row["recorded_at"]),
             "records_sha256": row["records_sha256"],
             "source_precision": "tight",
-            "relaxation_recorded_at": _time(parent),
+            "relaxation_recorded_at": checked_time(parent["recorded_at"]),
             "start_sha256": parent["start_sha256"],
             "original_sha256": sha256(p["systems"][0]["text"].encode()).hexdigest(),
             "relaxation_input_sha256": relaxation_hashes["output/s1-xtb-relax-job.json"],
@@ -194,6 +193,19 @@ def _view(store, p, q, row):
     return view
 
 
+def review(store, p, q):
+    """Replay a single archived result for a read-only consumer.
+
+    Hold the project reservation until delivery. Recheck the returned artifact
+    set and the project snapshot again after building any derived report.
+    """
+    if p["updated_at"] != q.updated_at or p["selected_plan_id"] != q.plan_id:
+        raise Conflict(STALE)
+    row = relaxation._record(p, q.run_id, frequencies.ENGINE)
+    files = _files(p, row)
+    return _view(store, p, q, row), files
+
+
 def _handle(pid, q, store, jobs, previews):
     scope = KIND, pid
     with ExitStack() as stack:
@@ -211,9 +223,7 @@ def _handle(pid, q, store, jobs, previews):
         }
         if download:
             previews.verify(KIND, p, proof, q.preview_id)
-        row = relaxation._record(p, q.run_id, frequencies.ENGINE)
-        files = _files(p, row)
-        view = _view(store, p, q, row)
+        view, files = review(store, p, q)
         if download:
             if not view["ready"]:
                 raise Conflict("当前记录仅可诊断，无法导出热化学结果。")

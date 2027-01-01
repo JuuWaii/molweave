@@ -39,7 +39,7 @@ def _csv(columns, rows, view):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def _table(title, headers, rows):
+def table(title, headers, rows):
     def fmt(cell):
         return f"{cell:.10g}" if type(cell) is float else escape(str(cell))
 
@@ -62,34 +62,59 @@ def _balance(view):
     total = view["totals"]
     ts = view["conditions"]["temperature_k"] * total["s_j_mol_k"] / 1000
     rows = [("焓校正 H", total["h_kj_mol"]), ("熵项 −TS", -ts), ("吉布斯能校正 G", total["g_kj_mol"])]
-    scale = 346 / max(abs(value) for _, value in rows)
+    return signed_chart(rows, "焓校正加负熵项得到吉布斯能校正，单位千焦每摩尔")
+
+
+def signed_chart(rows, description):
+    extent = max(abs(value) for _, value in rows)
+    bottom = len(rows) * 95 + 25
     bars = []
     for i, (label, value) in enumerate(rows):
         y = 36 + i * 95
-        x = 364 + min(value, 0) * scale
+        length = 346 * (abs(value) / extent) if extent else 0.0
+        x = 364 - length if value < 0 else 364
         color = "#08635d" if value >= 0 else "#984326"
         bars.append(
-            f'<text x="12" y="{y}">{label}</text>'
-            f'<rect x="{x:.6f}" y="{y + 12}" width="{abs(value) * scale:.6f}" height="25" fill="{color}"/>'
+            f'<text x="12" y="{y}">{escape(label)}</text>'
+            f'<rect x="{x:.6f}" y="{y + 12}" width="{length:.6f}" height="25" fill="{color}"/>'
             f'<path d="M364 {y + 6}v37" stroke="currentColor" stroke-width="2"/>'
             f'<text x="710" y="{y}" text-anchor="end">{value:+.8g}</text>'
         )
     return (
-        '<svg viewBox="0 0 728 310" role="img" aria-label="焓校正加负熵项得到吉布斯能校正，单位千焦每摩尔">'
+        f'<svg viewBox="0 0 728 {bottom}" role="img" aria-label="{escape(description)}">'
         '<g fill="currentColor" font-size="34">'
         + "".join(bars)
-        + '<text x="364" y="304" text-anchor="middle">0</text></g></svg>'
+        + f'<text x="364" y="{bottom - 6}" text-anchor="middle">0</text></g></svg>'
     )
+
+
+STYLES = """body{font:16px/1.55 system-ui,sans-serif;margin:2em auto;padding:0 1em;max-width:66em;overflow-wrap:anywhere}
+svg{display:block;max-width:29em;width:100%;margin:auto;break-inside:avoid}
+div{overflow:auto}div:focus-visible{outline:2px solid currentColor}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
+td,th{padding:.45em .65em;border-bottom:1px solid #aac;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}h1,h2,strong{color:#08635d}td span{display:none}
+@media screen and (max-width:58em){
+thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+table,tbody,tr{display:block}tr{border-bottom:1px solid #aac;padding:.55em 0}
+td{display:flex;justify-content:space-between;gap:.4em;white-space:normal;border:0;padding:.15em 0}
+td span{display:block;text-align:left}td:first-child{font-weight:bold}
+}
+@media screen and (max-width:48em){h1{font-size:1.35em}h2{font-size:1.15em}}
+@media screen and (prefers-color-scheme:dark){
+body{background:#14232b;color:#edf5f3}h1,h2,strong{color:#74e1ce}
+rect[fill="#08635d"]{fill:#74e1ce}rect[fill="#984326"]{fill:#ffa984}}
+@media print{body{font-size:10pt}div{overflow:visible}td,th{padding:.2em}}
+"""
 
 
 def _html(view, parts, keys):
     source, q = view["source"], view["conditions"]
-    components = _table(
+    components = table(
         "校正与熵的分项",
         ["来源", "ZPE", "U", "H", "G", "S"],
         ([part[k] for k in keys] for part in parts),
     )
-    modes = _table(
+    modes = table(
         "各振型的波数、零点能与熵",
         ["序号", "主 / cm⁻¹", "对照 / cm⁻¹", "ZPE / kJ·mol⁻¹", "S / J·mol⁻¹·K⁻¹"],
         (
@@ -103,23 +128,7 @@ def _html(view, parts, keys):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
 <title>机理谱 · 气相热校正</title><style>
-body{{font:16px/1.55 system-ui,sans-serif;margin:2em auto;padding:0 1em;max-width:66em;overflow-wrap:anywhere}}
-svg{{display:block;max-width:29em;width:100%;margin:auto;break-inside:avoid}}
-div{{overflow:auto}}div:focus-visible{{outline:2px solid currentColor}}table{{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}}
-td,th{{padding:.45em .65em;border-bottom:1px solid #aac;font-variant-numeric:tabular-nums}}
-td:first-child,th:first-child{{text-align:left}}h1,h2,strong{{color:#08635d}}td span{{display:none}}
-@media screen and (max-width:58em){{
-thead{{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
-table,tbody,tr{{display:block}}tr{{border-bottom:1px solid #aac;padding:.55em 0}}
-td{{display:flex;justify-content:space-between;gap:.4em;white-space:normal;border:0;padding:.15em 0}}
-td span{{display:block;text-align:left}}td:first-child{{font-weight:bold}}
-}}
-@media screen and (max-width:48em){{h1{{font-size:1.35em}}h2{{font-size:1.15em}}}}
-@media screen and (prefers-color-scheme:dark){{
-body{{background:#14232b;color:#edf5f3}}h1,h2,strong{{color:#74e1ce}}
-rect[fill="#08635d"]{{fill:#74e1ce}}rect[fill="#984326"]{{fill:#ffa984}}}}
-@media print{{body{{font-size:10pt}}div{{overflow:visible}}td,th{{padding:.2em}}}}
-</style><h1>气相热校正 · GFN2-xTB</h1>
+{STYLES}</style><h1>气相热校正 · GFN2-xTB</h1>
 <p>机理谱 {view["version"]} · 原质量 · {"线性" if view["linear"] else "非线性"} · {view["atom_count"]} 原子 · {view["mass_amu"]:.8g} u</p>
 <h2>{q["temperature_k"]} K · {q["pressure_kpa"]} kPa · σ = {q["symmetry_number"]}</h2>
 {warnings}<p>能量校正用 kJ/mol，熵 S 用 J/(mol·K)。末行合计已含一次 ZPE。未加归档模型能量 {source["energy_eh"]} Eh。</p>

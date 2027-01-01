@@ -555,3 +555,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/compute/test_xtb_thermo.py tests/core/test_xtb_thermo.py` 以独立配分函数、数值求导及合成档案核对线性、非线性、分压与对称数、双步长阻断、许可、重启和损坏。G09 另跑原热化学测试，保留其旧常数与打印误差规则。
 - 第 109 项 `MW_WEB_XTB_THERMO=1 node web/tests/workflows.cjs chromium webkit` 以合成梯度归档走本机 HTTP，覆盖无引擎、冷重启、低频与虚频、改条件、键盘、窄屏和 ZIP。第 105 项 `MW_WEB_METAL_PAIR=1` 按预览编号逐笔核同一撤销地址的乱序返回。离线夹具不证明真实求解器的数值。
+
+## 0.113.0 两份气相热化学对照
+
+- `python -B -m pytest -q tests/compute/test_xtb_pair.py tests/core/test_xtb_pair.py` 覆盖原质量组成、近零差量、对称数和分压、重复几何、方向、原件重核、异步撤销和重启。保留上版单份检查。
+- 第 110 项 `MW_WEB_XTB_PAIR=1 node web/tests/workflows.cjs chromium webkit`，另跑 `node --test web/tests/xtb-pair.test.mjs`。用合成归档走真实本机请求和交付，核对两侧来源及下载失效，不能作为真实求解的证据。

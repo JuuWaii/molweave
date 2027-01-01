@@ -20,7 +20,7 @@ WATER = "3\nPRIVATE-XYZ\nO 0 0 0\nH .957 0 0\nH -.24 .927 0\n"
 STIFFNESS = {"water": 0.1, "negative": -0.013, "low": 0.00004}
 
 
-def _events(engine, payload, stiffness):
+def _events(engine, payload, stiffness, energy):
     job = json.loads(payload)
     digest = sha256(payload).hexdigest()
     versions = {"tblite": _xtb.VERSION, "python": "3.test", "numpy": "2.test"}
@@ -39,7 +39,7 @@ def _events(engine, payload, stiffness):
             event="step",
             step=0,
             evaluations=1,
-            energy_eh=-5.0,
+            energy_eh=energy,
             positions_angstrom=job["positions_angstrom"],
             gradient_eh_bohr=[[0.0] * 3] * n,
             max_force_eh_bohr=0.0,
@@ -61,7 +61,7 @@ def _events(engine, payload, stiffness):
             event="gradient",
             evaluation=i,
             converged=True,
-            energy_eh=-5.0 + k * x * x / 2,
+            energy_eh=energy + k * x * x / 2,
             positions_angstrom=_frequencies._positions(job, idx, offset),
             gradient_eh_bohr=gradient,
             dipole_e_bohr=[x, 0.0, 0.0],
@@ -70,9 +70,16 @@ def _events(engine, payload, stiffness):
     yield {"event": "end", "reason": "completed", "evaluations": i}
 
 
-def seed(store, kind="water", *, precision="tight", xyz=WATER):
+def seed(
+    store, kind="water", *, precision="tight", xyz=WATER, energy=-5.0, stiffness=None, repeat=False
+):
     def synthetic(engine, _exe, folder, _deadline):
-        events = _events(engine, (folder / "job.json").read_bytes(), STIFFNESS[kind])
+        events = _events(
+            engine,
+            (folder / "job.json").read_bytes(),
+            STIFFNESS[kind] if stiffness is None else stiffness,
+            energy,
+        )
         return "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in events).encode(), b"", ""
 
     data = NewProject(
@@ -92,8 +99,9 @@ def seed(store, kind="water", *, precision="tight", xyz=WATER):
         if not relaxation.run(store, project, relaxation.prepare(store, project, relax)):
             raise AssertionError("Synthetic relaxation was not archived")
         freq = FrequencyPreview(plan_id=PLAN, source_run_id=project["results"][-1]["run_id"])
-        if not frequencies.run(store, project, frequencies.prepare(store, project, freq)):
-            raise AssertionError("Synthetic spectrum was not archived")
+        for _ in range(2 if repeat else 1):
+            if not frequencies.run(store, project, frequencies.prepare(store, project, freq)):
+                raise AssertionError("Synthetic spectrum was not archived")
     return {"id": project["id"], "plan_id": PLAN, "run_id": project["results"][-1]["run_id"]}
 
 

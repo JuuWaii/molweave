@@ -21,9 +21,9 @@ test('MW_WEB_SITE_RECEIVE · candidates are optional and scoped to the checked r
 })
 test('MW_WEB_SITE_RECEIVE · independent report and site versions, no project or archive actions in received result',()=>{
   const {report,q,v}=example()
-  for(const version of ['0.91.0','0.94.0','0.95.0','0.96.0','0.97.0','0.98.0','0.99.0','0.100.0','0.101.0','0.102.0','0.103.0','0.104.0','0.105.0','0.106.0','0.107.0','0.108.0','0.109.0','0.110.0','0.111.0',currentRelease]) {
+  for(const version of ['0.91.0','0.94.0','0.95.0','0.96.0','0.97.0','0.98.0','0.99.0','0.100.0','0.101.0','0.102.0','0.103.0','0.104.0','0.105.0','0.106.0','0.107.0','0.108.0','0.109.0','0.110.0','0.111.0','0.112.0',currentRelease]) {
     report.report_version=v.report.version=version
-    for(const source of ['0.94.0','0.95.0','0.96.0','0.97.0','0.98.0','0.99.0','0.100.0','0.101.0','0.102.0','0.103.0','0.104.0','0.105.0','0.106.0','0.107.0','0.108.0','0.109.0','0.110.0','0.111.0',currentRelease]) {
+    for(const source of ['0.94.0','0.95.0','0.96.0','0.97.0','0.98.0','0.99.0','0.100.0','0.101.0','0.102.0','0.103.0','0.104.0','0.105.0','0.106.0','0.107.0','0.108.0','0.109.0','0.110.0','0.111.0','0.112.0',currentRelease]) {
       v.site.version=source
       assert.equal(validateReceived(v,report,q),v)
     }

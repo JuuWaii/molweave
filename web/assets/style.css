@@ -6443,10 +6443,70 @@ dialog.xt-modal {width:min(760px,95vw)}
 @media(max-width:500px) {
   .xt-bar {grid-template-columns:1fr auto;gap:2px}
   .xt-bar meter {grid-row:2;grid-column:1/-1}
-  #xt-modes :is(table,thead,tbody) {display:block}
-  #xt-modes tr {display:grid;grid-template-columns:42px repeat(2,minmax(0,1fr));align-items:center;border-bottom:1px solid var(--line)}
-  #xt-modes .comparison-table :is(td,th) {min-width:0;white-space:normal;border:none}
-  #xt-modes thead th:nth-child(n+4) {display:none}
-  #xt-modes td:nth-child(n+4) {grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;padding-top:0}
-  #xt-modes td:nth-child(n+4)::before {content:attr(data-name);color:var(--dim);flex:none}
+  .xt-modes :is(table,thead,tbody) {display:block}
+  .xt-modes tr {display:grid;grid-template-columns:42px repeat(2,minmax(0,1fr));align-items:center;border-bottom:1px solid var(--line)}
+  .xt-modes .comparison-table :is(td,th) {min-width:0;white-space:normal;border:none}
+  .xt-modes thead th:nth-child(n+4) {display:none}
+  .xt-modes td:nth-child(n+4) {grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;padding-top:0}
+  .xt-modes td:nth-child(n+4)::before {content:attr(data-name);color:var(--dim);flex:none}
+}
+
+/* Compare two original-mass frequency archives inside the existing RRHO dialog. */
+#xt [hidden] {display:none}
+#xp:not([hidden]),#xp-pick:not([hidden]),#xp-chosen:not([hidden]),.xp-overview {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#xp {background:var(--bg);padding:13px;border-radius:var(--r)}
+#xp-chosen:not([hidden]) {border-top:1px solid var(--edge);padding-top:9px}
+#xp-chosen .text {justify-self:start}
+#xp-pick .row {align-items:end}
+#xp-pick label {flex:1 1 190px;min-width:0}
+#xp-pick .text {min-height:38px}
+#xp-choices:empty {display:none}
+#xp-choices ol {padding-left:29px;margin:0;max-height:min(33vh,300px);overflow:auto}
+#xp-choices li {border-bottom:1px solid var(--edge)}
+.xp-option {text-align:left;width:100%;display:block;padding:10px 6px;overflow-wrap:anywhere}
+.xp-option:not(:disabled) strong {color:var(--teal);text-decoration:underline;text-underline-offset:3px}
+.xp-option:disabled {opacity:1;color:var(--dim)}
+.xp-option:focus-visible {outline-offset:-3px}
+.xp-option:not(:disabled):is(:hover,:focus-visible) {background:var(--aqua)}
+#xt.xt-pair .xt-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
+#xp-basis,.xp-overview,.xp-evidence,#xp-values {font-variant-numeric:tabular-nums}
+.xp-overview {border:1px solid var(--edge);padding:14px;border-radius:var(--r)}
+#xp-g {font-size:20px;color:var(--active)}
+.xp-contribution {display:grid;grid-template-columns:11em 1fr 9em;align-items:center;gap:8px}
+.xp-contribution b {text-align:right}
+.xp-contribution svg {width:100%;height:16px;background:var(--bg);border-radius:4px}
+.xp-minus {fill:var(--warning)}
+.xp-plus {fill:var(--teal)}
+#xt #xp-values .comparison-table {max-height:min(50vh,550px)}
+#xp-values tbody td:last-child {font-weight:600;color:var(--active)}
+#xp-values .comparison-table th {white-space:normal}
+.xp-evidence .scene {height:365px;border-radius:var(--r)}
+.xp-evidence .scene canvas {height:calc(100% - 86px)}
+.xp-evidence .scene-zoom {transform:none}
+.xp-evidence [data-xp-atom] {text-decoration:underline;min-width:32px;min-height:32px;color:var(--active)}
+.xp-evidence .scene-title {font-weight:600}
+.xp-evidence .scene-title,.xp-evidence .scene-zoom {top:12px}
+.xp-evidence .scene-tools {bottom:38px}
+.xp-evidence .scene-help {bottom:10px;display:block}
+@media(max-width:740px) {
+  #xt.xt-pair .xt-fields {grid-template-columns:1fr 1fr}
+  #xt.xt-pair .xt-fields label:last-child {grid-column:auto}
+  #xp-values :is(table,tbody) {display:block}
+  #xp-values thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #xp-values tr {display:grid;grid-template-columns:1fr;border-bottom:1px solid var(--edge);padding:5px}
+  #xp-values .comparison-table :is(td,th) {display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:normal;border:none;padding:4px}
+  #xp-values td:before {content:attr(data-name);flex:none}
+  .xp-contribution {grid-template-columns:1fr auto;gap:4px}
+  .xp-contribution svg {grid-column:1/-1;grid-row:2}
+}
+@media(max-width:560px) {
+  #xt:not(.xt-pair) .xt-fields label:nth-child(3) {grid-column:1/-1}
+  #xp {padding:10px}
+  #xp-pick label {flex-basis:100%}
+  #xp-choices ol {padding-left:24px}
+  .xp-overview {padding:9px}
+  .xp-evidence .scene {height:335px}
+  .xp-evidence .scene-tools {bottom:44px}
+  .xp-evidence .scene-tools button:not(.square) {padding-inline:7px;min-width:48px}
+  .xp-evidence .scene-help {bottom:5px;font-size:12px;width:95%;white-space:normal}
 }

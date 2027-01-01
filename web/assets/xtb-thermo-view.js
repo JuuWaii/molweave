@@ -9,18 +9,22 @@ export function form(r) {
       <small>精细松弛末态 · 频率记录 ${esc(r.run_id)} · ${esc(r.recorded_at)}<br>
         仅在本机重核原件，使用原始质量和全部振型，不运行引擎或改写项目。</small>
     </div>
+    <div id="xp" hidden></div>
     <div id="xt-conditions" class="stack">
       <div class="xt-fields">
         <label>温度 T（K）<input type="number" id="xt-t" required value="298.15" min="1" max="5000" step="any" inputmode="decimal"></label>
         <label>分压 p（kPa）<input type="number" id="xt-p" required value="101.325" min="0.001" max="10000" step="any" inputmode="decimal" aria-describedby="xt-p-help"></label>
-        <label>外部转动对称数 σ<input type="number" id="xt-sigma" required min="1" max="${r.linear?2:120}" step="1" inputmode="numeric" placeholder="请核实后填写" aria-describedby="xt-s-help"></label>
+        <label><span id="xt-s-label">外部转动对称数 σ</span><input type="number" id="xt-sigma" required min="1" max="${r.linear?2:120}" step="1" inputmode="numeric" placeholder="请核实后填写" aria-describedby="xt-s-help"></label>
+        <label id="xp-b-label" hidden>B 的转动对称数 σ<input type="number" id="xp-sigma" min="1" max="120" step="1" inputmode="numeric" placeholder="选 B 后填写" aria-describedby="xt-s-help" disabled></label>
       </div>
       <small id="xt-p-help">1 atm = 101.325 kPa，1 bar = 100 kPa。此温度用于气相热运动，与 tblite 电子占据展宽分开。</small>
-      <small id="xt-s-help">${hint}σ 计入使分子与自身重合的不同正旋转（含恒等），只允许相同原子互换。请按实际对称性核实，不能按原子数猜。常见示例有 CO（1）、CO₂（2）、弯曲 H₂O（2）、锥形 NH₃（3）。</small>
+      <small id="xt-s-help"><span id="xt-s-range">${hint}</span>σ 计入使分子与自身重合的不同正旋转（含恒等），只允许相同原子互换。请按实际对称性核实，不能按原子数猜。常见示例有 CO（1）、CO₂（2）、弯曲 H₂O（2）、锥形 NH₃（3）。</small>
     </div>
     ${r.negative_count||r.uncertain_count?'<p class="xt-risk">这份记录有负频或待复核项。核对后可查具体振型，不给出热化学总量。</p>':''}
     <div class="row wrap">
       ${btn('xtbThermoPreview','核对热校正','profile','primary','disabled')}
+      ${btn('xtbPairOpen','比较另一份','swap','outline','aria-controls="xp"')}
+      ${btn('xtbPairPreview','对照 B − A','profile','primary','hidden disabled')}
       <small id="xt-status" role="status">请先填写 σ。</small>
     </div>
     <div id="xt-result" class="stack" aria-busy="false"></div>
@@ -53,13 +57,13 @@ function balance({totals:t,components}) {
 }
 // Do not round a blocked low frequency up to 100.00.
 const wave=f=>f<100&&f>=99.995?String(f):waveNumber(f)
-function modeRows(v) {
+export function modeRows(v,id='xt-modes') {
   const heads=['序号','主波数','对照波数',...(v.ready?['ZPE','振动熵 S']:['核对提示'])]
   const rows=v.modes.map(m=>`<tr><th scope="row">${m.index}</th>
     <td title="${m.frequency_cm1}">${wave(m.frequency_cm1)}</td>
     <td title="${m.check_frequency_cm1}">${wave(m.check_frequency_cm1)}</td>
     ${v.ready?cell(m.zpe_kj_mol,'ZPE')+cell(m.s_j_mol_k,'振动熵 S'):`<td class="xt-issues" data-name="核对提示">${esc(m.issues.join(' · ')||'—')}</td>`}</tr>`).join('')
-  return `<details id="xt-modes" ${v.ready?'':'open'}>
+  return `<details class="xt-modes" id="${id}" ${v.ready?'':'open'}>
     <summary>双步长核对 · ${v.modes.length} 个振型</summary>
     <small>波数 cm⁻¹ · 主步长 0.005 Å，对照 0.010 Å。按各自波数排序，同序未必是同一振型。
       ${v.ready?'按主步长给出 ZPE（kJ/mol）和振动熵 S（J/(mol·K)）。':'任一档出现低正频（低于 100 cm⁻¹）时熵对波数很敏感。虚频、零频或步长不可靠也会阻断。请回到频率记录查看位移，核对精细松弛和结构，不删模、不取绝对值或抬高低频。'}</small>

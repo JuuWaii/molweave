@@ -1163,7 +1163,14 @@ def check_text_planning():
 
     from datetime import date
 
-    from molweave import journal_retry, reference_day, xtb_thermo
+    from molweave import journal_retry, reference_day, xtb_pair, xtb_thermo
+
+    if (
+        xtb_pair.ACTIONS[1] != "/xtb/frequencies/thermo-pair/preview"
+        or b"export function pairMatches(" not in (WEB / "assets" / "xtb-pair.js").read_bytes()
+        or b"export function pairReport(" not in (WEB / "assets" / "xtb-pair-view.js").read_bytes()
+    ):
+        raise RuntimeError("两份气相热化学对照入口或结果视图不完整，请核对安装包。")
 
     if (
         xtb_thermo.ACTIONS[0] != "/xtb/frequencies/thermo/preview"

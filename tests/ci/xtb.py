@@ -89,6 +89,7 @@ BROWSER_FIXTURES = (
     "tests/core/sibling_fixture.py",
     "tests/core/reference_day_oracle.py",
     "tests/compute/xtb_thermo_fixture.py",
+    "tests/compute/xtb_thermo_pair_fixture.py",
     "tests/solid/volume_fixture.py",
     "tests/compute/g09_synthetic.py",
     "tests/compute/li_basis_packet.py",
@@ -280,6 +281,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_JOURNAL_RETRY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_REFERENCE_DAY": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_XTB_THERMO": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_XTB_PAIR": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

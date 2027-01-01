@@ -203,6 +203,12 @@ Gaussian 需自行取得许可。管理员设置 `MOLWEAVE_GAUSSIAN_EXE` 为命�
 
 只用 0.005 Å 档未缩放波数求振动项。`oscillator` 与 G09 对账复用同一稳定公式，保留各自常数及适用范围。用 exp(−x)、expm1 和 log1p 避免低温溢出或相减损失。平动和转动分别贡献 3RT/2 和 aRT 内能，熵为 R(ln qₜ+5/2) 和 R(ln qᵣ+a)，线性 a=1，非线性 a=3/2。电子闭壳层基态简并度取 1。液相、非谐与构象平均不在此模型内。公式背景见 [PySCF hessian.thermo](https://pyscf.org/_modules/pyscf/hessian/thermo.html) 和 [tblite API](https://tblite.readthedocs.io/en/latest/api/python.html)。详见[使用步骤](../../MANUAL.md#气相热化学)。
 
+### 两份气相热化学对照
+
+`xtb_pair.review` 以稳定顺序占用的项目和明确选择为输入，调用两次 `xtb_thermo.review`，返回两侧视图及原件登记，供交付前复核。`_rrho_pair.compare` 只在后端接收这些视图。检查同一气相 GFN2-xTB、参数、tblite、占据展宽、SCF 限制、松弛力阈值、步长、原质量表、常数、电荷与多重度，以及逐元素和原质量计数。原始坐标点集相同会提示，按元素分组的成对距离谱在 10⁻⁸ Å 内一致时也提醒核查取向或镜像，均不用于建立原子映射。
+
+先以归档数值的十进制表示求 ΔE = E(B)−E(A)，再乘 2625.49964 从 Eh 转 kJ/mol。各项 U、H、S、ZPE 分别按平动、转动、振动、电子四项做差，再合计。气体温度及分压相同、计量相同、质量相同，平动熵贡献抵消。ΔG 校正 = ΔH 校正 − TΔS/1000，ΔS 单位 J/(mol·K)。保留原模型能量与热校正分列，不对另一种理论级别提供替换入口。见[操作与边界](../../MANUAL.md#两份气相热化学对照)。
+
 ### 从总偶极读红外棒谱
 
 0.61 起用 [tblite 原生 Python Result](https://tblite.readthedocs.io/en/latest/_modules/tblite/interface.html) 的 `get("dipole")`，和梯度同次读取总分子偶极 μ（e·bohr）。轴和原点固定，不用部分电荷重构。改变固定原点会使带电簇的 μ 增减同一常矢量，差分消去该项。电偶极近似下的[谐振红外强度与偶极导数](https://ethz.ch/content/dam/ethz/special-interest/chab/imps/reiher-dam/documents/Publications_PDF/144_Reiher_Chimia_2009_63_270.pdf#page=3)只作方法依据。
@@ -323,7 +329,7 @@ PBE1PBE 是 Gaussian 的 PBE0 关键词。6-31G(d,p) 给重原子和氢加入极
 
 ### 在无引擎环境复核两档独立 ZIP
 
-`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0、0.112.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
+`molweave.li_basis_receive` 仅读 0.84.0、0.85.0、0.86.0、0.87.0、0.88.0、0.89.0、0.90.0、0.91.0、0.92.0、0.93.0、0.94.0、0.95.0、0.96.0、0.97.0、0.98.0、0.99.0、0.100.0、0.101.0、0.102.0、0.103.0、0.104.0、0.105.0、0.106.0、0.107.0、0.108.0、0.109.0、0.110.0、0.111.0、0.112.0、0.113.0 的独立结果。与项目重开共用 `frontier_records.replay_record` 和 `_li_basis.verify`，从十个单点的作业记录和回执重建输入、核对计算几何及逐点 SCF，按未舍入 Eh 求差再换算。核对原生 PySCF 2.15.0 收敛行打印的 15 位有效数字，重建 `points.csv`、`comparison.csv` 和 `summary.json`。接收不调用 PySCF。包内一致不能替代独立实算，也无法核实未打包的项目原件。
 
 `li_basis_review` 以计算坐标重算 Li 到全部 O 的三维距离。预览和下载都核对同一原包。接收端单独确认坐标分享后才导出图、数值、XYZ 和 VMD 脚本。脚本在空会话并通过同目录 XYZ 字节检查后才加载，禁止自动猜键。
 
