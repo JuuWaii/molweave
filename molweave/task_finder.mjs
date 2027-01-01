@@ -160,6 +160,8 @@ const catalog = [
     '核对换基组zip 复核换基组 收到换基组结果 换基组结果包 换基组收件 核对单锂结果 复核单锂 zip换基组 换基组zip libasiszip 单锂收件 锂氧距离 换基组对照 两份换基组结果 单锂构型对照 锂氧距离变化 单锂ab对照 两份单锂结果'],
   ['screening-receive', write, '核对检索与筛读', '多轮汇总 ZIP 或获准分享的筛读 ZIP，可另备 SHA-256', '回查原检索位置，核对一份筛读或比较同批两份选择',
     '收到筛读包 核对筛读 筛读收件 筛读包 核对检索与筛读 检索收件 汇总包 核对汇总 核对检索 对照筛读 筛读差异 筛读对照 筛读zip 汇总zip screeningzip searchsummaryzip'],
+  ['bib-files', write, '核对两份书目', '原交付与回传的 ENW、RIS 或 CSL-JSON，可混用格式', '按 DOI 核对增减、换序、署名与卷页，可下载脱敏清单',
+    '书目对照 书目差异 两份书目 书目比较 比较书目 核对书目 比对书目 书目比对 核对副本 书目副本 回传书目 比较enw 比较ris 核对enw 核对ris 对照enw 对照ris ris对照 enw对照 对照副本 comparebibliographies'],
   ['report-check', write, '核对报告 ZIP', '常规完整报告原始 ZIP，可另备对方提供的 SHA-256', '检查文件和摘要，对照方案、结果、图与三组题录',
     '核对报告 核对报告zip 报告核验 报告校验 检查报告 报告收件 收到报告 读报告 收到zip 核验zip 核对zip 检查zip sha256 sha256sums manifest 校验清单 验包 reportcheck verifyreport'],
   ['report', write, '交付完整项目 ZIP', '已选方案，导出前保存文献选择', '核对报告、输入、记录与文件范围',
@@ -478,6 +480,7 @@ function navigator(s, options) {
       case 'mrc-handoff': return direct(button(0,'mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL'),'选择单场 CUBE 或教学示例，预览后打开三维与截面。无需项目或 PyMOL。')
       case 'li-receive': return direct(button(0,'liReceive','复核换基组结果'),'核对一份单锂换基组结果原包，或加入 B 比较同一配体的两个构型。无须项目或 PySCF，导出标注图和坐标需另行确认。')
       case 'screening-receive': return direct(button(0,'screeningReceive','核对检索与筛读'),'只在本机核对原包，私人决定需另行授权。不导入项目，不改筛读。')
+      case 'bib-files': return direct(button(0,'bibFiles','核对两份书目'),'可先试虚构练习，或选择原交付和回传副本。确认后只在本机对照，不导入、不改项目。')
       case 'report-check': return direct(button(0,'reportCheck','核对报告 ZIP'),'选择完整报告包，另行确认后只在本机核对。不导入项目，不运行包内文件。')
       case 'study-routes': return direct(button(step,'studyRoutes','研究路线'),'打开后按手头材料挑选步骤。定位不会执行操作，读过的步骤可自行标记。')
       case 'history': return direct(button(step,'history','历史项目'),'可按方法、名称或短号查找。手动打开前请处理未保存修改。')

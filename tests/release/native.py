@@ -754,6 +754,12 @@ def exercise(root, version, xtb_python):
         if series >= (0, 109):
             view = (root / "MolWeave" / "web" / "assets" / "metal-compare.js").read_bytes()
             assert view and second.request("/assets/metal-compare.js") == view
+        if series >= (0, 117):
+            view = (root / "MolWeave" / "web" / "assets" / "bib-files.js").read_bytes()
+            assert (
+                b"export function filesRequest(" in view
+                and second.request("/assets/bib-files.js") == view
+            )
         if series >= (0, 116):
             view = (root / "MolWeave" / "web" / "assets" / "bib-return.js").read_bytes()
             assert (

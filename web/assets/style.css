@@ -6574,3 +6574,32 @@ dialog.br-modal {width:min(840px,95vw)}
   #bib-return button {white-space:normal;text-align:left}
   #bib-return .br-fields dd+dd {border-top:1px dashed var(--edge);padding-top:6px}
 }
+
+/* Two independent local copies share the return reader. Keep each draft in its own column. */
+#bib-return .bf-source {min-width:0;margin:0;padding:12px;border:1px solid var(--edge);border-radius:10px}
+#bib-return .bf-source legend {font-weight:600;color:var(--active);padding:0 5px}
+#bib-return .bf-source textarea {margin-top:10px;height:6.5em}
+#bib-return .bf-source small {display:block;margin-top:10px}
+#bib-return .bf-options {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px;margin-top:10px}
+#bib-return .bf-options label:has(+[hidden]) {grid-column:1/-1}
+#bib-return .bf-examples {border-radius:10px;background:var(--bg);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:7px 12px}
+#bib-return #bf-export {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#bib-return #bf-export small {flex:1 1 285px}
+#bib-return #bf-export[hidden],#bf-status:empty {display:none}
+#bib-return .bf-error,#bf-status {color:var(--warning)}
+#bf-status {scroll-margin-top:90px}
+#bib-return .bf-filters {grid-template-columns:minmax(0,1fr) minmax(110px,.6fr) minmax(0,1.18fr) auto}
+#bib-return :is(#bf-switch,#br-switch) {background:var(--bg);padding:10px;border-radius:10px}
+@media(max-width:680px) {
+  #bib-return .bf-filters {grid-template-columns:minmax(0,1fr) minmax(100px,.75fr)}
+  #bib-return .bf-filters label:last-of-type {grid-column:1/-1}
+  #bib-return .bf-examples {gap:5px 12px}
+  #bib-return .bf-options {grid-template-columns:minmax(0,1fr)}
+  #bib-return .bf-source {padding:10px}
+}
+@media(max-width:380px) {
+  #bib-return .bf-filters {grid-template-columns:minmax(0,1fr)}
+}
+#bib-return .bf-limits summary {padding:2px 4px;color:var(--active)}
+#bf-intro {margin:0}
+#bf-intro:only-child {font-weight:500}

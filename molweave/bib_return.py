@@ -115,10 +115,15 @@ def _baseline(selected, kind, fmt):
 
 def _diff(first, others):
     changes = set()
+    # Compare display text for every entry. Also compare CSL name components
+    # within a duplicate group even when the first file is a tagged format.
+    structured = first.structured
     for other in others:
         changes.update(k for k in delivery.FIELDS if first.fields[k] != other.fields[k])
-        if first.structured != other.structured:
-            changes.add("authors")
+        if other.structured is not None:
+            if structured is not None and structured != other.structured:
+                changes.add("authors")
+            structured = other.structured
     return [k for k in delivery.FIELDS if k in changes]
 
 
@@ -161,11 +166,19 @@ def _differences(left, right, changes):
         yield "请核对完整起止页，仅首页或缩写页码未按完整范围处理。"
 
 
-def _group(left, right):
+def _group(left, right, *, files):
     entries = left + right
     first = entries[0]
     changes = []
-    notes = list(dict.fromkeys(note for entry in entries for note in entry.issues))
+    if files:
+        notes = [
+            f"{label} #{entry.index} · {note}"
+            for label, side in (("基准", left), ("副本", right))
+            for entry in side
+            for note in entry.issues
+        ]
+    else:
+        notes = list(dict.fromkeys(note for entry in entries for note in entry.issues))
     if first.fields is None:
         status = "skipped"
     elif not first.doi:
@@ -175,6 +188,13 @@ def _group(left, right):
         status = "duplicate"
         changes = _diff(first, entries[1:])
         notes.append("同一 DOI 多次出现，未合并或自动选取。")
+        if files:
+            if not left:
+                notes.append("基准中没有此 DOI，副本有多条，请逐条核对。")
+            elif not right:
+                notes.append("副本中没有此 DOI，基准有多条，请逐条核对。")
+            if left and _diff(left[0], left[1:]):
+                notes.append("基准内重复项之间有字段冲突，请先对照各条原文。")
         if right and _diff(right[0], right[1:]):
             notes.append("副本内重复项之间有字段冲突，请先对照各条原文。")
     elif not right:
@@ -182,7 +202,7 @@ def _group(left, right):
         notes.append("未在副本的有效 DOI 中找到，请同时检查跳过项和无 DOI 的位置。")
     elif not left:
         status = "extra"
-        notes.append("本组未找到此 DOI，请核对有无误选或标识变更。")
+        notes.append(("基准" if files else "本组") + "未找到此 DOI，请核对有无误选或标识变更。")
     else:
         changes = _diff(first, right)
         if first.doc != right[0].doc:
@@ -203,20 +223,20 @@ def _group(left, right):
     return {
         "status": status,
         "doi": first.doi,
-        "baseline": [e.public(baseline=True) for e in left],
+        "baseline": [e.public(baseline=not files) for e in left],
         "received": [e.public() for e in right],
         "changes": changes,
         "notes": notes,
     }
 
 
-def compare(baseline, received):
+def compare(baseline, received, *, files=False):
     # The side and ordinal make every unusable identifier an independent item.
     groups = defaultdict(lambda: ([], []))
     for side, items in enumerate((baseline, received)):
         for item in items:
             groups[item.doi or (side, item.index)][side].append(item)
-    rows = [_group(left, right) for left, right in groups.values()]
+    rows = [_group(left, right, files=files) for left, right in groups.values()]
     stats = Counter(r["status"] for r in rows)
     counts = {"baseline": len(baseline), "received": len(received), **{k: stats[k] for k in _STATUSES}}
     return counts, rows
@@ -228,18 +248,21 @@ def _digest(data):
     ).hexdigest()
 
 
-def _redact(result):
-    rows = [
+def redacted_rows(rows):
+    return [
         {
             "status": row["status"],
             "changes": row["changes"],
             **{side: [item["index"] for item in row[side]] for side in ("baseline", "received")},
         }
-        for row in result["rows"]
+        for row in rows
     ]
+
+
+def _redact(result):
     return {
         "version": __version__,
-        "rows": rows,
+        "rows": redacted_rows(result["rows"]),
         **{k: result[k] for k in ("kind", "format", "as_of", "counts", "warnings")},
     }
 

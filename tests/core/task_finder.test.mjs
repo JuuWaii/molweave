@@ -45,6 +45,7 @@ test('goals, short names, bilingual fragments, filenames and full-width input',(
     'li-basis':['单水合锂','换基组复算','def2-TZVP'],
     'mrc-handoff':['MRC','mrc2014','CUBE 转 MRC','CCP4','等值面偏移','PyMOL 体数据交接','CUBE 等值面','三维读图','逐格取值','isosurface','格点读数'],
     'screening-receive':['核对检索与筛读','收到筛读包','汇总 ZIP','筛读差异','筛读对照','Screening.zip'],
+    'bib-files':['核对两份书目','书目对照','两份书目','比较 ENW','RIS 对照','核对副本'],
     'report-check':['核对报告 ZIP','报告核验','收到报告','SHA256SUMS','manifest','校验清单'],
     'gaussian-input':['.gjf','.com','Gaussian 输入','高斯输入文件','笛卡尔坐标','G09 输入'],
     'gaussian-combined':['Opt Freq','Opt+Freq','Link1','连算','Gaussian 一个日志','高斯优化频率连算'],
@@ -90,6 +91,8 @@ test('report inspection goes straight to the read-only tool even without a proje
     assert.equal(toolRoute('li-receive',s).target.step,0)
     assert.equal(selector('screening-receive',s),action('screeningReceive'))
     assert.equal(toolRoute('screening-receive',s).target.step,0)
+    assert.equal(selector('bib-files',s),action('bibFiles'))
+    assert.equal(toolRoute('bib-files',s).target.step,0)
     assert.equal(selector('report-check',s),action('reportCheck'))
     assert.equal(toolRoute('report-check',s).target.step,0)
   }

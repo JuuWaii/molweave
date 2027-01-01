@@ -29,11 +29,11 @@ function position(item,side) {
   const line=item.start_line
   return (side==='baseline'?'基准':'副本')+' #'+item.index+(line?' · 第 '+line+(item.end_line>line?'–'+item.end_line:'')+' 行':'')
 }
-export function filterReturn(rows,category,query) {
+export function filterReturn(rows,category,query,sideOnly) {
   const key=query.trim().toLowerCase()
   return rows.filter(row=>{
     if(category==='issues'?row.status==='matched':category&&category!==row.status) return false
-    return !key||sides.some(side=>row[side].some(({index,fields})=>
+    return !key||(sideOnly?[sideOnly]:sides).some(side=>row[side].some(({index,fields})=>
       key==='#'+index||fields&&[fields.title,fields.doi].some(value=>value.toLowerCase().includes(key))))
   })
 }
@@ -57,7 +57,7 @@ export function returnDetail(row) {
     const [a,b]=entries.map(([,item])=>item.fields.authors)
     let i=0
     while(i<a.length&&a[i]===b[i]) i++
-    if(i<a.length||i<b.length) tips.push('署名从第 '+(i+1)+' 项起出现差异，请按原顺序核实。')
+    if(i<a.length||i<b.length) tips.push('署名从第 '+(i+1)+' 项起出现差异。基准 '+a.length+' 项，副本 '+b.length+' 项。')
   }
   const notes=warnings([...tips,...row.notes])
   if(!entries.length) return notes
@@ -81,18 +81,23 @@ function card(row,index,query) {
     </span></summary></details>`
 }
 
-function overview(result) {
+function overview(result,files) {
   const c=result.counts,total=result.rows.length,issues=total-c.matched
   const menu=Object.fromEntries(Object.entries(statuses).map(([key,text])=>[key,text+' '+c[key]]))
+  const {paired,changed:reordered}=result.order||{}
+  const order=paired<2?'可配对的 DOI 不足 2 个，无法判断顺序。':
+    `${paired} 组一一对应的 DOI ${reordered?'相对顺序有变化':'相对顺序未变'}。次序与字段分别核对。`
   return `<div class="br-overview" id="br-summary" tabindex="-1">
-    <h3>${issues?'优先复核 '+issues+' 组':'可比核心字段相符'} · ${groups[result.kind]}</h3>
-    <p>基准 ${c.baseline} 条 · ${formats[result.format]} 副本 ${c.received} 条（含跳过）</p>
+    <h3>${issues?'优先复核 '+issues+' 组':'可比核心字段相符'} · ${files?'基准 → 副本':groups[result.kind]}</h3>
+    <p>${files?formats[result.baseline_format]+' ':''}基准 ${c.baseline} 条 · ${formats[result.format]} 副本 ${c.received} 条（含跳过）</p>
+    ${files?`<p>${order}</p>`:''}
     <p>${Object.entries(menu).filter(([key])=>c[key]).map(([,v])=>v).join('　')}</p>
   </div>
-  <small>按副本格式核对。# 是两侧原序号，同一 DOI 重复时按组计。展开查看署名、日期精度、页码与文章号。</small>
-  ${warnings(result.warnings)}
-  <div class="br-filters">
+  <small>${files?'缺失与额外只看可配对的 DOI。请先复核跳过和待辨项。':'按副本格式核对。'}# 是两侧原序号，同一 DOI 重复时按组计。展开查看署名、日期精度、页码与文章号。</small>
+  ${files?`<details class="bf-limits"><summary>仅核对可比字段 · 查看格式限制和待核说明</summary>${warnings(result.warnings)}</details>`:warnings(result.warnings)}
+  <div class="br-filters${files?' bf-filters':''}">
     <label>查看<select id="br-category">${options({'':'全部 '+total,issues:'待复核 '+issues,...menu},issues?'issues':'')}</select></label>
+    ${files?`<label>搜索范围<select id="br-side"><option value="">两侧</option><option value="baseline">仅基准</option><option value="received">仅副本</option></select></label>`:''}
     <label>题名、DOI 或 #序号<input type="search" id="br-find" maxlength="256" placeholder="如 #3" autocomplete="off"></label>
     <button class="text" id="br-all">显示全部</button>
   </div>
@@ -101,17 +106,18 @@ function overview(result) {
     <div class="row" id="br-pager"><button class="text" id="br-prev">上一页</button><button class="text" id="br-next">下一页</button></div>
   </div>
   <div id="br-list"></div>
-  <div class="br-footer">
+  ${files?'':`<div class="br-footer">
     <small>重新核对同一副本后保存全部统计、原序号与差异字段名。筛选仅影响阅读，摘要不含题录原值、DOI 或文件指纹。</small>
     <button id="br-download" class="outline">重核并下载脱敏摘要 JSON</button>
-  </div>`
+  </div>`}`
 }
 
-function showRows(root,result,download) {
-  root.innerHTML=overview(result)
+export function showRows(root,result,download) {
+  root.innerHTML=overview(result,!!result.baseline_format)
   const get=id=>root.querySelector('#br-'+id),list=get('list'),category=get('category'),find=get('find')
+  const sideFilter=get('side')
   function draw(page=0) {
-    const filtered=filterReturn(result.rows,category.value,find.value)
+    const filtered=filterReturn(result.rows,category.value,find.value,sideFilter?.value)
     const n=filtered.length,pages=Math.ceil(n/pageSize)
     get('count').textContent=`显示 ${n} / ${result.rows.length} 组`+(n?' · 第 '+(page+1)+' / '+pages+' 页':'')
     get('pager').hidden=pages<=1
@@ -138,8 +144,14 @@ function showRows(root,result,download) {
     get('next').onclick=()=>draw(page+1)
   }
   category.onchange=find.oninput=()=>draw()
-  get('all').onclick=()=>{find.value=category.value='';draw();category.focus()}
-  get('download').onclick=download
+  if(sideFilter) sideFilter.onchange=()=>draw()
+  get('all').onclick=()=>{
+    find.value=category.value=''
+    if(sideFilter) sideFilter.value=''
+    draw()
+    category.focus()
+  }
+  if(download) get('download').onclick=download
   draw()
   get('summary').focus()
 }
@@ -151,8 +163,14 @@ export function validateReturn(result,request) {
   if(!counts||!['kind','plan_id','updated_at','as_of'].every(k=>result[k]===request[k])||
      !['scheme','ranks'].every(k=>same(result.reference_filter?.[k],request.reference_filter?.[k]))||
      !['ris','endnote','csl-json'].includes(result.format)||request.format!=='auto'&&result.format!==request.format||
-     !/^[a-f0-9]{64}$/.test(result.fingerprint)||counts.baseline!==request.selected_ids.length||
-     !Number.isInteger(counts.received)||counts.received<1||counts.received>500||!Array.isArray(result.rows)) invalid()
+     result.baseline_format!==undefined||counts.baseline!==request.selected_ids.length) invalid()
+  validatePositions(result,invalid)
+}
+
+export function validatePositions(result,invalid) {
+  const {counts}=result
+  if(!counts||!/^[a-f0-9]{64}$/.test(result.fingerprint)||!Array.isArray(result.rows)||
+     sides.some(side=>!Number.isInteger(counts[side])||counts[side]<1||counts[side]>500)) invalid()
   for(const side of sides) {
     const seen=new Set()
     for(const row of result.rows) {
@@ -171,7 +189,7 @@ export function validateReturn(result,request) {
 // Check every identifier-free row before handing the service's receipt to a file.
 export function validReceipt(receipt,previous) {
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
-  const keys=['kind','format','as_of','counts','warnings']
+  const keys=previous.baseline_format?['baseline_format','format','counts','warnings','order']:['kind','format','as_of','counts','warnings']
   return /^\d+\.\d+\.\d+$/.test(receipt?.version)&&
     Object.keys(receipt).every(k=>[...keys,'rows','version'].includes(k))&&
     keys.every(k=>same(receipt[k],previous[k]))&&receipt.rows?.length===previous.rows.length&&
@@ -192,6 +210,14 @@ function controls(p,kind) {
       <label>副本格式<select id="br-format">${['auto','ris','endnote','csl-json'].map(k=>option(k,formats[k],'auto')).join('')}</select></label>
     </div>
     <small id="br-base" role="status"></small>
+    <div class="row wrap">
+      <button class="text" id="br-files">有原交付文件？核对两份书目</button>
+      <div id="br-switch" hidden>
+        <p>切换会清除本次副本和核对结果，项目勾选保留。</p>
+        <button class="outline" id="br-leave">清除并切换</button>
+        <button class="text" id="br-stay">留在这里</button>
+      </div>
+    </div>
     <div class="stack" id="br-input">
       <div class="row wrap">
         <input type="file" id="br-file" accept=".ris,.enw,.json,.txt" hidden>
@@ -217,7 +243,7 @@ function controls(p,kind) {
   </section>`
 }
 
-export function bibReturn({state,api,endpoint,dialog,downloadPath}) {
+export function bibReturn({state,api,endpoint,dialog,downloadPath,openFiles}) {
   let trigger,dispose
   function destroy() {dispose?.();dispose=trigger=null}
   function open(button) {
@@ -337,6 +363,13 @@ export function bibReturn({state,api,endpoint,dialog,downloadPath}) {
         if(current(token)) failure(error.message+(error.httpStatus===409?' 请关闭窗口，刷新日期或重新打开项目，确认保存的勾选。':''))
       }
     }
+    get('files').onclick=()=>{
+      if(!content&&!file.files.length&&!paste.value) return openFiles(button)
+      get('switch').hidden=false
+      get('stay').focus()
+    }
+    get('leave').onclick=()=>openFiles(button)
+    get('stay').onclick=()=>{get('switch').hidden=true;get('files').focus()}
     group.onchange=format.onchange=()=>switchMode(pasting)
     reset.onclick=()=>{switchMode(pasting);(baseline.problem?group:pasting?paste:pick).focus()}
     mode.onclick=()=>{switchMode(!pasting);(pasting?paste:pick).focus()}

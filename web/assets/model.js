@@ -124,7 +124,7 @@ function numeric(field,title,value,min) {
 // These tools are independent of project creation. A native disclosure keeps
 // every original button discoverable to both the finder and study routes.
 const fileTools=`<details id="start-tools">
-    <summary>文件工具 <span>Gaussian、轨迹、CUBE、核对 ZIP</span></summary>
+    <summary>文件工具 <span>Gaussian、轨迹、CUBE、书目与 ZIP</span></summary>
     <section><h2>Gaussian 输入与日志</h2>
       <div class="rdf-direct">
         ${btn('g09InputOpen','读取 Gaussian 输入','file','text','aria-haspopup="dialog" title="从 .gjf / .com 读入笛卡尔坐标、电荷和多重度"')}
@@ -142,9 +142,10 @@ const fileTools=`<details id="start-tools">
         ${btn('mrcOpen','CUBE 三维读图 · 转 MRC 给 PyMOL','layers','text mrc-direct','aria-haspopup="dialog"')}
       </div>
     </section>
-    <section><h2>只读核对收到的 ZIP</h2>
+    <section><h2>只读核对收到的文件</h2>
       <div class="report-tools rdf-direct">
         ${btn('reportCheck','核对报告 ZIP','archive','text','aria-haspopup="dialog" title="只读核对收到的机理谱完整报告，无需项目"')}
+        ${btn('bibFiles','核对两份书目','book','text','aria-haspopup="dialog" title="原交付与修改版，支持 ENW、RIS、CSL-JSON"')}
         ${btn('screeningReceive','核对检索与筛读','book','text','aria-haspopup="dialog" title="只读核对公开汇总或获准查看的私人筛读 ZIP"')}
         ${btn('liReceive','复核换基组结果','layers','text','aria-haspopup="dialog" title="打开单锂换基组复算独立 ZIP，核对两档能量与 Li–O 距离"')}
       </div>

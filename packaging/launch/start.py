@@ -1163,7 +1163,15 @@ def check_text_planning():
 
     from datetime import date
 
-    from molweave import bib_return, journal_retry, reference_day, xtb_pair, xtb_pbe0_api, xtb_thermo
+    from molweave import (
+        bib_files,
+        bib_return,
+        journal_retry,
+        reference_day,
+        xtb_pair,
+        xtb_pbe0_api,
+        xtb_thermo,
+    )
     from molweave.bibliography import delivery
     from molweave.literature import preview_dois
 
@@ -1175,6 +1183,15 @@ def check_text_planning():
         or b"export function returnBaseline(" not in (WEB / "assets" / "bib-return.js").read_bytes()
     ):
         raise RuntimeError("核对交付书目入口或解析器不完整，请核对安装包。")
+
+    practice = bib_files.exercise()
+    _, left = delivery.read(practice["baseline"]["endnote"])
+    _, right = delivery.read(practice["received"]["csl-json"])
+    if (
+        bib_return.compare(left, right, files=True)[0]["changed"] != 2
+        or b"export function filesRequest(" not in (WEB / "assets" / "bib-files.js").read_bytes()
+    ):
+        raise RuntimeError("核对两份书目的练习或入口不完整，请核对安装包。")
 
     europe = preview_dois(["10.5555/local-check"], source="europe_pmc")
     if (

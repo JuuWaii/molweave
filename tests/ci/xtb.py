@@ -286,6 +286,7 @@ def browser_checks(root, bundles, commit, interpreter):
         ("workflows.cjs", ["chromium"], {"MW_WEB_XTB_REFINEMENT": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_EUROPE_DOI": "1"}),
         ("workflows.cjs", ["chromium"], {"MW_WEB_BIB_RETURN": "1"}),
+        ("workflows.cjs", ["chromium"], {"MW_WEB_BIB_FILES": "1"}),
     ):
         subprocess.run(
             ["node", tests / script, *options], env=env | flags, cwd=app, check=True, timeout=360

@@ -576,3 +576,8 @@ python -I -B tests/release/native.py dist/bundles
 
 - `python -B -m pytest -q tests/bibliography/test_delivery.py tests/core/test_bib_return.py` 覆盖导出、错栏、重排、三种格式的原序与异常、勾选和日期变更、只读回查、脱敏摘要。
 - 第 113 项 `MW_WEB_BIB_RETURN=1 node web/tests/workflows.cjs chromium webkit` 使用虚构书目和本机回环服务。按[用户手册](../../MANUAL.md#核对交付书目)复核另存的单份副本。桌面文献管理器互操作须另验。
+
+## 0.117.0 · 核对两份书目
+
+- `python -B -m pytest -q tests/bibliography/test_files.py tests/core/test_bib_files.py tests/core/test_bib_return.py` 覆盖三种格式交叉、换序、冲突、原位置和服务重开后失效，保留项目内的单文件核对。
+- 第 114 项 `MW_WEB_BIB_FILES=1 node web/tests/workflows.cjs chromium webkit` 使用[虚构练习](../../MANUAL.md#核对两份书目)核对两份文件与脱敏下载。确认桌面程序另存的字段需另行取得授权样本。

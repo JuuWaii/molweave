@@ -21,6 +21,7 @@ from . import (
     assembly,
     assistant,
     batches,
+    bib_files,
     bib_return,
     checklist,
     chemistry,
@@ -353,6 +354,7 @@ def guard(req, token):
                 return error(413, msg)
         if req.url.path.endswith(
             (
+                *bib_files.ACTIONS,
                 *bib_return.ACTIONS,
                 *questions.ACTIONS,
                 *geometry.ACTIONS,
@@ -404,6 +406,7 @@ def guard(req, token):
             endpoint = next(
                 module
                 for module in (
+                    bib_files,
                     bib_return,
                     geometry,
                     frame_energies,
@@ -465,6 +468,7 @@ def guard(req, token):
                 req.url.path.endswith(reading.FOCUS)
                 or endpoint
                 in (
+                    bib_files,
                     bib_return,
                     complete_model,
                     sibling_energy,
@@ -523,6 +527,7 @@ def create_app(home=None):
     store = Store(data_home(home))
     jobs = Jobs(store)
     token = secrets.token_urlsafe(32)
+    bibliography_secret = secrets.token_bytes(32)
     previews = Previews()
 
     @asynccontextmanager
@@ -912,6 +917,30 @@ def create_app(home=None):
     @app.post(route + "/bibliography")
     def select_bibliography(pid: str, request: BibliographyChoice):
         return change(pid, workflow.select_bibliography, request)
+
+    @app.get(bib_files.EXAMPLE)
+    def bibliography_exercise(request: Request):
+        if (
+            request.scope["query_string"]
+            or "authorization" in request.headers
+            or "x-api-key" in request.headers
+            or request.headers.get("content-length", "0") != "0"
+            or "transfer-encoding" in request.headers
+        ):
+            raise ValueError(bib_files.INVALID)
+        return bib_files.exercise()
+
+    def bibliography_response(body, action):
+        response = JSONResponse(bib_files.process(body, action, bibliography_secret))
+        if len(response.body) > bib_files.MAX_RESPONSE:
+            return error(413, "对照结果超过 20 MiB，请按较小范围重新核对。")
+        return response
+
+    @app.post(bib_files.CHECK)
+    @app.post(bib_files.SUMMARY)
+    @app.post(bib_files.HTML)
+    async def bibliography_files(request: Request):
+        return await run_in_threadpool(bibliography_response, await request.body(), request.url.path)
 
     @app.post(route + bib_return.CHECK)
     @app.post(route + bib_return.SUMMARY)
